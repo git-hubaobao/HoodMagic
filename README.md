@@ -4,6 +4,19 @@ HoodMagic 是一款仍在开发中的 Windows 桌面创作工具，集成创作�
 
 开发先读 [开发约定](AGENTS.md) 和 [开发说明](DEVELOPMENT.md)。按任务查阅 [当前开发状态](docs/CURRENT_STATE.md)、[界面规范](DESIGN.md)、[原生工具](docs/native-tools/README.md) 或 [开发脚本](scripts/README.md)。上手可参考 [视频剪辑操作指南](docs/usage/video-editing.md)。
 
+## 功能与界面
+
+![「蓝港日出」短片的 Canvas 工作流：镜头大纲、参考图和关联分镜本](docs/screenshots/canvas-workflow.png)
+
+| 如果你想… | 从这里开始 |
+| --- | --- |
+| 整理创意、提示词与素材 | 创作助手、Chat 或 Canvas 画布 |
+| 拆解镜头、设计机位或制作动画 | 分镜本、导演台或动画制作 |
+| 把素材剪成短片 | 视频剪辑：时间线、字幕、预览与 MP4 导出 |
+| 复用工作流，或接入自己的模型 | 素材库、模板库和模型管理 |
+
+[查看完整功能说明与分镜、剪辑、模型设置截图](docs/FEATURES.md)。本地编辑可直接使用自有素材；云端生成需要自行配置服务商与相应模型。
+
 ## Windows 预览版
 
 在 [GitHub Releases](https://github.com/git-hubaobao/HoodMagic/releases) 下载 `Windows-x64-Online-Setup.exe` 结尾的安装包，并用同页 `SHA256SUMS.txt` 校验。适用于 Windows 10/11 x64，安装时需要访问 GitHub 和 npm（约 260 MB 运行库下载），不需要预装 Node.js、pnpm 或 FFmpeg。该预览版未签名，Windows 可能提示发布者未知。安装程序不会自动启动应用；安装后从开始菜单打开 **HoodMagic Preview**。
