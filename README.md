@@ -2,8 +2,8 @@
   <img src="apps/video-tool/build/icon.png" width="86" height="86" alt="HoodMagic 图标">
 </p>
 <h1 align="center">HoodMagic</h1>
-<p align="center"><strong>从创意草稿到短片时间线</strong></p>
-<p align="center">面向个人创作者的开源 Windows 桌面工作台：写创意、做分镜、在 3D 场景中预演机位，再把素材剪到一起。</p>
+<p align="center"><strong>AI 创作者的专属工作台</strong></p>
+<p align="center">为 AI 短片与视觉创作而做的开源 Windows 桌面应用。从讨论创意、编排提示词和分镜，到 3D 预演与剪辑，都在一个工作台里完成。</p>
 <p align="center">
   <a href="https://github.com/git-hubaobao/HoodMagic/releases"><strong>下载 Windows 预览版</strong></a> ·
   <a href="docs/FEATURES.md">查看完整界面图鉴</a> ·
@@ -11,24 +11,28 @@
   <a href="LICENSE">Apache-2.0</a>
 </p>
 
-[![「蓝港日出」短片的 Canvas 画布：镜头大纲、两张参考图和关联分镜本](docs/screenshots/canvas-workflow.png)](docs/FEATURES.md#工作台)
+## 创作助手｜把想法拆成可执行的镜头
 
-*实际 Windows 预览版截图。示例「蓝港日出」展示了一个由三段本地素材组成的 18 秒短片，配图不是模型输出。*
+[![创作助手正在展示《我有很多创意》项目的三镜头剪辑备忘与声音衔接建议](docs/screenshots/creative-assistant.png)](docs/FEATURES.md#创作助手)
 
-## 可以用它做什么
+*实际会话：围绕《我有很多创意》的三个既定镜头，助手给出画面、运镜、切点和声音衔接建议。参考帧来自该短片项目，不是这次会话生成的。*
 
-1. **整理创意。** 用[创作助手](docs/FEATURES.md#创作助手)管理项目和会话，或在工作台用独立 Chat 写提示词、用 Canvas 摆放大纲和参考图。
-2. **设计每个镜头。** 在[分镜本](docs/FEATURES.md#分镜本)记录画面和运镜；在 [3D 导演台](docs/FEATURES.md#3d-导演台)摆放对象、调整相机并预演运镜。
-3. **剪出短片。** 用[视频剪辑](docs/FEATURES.md#视频剪辑)排列、修剪素材、添加字幕并导出 MP4；用[动画制作](docs/FEATURES.md#动画制作)做片头或动效。素材和工作流也可留在库中复用。
+## 工作台｜提示词、分镜和参考帧放在一起
+
+[![《我有很多创意》的 Canvas：完整制作提示词、三镜头分镜和参考帧](docs/screenshots/canvas-workflow.png)](docs/FEATURES.md#工作台)
+
+- **写完整制作提示词。** 在文本节点里保留镜头时序、角色连续性、运镜、声音和风格约束，不必压成一行。[看长正文编辑界面](docs/screenshots/canvas-text-editor.png)
+- **管理镜头与参考素材。** 用[分镜本](docs/FEATURES.md#分镜本)逐镜记录画面和声音。可以把关联分镜本放进 Canvas，也可以在独立 Chat 里准备媒体提示词。
+- **从预演走到剪辑。** 用 3D 导演台试机位、用动画模块做片头，再把本地素材排到时间线上剪辑。可用模板留住工作流结构。
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/FEATURES.md#3d-导演台"><img src="docs/screenshots/director-studio.png" alt="3D 导演台的场景、摄影机预览与关键帧时间轴"></a><br><strong>3D 导演台</strong> · 摆场景，试机位</td>
-    <td width="50%"><a href="docs/FEATURES.md#视频剪辑"><img src="docs/screenshots/video-editing.png" alt="视频剪辑的素材栏、工程预览和三段素材时间线"></a><br><strong>视频剪辑</strong> · 从素材排到时间线</td>
+    <td width="50%"><a href="docs/FEATURES.md#3d-导演台"><img src="docs/screenshots/director-studio.png" alt="导入短片参考帧的 3D 场景、摄影机预览与时间轴"></a><br><strong>3D 导演台</strong> · 用参考帧试构图与机位</td>
+    <td width="50%"><a href="docs/FEATURES.md#视频剪辑"><img src="docs/screenshots/video-editing.png" alt="工程预览与三段参考帧素材的装配时间线"></a><br><strong>视频剪辑</strong> · 把参考素材排成预演</td>
   </tr>
 </table>
 
-**本地整理和剪辑无需 API Key。** 使用云端文字、图片、视频或音频生成时，再配置支持相应能力的服务商与模型。[查看模型配置界面](docs/FEATURES.md#设置)。
+**本地分镜、画布和剪辑不需要 API Key。** 使用云端生成时，再配置支持相应能力的服务商与模型。[查看模型配置界面](docs/FEATURES.md#设置)。
 
 ## Windows 预览版
 
