@@ -1,21 +1,34 @@
-# HoodMagic
+<p align="center">
+  <img src="apps/video-tool/build/icon.png" width="86" height="86" alt="HoodMagic 图标">
+</p>
+<h1 align="center">HoodMagic</h1>
+<p align="center"><strong>从创意草稿到短片时间线</strong></p>
+<p align="center">面向个人创作者的开源 Windows 桌面工作台：写创意、做分镜、在 3D 场景中预演机位，再把素材剪到一起。</p>
+<p align="center">
+  <a href="https://github.com/git-hubaobao/HoodMagic/releases"><strong>下载 Windows 预览版</strong></a> ·
+  <a href="docs/FEATURES.md">查看完整界面图鉴</a> ·
+  <a href="DEVELOPMENT.md">开发指南</a> ·
+  <a href="LICENSE">Apache-2.0</a>
+</p>
 
-HoodMagic 是一款仍在开发中的 Windows 桌面创作工具，集成创作助手、Chat、Canvas、分镜本、视频剪辑、导演台、动画、素材和模板。生成文字、图片、视频和音频时，需要自行配置对应的服务商与模型。
+[![「蓝港日出」短片的 Canvas 画布：镜头大纲、两张参考图和关联分镜本](docs/screenshots/canvas-workflow.png)](docs/FEATURES.md#工作台)
 
-开发先读 [开发约定](AGENTS.md) 和 [开发说明](DEVELOPMENT.md)。按任务查阅 [当前开发状态](docs/CURRENT_STATE.md)、[界面规范](DESIGN.md)、[原生工具](docs/native-tools/README.md) 或 [开发脚本](scripts/README.md)。上手可参考 [视频剪辑操作指南](docs/usage/video-editing.md)。
+*实际 Windows 预览版截图。示例「蓝港日出」展示了一个由三段本地素材组成的 18 秒短片，配图不是模型输出。*
 
-## 功能与界面
+## 可以用它做什么
 
-![「蓝港日出」短片的 Canvas 工作流：镜头大纲、参考图和关联分镜本](docs/screenshots/canvas-workflow.png)
+1. **整理创意。** 用[创作助手](docs/FEATURES.md#创作助手)管理项目和会话，或在工作台用独立 Chat 写提示词、用 Canvas 摆放大纲和参考图。
+2. **设计每个镜头。** 在[分镜本](docs/FEATURES.md#分镜本)记录画面和运镜；在 [3D 导演台](docs/FEATURES.md#3d-导演台)摆放对象、调整相机并预演运镜。
+3. **剪出短片。** 用[视频剪辑](docs/FEATURES.md#视频剪辑)排列、修剪素材、添加字幕并导出 MP4；用[动画制作](docs/FEATURES.md#动画制作)做片头或动效。素材和工作流也可留在库中复用。
 
-| 如果你想… | 从这里开始 |
-| --- | --- |
-| 整理创意、提示词与素材 | 创作助手、Chat 或 Canvas 画布 |
-| 拆解镜头、设计机位或制作动画 | 分镜本、导演台或动画制作 |
-| 把素材剪成短片 | 视频剪辑：时间线、字幕、预览与 MP4 导出 |
-| 复用工作流，或接入自己的模型 | 素材库、模板库和模型管理 |
+<table>
+  <tr>
+    <td width="50%"><a href="docs/FEATURES.md#3d-导演台"><img src="docs/screenshots/director-studio.png" alt="3D 导演台的场景、摄影机预览与关键帧时间轴"></a><br><strong>3D 导演台</strong> · 摆场景，试机位</td>
+    <td width="50%"><a href="docs/FEATURES.md#视频剪辑"><img src="docs/screenshots/video-editing.png" alt="视频剪辑的素材栏、工程预览和三段素材时间线"></a><br><strong>视频剪辑</strong> · 从素材排到时间线</td>
+  </tr>
+</table>
 
-[查看完整功能说明与分镜、剪辑、模型设置截图](docs/FEATURES.md)。本地编辑可直接使用自有素材；云端生成需要自行配置服务商与相应模型。
+**本地整理和剪辑无需 API Key。** 使用云端文字、图片、视频或音频生成时，再配置支持相应能力的服务商与模型。[查看模型配置界面](docs/FEATURES.md#设置)。
 
 ## Windows 预览版
 
@@ -24,6 +37,8 @@ HoodMagic 是一款仍在开发中的 Windows 桌面创作工具，集成创作�
 这是开发预览，不建议处理不受信任的媒体或唯一一份重要项目。更新前在 Windows 的「已安装的应用」卸载旧预览版；卸载不删除 `%APPDATA%/HoodMagic/` 中的设置和项目。下载失败可参考[上游缓存说明](DEVELOPMENT.md#构建公开-windows-联网预览安装包)。安装完不需要重复下载运行库；云端生成仍需要自行配置模型和联网。
 
 ## 本地开发
+
+改代码前先读 [开发约定](AGENTS.md) 和 [开发说明](DEVELOPMENT.md)。按需查阅 [当前开发状态](docs/CURRENT_STATE.md)、[界面规范](DESIGN.md)、[原生工具](docs/native-tools/README.md)与[开发脚本](scripts/README.md)。
 
 使用 Windows、Node.js 24.11.1 或更新的 24.x，以及 pnpm 10.27.0。
 
