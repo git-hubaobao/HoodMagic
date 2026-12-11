@@ -1,0 +1,11 @@
+.settings-provider-group { position: relative; }
+.settings-provider-group:has(> .settings-provider-order-handle) > button:first-child { padding-left: 26px; }
+.settings-provider-group > .settings-provider-order-handle { position: absolute; left: 0; top: 5px; width: 24px; min-width: 24px; z-index: 1; }
+.settings-provider-sort-row { display: flex; align-items: center; min-width: 0; }
+.settings-provider-sort-row > button:not(.settings-provider-order-handle) { flex: 1; min-width: 0; text-align: left; }
+.settings-provider-sort-row .settings-provider-instance { margin-left: 0; }
+.settings-provider-sidebar .settings-provider-order-handle { flex: 0 0 24px; display: grid; place-items: center; min-height: 28px; padding: 4px; background: transparent; color: var(--text-tertiary); cursor: grab; }
+.settings-provider-sidebar .settings-provider-order-handle:hover, .settings-provider-sidebar .settings-provider-order-handle:focus-visible { background: transparent; color: var(--text-primary); }
+.settings-provider-sidebar .settings-provider-order-handle:active { cursor: grabbing; }
+.settings-provider-sidebar .settings-provider-order-handle:disabled { cursor: default; opacity: .45; }
+.settings-provider-order-hint { margin: 4px 0; color: var(--text-secondary); font-size: var(--font-size-xs); }

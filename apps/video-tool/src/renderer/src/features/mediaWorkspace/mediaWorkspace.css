@@ -1,0 +1,35 @@
+.media-workspace-backdrop {
+  padding: 12px;
+}
+.media-workspace-dialog {
+  position: relative;
+  display: flex;
+  width: min(1120px, calc(100vw - 24px));
+  height: min(880px, calc(100vh - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-composer);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-modal);
+}
+.media-workspace-dialog__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.media-workspace-dialog__accessible-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.media-workspace-dialog .media-window {
+  background: var(--surface-raised);
+}

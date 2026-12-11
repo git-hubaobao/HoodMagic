@@ -1,0 +1,30 @@
+.diagnostics-settings { min-width: 0; }
+.diagnostics-settings .diagnostics-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.diagnostics-settings .toolbar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.diagnostics-settings .toolbar-actions button { min-height: var(--control-height-primary); display: inline-flex; align-items: center; gap: 6px; }
+.diagnostics-settings h3 { font-size: 13px; margin: 12px 0 6px; }
+.diagnostics-status-grid, .diagnostics-metric-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0; gap: 6px 16px; }
+.diagnostics-status-grid > div { display: grid; grid-template-columns: minmax(70px,.6fr) minmax(0,1fr); gap: 8px; padding: 6px 0;border-bottom:0; }
+.diagnostics-settings dt { color: var(--text-secondary); font-size: 12px; }
+.diagnostics-settings dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.diagnostics-settings dd small { display: block; color: var(--text-tertiary); margin-top: 3px; }
+.diagnostics-metric-grid { grid-template-columns: repeat(auto-fit,minmax(115px,1fr)); gap: 6px; }
+.diagnostics-metric-grid > div { padding: 8px 10px;border:0; border-radius: 6px; background: var(--surface-2); }
+.diagnostics-metric-grid dd { font-size: 15px; margin-top: 4px; }
+.diagnostics-note { font-size: 12px; line-height: 1.6; color: var(--text-secondary); overflow-wrap: anywhere; margin: 6px 0; }
+.diagnostics-connections { list-style: none; padding: 0; margin: 6px 0; }
+.diagnostics-connections li { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(65px,.55fr) minmax(100px,1fr) minmax(65px,.55fr); gap: 8px;border-bottom:0; padding: 8px 0; align-items: start; font-size: 12px; overflow-wrap: anywhere; }
+.diagnostics-connections strong { font-weight: 550; }
+.diagnostics-connections span { color: var(--text-secondary); }
+.diagnostics-details {border-top:0; margin-top: 10px; padding-top: 8px; min-width: 0; }
+.diagnostics-details summary { cursor: pointer; font-size: 13px; padding: 5px 0; }
+.diagnostics-details summary:focus-visible {outline:0;background:var(--focus-bg);color:var(--focus-fg);}
+.diagnostics-table-scroll { max-width: 100%; overflow: auto; }
+.diagnostics-latency { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+.diagnostics-latency th, .diagnostics-latency td { text-align: start; padding: 7px 8px;border-bottom:0; overflow-wrap: anywhere; }
+.diagnostics-latency th { font-weight: 500; color: var(--text-secondary); }
+.diagnostics-terminal-runs { padding-inline-start: 18px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 1050px) {
+  .diagnostics-status-grid { grid-template-columns: minmax(0,1fr); }
+  .diagnostics-connections li { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+}

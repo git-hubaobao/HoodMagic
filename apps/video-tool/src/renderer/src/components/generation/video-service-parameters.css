@@ -1,0 +1,56 @@
+.advanced-strip.video-specialized-controls,
+.video-service-parameter-controls,
+.video-vace-controls {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.video-specialized-controls p,
+.video-service-parameter-controls p,
+.video-vace-controls p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.video-specialized-controls label:not(.field),
+.video-service-parameter-controls label:not(.field),
+.video-vace-controls label:not(.field) {
+  display: grid;
+  align-items: start;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 500;
+}
+.video-specialized-controls :is(input:not([type="checkbox"]), select),
+.video-service-parameter-controls :is(input, select),
+.video-vace-controls :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font: inherit;
+}
+.video-specialized-controls input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+}
+.video-specialized-controls button,
+.video-service-parameter-controls button,
+.video-vace-controls button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.video-specialized-controls :is(input, button, select):disabled {
+  opacity: 0.5;
+}

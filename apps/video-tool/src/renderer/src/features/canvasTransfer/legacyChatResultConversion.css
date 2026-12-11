@@ -1,0 +1,31 @@
+.legacy-chat-conversion-menu {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: auto;
+  pointer-events: auto;
+}
+.legacy-chat-conversion-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.legacy-chat-conversion-feedback > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.legacy-chat-conversion-feedback [role="alert"] {
+  color: var(--status-danger);
+}
+.legacy-chat-conversion-feedback > button {
+  flex-shrink: 0;
+  font-size: inherit;
+  white-space: normal;
+}
+.workflow-node-imported-result > .legacy-chat-conversion-feedback {
+  padding: 8px 12px;
+}

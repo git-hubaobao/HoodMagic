@@ -1,0 +1,167 @@
+/* A+B asset surfaces own their geometry; shared Canvas/theme styles are not edited. */
+.canvas-workbench .canvas-reference-picker.canvas-assets-picker {
+  position: absolute;
+  z-index: 50;
+  width: min(380px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: auto;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+}
+.canvas-assets-picker .canvas-reference-picker-header,
+.canvas-assets-picker .canvas-reference-picker-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.canvas-assets-picker .canvas-reference-picker-header > strong {
+  flex: 1;
+  font-size: 14px;
+}
+.canvas-assets-picker .canvas-reference-picker-options {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+}
+.canvas-workbench .canvas-assets-picker .canvas-reference-picker-option {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 80px;
+  height: auto;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  outline: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+}
+.canvas-assets-picker .canvas-reference-picker-option:hover:not(:disabled),
+.canvas-assets-picker .canvas-reference-picker-option[data-active="true"]:not(:disabled) {
+  background: var(--surface-hover);
+}
+.canvas-workbench .canvas-assets-picker .canvas-reference-picker-option[aria-selected="true"] {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+.canvas-assets-picker .canvas-reference-picker-option:disabled {
+  cursor: not-allowed;
+}
+.canvas-assets-picker .canvas-reference-picker-option .canvas-asset-item-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.canvas-assets-picker .canvas-asset-item-copy strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 20px;
+}
+.canvas-assets-picker .canvas-asset-item-copy small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.canvas-workbench .canvas-asset-drawer.canvas-assets-drawer {
+  position: absolute;
+  top: calc(var(--canvas-toolbar-height, 48px) + 12px);
+  right: 12px;
+  left: auto;
+  bottom: 12px;
+  max-height: calc(100% - var(--canvas-toolbar-height, 48px) - 24px);
+  width: min(var(--canvas-asset-drawer-width, 340px), calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-raised);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+  grid-template-rows: none;
+}
+.canvas-workbench
+  .canvas-assets-picker
+  .canvas-reference-picker-option[aria-selected="true"]
+  .canvas-asset-item-copy
+  small {
+  color: var(--selection-fg);
+}
+.canvas-assets-query-error {
+  color: var(--status-danger);
+  font-size: 12px;
+  line-height: 18px;
+  margin: 0;
+}
+.canvas-assets-status {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  margin: 0;
+}
+.canvas-asset-preview-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: min(220px, 32%);
+  overflow: auto;
+}
+.canvas-asset-preview-detail > button {
+  width: 100%;
+  min-height: 32px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 4px 8px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--text-primary);
+}
+.asset-selection-content__details .canvas-asset-preview-detail { max-height: none; overflow: visible; }
+.canvas-asset-preview-detail > img,
+.canvas-asset-preview-detail > video {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+.canvas-asset-preview-detail > audio {
+  width: 100%;
+}
+.canvas-assets-picker > input {
+  background: var(--surface-control);
+  color: var(--text-primary);
+}
+.canvas-assets-picker > input:focus-visible {
+  background: var(--surface-control);
+}

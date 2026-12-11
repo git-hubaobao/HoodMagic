@@ -1,0 +1,88 @@
+.audio-shared-parameter-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  min-width: 0;
+}
+.audio-shared-parameter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+.audio-shared-parameter-field > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.audio-shared-parameter-field .workflow-compact-control {
+  width: 100%;
+  max-width: 100%;
+}
+.audio-shared-parameter-field .workflow-compact-control__trigger {
+  width: 100%;
+  min-height: 32px;
+  font-size: 12px;
+}
+.audio-shared-parameter-field input[type="number"] {
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  font-size: 12px;
+}
+.audio-shared-parameter-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 12px;
+}
+.audio-shared-parameter-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: none;
+}
+.audio-shared-parameter-toggle > span {
+  overflow-wrap: anywhere;
+}
+.audio-compact-control-surface .workflow-compact-control {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.audio-compact-control-surface .workflow-compact-control__trigger,
+.audio-compact-control-surface .workflow-parameter-control__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  gap: 5px;
+  padding: 0 8px;border:0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.audio-compact-control-surface :is(.workflow-compact-control__trigger, .workflow-parameter-control__trigger) > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.audio-compact-control-surface
+  :is(.workflow-compact-control__trigger, .workflow-parameter-control__trigger):hover:not(:disabled) {
+  background: var(--composer-hover-bg);border:0;
+}
+.audio-compact-control-surface
+  :is(.workflow-compact-control__trigger, .workflow-parameter-control__trigger):focus-visible {outline:0;background:var(--focus-bg);color:var(--focus-fg);}

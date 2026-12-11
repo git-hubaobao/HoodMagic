@@ -1,0 +1,75 @@
+/* The Flow root fills the stage; only its viewport child pans and zooms. */
+.canvas-stage[data-node-picking="true"] > .react-flow::after {
+  --canvas-picking-edge-tint: color-mix(in srgb, var(--brand-solid) 24%, transparent);
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 34;
+  box-sizing: border-box;
+  border: 2px solid var(--brand-solid);
+  background:
+    linear-gradient(to bottom, var(--canvas-picking-edge-tint), transparent) top / 100% 48px no-repeat,
+    linear-gradient(to top, var(--canvas-picking-edge-tint), transparent) bottom / 100% 48px no-repeat,
+    linear-gradient(to right, var(--canvas-picking-edge-tint), transparent) left / 48px 100% no-repeat,
+    linear-gradient(to left, var(--canvas-picking-edge-tint), transparent) right / 48px 100% no-repeat;
+  pointer-events: none;
+}
+.canvas-stage[data-node-picking="true"] .react-flow__node {
+  pointer-events: auto !important;
+}
+.canvas-stage[data-node-picking="true"] .react-flow__node,
+.canvas-stage[data-node-picking="true"] .react-flow__node * {
+  cursor: crosshair;
+}
+.canvas-node-picking {
+  position: absolute;
+  z-index: 35;
+  top: calc(var(--canvas-toolbar-height, 48px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.canvas-node-picking__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 4px 8px 4px 14px;
+  border-radius: 12px;
+  color: var(--brand-on-solid);
+  background: var(--brand-solid);
+  pointer-events: auto;
+}
+.canvas-node-picking__bar span {
+  overflow-wrap: anywhere;
+}
+.canvas-node-picking__bar button {
+  min-width: 48px;
+  min-height: 32px;
+  flex: 0 0 auto;
+  background: transparent;
+  color: inherit;
+}
+.canvas-node-picking__error {
+  padding: 6px 12px;
+  background: var(--surface-raised);
+  color: var(--status-danger);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.canvas-node-picking__help {
+  max-width: 560px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}

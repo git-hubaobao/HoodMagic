@@ -1,0 +1,36 @@
+appId: com.hoodmagic.desktop
+productName: HoodMagic
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: ../../tmp/package-resources/creative-runtime
+    to: creative-runtime
+  - from: ../../docs/creative-harness-runtime-LICENSE.txt
+    to: CREATIVE-HARNESS-RUNTIME-LICENSE.txt
+  - from: src/renderer/src/assets/providers/LICENSE.lobe-icons.txt
+    to: LOBE-ICONS-LICENSE.txt
+  - from: build/FFMPEG-NOTICE.txt
+    to: FFMPEG-NOTICE.txt
+  - from: build/icon.ico
+    to: icon.ico
+asar: true
+asarUnpack:
+  - node_modules/@opencode-ai/plugin/**/*
+  - node_modules/@ffmpeg-installer/win32-x64/**/*
+  - node_modules/@img/sharp-win32-x64/**/*
+  - node_modules/@napi-rs/canvas-win32-x64-msvc/**/*
+afterPack: scripts/after-pack.cjs
+win:
+  icon: build/icon.ico
+  signAndEditExecutable: false
+  target:
+    - nsis
+  artifactName: HoodMagic-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

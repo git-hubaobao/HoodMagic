@@ -1,0 +1,55 @@
+.text-asset-preview {
+  align-items: flex-start;
+  background: color-mix(in srgb, var(--surface-raised, #20252f) 92%, #5163a3 8%);
+  color: var(--text-muted, #9ca6ba);
+  display: flex;
+  justify-content: space-between;
+  min-height: 96px;
+  padding: 14px;
+}
+
+.text-asset-format {
+  text-transform: none;
+}
+
+.text-asset-excerpt {
+  color: var(--text-muted, #9ca6ba);
+  display: -webkit-box;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.text-asset-preview-dialog {
+  background: var(--surface-raised, #20252f);
+  border: 0;
+  border-radius: 10px;
+  bottom: 24px;
+  box-shadow: none;
+  color: var(--text-primary, #f3f5f8);
+  left: 50%;
+  max-height: min(70vh, 680px);
+  max-width: min(760px, calc(100vw - 48px));
+  padding: 16px;
+  position: fixed;
+  transform: translateX(-50%);
+  width: 100%;
+  z-index: 40;
+}
+
+.text-asset-preview-dialog > header,
+.text-asset-preview-dialog > footer {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.text-asset-preview-dialog pre {
+  max-height: 48vh;
+  overflow: auto;
+  user-select: text;
+  white-space: pre-wrap;
+}

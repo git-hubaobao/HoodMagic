@@ -1,0 +1,185 @@
+.creative-review-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.creative-review-list .creative-review-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.creative-review-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.creative-review-heading strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.creative-review-count,
+.creative-review-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.creative-review-card .creative-review-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.creative-review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.creative-review-actions > button {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.creative-review-actions > .ghost-button:first-child:not(:only-child) {
+  margin-right: auto;
+}
+
+.creative-review-error {
+  margin: 0;
+  color: var(--status-danger);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.creative-review-backdrop {
+  padding: 20px;
+}
+
+.creative-review-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(720px, calc(100dvh - 40px));
+  min-height: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+.creative-review-dialog-header,
+.creative-review-dialog-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+}
+
+.creative-review-dialog-header h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.creative-review-dialog-header .icon-button {
+  flex: 0 0 auto;
+}
+
+.creative-review-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 16px 8px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.creative-review-dialog-body p {
+  margin: 0 0 12px;
+}
+
+.creative-review-original-actions {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+
+.creative-review-original-actions li > * {
+  display: block;
+}
+
+.creative-review-original-actions span,
+.creative-review-original-actions small {
+  color: var(--text-secondary);
+}
+
+.creative-review-original-actions code {
+  font-size: 12px;
+}
+
+.creative-review-note {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.creative-review-note input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.creative-review-dialog-footer {
+  justify-content: flex-end;
+}
+
+.creative-review-dialog-footer button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  white-space: normal;
+}
+
+/* Compatibility while the owner moves these cards out of the composer dock. */
+.creative-composer-dock > .creative-reconciliation.creative-review-list {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}

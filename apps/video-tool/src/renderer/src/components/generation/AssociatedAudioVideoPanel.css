@@ -1,0 +1,63 @@
+.associated-audio-video {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.associated-audio-video > details {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.associated-audio-video .associated-audio-video__preview {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  max-height: 180px;
+  object-fit: contain;
+  box-sizing: border-box;
+}
+
+.associated-audio-video .generation-message-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.associated-audio-video label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.associated-audio-video input {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 100px;
+  box-sizing: border-box;
+}
+
+.associated-audio-video button.ghost-button {
+  min-height: var(--control-height-compact);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--type-label);
+  line-height: var(--line-label);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Preserve shared ghost tones against Canvas's broad button color rule. */
+.associated-audio-video .ghost-button:where(:not(:hover, :focus-visible, :disabled)) {
+  color: var(--text-secondary);
+}
+
+.associated-audio-video .ghost-button:disabled {
+  color: var(--state-disabled-text);
+}

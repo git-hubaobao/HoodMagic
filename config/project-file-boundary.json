@@ -1,0 +1,12 @@
+{
+  "format": "hoodmagic-project-file-boundary-v1",
+  "projectRoot": ".",
+  "containment": "strict",
+  "temporaryDirectory": "tmp",
+  "worktreeDirectory": ".worktrees",
+  "evidenceDirectory": "output",
+  "releaseDirectory": "apps/video-tool/release",
+  "windowsUnpackedDirectory": "apps/video-tool/release/win-unpacked",
+  "windowsExecutable": "apps/video-tool/release/win-unpacked/HoodMagic.exe",
+  "allowAdditionalWindowsPackages": false
+}

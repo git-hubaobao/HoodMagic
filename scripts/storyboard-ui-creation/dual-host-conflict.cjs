@@ -1,0 +1,37 @@
+'use strict'
+const crypto=require('node:crypto'),path=require('node:path')
+const {stableNativePoint}=require('./native-click-settle.cjs')
+async function runDualHostConflict({driver,config,report,wait,assert}){
+ const ev=driver.evaluate,until=wait||driver.wait,state={coldPreferenceRequests:[]},token=crypto.randomUUID(),channel='hoodmagic:storyboard:applyStoryboardCommand'
+ assert.equal(path.resolve(config.profile).toLowerCase(),path.resolve(report.runtime.profile).toLowerCase())
+ let installed=false
+ const click=async(selector,names)=>{const p=await stableNativePoint(driver,selector,names);await driver.point(p.point.x,p.point.y)}
+ try{
+  const setup=await ev(async token=>{const api=window.videoTool,title='Dual host '+token.slice(0,8),book=await api.createStoryboardBook({commandId:'dual-book-'+token,title}),column=book.columns.find(c=>c.kind==='text'&&c.binding.kind==='prompt'&&c.binding.role==='visual'),cell=book.cells.find(c=>c.columnId===column.columnId);await api.createWorkspaceItem({kind:'canvas',title});const session=await api.getSessionState(),canvas=session.workspaceItems.find(x=>x.title===title&&x.kind==='canvas'),nodes=[];for(let i=0;i<2;i++){const graph=await api.getWorkflowForCanvasItem(canvas.id),receipt=await api.addStoryboardToCanvas({commandId:'dual-ref-'+token+'-'+i,bookId:book.book.bookId,workspaceItemId:canvas.id,expectedGraphRevision:graph.revision,createVideoNodes:false});nodes.push(receipt);await api.saveStoryboardViewPreferences({bookId:book.book.bookId,hostId:'canvas:'+receipt.workflowId+':'+receipt.nodeId,preferences:{columns:[{columnId:column.columnId,width:300,hidden:false},...book.columns.filter(c=>c.columnId!==column.columnId).map(c=>({columnId:c.columnId,width:180,hidden:true}))],rowHeight:'compact',rowHeights:{},search:'',sort:'manual'}})}if(nodes[0].nodeId===nodes[1].nodeId)throw Error('Public API did not create two independent live hosts');const beforeLayout=await api.getWorkflowForCanvasItem(canvas.id);await api.saveWorkflow({expectedRevision:beforeLayout.revision,workflow:{...beforeLayout,nodes:beforeLayout.nodes.map(node=>{const index=nodes.findIndex(n=>n.nodeId===node.id);return index<0?node:{...node,position:{x:40+index*700,y:60}}})}});const arranged=await api.getWorkflowForCanvasItem(canvas.id);for(let i=0;i<nodes.length;i++){const node=arranged.nodes.find(n=>n.id===nodes[i].nodeId);if(node?.position.x!==40+i*700||node?.position.y!==60)throw Error('Guarded Main fixture layout did not persist')}await api.setActiveWorkspaceItem(canvas.id);return {title,canvasId:canvas.id,bookId:book.book.bookId,cellId:cell.cellId,rowId:cell.rowId,columnId:cell.columnId,nodes}},token)
+  state.setup=setup;state.coldPreferenceRequests=setup.nodes.map(n=>({bookId:setup.bookId,hostId:'canvas:'+n.workflowId+':'+n.nodeId}))
+  await driver.main(id=>globalThis.__mediaInAppAudit.electron.BrowserWindow.fromId(id).webContents.reload(),driver.getWindowId())
+  await until(()=>driver.find('.workspace-item-select',[setup.title]),'Dual host fixture native navigation');await driver.click('.workspace-item-select',[setup.title]);await until(()=>driver.find('.react-flow__controls-fitview'),'Dual host Canvas');await driver.click('.react-flow__controls-fitview');await driver.delay(400)
+  const scope=i=>'.react-flow__node[data-id="'+setup.nodes[i].nodeId+'"]',body=i=>scope(i)+' [data-grid-address="'+setup.cellId+'"] textarea'
+  assert.equal(await ev(selector=>document.querySelectorAll(selector).length,'[data-grid-address="'+setup.cellId+'"] textarea'),2,'Two actual same-cell editors must be mounted')
+  await driver.main(({token,channel,bookId,cellId,windowId})=>{const a=globalThis.__mediaInAppAudit,handlers=a.electron.ipcMain._invokeHandlers,original=handlers.get(channel),sender=a.electron.BrowserWindow.fromId(windowId).webContents.id;if(!original||a.dualHostHold)throw Error('Isolated command handler unavailable');const s={token,channel,original,held:false,released:false,calls:[],release:null};a.dualHostHold=s;handlers.set(channel,async(event,value,...extra)=>{if(event.sender.id===sender&&value?.bookId===bookId&&value?.operation?.kind==='setCellValue'&&value.operation.cellId===cellId){s.calls.push(value);if(!s.held){s.held=true;await new Promise(resolve=>{s.release=resolve})}}return original(event,value,...extra)})},{token,channel,bookId:setup.bookId,cellId:setup.cellId,windowId:driver.getWindowId()});installed=true
+  await click(body(0));await driver.key('A',['control']);await driver.paste('Host A retained draft');await driver.key('S',['control'])
+  await until(()=>driver.main(()=>globalThis.__mediaInAppAudit.dualHostHold.held),'First host real write held before storage')
+  await click(body(1));await driver.key('A',['control']);await driver.paste('Host B committed winner');await driver.key('S',['control'])
+  const read=()=>ev(async s=>(await window.videoTool.getStoryboardBook(s.bookId)).cells.find(c=>c.cellId===s.cellId),setup)
+  await until(async()=>{const c=await read();return c.value.text==='Host B committed winner'?c:null},'Second native host committed independently')
+  await driver.main(token=>{const s=globalThis.__mediaInAppAudit.dualHostHold;if(s.token!==token||!s.release)throw Error('Held write identity missing');s.released=true;s.release()},token)
+  await until(()=>ev(selector=>!!document.querySelector(selector+' [role="alert"]'),scope(0)),'Stale first host exposes conflict')
+  assert.equal((await read()).value.text,'Host B committed winner','Stale first host overwrote acknowledged second host')
+  await click(scope(0)+' [role="alert"] summary')
+  const retained=await ev(selector=>document.querySelector(selector+' [role="alert"] textarea')?.value,scope(0));assert(retained?.includes('Host A retained draft'),'Conflicted native edit was not retained')
+  await click(scope(0)+' [role="alert"] button',['核对后重新应用本地编辑','Reapply reviewed local edits'])
+  await until(async()=>{const c=await read();return c.value.text==='Host A retained draft'?c:null},'Explicit native resolution commits retained A edit')
+  await until(()=>ev(selectors=>selectors.every(s=>document.querySelector(s)?.value==='Host A retained draft'),[body(0),body(1)]),'Both live hosts converge on reviewed result')
+  const calls=await driver.main(()=>globalThis.__mediaInAppAudit.dualHostHold.calls)
+  assert(calls.length>=3);assert.notEqual(calls[0].clientId,calls[1].clientId,'Conflict must come from distinct host controllers')
+  const item={id:'edges-dual-live-host-conflict',ux:['UX-26'],status:'Passed',reason:'Two actual same-book Canvas editors submit native conflicting edits; Main guards reject stale A, retained draft remains visible, explicit native reapply converges both hosts.',detail:{setup,calls,capture:await driver.capture('edges-dual-host-resolved')},evidenceClass:'Actual isolated Electron native input; run-local first-IPC delay; production Main/SQLite'};report.observations.push(item);state.cases=[item]
+ }catch(error){const item={id:'edges-dual-live-host-conflict',ux:['UX-26'],status:'Failed',reason:String(error.stack||error)};try{item.capture=await driver.capture('edges-dual-host-failed')}catch{}report.observations.push(item);state.cases=[item];if(config.failFast)throw error}
+ finally{if(installed)await driver.main(token=>{const a=globalThis.__mediaInAppAudit,s=a.dualHostHold;if(!s||s.token!==token)throw Error('Dual hold restoration identity mismatch');if(s.release&&!s.released)s.release();a.electron.ipcMain._invokeHandlers.set(s.channel,s.original);delete a.dualHostHold},token)}
+ return state
+}
+module.exports={runDualHostConflict}

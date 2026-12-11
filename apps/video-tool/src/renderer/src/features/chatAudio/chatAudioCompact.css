@@ -1,0 +1,235 @@
+.chat-audio-workspace .chat-audio-history {
+  padding: 8px 16px;
+}
+.chat-audio-workspace .chat-audio-message-list {
+  max-width: var(--chat-content-max-width, 996px);
+  gap: 24px;
+}
+.generation-message-entry.chat-audio-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.chat-audio-message .chat-audio-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+.chat-audio-message .chat-audio-result {
+  flex: 0 1 440px;
+  width: 440px;
+  max-width: min(480px, 100%);
+  min-width: min(280px, 100%);
+  padding: 0;
+  border-radius: 8px;
+  background: var(--surface-1);
+}
+.chat-audio-message > footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: -2px;
+  padding: 0;
+}
+.chat-audio-message .ghost-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.chat-audio-message .compact-audio-player__actions .ghost-button {
+  width: auto;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.chat-audio-message .chat-audio-unavailable-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 12px 12px 0;
+  font-size: 13px;
+}
+.chat-audio-unavailable-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.chat-audio-message .chat-audio-original-missing,
+.chat-audio-message .chat-audio-pending-output {
+  justify-content: flex-start;
+  min-height: 64px;
+  margin: 0;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.chat-audio-message .chat-audio-run-status {
+  align-self: flex-start;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 18px;
+}
+.chat-audio-partial {
+  color: var(--status-warning);
+  font-size: 12px;
+  line-height: 18px;
+}
+.chat-audio-message-panel {
+  width: 340px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 20px;
+}
+.chat-audio-message-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chat-audio-message-panel pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-audio-workspace .chat-audio-workspace-header {
+  padding: 2px 12px;
+  gap: 8px;
+}
+.chat-audio-composer-dock .chat-audio-writing {
+  position: relative;
+  padding: 0;
+}
+.chat-audio-writing .chat-audio-prompt-label {
+  gap: 4px;
+  margin: 0;
+}
+.chat-audio-writing[data-audio-editor-mode="speech"] .chat-audio-prompt-label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.chat-audio-writing .chat-audio-editor-tools {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  min-height: 0;
+  font-size: 12px;
+}
+.chat-audio-editor-tools .chat-audio-lyrics-count {
+  margin-left: auto;
+}
+.chat-audio-editor-tools .chat-audio-save-indicator {
+  margin-left: auto;
+  font-size: 12px;
+}
+.chat-audio-composer-dock .chat-audio-toolbar {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  padding: 0;
+  gap: 4px;
+  border: 0;
+}
+.chat-audio-toolbar .workflow-compact-control {
+  min-width: 0;
+  max-width: 144px;
+}
+.chat-audio-toolbar .workflow-compact-control__trigger,
+.chat-audio-toolbar .workflow-parameter-control__trigger {
+  height: 32px;
+  min-height: 32px;
+  font-size: 12px;
+}
+.chat-audio-composer-dock .media-composer__identity {
+  flex: 1;
+}
+.chat-audio-composer-dock .media-composer__toolbar {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.chat-audio-composer-dock .media-composer__parameters:empty {
+  display: none;
+}
+.chat-audio-composer-dock .media-composer__submit {
+  grid-column: 2;
+  grid-row: 1;
+}
+.chat-audio-composer-dock .media-composer__identity {
+  grid-column: 1;
+  grid-row: 1;
+}
+.chat-audio-music-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0;
+  gap: 8px;
+  font-size: 12px;
+}
+.chat-audio-music-controls .chat-audio-toggle {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat-audio-music-controls input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  flex: none;
+}
+.workflow-parameter-panel .chat-audio-expanded-parameters {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.chat-audio-composer-dock .chat-audio-status-area {
+  padding: 0 12px;
+}
+.chat-audio-status-area:empty {
+  display: none;
+}
+@media (max-width: 760px) {
+  .chat-audio-workspace .chat-audio-history {
+    padding: 8px;
+  }
+}
+
+.chat-audio-inline-notice {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-audio-writing[data-audio-editor-mode="music"] { display: grid; gap: 8px; }
+.chat-audio-writing[data-audio-editor-mode="music"] .chat-audio-prompt-label > span { color: var(--text-secondary); font-size: 12px; }
+.chat-audio-composer-dock .chat-audio-writing[data-audio-editor-mode="music"] .chat-audio-prompt-label textarea,
+.chat-audio-composer-dock .chat-audio-writing[data-audio-editor-mode="music"] .chat-audio-prompt-label textarea:is(:hover, :focus, :focus-visible, :active) { background: var(--surface-control); border-radius: 8px; padding: 8px 10px; transition: none; }
+.music-dormant-description { font-size: 12px; color: var(--text-secondary); }
+.music-dormant-description summary { cursor: pointer; min-height: 28px; display: list-item; }

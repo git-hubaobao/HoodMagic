@@ -1,0 +1,146 @@
+.creative-turn-activity.creative-execution-activity > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  list-style: none;
+  border-radius: 6px;
+}
+.creative-turn-activity.creative-execution-activity > summary::-webkit-details-marker {
+  display: none;
+}
+.creative-execution-activity > summary:hover {
+  background: var(--surface-hover);
+}
+.creative-execution-activity > summary:focus-visible,
+.creative-execution-activity .creative-execution-receipts > summary:focus-visible,
+.creative-execution-activity .creative-execution-earlier > summary:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 3px;
+}
+.creative-execution-activity .creative-execution-indicator {
+  flex: 0 0 16px;
+  margin-top: 2px;
+}
+.creative-execution-activity[data-execution-dynamic="true"] > summary > .creative-execution-indicator {
+  animation: creative-execution-turn 1.2s linear infinite;
+}
+.creative-execution-activity[data-execution-phase="reconciliation_required"] > summary,
+.creative-execution-activity[data-execution-phase="interrupted"] > summary {
+  color: var(--status-warning);
+}
+.creative-execution-activity[data-execution-phase="failed"] > summary,
+.creative-execution-activity[data-execution-phase="failed_before_submit"] > summary {
+  color: var(--status-danger);
+}
+.creative-execution-current {
+  flex: 1;
+  min-width: 0;
+}
+.creative-execution-activity .creative-turn-activity-title {
+  color: inherit;
+}
+.creative-execution-activity .creative-turn-activity-count {
+  flex: 0 0 auto;
+  margin-left: 0;
+}
+.creative-execution-attention {
+  flex: 0 0 auto;
+  min-height: 32px;
+  max-width: 36%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.creative-turn-review {
+  min-width: 0;
+  margin: 12px 0;
+  scroll-margin-block: 12px;
+}
+.creative-execution-activity .creative-turn-activity-latest {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.creative-execution-chevron {
+  flex: 0 0 14px;
+  margin-top: 3px;
+}
+.creative-execution-activity[open] > summary > .creative-execution-chevron {
+  transform: rotate(90deg);
+}
+.creative-execution-activity .creative-turn-activity-details {
+  padding-left: 24px;
+}
+.creative-execution-activity .creative-execution-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.creative-execution-step {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.creative-execution-step-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+}
+.creative-execution-step-state {
+  color: var(--text-tertiary);
+}
+.creative-execution-step[data-step-state="failed"] .creative-execution-step-state,
+.creative-execution-step[data-step-state="failed_before_submit"] .creative-execution-step-state,
+.creative-execution-error {
+  color: var(--status-danger);
+}
+.creative-execution-step[data-step-state="interrupted"] .creative-execution-step-state,
+.creative-execution-step[data-step-state="reconciliation_required"] .creative-execution-step-state {
+  color: var(--status-warning);
+}
+.creative-execution-activity .creative-execution-step-detail,
+.creative-execution-activity .creative-execution-step-result,
+.creative-execution-activity .creative-execution-error {
+  margin: 4px 0;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.creative-execution-step-detail {
+  color: var(--text-tertiary);
+}
+.creative-execution-step-result {
+  color: var(--text-secondary);
+}
+.creative-execution-activity .creative-execution-receipts > summary,
+.creative-execution-activity .creative-execution-earlier > summary {
+  cursor: pointer;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 6px 0;
+  color: var(--text-tertiary);
+}
+.creative-execution-receipts > .creative-activity {
+  padding: 6px 0 6px 12px;
+}
+.creative-execution-activity .creative-activity > summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+@keyframes creative-execution-turn {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .creative-execution-activity[data-execution-dynamic="true"] > summary > .creative-execution-indicator {
+    animation: none;
+  }
+}
+@media (max-width: 440px) {
+  .creative-execution-activity .creative-turn-activity-count {
+    max-width: 25%;
+    overflow-wrap: anywhere;
+  }
+}

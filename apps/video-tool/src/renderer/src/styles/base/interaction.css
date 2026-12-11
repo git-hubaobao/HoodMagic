@@ -1,0 +1,57 @@
+html { background: var(--surface-app); }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+button, input, textarea, .select-menu-button { letter-spacing: 0; touch-action: manipulation; }
+
+/* Content surfaces keep their fill. Compact controls own local keyboard feedback. */
+:is(button, a, summary, [tabindex]):focus-visible { outline: none; }
+:where(.icon-button, .secondary-button, .ghost-button, .link-button, .nav-button,
+  .settings-nav button, .workspace-item-select, .workspace-folder-disclosure,
+  .workspace-tree-add, .workspace-kind-card, .topbar-settings-button)
+  :is(svg) { color: currentColor; }
+:where(.icon-button, .secondary-button, .ghost-button, .link-button, .topbar-settings-button,
+  .workspace-folder-disclosure, .workspace-tree-add):not([data-focus-surface="content"]):focus-visible {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+:is(.nav-button, .settings-nav button, .workspace-item-select, .workspace-kind-card):focus-visible {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+:is(.nav-button, .settings-nav button, .workspace-item-select, .workspace-kind-card)
+  :is(span, strong) { border-radius: 4px; }
+:is(.nav-button, .settings-nav button, .workspace-item-select, .workspace-kind-card)
+  :is(svg) { color: currentColor; }
+:is(.nav-button, .settings-nav button, .workspace-item-select, .workspace-kind-card):is([aria-pressed="true"], [aria-current="page"], [data-selected="true"]):focus-visible {
+  background: var(--selection-hover-bg);
+  color: var(--selection-fg);
+}
+:is(.nav-button, .settings-nav button, .workspace-item-select, .workspace-kind-card):is([aria-pressed="true"], [aria-current="page"], [data-selected="true"]):focus-visible > :is(span, strong),
+.workspace-item-select:focus-visible .workspace-item-title {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+button:is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"]):focus-visible > .selection-label {
+  border-radius: 4px;
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+:is(input, textarea, [contenteditable="true"]):focus { outline: none; }
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, [contenteditable="true"]) {
+  caret-color: var(--text-primary);
+}
+.field:focus-within > span, .field:focus-within > label,
+.text-input-label:focus-within > .text-input-label__text {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:is(button, summary) > svg { color: currentColor; }
+/* An error never replaces a text field's fill or the surrounding content surface. */
+:is([aria-invalid="true"], .is-error):not(input, textarea, [contenteditable="true"]) {
+  color: var(--status-danger);
+}
+@media (forced-colors: active) {
+  :is(button, a, summary, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

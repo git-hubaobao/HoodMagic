@@ -1,0 +1,31 @@
+import type { WorkspaceItem } from '@hoodmagic/storage'
+import type { CreativeProject, CreativeSnapshot, CreativeTask } from '../../../../shared/creative/contracts'
+
+export function workbenchProjectMembership(snapshot: CreativeSnapshot | undefined, workspaceItemId: string | undefined): CreativeTask | undefined {
+  const matches = snapshot?.tasks.filter(task => task.value.phase === 'committed' && task.value.workspaceItemId === workspaceItemId) ?? []
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+/** The same active project order as the Creative Assistant tree. */
+export function workbenchClassificationProjects(snapshot: CreativeSnapshot | undefined): readonly CreativeProject[] {
+  return (snapshot?.projects ?? []).filter(project => project.value.lifecycle === 'active')
+}
+
+/** Join the native list by visible task ID, never by title, folder or workflow owner. */
+export function groupWorkbenchProjectItems(items: readonly WorkspaceItem[], snapshot: CreativeSnapshot | undefined) {
+  const projects = workbenchClassificationProjects(snapshot).map(project => ({ project, items: [] as WorkspaceItem[] }))
+  const byProject = new Map(projects.map(group => [group.project.id, group.items]))
+  const memberships = new Map<string, CreativeTask | null>()
+  const independent: WorkspaceItem[] = [], unresolved: WorkspaceItem[] = []
+  for (const task of snapshot?.tasks ?? []) {
+    const id = task.value.workspaceItemId
+    memberships.set(id, memberships.has(id) || task.value.phase !== 'committed' ? null : task)
+  }
+  for (const item of [...items].sort((a, b) => a.sortOrder - b.sortOrder)) {
+    const membership = memberships.get(item.id)
+    if (!snapshot || (membership !== undefined && (!membership || membership.value.taskKind !== item.kind))) unresolved.push(item)
+    else if (!membership?.projectId) independent.push(item)
+    else (byProject.get(membership.projectId) ?? unresolved).push(item)
+  }
+  return { projects, independent, unresolved, memberships }
+}

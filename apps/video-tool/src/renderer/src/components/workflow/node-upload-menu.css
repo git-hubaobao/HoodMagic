@@ -1,0 +1,153 @@
+.popover-surface.node-upload-menu {
+  box-sizing: border-box;
+  width: 240px;
+  padding: 6px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.popover-surface.node-upload-menu--fields {
+  width: 280px;
+}
+.node-upload-menu__field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.node-upload-menu__field > label {
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.node-upload-menu__field .form-select {
+  min-width: 0;
+}
+.node-upload-menu__field .select-menu-button {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.node-upload-menu__action,
+.node-upload-menu__attachments-trigger {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  outline: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+.node-upload-menu__action > svg,
+.node-upload-menu__attachments-trigger > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: currentColor;
+}
+.node-upload-menu__action > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-upload-menu__action:hover:not(:disabled),
+.node-upload-menu__attachments-trigger:hover {
+  background: var(--surface-hover);
+}
+.node-upload-menu__action:focus-visible:not(:disabled),
+.node-upload-menu__attachments-trigger:focus-visible {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+.node-upload-menu__action:disabled {
+  background: transparent;
+  color: var(--text-disabled, var(--text-tertiary));
+  cursor: not-allowed;
+}
+.node-upload-menu__attachments-trigger::marker {
+  content: "";
+}
+.node-upload-menu__attachments-trigger::-webkit-details-marker {
+  display: none;
+}
+.node-upload-menu details > :not(summary) {
+  margin-top: 2px;
+}
+.node-upload-menu__file-input {
+  display: none;
+}
+.node-upload-menu__error {
+  margin: 0;
+  color: var(--status-danger);
+  font-size: 12px;
+  line-height: 18px;
+}
+.node-upload-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  outline: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.node-upload-trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.node-upload-trigger:focus-visible {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+.node-upload-trigger:disabled {
+  background: transparent;
+  color: var(--text-disabled, var(--text-tertiary));
+  cursor: not-allowed;
+}
+.node-upload-trigger[data-upload-variant="icon-only"] {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  gap: 0;
+}
+.node-upload-menu details {
+  font-size: 12px;
+  line-height: 18px;
+}
+.node-upload-menu__web-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-control);
+  color: var(--text-primary);
+  font: inherit;
+}

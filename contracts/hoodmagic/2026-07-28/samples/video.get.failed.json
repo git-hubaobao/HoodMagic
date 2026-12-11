@@ -1,0 +1,14 @@
+{
+  "code": "success",
+  "data": {
+    "task_id": "<TASK_ID_1>",
+    "status": "FAILURE",
+    "fail_reason": "task failed",
+    "data": {
+      "error": {
+        "code": "OutputVideoSensitiveContentDetected",
+        "message": "The request failed because the output video may contain sensitive information."
+      }
+    }
+  }
+}

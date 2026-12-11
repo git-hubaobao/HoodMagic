@@ -1,0 +1,57 @@
+.modal-surface-backdrop.canvas-transfer-backdrop { padding: 16px; }
+.modal-surface-backdrop > .canvas-transfer-dialog {
+  width: min(500px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  gap: 16px;
+  border: 0;
+  outline: 0;
+  border-radius: 16px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+}
+.canvas-transfer-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.canvas-transfer-dialog__header h2 { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
+.canvas-transfer-dialog__form { display: flex; flex-direction: column; min-height: 0; gap: 16px; }
+.canvas-transfer-dialog__body { display: flex; flex-direction: column; min-height: 0; overflow: auto; gap: 16px; overscroll-behavior: contain; }
+.canvas-transfer-dialog p, .canvas-transfer-notice p { margin: 0; overflow-wrap: anywhere; }
+.canvas-transfer-source { display: flex; align-items: center; gap: 12px; }
+.canvas-transfer-source__media { width: 52px; height: 52px; display: grid; place-items: center; flex: none; border-radius: 8px; background: var(--surface-control); color: var(--text-secondary); overflow: hidden; }
+.canvas-transfer-source__media img { width: 100%; height: 100%; object-fit: contain; }
+.canvas-transfer-source__summary { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.canvas-transfer-source__summary strong { font-weight: 600; overflow-wrap: anywhere; }
+.canvas-transfer-source__summary span, .canvas-transfer-empty, .canvas-transfer-pending { color: var(--text-secondary); }
+.canvas-transfer-field { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+.canvas-transfer-field :is(input, .select-menu-button) { width: 100%; min-width: 0; min-height: 36px; font-size: 13px; line-height: 20px; border: 0; outline: 0; border-radius: 8px; }
+.canvas-transfer-field input { padding: 8px 10px; color: var(--text-primary); background: var(--surface-control); }
+.canvas-transfer-field .select-menu-button { justify-content: space-between; }
+.canvas-transfer-new { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.canvas-transfer-dialog__actions, .canvas-transfer-notice__actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.canvas-transfer-dialog__actions :is(.primary-button, .secondary-button) { min-height: 36px; }
+.canvas-transfer-feedback { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.canvas-transfer-feedback [role="alert"], .canvas-transfer-error { color: var(--status-danger); }
+.canvas-transfer-notice {
+  position: fixed;
+  z-index: 2400;
+  top: 72px;
+  right: 24px;
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  font-size: 13px;
+  line-height: 20px;
+}
+@media (max-width: 600px) { .canvas-transfer-notice { right: 16px; } }

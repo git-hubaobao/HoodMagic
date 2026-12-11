@@ -1,0 +1,23 @@
+{
+  "code": "success",
+  "data": {
+    "task_id": "<TASK_ID_1>",
+    "status": "SUCCESS",
+    "progress": "100%",
+    "data": {
+      "model": "doubao-seedance-2-0-260128",
+      "ratio": "9:16",
+      "duration": 8,
+      "resolution": "480p",
+      "generate_audio": true,
+      "framespersecond": 24,
+      "content": {
+        "video_url": "https://media.example.test/video/<TASK_ID_1>.mp4"
+      },
+      "usage": {
+        "total_tokens": 80770,
+        "completion_tokens": 80770
+      }
+    }
+  }
+}

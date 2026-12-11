@@ -1,0 +1,60 @@
+.creative-composer {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: calc(100% - 48px);
+  max-width: 800px;
+  min-width: 0;
+  margin: 12px auto 24px;
+}
+
+.creative-composer .creative-composer-model {
+  max-width: min(260px, 50cqw);
+}
+
+/* References keep their own scroll range so long labels and many current-work
+   objects cannot push the prompt, model or primary action below the window. */
+.creative-composer .creative-context-chips {
+  max-height: 104px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.creative-composer-submit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.creative-composer .creative-composer-error {
+  padding: 0 12px 12px;
+}
+
+.creative-composer-status {
+  display: block;
+  padding: 0 12px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .creative-composer {
+    width: calc(100% - 24px);
+    margin-bottom: 12px;
+  }
+}
+.creative-composer-project { min-width: 0; max-width: 28%; }
+
+@media (max-height: 600px) {
+  .creative-composer .creative-context-chips {
+    max-height: 64px;
+  }
+  .creative-composer-dock:has(> :is(.creative-pending-shortcut, .creative-input-queue)) .media-composer__textarea {
+    max-height: 72px;
+  }
+  .creative-composer-dock:has(> :is(.creative-pending-shortcut, .creative-input-queue)) > .creative-composer {
+    margin-block: 8px;
+  }
+}

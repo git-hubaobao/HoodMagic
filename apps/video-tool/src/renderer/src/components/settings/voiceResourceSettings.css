@@ -1,0 +1,107 @@
+.voice-resource-settings {
+  display: grid;
+  width: 100%;
+  max-width: 480px;
+  min-width: 0;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 16px;
+  border-radius: var(--radius-popover);
+  background: var(--surface-app);
+  box-sizing: border-box;
+}
+.voice-resource-settings h3,
+.voice-resource-settings p {
+  margin: 0;
+}
+.voice-resource-settings header {
+  display: grid;
+  gap: 6px;
+}
+.voice-resource-settings .voice-resource-heading h3 {
+  font-size: var(--type-section-title);
+  line-height: var(--line-section-title);
+  font-weight: 600;
+}
+.voice-resource-settings .voice-resource-group {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.voice-resource-settings .voice-resource-group h4 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.voice-resource-settings .voice-resource-create {
+  margin-top: 4px;
+}
+.voice-resource-settings p {
+  color: var(--text-secondary, #b9b9b9);
+  line-height: 1.6;
+  font-size: 12px;
+}
+.voice-resource-settings .settings-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.voice-resource-settings label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.voice-resource-settings .settings-field-row > p {
+  flex-basis: 100%;
+}
+.voice-resource-settings .voice-resource-list {
+  width: 100%;
+  max-width: 360px;
+  max-height: 320px;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-right: 8px;
+  box-sizing: border-box;
+}
+.voice-resource-settings .voice-resource-list .settings-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 12px;
+  align-items: center;
+  min-height: 36px;border-bottom:0;
+  padding: 2px 0;
+  box-sizing: border-box;
+}
+.voice-resource-settings .voice-resource-list span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.voice-resource-settings button {
+  flex-shrink: 0;
+}
+.voice-resource-settings .voice-resource-auxiliary {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.voice-resource-settings .voice-resource-delete-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.voice-clone-form { display: grid; gap: 8px; min-width: 0; }
+.voice-clone-form input:not([type="checkbox"]), .voice-clone-form textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.voice-clone-form label:has(input[type="checkbox"]) { display: flex; align-items: flex-start; gap: 8px; }
+.voice-clone-form input[type="checkbox"] { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 3px; }
+.voice-resource-settings audio {
+  width: 100%;
+  max-width: 360px;
+}

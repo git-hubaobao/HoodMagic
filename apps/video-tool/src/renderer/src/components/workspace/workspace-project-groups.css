@@ -1,0 +1,32 @@
+.workspace-folder-label.workspace-project-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.workspace-project-label > svg { flex: none; color: var(--text-secondary); }
+/* Keep the child label to the right of the parent's folder icon and label. */
+.workspace-project-children {
+  margin-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--surface-hover);
+}
+
+.workspace-project-children[hidden] { display: none; }
+
+.workspace-project-empty,
+.workspace-project-status {
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+}
+
+.workspace-project-empty { padding: var(--space-1) var(--space-2); }
+.workspace-project-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
+.workspace-project-move p { margin: 0; overflow-wrap: anywhere; }
+.workspace-project-move-summary { color: var(--text-secondary); }
+
+.workspace-project-section {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+}

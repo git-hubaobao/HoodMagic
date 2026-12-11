@@ -1,0 +1,541 @@
+.video-annotation-stage {
+  position: relative;
+  height: min(48vh, 470px);
+  flex: 1 1 280px;
+}
+.video-annotation-stage > video {
+  position: absolute;
+  inset: 0;
+}
+.video-annotation-frame {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  height: 100%;
+  width: auto;
+}
+.video-annotation-frame > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.video-annotation-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.video-annotation-canvas[data-tool="text"] {
+  cursor: text;
+}
+.video-annotation-canvas[data-tool="select"] {
+  cursor: default;
+}
+.video-annotation-text-edit {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  background: var(--media-control-bg, #202020d9);
+  border-radius: 3px;
+  z-index: 1;
+}
+.video-annotation-text-edit textarea[data-focus-surface="content"],
+.video-annotation-text-edit textarea[data-focus-surface="content"]:is(:hover, :focus, :focus-visible) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: var(--text-available-height);
+  padding: 0;
+  line-height: 1.25;
+  caret-color: var(--media-control-fg, white);
+  overflow: auto;
+  scrollbar-width: none;
+  font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  resize: none;
+}
+.video-annotation-text-edit textarea::placeholder {
+  color: var(--media-control-fg, white);
+  opacity: 0.85;
+}
+.video-annotation-text-edit button {
+  position: absolute;
+  bottom: var(--text-actions-bottom, calc(100% + 4px));
+  top: var(--text-actions-top, auto);
+  right: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--media-control-fg);
+  background: var(--media-control-bg);
+  border: 0;
+  border-radius: 6px;
+}
+.video-annotation-timebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px 0;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  min-width: 0;
+  font-size: 12px;
+}
+.video-advanced-editor input[type="range"] {
+  accent-color: var(--brand-solid);
+  min-height: 0;
+  height: 24px;
+  padding: 0;
+}
+.video-annotation-timebar > button,
+.video-annotation-timebar output {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.video-annotation-keyframes {
+  display: flex;
+  gap: 5px;
+  max-width: 32%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-tertiary) transparent;
+}
+.video-annotation-keyframes:empty {
+  display: none;
+}
+.video-annotation-keyframes button {
+  flex-shrink: 0;
+}
+.video-annotation-timebar input[type="range"] {
+  flex: 1;
+  min-width: 80px;
+}
+.video-annotation-timebar button {
+  color: var(--text-primary);
+  background: var(--surface-raised, #282828);
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.video-advanced-editor [aria-pressed="true"] {
+  outline: 0;
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+.video-annotation-options {
+  position: relative;
+  font-size: 12px;
+}
+.video-annotation-options summary {
+  cursor: pointer;
+  padding: 6px;
+}
+.video-annotation-options > div {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  gap: 10px;
+  width: 230px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--surface-1, #242424);
+  border: 0;
+  box-shadow: 0 8px 32px #0005;
+}
+.video-annotation-options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.video-annotation-options input {
+  max-width: 115px;
+}
+.video-advanced-editor__dock textarea[data-focus-surface="content"],
+.video-advanced-editor__dock textarea[data-focus-surface="content"]:is(:hover, :focus, :focus-visible),
+.video-advanced-editor__dock:focus-within textarea[data-focus-surface="content"] {
+  background: transparent;
+  color: var(--text-primary);
+  border: 0;
+  outline: 0;
+}
+.video-advanced-editor__prompt-field {
+  flex: 1;
+  min-width: 160px;
+  background: transparent;
+}
+.video-advanced-editor__prompt-field textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.video-advanced-editor__format-field {
+  margin-left: auto;
+  min-width: 0;
+}
+.video-advanced-editor__field-issue,
+.video-advanced-editor__generate-reason {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  background: transparent;
+}
+.video-advanced-editor__field-issue[data-severity="error"] {
+  color: var(--status-danger);
+}
+.video-advanced-editor__references:empty {
+  display: none;
+}
+.video-advanced-editor__references:not(:empty) {
+  flex-basis: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.video-advanced-editor__references button {
+  flex-shrink: 0;
+}
+.video-advanced-editor__dock,
+.video-advanced-editor__dock:focus-within {
+  position: relative;
+  background: transparent;
+}
+.video-advanced-editor__format select {
+  width: auto;
+  min-width: 70px;
+  max-width: 150px;
+}
+.video-advanced-editor__reference-picker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  width: min(330px, 100%);
+  max-height: min(300px, 55vh);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-raised, #242424);
+  box-shadow: 0 8px 32px #0006;
+  font-size: 12px;
+}
+.video-advanced-editor__reference-heading,
+.video-advanced-editor__reference-imports {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.video-advanced-editor__reference-imports button {
+  flex: 1;
+}
+.video-advanced-editor__reference-picker button,
+.video-advanced-editor__reference-picker select,
+.video-advanced-editor__reference-picker input {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-1, #191919);
+  color: var(--text-primary);
+  font: inherit;
+}
+.video-advanced-editor__reference-heading button {
+  padding: 0 7px;
+  border: 0;
+  font-size: 20px;
+  background: transparent;
+}
+.video-advanced-editor__attachments summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.video-advanced-editor__attachments > div {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+}
+@media (max-height: 560px) {
+  .video-advanced-editor {
+    padding: 8px;
+  }
+  .video-advanced-editor header {
+    padding-block: 6px;
+  }
+  .video-annotation-stage {
+    min-height: 80px;
+    flex-basis: 100px;
+  }
+  .video-advanced-editor__dock {
+    margin-bottom: 10px;
+    padding: 8px;
+  }
+  .video-advanced-editor__dock textarea {
+    min-height: 44px;
+  }
+}
+@media (max-width: 650px) {
+  .video-advanced-editor {
+    padding: 8px;
+  }
+  .video-advanced-editor__tools {
+    gap: 4px;
+    padding: 8px 12px;
+  }
+  .video-advanced-editor__dock {
+    margin: 0 12px 12px;
+    gap: 8px;
+  }
+  .video-advanced-editor__actions button {
+    padding: 8px 12px;
+  }
+  .video-annotation-timebar {
+    padding-inline: 12px;
+  }
+}
+
+.video-advanced-editor--annotations .video-advanced-editor__dock {
+  align-items: flex-end;
+}
+.video-annotation-description {
+  flex: 1;
+  min-width: 180px;
+}
+.video-annotation-description__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+.video-annotation-description__heading button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 0;
+}
+.video-annotation-description textarea {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  max-height: 130px;
+  box-sizing: border-box;
+  padding: 4px 0;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+}
+.video-annotation-discard {
+  position: absolute;
+  inset: auto 20px 20px;
+  z-index: 5;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 8px 32px #0005;
+}
+.video-annotation-discard p {
+  margin: 0 0 12px;
+}
+.video-annotation-discard button {
+  margin-right: 8px;
+}
+.video-advanced-editor--annotations .video-advanced-editor__window > [role="alert"],
+.video-advanced-editor--annotations .video-advanced-editor__window > output {
+  margin: 0;
+  padding: 6px 20px;
+  flex-shrink: 0;
+}
+@media (max-width: 650px) {
+  .video-advanced-editor--annotations .video-advanced-editor__dock {
+    flex-wrap: wrap;
+  }
+  .video-advanced-editor--annotations .video-advanced-editor__actions {
+    margin-left: auto;
+  }
+  .video-advanced-editor--annotations .video-annotation-keyframes {
+    max-width: 27%;
+  }
+}
+
+.video-annotation-thumbnail {
+  display: block;
+  width: 56px;
+  height: 36px;
+  flex: 0 0 56px;
+  border-radius: 4px;
+  background: var(--media-canvas-bg, #080808);
+}
+
+.video-annotation-text-anchor {
+  position: absolute;
+  width: 2px;
+  background: var(--media-control-fg, white);
+  box-shadow: 0 0 0 1px var(--media-control-bg, #202020);
+  pointer-events: none;
+}
+
+/* Video edit owns this contain stage. Extension and all other composers keep their geometry. */
+.video-advanced-editor--annotations .video-advanced-editor__window {
+  min-width: 0;
+  overflow: hidden;
+}
+.video-advanced-editor--annotations .video-annotation-stage {
+  position: relative;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 64px;
+  min-width: 0;
+  margin: 0 16px;
+  background: var(--media-canvas-bg, #080808);
+}
+.video-advanced-editor--annotations .video-annotation-stage > video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+.video-advanced-editor--annotations .video-annotation-timebar {
+  padding: 6px 16px 0;
+  gap: 6px;
+}
+.video-advanced-editor--annotations .video-annotation-timebar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+}
+.video-advanced-editor--annotations .video-advanced-editor__tools {
+  padding: 6px 16px 8px;
+  gap: 4px;
+}
+.video-advanced-editor--annotations .video-advanced-editor__tools button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
+  background: transparent;
+}
+.video-advanced-editor--annotations .video-advanced-editor__tools button[aria-pressed="true"] {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+.video-annotation-style-tools,
+.video-annotation-palette,
+.video-annotation-working-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.video-annotation-style-tools {
+  gap: 8px;
+}
+.video-annotation-palette {
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-control);
+}
+.video-advanced-editor--annotations .video-annotation-palette button {
+  min-width: 32px;
+  padding: 4px;
+}
+.video-annotation-palette button > span {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.video-annotation-working-actions {
+  margin-left: auto;
+}
+.video-advanced-editor--annotations .video-annotation-working-actions button {
+  padding-inline: 8px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  font-size: 14px;
+}
+.video-advanced-editor--annotations .video-annotation-options summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  color: var(--text-secondary);
+}
+.video-advanced-editor__session {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0 16px 16px;
+}
+.video-advanced-editor--annotations .video-annotation-working-notice {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 16px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.video-annotation-working-notice > p {
+  margin: 0 0 4px;
+}
+.video-annotation-working-notice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.video-annotation-working-notice button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  background: var(--surface-control);
+  font: inherit;
+}
+@media (max-width: 650px), (max-height: 560px) {
+  .video-advanced-editor--annotations .video-annotation-stage {
+    margin-inline: 8px;
+  }
+  .video-advanced-editor--annotations .video-annotation-timebar,
+  .video-advanced-editor--annotations .video-advanced-editor__tools {
+    padding-inline: 8px;
+  }
+  .video-advanced-editor__session {
+    margin: 0 8px 8px;
+  }
+}

@@ -1,0 +1,62 @@
+export const libraryCopy = {
+  zh: {
+    thumbnailLoading: '预览加载中', unsupportedPreview: '暂不支持缩略预览', originalUnreadable: '原件暂时无法读取，请重新检查', previewAvailable: '预览不可用，原件可用', previewUnverified: '预览不可用，原件待核实', remoteUnavailable: '远端暂时无法访问，请重试',
+    previewSizeLimit: '原件超过预览缓存上限（图片 64 MiB，视频与音频 256 MiB），请导出原件后打开。', previewContentMismatch: '云端内容与登记的原件不符，已停止预览。请检查原链接或重新导入。',
+    localReadFailed: '本地目录加载失败，原件未被修改。', cloudReadFailed: '云端登记目录加载失败。', backgroundReadFailed: '后台列表刷新失败；当前内容保留。', connectionReadFailed: '存储连接状态读取失败，状态尚未确认。', importStatusFailed: '导入任务状态刷新失败，任务结果尚未确认。',
+    local: '本地', cloud: '云端', portrait: '人像素材', addPortrait: '加入人像分类', removePortrait: '移出人像分类', title: '素材库', all: '全部', text: '文本', image: '图片', video: '视频', other: '其他', audio: '音频', file: '文件',
+    folders: '文件夹', unfiled: '未分类', trash: '回收站', search: '搜索名称', knownSearch: '搜索当前连接内已登记的素材，不扫描整个存储桶', localSearch: '搜索本地素材库；选中文件夹时包含子文件夹',
+    import: '导入原件', upload: '上传副本', newText: '新建文本', newFolder: '新建文件夹', rename: '重命名', move: '移动', remove: '移入回收站', restore: '恢复', export: '导出原件', copy: '复制正文', copyLink: '复制链接', editCopy: '编辑副本',
+    refresh: '刷新', retry: '重试', retryRemaining: '重试未完成项', cancel: '取消', close: '关闭', save: '保存', create: '创建', keep: '继续编辑', discard: '放弃修改', confirm: '确认',
+    root: '根目录', select: '选择', selected: '已选择', clearSelection: '取消选择', selectPage: '选择当前页', more: '加载更多', allLoaded: '已显示全部', items: '项', name: '名称', content: '正文', format: '格式', plain: '纯文本', markdown: 'Markdown',
+    emptyTitle: '这里还没有素材', emptyHint: '导入文件、拖入原件，或新建一份文本。原文件不会被移动。', noMatches: '没有匹配的素材', clearFilters: '清除筛选', trashEmpty: '回收站为空', readFailed: '素材暂时无法读取。原件没有被清空。',
+    noConnection: '尚未配置云端存储', configure: '配置存储', cloudHint: '云端只展示已登记的对象；上传前会确认公开访问范围。', archived: '已归档', disabled: '未启用', connection: '存储连接',
+    available: '原件可用', missing: '原件缺失', remote: '云端原件', unknown: '待核实', preview: '预览', previewFailed: '无法打开原件预览，请重试。', downloadOnly: '此格式暂不支持预览。可导出原件后用合适的软件打开。', remoteWarning: '复制链接指向云端原件。', missingWarning: 'Main 已确认原件缺失。目录与来源记录仍保留。',
+    preparing: '准备中', uploading: '上传中', registering: '登记中', queued: '等待中', succeeded: '已完成', failed: '失败', cancelled: '已取消', not_started: '未开始', running: '进行中', completed: '全部完成', partial: '部分完成', interrupted: '已中断', reused: '复用已有原件',
+    imports: '导入与上传', importHint: '关闭列表不会取消任务。成功项不会随重试重复导入。', batchLimit: '达到分批上限，点击重试未完成项继续', interruptedHint: '已保留记录，重试不会重复已完成项', noImports: '还没有导入任务',
+    trashTitle: '将所选素材移入回收站？', trashHint: '只移除当前库的位置记录，不删除原件，也不破坏画板、模板或其他存储中的引用。',
+    folderDelete: '删除文件夹', folderDeleteHint: '子文件夹也会移除。请选择其中素材的处理方式；原件不会物理删除。', keepContents: '素材移到根目录', trashContents: '素材移入回收站', affected: '影响素材位置', childFolders: '子文件夹',
+    moveTo: '目标文件夹', moveFolder: '移动文件夹', orderUp: '上移', orderDown: '下移', unsaved: '保留未保存的文字？', unsavedHint: '保存后再离开，或明确放弃本次编辑；已入库原件不会改变。',
+    changed: '操作已保存', copied: '已复制', saved: '原件已保存', mutationFailed: '操作没有完成。已保存内容保持不变，请检查后重试。', failedRefresh: '操作已接受，但列表暂时无法刷新；请刷新列表，不必再次提交。',
+    drop: '松开以导入原件', previewOriginal: '查看原件', details: '详情', connectionUnavailable: '该连接不可写，已知素材仍可查看', publicationWarning: '有原件发布记录需要检查，原文件和记录均已保留。',
+    audioOnly: '只看音频', filesOnly: '只看文件', dimensions: '尺寸', duration: '时长', created: '创建时间', source: '来源', sourceLocal: '导入原件', sourceGenerated: '生成结果', sourceText: '文本素材', sourceImported: '工程导入',
+  },
+  en: {
+    thumbnailLoading: 'Loading preview', unsupportedPreview: 'Thumbnail preview unsupported', originalUnreadable: 'Original temporarily unreadable. Check again.', previewAvailable: 'Preview unavailable; original available', previewUnverified: 'Preview unavailable; original unverified', remoteUnavailable: 'Remote temporarily unreachable. Retry.',
+    previewSizeLimit: 'The original exceeds the preview cache limit (images 64 MiB; video and audio 256 MiB). Export it to open externally.', previewContentMismatch: 'The cloud content differs from the registered original. Preview stopped. Check the original link or import it again.',
+    localReadFailed: 'Local directory failed to load. Originals are unchanged.', cloudReadFailed: 'Registered cloud directory failed to load.', backgroundReadFailed: 'Background list refresh failed; current items retained.', connectionReadFailed: 'Storage connection status could not be read; status unverified.', importStatusFailed: 'Import status refresh failed; outcomes unverified.',
+    local: 'Local', cloud: 'Cloud', portrait: 'Portraits', addPortrait: 'Add to portraits', removePortrait: 'Remove from portraits', title: 'Library', all: 'All', text: 'Text', image: 'Images', video: 'Videos', other: 'Other', audio: 'Audio', file: 'File',
+    folders: 'Folders', unfiled: 'Unfiled', trash: 'Trash', search: 'Search names', knownSearch: 'Search registered items in this connection, not the entire bucket', localSearch: 'Search the local library, including subfolders when a folder is selected',
+    import: 'Import originals', upload: 'Upload copy', newText: 'New text', newFolder: 'New folder', rename: 'Rename', move: 'Move', remove: 'Move to trash', restore: 'Restore', export: 'Export original', copy: 'Copy text', copyLink: 'Copy link', editCopy: 'Edit a copy',
+    refresh: 'Refresh', retry: 'Retry', retryRemaining: 'Retry unfinished items', cancel: 'Cancel', close: 'Close', save: 'Save', create: 'Create', keep: 'Keep editing', discard: 'Discard changes', confirm: 'Confirm',
+    root: 'Root', select: 'Select', selected: 'selected', clearSelection: 'Clear selection', selectPage: 'Select page', more: 'Load more', allLoaded: 'All items shown', items: 'items', name: 'Name', content: 'Content', format: 'Format', plain: 'Plain text', markdown: 'Markdown',
+    emptyTitle: 'No originals here yet', emptyHint: 'Import files, drop originals, or create a text. Source files stay where they are.', noMatches: 'No matching items', clearFilters: 'Clear filters', trashEmpty: 'Trash is empty', readFailed: 'The library could not be read. Existing originals are unchanged.',
+    noConnection: 'No cloud storage configured', configure: 'Configure storage', cloudHint: 'Cloud lists registered objects. Public access is confirmed before upload.', archived: 'Archived', disabled: 'Disabled', connection: 'Storage connection',
+    available: 'Original available', missing: 'Original missing', remote: 'Cloud original', unknown: 'Unverified', preview: 'Preview', previewFailed: 'Could not open the original preview. Retry.', downloadOnly: 'Preview is unsupported for this format. Export the original to open in a suitable application.', remoteWarning: 'Copied links point to the cloud original.', missingWarning: 'Main confirmed that the original is missing. The library and source records are retained.',
+    preparing: 'Preparing', uploading: 'Uploading', registering: 'Registering', queued: 'Queued', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', not_started: 'Not started', running: 'Running', completed: 'Complete', partial: 'Partial', interrupted: 'Interrupted', reused: 'Reused original',
+    imports: 'Imports and uploads', importHint: 'Closing this list does not cancel work. Retry does not repeat successful items.', batchLimit: 'Chunk limit reached; retry unfinished items to continue', interruptedHint: 'Records are retained; retry does not repeat completed items', noImports: 'No import operations yet',
+    trashTitle: 'Move selected items to trash?', trashHint: 'Only this library placement is removed. Originals and references in Canvases, templates and other storage remain unchanged.',
+    folderDelete: 'Delete folder', folderDeleteHint: 'Subfolders will also be removed. Choose what happens to their placements; originals are not physically deleted.', keepContents: 'Move items to root', trashContents: 'Move items to trash', affected: 'Affected placements', childFolders: 'Subfolders',
+    moveTo: 'Destination folder', moveFolder: 'Move folder', orderUp: 'Move up', orderDown: 'Move down', unsaved: 'Keep unsaved text?', unsavedHint: 'Save before leaving or explicitly discard this edit. The stored original stays unchanged.',
+    changed: 'Changes saved', copied: 'Copied', saved: 'Original saved', mutationFailed: 'The operation did not finish. Existing content is unchanged; check and retry.', failedRefresh: 'The operation was accepted, but the list could not refresh. Refresh the list instead of submitting again.',
+    drop: 'Drop to import originals', previewOriginal: 'View original', details: 'Details', connectionUnavailable: 'This connection is not writable; known originals remain visible', publicationWarning: 'Some content publication records need attention. Originals and records have been preserved.',
+    audioOnly: 'Audio only', filesOnly: 'Files only', dimensions: 'Dimensions', duration: 'Duration', created: 'Created', source: 'Source', sourceLocal: 'Imported original', sourceGenerated: 'Generation result', sourceText: 'Text library', sourceImported: 'Imported project',
+  },
+} as const
+export type LibraryCopy = { [K in keyof typeof libraryCopy.en]: string }
+export function libraryError(error: unknown, language: 'zh' | 'en'): string {
+  const code = (error as { code?: string })?.code
+  const errors: Record<string, readonly [string, string]> = {
+    library_page_changed: ['素材列表已变化，请刷新后继续。', 'The library changed. Refresh before continuing.'],
+    folder_import_in_progress: ['文件夹仍有导入任务，请先完成或取消任务。', 'Finish or cancel imports before deleting their destination.'],
+    folder_revision_conflict: ['文件夹已变化，请刷新后再操作。', 'The folder changed. Refresh and retry.'],
+    operation_conflict: ['同一个操作编号的内容发生变化，请开始新的操作。', 'This operation ID has different input. Start a new operation.'],
+    source_unavailable: ['原文件不可用，请重新选择；成功项已保留。', 'Reselect the unavailable source. Successful items are retained.'],
+    upload_status_unknown: ['原上传结果尚未确认，重试只会检查状态，不会重复上传。', 'The upload outcome is unknown. Retry checks its status without uploading again.'],
+    connection_target_changed: ['存储目标已改变。原任务保持原目标，请新建上传。', 'The destination changed. Start a new upload instead of retargeting the original.'],
+    clipboard_size_limit: ['粘贴内容超过 64 MiB，请改用文件选择器。', 'Pasted content exceeds 64 MiB. Use the file picker.'],
+    batch_size_limit: ['每次最多选择 500 个文件，已完成项不会被丢弃。', 'Choose at most 500 files per selection. Completed items are retained.'],
+    invalid_text: ['请使用不超过 10 MiB 的 UTF-8 文本。', 'Use UTF-8 text no larger than 10 MiB.'],
+    library_storage_unavailable: ['当前存储只读或不可用，原件未被修改。', 'Storage is read-only or unavailable. Originals are unchanged.'],
+  }
+  return (code && errors[code]?.[language === 'zh' ? 0 : 1]) || libraryCopy[language].mutationFailed
+}

@@ -1,0 +1,39 @@
+.media-composer .canvas-text-reference-upload {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.media-composer .canvas-text-reference-upload:not(:disabled):hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.media-composer .canvas-text-reference-upload:not(:disabled):active {
+  background: var(--surface-pressed);
+}
+
+.media-composer .canvas-text-reference-upload:focus-visible {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+  outline: 0;
+}
+
+.media-composer .canvas-text-reference-upload:disabled {
+  color: var(--state-disabled-text);
+  cursor: default;
+}

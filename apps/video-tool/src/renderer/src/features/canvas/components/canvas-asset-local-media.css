@@ -1,0 +1,35 @@
+.canvas-node-top-tools .canvas-asset-local-media-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.modal-surface-backdrop > .canvas-asset-local-media-dialog {
+  display: grid;
+  width: 410px;
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+}
+.canvas-asset-local-media-dialog :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.canvas-asset-local-media-dialog :is(h2, p, fieldset) { margin: 0; }
+.canvas-asset-local-media-dialog h2 { font-size: 16px; }
+.canvas-asset-local-media-dialog :is(form, fieldset) { display: grid; gap: 10px; }
+.canvas-asset-local-media-dialog fieldset { border: 0; min-inline-size: 0; padding: 0; }
+.canvas-asset-local-media-dialog footer { justify-content: flex-end; flex-wrap: wrap; }
+.canvas-asset-local-media-dialog :is(.canvas-asset-local-media-source, small) { color: var(--text-secondary); }
+.canvas-asset-local-media-dialog .canvas-asset-local-media-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.canvas-asset-local-media-dialog .canvas-asset-local-media-region { display: flex; align-items: center; gap: 8px; }
+.canvas-asset-local-media-dialog :is(img, video, audio) { display: block; width: 100%; }
+.canvas-asset-local-media-dialog :is(img, video) { max-height: min(37vh, 260px); object-fit: contain; }

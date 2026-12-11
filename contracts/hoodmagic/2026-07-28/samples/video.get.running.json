@@ -1,0 +1,13 @@
+{
+  "code": "success",
+  "data": {
+    "task_id": "<TASK_ID_1>",
+    "status": "IN_PROGRESS",
+    "progress": "30%",
+    "data": {
+      "model": "doubao-seedance-2-0-260128",
+      "status": "running",
+      "generate_audio": true
+    }
+  }
+}

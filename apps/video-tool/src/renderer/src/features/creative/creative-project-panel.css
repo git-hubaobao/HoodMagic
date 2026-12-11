@@ -1,0 +1,155 @@
+.creative-project-panel-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+}
+
+.creative-project-panel-heading {
+  margin: 0;
+  font: 600 13px/20px var(--font-ui);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.creative-project-panel-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.creative-project-panel-title-row .creative-project-panel-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.creative-project-panel-meta {
+  margin: 0;
+  font: 400 12px/18px var(--font-ui);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.creative-project-panel-title-row > small {
+  flex: none;
+}
+
+.creative-project-panel-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.creative-project-panel-field > :is(.form-select, .select-menu-root),
+.creative-project-panel-field .select-menu-root,
+.creative-project-panel-field .select-menu-button {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.creative-project-panel-field .select-menu-button {
+  min-height: 32px;
+}
+
+.creative-project-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.creative-project-panel-section :is(.primary-button, .secondary-button, .ghost-button),
+.creative-project-panel-actions :is(.primary-button, .secondary-button, .ghost-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 6px 10px;
+  font: 400 13px/20px var(--font-ui);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.creative-project-panel-section button > svg {
+  flex: none;
+}
+
+.creative-project-panel-section .primary-button {
+  font-weight: 600;
+}
+
+.creative-document.creative-project-panel-section {
+  padding: 0;
+}
+
+.creative-document .creative-document-text {
+  margin: 0;
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 13px/20px var(--font-ui);
+}
+
+.creative-document .creative-document-editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 160px;
+  resize: vertical;
+}
+
+.creative-project-panel-entry-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.creative-project-panel-entry-row > .creative-project-panel-entry {
+  flex: 1;
+}
+
+.creative-project-panel-section .creative-project-panel-entry {
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+
+.creative-project-panel-entry > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.creative-project-panel-entry-row > .ghost-button {
+  flex: none;
+}
+
+.creative-files.creative-project-panel-section {
+  gap: 4px;
+  max-height: none;
+  overflow: visible;
+}
+
+.creative-project-panel-permission > summary {
+  padding-block: 6px;
+  font: 400 13px/20px var(--font-ui);
+  cursor: pointer;
+}
+
+.creative-project-panel-permission[open] > :not(summary) {
+  margin-top: 8px;
+}
+
+.creative-project-panel-error {
+  margin: 0;
+  font: 400 12px/18px var(--font-ui);
+  color: var(--status-danger);
+  overflow-wrap: anywhere;
+}

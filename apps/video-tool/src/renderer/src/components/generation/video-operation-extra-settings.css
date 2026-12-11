@@ -1,0 +1,75 @@
+.video-operation-extra-settings {
+  color: var(--text-secondary);
+  font: var(--type-label);
+  min-width: 0;
+}
+.video-operation-extra-settings summary {
+  cursor: pointer;
+  min-height: 32px;
+  padding: 6px 0;
+}
+.video-operation-extra-settings__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  padding: 4px 0;
+}
+.video-operation-extra-settings label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.video-operation-extra-settings input {
+  width: 130px;
+  max-width: 100%;
+  height: 36px;
+  border: 0;
+  outline: 0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface-control);
+}
+.video-operation-extra-settings input:hover,
+.video-operation-extra-settings input:focus,
+.video-operation-extra-settings input:focus-visible {
+  background: var(--surface-control);
+}
+.video-operation-extra-settings label:focus-within > span {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.video-operation-extra-settings button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.video-operation-extra-settings button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.video-operation-extra-settings button:focus-visible,
+.video-operation-extra-settings summary:focus-visible {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+  outline: 0;
+}
+.video-operation-extra-settings button:disabled {
+  color: var(--state-disabled-text);
+  cursor: default;
+}
+.video-operation-extra-settings__attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.video-operation-extra-settings [role="alert"] {
+  color: var(--status-danger);
+}

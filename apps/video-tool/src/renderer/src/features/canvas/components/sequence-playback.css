@@ -1,0 +1,50 @@
+.canvas-sequence-playback { flex-shrink: 0; }
+.canvas-sequence-playback__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.canvas-sequence-playback__actions > button:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+}
+.canvas-sequence-playback__time { color: var(--text-secondary); }
+.canvas-sequence-playback__monitor {
+  display: grid;
+  position: relative;
+  place-items: center;
+  height: clamp(58px, 19vh, 160px);
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #000;
+  color: #fff;
+}
+.canvas-sequence-playback__monitor video,
+.canvas-sequence-playback__monitor canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.canvas-sequence-playback__monitor .is-awaiting-frame { visibility: hidden; }
+.canvas-sequence-playback__monitor [role='status'] { padding: 4px 8px; text-align: center; }
+.canvas-sequence-playback__captions {
+  position: absolute;
+  inset: auto 6px 5px;
+  margin-inline: auto;
+  max-width: max-content;
+  max-height: 75%;
+  overflow: hidden;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 72%);
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

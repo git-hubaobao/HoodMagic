@@ -1,0 +1,20 @@
+HoodMagic local video preview tool
+
+Package: @ffmpeg-installer/win32-x64 4.1.0
+Binary: FFmpeg 20181217-f22fcd4, N-92722-gf22fcd4483
+Upstream source revision: https://github.com/FFmpeg/FFmpeg/tree/f22fcd4483
+Package provenance: https://www.npmjs.com/package/@ffmpeg-installer/win32-x64/v/4.1.0
+License: GNU General Public License version 3 or later (GPLv3+).
+License text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+FFmpeg is a separate executable invoked only to derive a local H.264/AAC MP4
+preview from a retained MOV original. It is not linked into HoodMagic.
+The original MOV remains the export and subsequent operation input.
+FFmpeg includes libx264 and other GPL-enabled components. Run the bundled
+ffmpeg.exe -version and -L for its exact build configuration and license notice.
+
+This repository currently packages a personal local development build.
+Before redistributing this binary, provide its corresponding source including
+all enabled components and build scripts as required by GPLv3; this notice
+and an upstream source link alone do not fulfill that distribution obligation.
+No warranty is provided. FFmpeg is copyright its respective authors.

@@ -1,0 +1,113 @@
+/* A storyboard is one card, including while selected. Keep the generic
+ * transparent Canvas node rules from splitting its title and grid surfaces. */
+.canvas-workbench .workflow-node.storyboard-source-node,
+.canvas-workbench .workflow-node.storyboard-source-node[data-selected="true"] {
+  position: relative;
+  display: block;
+  width: 440px;
+  height: auto;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: visible;
+  background: var(--canvas-surface-raised);
+  box-shadow: var(--shadow-2);
+}
+.storyboard-source-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+.canvas-workbench .storyboard-source-node .storyboard-source-title {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.storyboard-source-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.storyboard-source-title { text-align: left; }
+.storyboard-readonly-scroll { overflow-x: auto; overflow-y: visible; }
+.storyboard-readonly-grid { display: grid; width: max-content; min-width: 100%; font-size: 13px; }
+.storyboard-readonly-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 80px; }
+.storyboard-readonly-cell,
+.storyboard-readonly-heading { box-sizing: border-box; min-width: 0; padding: 8px; border-right: 1px solid var(--storyboard-grid-line, var(--table-grid-line, #555)); border-bottom: 1px solid var(--storyboard-grid-line, var(--table-grid-line, #555)); }
+.storyboard-readonly-heading { display: grid; place-items: center; min-height: 36px; font-weight: 600; color: var(--text-secondary); text-align: center; }
+.storyboard-readonly-shot { position: sticky; left: 0; z-index: 1; background: var(--canvas-surface-raised); }
+.storyboard-readonly-shot label { position: relative; display: flex; justify-content: center; align-items: center; gap: 4px; width: 100%; }
+.storyboard-readonly-shot label input { position: absolute; left: -4px; }
+.canvas-workbench .storyboard-readonly-shot button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; margin: 6px auto 0; border-radius: 50%; background: var(--surface-control); }
+.canvas-storyboard-binding-tools { display: inline-flex; align-items: center; gap: 2px; }
+.storyboard-readonly-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.storyboard-readonly-media { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+.storyboard-readonly-media-item { flex: none; max-width: 154px; font-size: 12px; color: var(--text-secondary); }
+.storyboard-readonly-media-item img,
+.storyboard-readonly-media-item video { display: block; width: 140px; height: 80px; object-fit: contain; border-radius: 4px; }
+.storyboard-readonly-media-item audio { display: block; width: 154px; height: 32px; }
+.storyboard-readonly-sort-list { display: grid; gap: 4px; }
+.storyboard-readonly-sort-list > div { display: grid; grid-template-columns: 1fr 32px 32px; align-items: center; gap: 4px; }
+.storyboard-readonly-media-item button { padding: 0; }
+.storyboard-readonly-preview { width: min(1000px, calc(100vw - 32px)); }
+.storyboard-readonly-preview > img { max-width: 100%; max-height: 70vh; object-fit: contain; }
+.storyboard-source-count {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.storyboard-source-table {
+  min-width: 0;
+  border-radius: 0 0 12px 12px;
+}
+.storyboard-source-ports {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.storyboard-source-ports > .react-flow__handle {
+  pointer-events: auto;
+}
+.storyboard-source-ports > .react-flow__handle[data-missing="true"] {
+  opacity: 0.45;
+}
+.storyboard-source-error {
+  padding: 0 12px 8px;
+}
+
+.storyboard-recipe-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.5; margin: 0; }
+.storyboard-source-node output { display: block; margin: 0; font-size: 13px; overflow-wrap: anywhere; color: var(--text-secondary); }
+.storyboard-source-node button:not(.select-menu-button), .storyboard-recipe-dialog button:not(.select-menu-button) { min-height: var(--control-height-compact, 32px); border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; }
+.storyboard-source-node button:not(.select-menu-button):hover, .storyboard-recipe-dialog button:not(.select-menu-button):hover { background: var(--surface-hover); }
+.storyboard-source-node button:disabled, .storyboard-recipe-dialog button:disabled { color: var(--state-disabled-text); }
+.storyboard-source-node button:focus-visible, .storyboard-recipe-dialog button:focus-visible { background: var(--focus-bg); color: var(--focus-fg); }
+.canvas-workbench .storyboard-readonly-shot button { min-height: 28px; border-radius: 50%; background: var(--surface-control); }
+.storyboard-recipe-dialog {
+  display: grid;
+  gap: 12px;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+.storyboard-recipe-dialog h2,
+.storyboard-recipe-dialog p {
+  margin: 0;
+}
+.storyboard-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.storyboard-readonly-cell { position: relative; }

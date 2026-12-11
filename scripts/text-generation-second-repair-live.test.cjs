@@ -1,0 +1,22 @@
+'use strict'
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path')
+const { classifyResult, reserveCall } = require('./text-generation-second-repair-live.cjs')
+test('HTTP 200 parsing failure and succeeded without body are App failures', () => {
+  assert.equal(classifyResult('submission_unknown', false, 200), 'Failed')
+  assert.equal(classifyResult('succeeded', false, 200), 'Failed')
+  assert.equal(classifyResult('succeeded', true, 200), 'Passed')
+  assert.equal(classifyResult('submission_unknown', false, 503), 'Blocked')
+  assert.equal(classifyResult('submission_unknown', false, 404), 'Blocked')
+})
+test('persistent budget rejects duplicate cases and every reservation above twelve', t => {
+  const parent = path.resolve(__dirname, '../tmp/second-live-tools'); fs.mkdirSync(parent, { recursive: true })
+  const directory = fs.mkdtempSync(path.join(parent, 'run-')), file = path.join(directory, 'ledger.json')
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const finish = reserveCall('case-0', { model: 'synthetic' }, file)
+  finish({ httpStatus: 200, requestId: 'synthetic-request' })
+  assert.throws(() => reserveCall('case-0', {}, file), /repeat/u)
+  for (let index = 1; index < 12; index++) reserveCall('case-' + index, {}, file)
+  assert.throws(() => reserveCall('case-12', {}, file), /budget/u)
+  const ledger = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(ledger.calls.length, 12); assert.match(ledger.calls[0].requestId, /^sha256:/u)
+})

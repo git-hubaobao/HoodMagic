@@ -1,0 +1,71 @@
+.project-transfer-header svg, .canvas-project-action svg, .imported-history-trigger svg { color:currentColor; }
+.project-command-menu.action-menu-popover {
+  width: max-content;
+  min-width: min(180px, calc(100vw - 24px));
+}
+.project-command-list {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.project-transfer-options:not([open]) > :not(summary) { display: none; }
+.project-transfer-options { display: grid; gap: 12px; font-size: 13px; }
+.project-transfer-options > summary { cursor: pointer; color: var(--text-secondary); }
+.project-transfer-options > :not(summary) { margin-top: 12px; }
+.project-transfer-target { margin: 0; font-size: 14px; line-height: 22px; }
+.project-command-menu .action-menu-item {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+fieldset.project-transfer-tabs {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0 0 12px;
+  border: 0;
+}
+.project-transfer-panel{width:min(760px,calc(100vw - 48px));max-height:min(84dvh,850px);overflow:hidden;border:0;border-radius:16px;background:var(--surface-raised,var(--surface-app));color:var(--text-primary);padding:18px;box-shadow:var(--shadow-popover);display:flex;flex-direction:column;gap:14px}
+.project-transfer-panel>header{display:flex;align-items:center;justify-content:space-between;gap:16px}.project-transfer-panel h2{margin:0;font-size:20px;letter-spacing:-.035em}.project-transfer-panel h3{margin:0;font-size:17px;overflow-wrap:anywhere}.project-transfer-panel button{min-height:34px}.project-transfer-close{display:grid;place-items:center;width:34px;flex:0 0 34px;border:0;border-radius:6px;background:transparent;color:inherit}.project-transfer-close:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.project-transfer-actions,.project-transfer-footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.project-transfer-footer{margin-top:16px}.project-transfer-footer>span{flex:1}.project-transfer-actions button{display:inline-flex;align-items:center;gap:8px}.project-transfer-summary{display:grid;gap:14px}.project-transfer-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:0;padding:16px 0;border-bottom:0}.project-transfer-facts dt{font-size:12px;opacity:.65}.project-transfer-facts dd{margin:5px 0 0;font-size:23px;font-weight:580;font-variant-numeric:tabular-nums;letter-spacing:-.045em}.project-transfer-completeness{font-size:13px;font-weight:600;margin:0}.project-transfer-completeness[data-complete="false"]{color:var(--status-warning)}
+.project-transfer-dependencies{font-size:13px;border:0;border-radius:12px;padding:12px}.project-transfer-dependencies summary{cursor:pointer;font-weight:550}.project-transfer-dependencies ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;max-height:180px;overflow:auto}.project-transfer-dependencies li{display:grid;gap:3px;overflow-wrap:anywhere}.project-transfer-dependencies li span,.project-transfer-dependencies p{opacity:.72;line-height:1.5}.project-transfer-dependencies p{margin:10px 0}.project-transfer-help{font-size:12px;line-height:1.65;opacity:.64;margin:0}.project-transfer-eyebrow{font-size:12px;letter-spacing:.025em;opacity:.65;margin:0 0 15px}.project-transfer-consent{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.5;margin:16px 0}.project-transfer-consent input{margin-top:3px}
+.project-transfer-progress{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:14px;font-size:12px}.project-transfer-progress progress{grid-column:1/-1;width:100%;height:5px;accent-color:var(--text-primary)}.project-transfer-progress small{opacity:.65;grid-row:1;grid-column:2}.project-transfer-error{border-left:0;padding:9px 12px;margin:12px 0;font-size:13px;line-height:1.55}.project-transfer-notice{font-size:13px;line-height:1.55;margin:12px 0}.project-transfer-name{display:grid;gap:8px;font-size:13px;margin:16px 0}.project-transfer-name input{width:100%;min-height:38px;padding:8px 10px;border:0;border-radius:9px;background:var(--surface-app);color:inherit}
+.project-transfer-records{display:grid;gap:10px}.project-transfer-records h3{margin-top:8px;font-size:13px;opacity:.75}.project-transfer-record{display:flex;align-items:center;gap:12px;justify-content:space-between;text-align:left;background:transparent;color:inherit;border:0;border-radius:11px;padding:11px 13px;width:100%}.project-transfer-record>span{display:grid;gap:4px;min-width:0}.project-transfer-record strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.project-transfer-record small{font-size:12px;opacity:.6}.project-transfer-record:hover{background:color-mix(in srgb,currentColor 4%,transparent)}.project-transfer-record[disabled]{opacity:.5}.project-transfer-tabs{display:flex;gap:5px;border-bottom:0;padding-bottom:12px}.project-transfer-tabs button{background:transparent;color:inherit;border:0;border-radius:8px;padding:7px 12px}.project-transfer-tabs button[aria-pressed="true"]{background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:none;}.project-transfer-empty{font-size:13px;opacity:.6;margin:5px 0 14px}.canvas-project-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;background:transparent;color:inherit;border:0;border-radius:9px;padding:6px 10px;font-size:12px;min-height:32px}.canvas-project-action:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
+/* History is an action inside an otherwise decorative, non-interactive node title. */
+.imported-history-control,
+.imported-history-trigger {
+  pointer-events: auto;
+}
+.imported-history-control{display:inline-flex;align-items:center;flex-shrink:0;margin-left:auto}.imported-history-trigger{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:3px 6px;border:0;border-radius:7px;background:transparent;color:inherit;font-size:13px;line-height:1.2;cursor:pointer}.imported-history-trigger[data-imported-active="true"]{background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:none;}.imported-original{display:grid;gap:14px;min-width:0;min-height:60px}.imported-original>img,.imported-original>video{display:block;width:100%;max-height:48dvh;object-fit:contain;border-radius:10px;background:color-mix(in srgb,var(--text-primary) 5%,transparent)}.imported-original>audio{width:100%}.imported-original-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45dvh;overflow:auto;padding:16px;border:0;border-radius:10px;margin:0;font:inherit;font-size:13px}.workflow-node-imported-result{width:var(--canvas-media-node-width,320px);min-width:0;max-width:540px}.workflow-imported-result-media{position:relative}.workflow-imported-result-preview{height:var(--canvas-media-node-height,220px);position:relative;overflow:hidden;border-radius:inherit;background:color-mix(in srgb,var(--text-primary) 3%,transparent)}.workflow-imported-result-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;height:100%;overflow:auto;font-size:12px;line-height:1.6;padding:12px;margin:0}.workflow-node-imported-result .workflow-node-header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){.project-transfer-panel{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:18px;border-radius:16px}.project-transfer-facts{gap:8px}.project-transfer-facts dd{font-size:20px}.project-transfer-footer{gap:8px}.project-transfer-footer>span{display:none}.project-transfer-footer button{flex:1}.project-transfer-footer .primary-button{flex-basis:100%}.canvas-project-action>span{display:none}}
+
+/* Imported originals can be much larger than the node. Show the whole image,
+   including the scene/keyframe details instead of clipping its background. */
+.canvas-workbench .workflow-imported-result-preview img,
+.canvas-workbench .workflow-imported-result-preview video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.canvas-workbench .workflow-imported-result-preview:has(.canvas-node-video-player[data-adjacent-controls="true"]) {
+  overflow: visible;
+}
+
+.project-transfer-body{overflow:auto;min-height:0;min-width:0;display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain;scrollbar-gutter:stable}.project-transfer-footer{position:sticky;bottom:0;background:var(--surface-raised,var(--surface-app));padding-block:10px;z-index:1}.project-transfer-record{flex-shrink:0}.project-transfer-records{flex-shrink:0}.project-transfer-panel>header{flex-shrink:0}.project-transfer-record>svg{flex-shrink:0}.project-transfer-record small{overflow-wrap:anywhere}
+
+
+
+
+
+.canvas-workbench .canvas-operations-island > .canvas-project-action > span { display: inline; }
+
+
+/* Modal-owned notifications occupy their own row instead of covering import actions. */
+.project-transfer-panel > .notification-host { position: static; flex-shrink: 0; width: 100%; max-height: 20dvh; overflow: auto; margin-top: 8px; }

@@ -1,0 +1,66 @@
+.notification-host {
+  position: fixed;
+  inset: auto;
+  top: 44px;
+  right: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  z-index: 13000;
+  display: grid;
+  grid-auto-rows: minmax(0, auto);
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  overflow: visible;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+.notification-host .notification-card {
+  position: relative;
+  inset: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: var(--notification-max-height, calc(100dvh - 32px));
+  padding: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  /* The decoration must not capture an unrelated control through a column
+     gap or padding. Message scrolling and real actions keep their own hit area. */
+  pointer-events: none;
+}
+.notification-host .notification-card > :not(.notification-card__actions),
+.notification-card__actions > button {
+  pointer-events: auto;
+}
+.notification-card__content {
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(var(--notification-max-height, 100dvh) - 24px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+.notification-host .notification-card[data-notification-kind="info"] { color: var(--text-primary); }
+.notification-host .notification-card[data-notification-kind="success"] { color: var(--status-success); }
+.notification-host .notification-card[data-notification-kind="error"] { color: var(--status-danger); }
+.notification-dismiss {
+  margin-inline-start: 0;
+  flex: 0 0 32px;
+  min-width: 32px;
+  min-height: 32px;
+  pointer-events: auto;
+}
+.notification-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

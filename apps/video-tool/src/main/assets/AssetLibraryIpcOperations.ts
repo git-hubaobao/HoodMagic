@@ -1,0 +1,6 @@
+export { basename, dirname, extname } from 'node:path'
+export { HOODMAGIC_DOCUMENTATION_CAPTURE } from '@hoodmagic/provider-adapters'
+export { getAssetGroupLibraryKind, getAssetLibraryKind } from '@hoodmagic/video-core'
+export { ipcMain } from 'electron'
+export { toControlledImageArtifactUrl } from '../images/registerImageArtifactProtocol'
+export { collapseEquivalentLocalAssets, equivalentLocalAssetIds } from '../localAssetDeduplication'

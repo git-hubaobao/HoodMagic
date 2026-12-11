@@ -1,0 +1,47 @@
+{
+  "contractVersion": "2026-11-17.1",
+  "boundary": "Identity labels, hashes and revision numbers are request placeholders, not grants or existing objects. Replace them with the exact current Main-returned owner, object, original hash and guard before executing. Separate examples do not form an executable sequence with shared assumed revisions. Main fixes operation identity, configured model defaults and permission. Validation proves full public input schemas and native parsers, not authorization, supplier execution, observation or complete delivery. MCP writes additionally require the caller's explicit operation token in request _meta, not inside input. Recover an unknown write with its original token; never change identity to retry.",
+  "modules": ["chat", "canvas", "storyboard", "director", "animation", "assets"],
+  "chatImageReference": { "tool": "chat_image_generate", "input": { "workspaceItemId": "main-chat", "request": { "prompt": "Preserve the subject and use a green background", "referenceImages": [{ "source": "staged_file", "referenceId": "main-staged-original" }] } } },
+  "chatImageMasked": { "tool": "chat_image_generate", "input": { "workspaceItemId": "main-chat", "request": { "prompt": "Change only the selected pixels", "editMode": "masked_edit", "referenceImages": [{ "source": "staged_file", "referenceId": "main-staged-original" }], "mask": { "source": "staged_file", "referenceId": "main-staged-mask" } } } },
+  "chatVideoReference": { "tool": "chat_video_generate", "input": { "workspaceItemId": "main-chat", "request": { "prompt": "A slow product shot", "mode": "first_frame", "references": [{ "assetId": "main-asset", "role": "first_frame", "expectedContentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] } } },
+  "chatAdoptToCanvas": { "tool": "chat_result_to_canvas", "input": { "source": { "kind": "image_artifact", "workspaceItemId": "main-chat", "taskId": "main-image-task", "artifactId": "main-selected-artifact" }, "target": { "kind": "existing", "workspaceItemId": "main-canvas", "expectedGraphRevision": 3 } } },
+  "canvasReferenceDraft": { "tool": "canvas_create_nodes", "input": { "workflowId": "main-workflow", "expectedGraphRevision": 0, "nodes": [{ "key": "reference", "kind": "image_slot", "position": { "x": 0, "y": 0 }, "name": "Reference original" }, { "key": "instruction", "kind": "prompt", "position": { "x": 0, "y": 250 }, "text": "Preserve the subject and use a green background" }, { "key": "result", "kind": "image", "position": { "x": 420, "y": 0 }, "imageIntent": "reference_image" }] } },
+  "storyboardInsertRows": { "tool": "storyboard_apply", "input": { "bookId": "main-book", "guard": { "structureRevision": 1 }, "operation": { "kind": "insertRows", "count": 2 } } },
+  "storyboardSetCellValue": { "tool": "storyboard_apply", "input": { "bookId": "main-book", "guard": { "cells": [{ "cellId": "main-cell", "expectedValueRevision": 2 }] }, "operation": { "kind": "setCellValue", "cellId": "main-cell", "value": { "kind": "text", "text": "A product moves from left to right in a wide shot." } } } },
+  "storyboardSaveCellDraft": { "tool": "storyboard_apply", "input": { "bookId": "main-book", "guard": { "cells": [{ "cellId": "main-cell", "expectedDraftRevision": 3 }] }, "operation": { "kind": "saveCellDraft", "cellId": "main-cell", "draft": { "prompt": "Preserve the selected product and use soft side lighting", "parameters": {}, "contextSelections": [], "mediaSelections": [] } } } },
+  "storyboardAdoptVersion": { "tool": "storyboard_apply", "input": { "bookId": "main-book", "guard": { "cells": [{ "cellId": "main-cell", "expectedValueRevision": 2 }] }, "operation": { "kind": "adoptCellVersion", "cellId": "main-cell", "versionId": "main-selected-cell-version" } } },
+  "directorAddGeometryAndCamera": { "tool": "director_edit", "input": { "sceneId": "main-scene", "expectedRevision": 1, "edits": [{ "type": "add_object", "kind": "sphere", "language": "en" }, { "type": "add_camera" }] } },
+  "directorSlowPushSelectedShot": { "tool": "director_edit", "input": { "sceneId": "main-scene", "expectedRevision": 2, "edits": [{ "type": "slow_push_in", "shotId": "saved-active-shot" }] } },
+  "animationExtendTitleFade": { "tool": "animation_save", "input": { "animationId": "main-animation", "expectedRevision": 2, "edit": { "type": "set_title_fade_in", "layerId": "main-title", "durationSeconds": 1 } } },
+  "directorEditGeometryAndCamera": { "tool": "director_edit", "input": { "sceneId": "main-scene", "expectedRevision": 2, "edits": [{ "type": "change_object", "objectId": "main-object", "patch": { "name": "Blue product proxy", "position": [2, 1, 0], "scale": [2, 1, 1], "color": "#2244ff" } }, { "type": "set_position_keyframe", "objectId": "main-object", "frame": 0, "position": [2, 1, 0] }, { "type": "set_position_keyframe", "objectId": "main-object", "frame": 60, "position": [4, 1, 0] }, { "type": "change_camera", "cameraId": "main-camera", "patch": { "sensorWidthMm": 50, "interpolation": "linear" } }, { "type": "bind_target", "cameraId": "main-camera", "objectId": "main-object", "frame": 30, "offset": [0, 1, 0] }, { "type": "set_camera_keyframe", "cameraId": "main-camera", "frame": 30, "patch": { "position": [4, 2, 3], "focalLengthMm": 50 } }] } },
+  "animationCreate": { "tool": "animation_create", "input": { "title": "Editable title", "template": "title", "width": 640, "height": 360, "frameCount": 60 } },
+  "animationSaveCompleteContent": {
+    "tool": "animation_save",
+    "input": {
+      "animationId": "main-animation", "expectedRevision": 1,
+      "content": {
+        "title": "Authored title with managed audio", "width": 640, "height": 360, "fps": 30, "frameCount": 60, "background": "#000000", "seed": 37,
+        "source": "function render(context: AnimationContext) { context.ctx.fillStyle = String(context.values.accent); context.ctx.fillRect(0, 0, 80, 20); }",
+        "parameters": [{ "key": "accent", "label": "Accent color", "type": "color", "default": "#2244ff" }], "values": { "accent": "#00aaff" },
+        "layers": [{ "id": "main-editable-code-layer", "name": "Authored source", "kind": "code", "visible": true, "startFrame": 0, "endFrame": 60, "transform": { "x": 0, "y": 0, "scale": 1, "rotation": 0, "opacity": 1 }, "text": "", "color": "#ffffff", "width": 80, "height": 20, "fontSize": 24, "keyframes": { "x": [{ "frame": 0, "value": 0, "easing": "linear" }, { "frame": 59, "value": 320, "easing": "linear" }] } }],
+        "assets": [{ "id": "main-managed-audio", "contentId": "main-managed-original", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "mimeType": "audio/wav", "name": "Authorized local narration" }],
+        "audio": [{ "id": "main-audio-track", "assetId": "main-managed-audio", "startFrame": 0, "trimStartSeconds": 0, "durationFrames": 60, "volume": 0.4 }]
+      }
+    }
+  },
+  "animationCompile": { "tool": "animation_compile", "input": { "animationId": "main-animation", "expectedRevision": 2 } },
+  "animationPreview": { "tool": "animation_preview", "input": { "animationId": "main-animation", "expectedRevision": 2, "frame": 30 } },
+  "animationRenderVideo": { "tool": "animation_render", "input": { "animationId": "main-animation", "expectedRevision": 2, "format": "mp4" } },
+  "librarySearch": { "tool": "library_search", "input": { "scope": { "kind": "local" }, "category": "image", "limit": 20 } },
+  "libraryImportGrantedFiles": { "tool": "library_import", "input": { "grantId": "main-local-directory-grant", "relativePaths": ["product.png", "narration.wav"] } },
+  "libraryRename": { "tool": "library_mutate", "input": { "type": "rename_entry", "entryId": "main-entry", "expectedRevision": 2, "title": "Product original" } },
+  "templateSearch": { "tool": "template_search", "input": { "kind": "canvas", "limit": 20 } },
+  "templateRead": { "tool": "template_read", "input": { "templateId": "main-template", "version": 1 } },
+  "templatePrepareInstance": { "tool": "template_apply", "input": { "templateId": "main-template", "version": 1, "title": "Native editable template instance" } },
+  "templatePublishPreparedInstance": { "tool": "project_publish_canvas", "input": { "preparedOperationId": "main-prepared-template-instance" } },
+  "templatePrepareMerge": { "tool": "template_apply", "input": { "templateId": "main-template", "version": 1, "title": "Merge into the current Canvas", "destination": { "kind": "current_canvas", "workspaceItemId": "main-canvas", "workflowId": "main-workflow", "expectedRevision": 3 } } },
+  "templatePublishPreparedMerge": { "tool": "project_publish_canvas", "input": { "preparedOperationId": "main-prepared-template-merge" } },
+  "templatePrepareSave": { "tool": "template_save_prepare", "input": { "workspaceItemId": "main-canvas", "expectedGraphRevision": 3, "metadata": { "title": "Reusable product workflow", "description": "Editable native Canvas", "tags": ["product"], "favorite": false, "folderId": null }, "includeExamples": true } },
+  "templateCommitPreparedSave": { "tool": "template_save_commit", "input": { "preparedOperationId": "main-prepared-template-save" } }
+}

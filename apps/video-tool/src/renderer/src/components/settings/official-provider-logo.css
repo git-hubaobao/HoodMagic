@@ -1,0 +1,24 @@
+.settings-provider-brand-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-provider-brand-name > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.official-provider-logo {
+  display: block;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.official-provider-logo--openai {
+  background-color: currentColor;
+  mask: url('../../assets/providers/openai.svg') center / contain no-repeat;
+}

@@ -1,0 +1,30 @@
+.asset-thumbnail {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 var(--asset-thumbnail-size, 64px);
+  width: var(--asset-thumbnail-size, 64px);
+  height: var(--asset-thumbnail-size, 64px);
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-control);
+  color: var(--text-secondary);
+}
+.asset-thumbnail > img {
+  width: 100%;
+  height: 100%;
+  object-fit: var(--asset-thumbnail-fit, cover);
+}
+.asset-thumbnail__fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.asset-thumbnail__fallback > small {
+  font-size: 12px;
+  line-height: 16px;
+}

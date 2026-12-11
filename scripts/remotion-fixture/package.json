@@ -1,0 +1,27 @@
+{
+  "name": "hoodmagic-remotion-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:browser": "node prepare-browser.mjs",
+    "test": "node --test ./*.test.mjs",
+    "verify": "node verify.mjs",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.534",
+    "@remotion/player": "4.0.534",
+    "@remotion/renderer": "4.0.534",
+    "@types/node": "24.10.4",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "esbuild": "0.25.12",
+    "playwright-core": "1.56.1",
+    "pngjs": "7.0.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.534",
+    "typescript": "5.8.3"
+  }
+}

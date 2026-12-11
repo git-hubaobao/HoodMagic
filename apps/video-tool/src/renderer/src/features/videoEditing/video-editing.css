@@ -1,0 +1,192 @@
+.video-editing-workspace {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.video-editing-projects {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 16px 20px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.ve-open-recovery-actions { display: flex; gap: 8px; }
+.video-editing-projects button {
+  min-height: 32px; border: 0; border-radius: var(--radius-md); padding: 0 12px;
+  background: var(--surface-raised); color: var(--text); font: inherit;
+}
+.video-editing-projects [role='alert'] { color: var(--status-danger); }
+.video-editing-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 20px; }
+.video-editing-media { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.video-editing-media > button {
+  min-height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
+  border: 0; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text);
+}
+.video-editing-media > button:disabled { opacity: .55; }
+.video-editing-media [role='alert'] { color: var(--status-danger); }
+.video-editing-source-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+
+
+.ve-editor {
+  --ve-track-head: 130px;
+  display: grid;
+  grid-template-rows: auto auto minmax(212px, 1fr) 10px var(--ve-timeline-height, 308px);
+  height: 100%;
+  min-width: 0;
+  min-height: 480px;
+  color: var(--text);
+  background: var(--surface-app);
+  container-type: inline-size;
+}
+/* Limit native control styling to editor-owned actions, not shared menus or embedded tools. */
+.ve-editor :where(
+  :is(.ve-topbar, .ve-export, .ve-popover, .ve-bin-tools, .ve-bin-scroll, .ve-assets li,
+      .ve-inspector form, .ve-inspector details, .video-editing-recovery, .ve-subtitle-dialog footer) > button:not([class]),
+  .ve-back, .ve-panel-toggle, .ve-asset-preview, .ve-time-track-select, .ve-primary, .ve-compact-action,
+  .ve-settings > summary, .ve-inspector summary, .ve-popover select, .ve-inspector select
+) {
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font: inherit;
+  min-height: 29px; padding: 3px 8px; text-align: start; white-space: nowrap; cursor: pointer;
+
+  &:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+  &:active:not(:disabled) { background: var(--surface-pressed); }
+  &:focus-visible { background: var(--focus-bg); color: var(--focus-fg); }
+  &:disabled { color: var(--state-disabled-text); cursor: not-allowed; }
+}
+.ve-editor :where(.ve-settings > summary, .ve-inspector summary) { display: list-item; align-content: center; }
+.ve-editor :where(.ve-popover select, .ve-inspector select):not(:is(:hover, :focus-visible, :active)) { background: var(--surface-control); }
+.ve-editor .ve-primary { background: var(--brand-solid); color: var(--brand-on-solid); }
+.ve-editor .ve-primary:hover:not(:disabled) { background: var(--brand-hover); }
+.ve-editor .ve-primary:active:not(:disabled) { background: var(--brand-pressed); }
+.ve-editor .ve-primary:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.ve-editor .ve-primary:disabled { background: var(--state-disabled-bg); color: var(--state-disabled-text); }
+.ve-editor :is(.ve-ruler, .ve-clip-body):focus-visible { outline: 2px solid var(--focus-fg); outline-offset: -2px; }
+
+.ve-editor .ve-compact-action[aria-pressed='true']:not(:disabled) { background: var(--selection-bg); color: var(--selection-fg); }
+.ve-editor .ve-compact-action[aria-pressed='true']:hover:not(:disabled) { background: var(--selection-hover-bg); }
+.ve-editor .ve-compact-action[aria-pressed='true']:active:not(:disabled) {
+  background: color-mix(in srgb, var(--selection-hover-bg) 88%, var(--selection-fg));
+}
+.ve-editor [role='alert'] { color: var(--status-danger); }
+.ve-editor :is(input, textarea) { color: inherit; font: inherit; border: 0; border-radius: var(--radius-sm); background: var(--surface-raised); padding: 5px 8px; min-width: 0; }
+.ve-editor :is(h2, h3) { font-weight: 600; margin: 0; }
+.ve-topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 7px 10px; }
+.ve-topbar { position: relative; z-index: 3; background: var(--surface-raised); }
+.ve-topbar h2 { font-size: 16px; min-width: 0; max-width: min(30%, 420px); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.ve-save, .ve-hint, .ve-timeline-status { color: var(--text-muted); font-size: 12px; }
+.ve-back { display: inline-flex; align-items: center; gap: 6px; }
+.ve-spacer { flex: 1 1 8px; }
+.ve-feedback:empty { min-height: 0; }
+.ve-feedback .video-editing-recovery { padding: 4px 10px; max-height: 90px; overflow: auto; }
+.ve-upper {
+  display: grid;
+  grid-template-columns: var(--ve-left-columns, 0 0) minmax(0, 1fr) var(--ve-right-columns, 0 0);
+  grid-template-rows: 29px minmax(0, 1fr);
+  min-width: 0; min-height: 0; position: relative; padding: 6px 10px 0;
+}
+.ve-upper[data-compact='false'][data-bin='true'] { --ve-left-columns: var(--ve-bin-width) 8px; }
+.ve-upper[data-compact='false'][data-inspector='true'] { --ve-right-columns: 8px var(--ve-inspector-width); }
+.ve-editor-panels { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.ve-editor-panels .ve-panel-toggle { display: inline-flex; min-height: 25px; align-items: center; gap: 6px; font-size: 12px; }
+.ve-bin-column, .ve-property-column, .ve-monitor-column { min-width: 0; min-height: 0; }
+.ve-bin-column, .ve-property-column { display: flex; flex-direction: column; align-items: stretch; }
+.ve-upper [hidden] { display: none; }
+.ve-bin-column { grid-area: 2 / 1; }
+.ve-upper .ve-bin-separator { grid-area: 2 / 2; }
+.ve-monitor-column { grid-area: 2 / 3; overflow: hidden; border-radius: var(--radius-md); }
+.ve-upper .ve-properties-separator { grid-area: 2 / 4; }
+.ve-property-column { grid-area: 2 / 5; }
+.ve-upper[data-compact='true'] > :is(.ve-bin-column, .ve-property-column) {
+  position: absolute; z-index: 3; top: 34px; bottom: 0; width: min(305px, 80%); overflow: hidden;
+  border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-popover, 0 4px 18px #0004);
+}
+.ve-upper[data-compact='true'] .ve-bin-column { left: 10px; }
+.ve-upper[data-compact='true'] .ve-property-column { right: 10px; }
+.ve-bin { min-height: 0; flex: 1; display: flex; flex-direction: column; background: var(--surface-raised); border-radius: var(--radius-md); }
+.ve-bin--drop { box-shadow: inset 0 0 0 2px var(--brand-solid); }
+.ve-bin-tools, .ve-bin-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; }
+.ve-bin-tools > button { display: inline-flex; align-items: center; gap: 6px; }
+.ve-bin-scroll { min-height: 0; overflow: auto; padding: 4px 6px 6px; }
+.ve-hint { margin: 6px 0; }
+.ve-assets { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; }
+.ve-assets li { min-width: 0; display: flex; align-items: center; gap: 2px; }
+.ve-assets li[data-active='true'] { background: var(--surface-hover, var(--surface-app)); border-radius: var(--radius-md); }
+.ve-assets li > button { flex: 0 0 auto; }
+.ve-assets .ve-asset-preview { flex: 1 1 auto; min-width: 0; align-items: center; display: flex; gap: 8px; padding: 2px; }
+.ve-asset-thumb { display: grid; place-items: center; flex: 0 0 36px; height: 30px; overflow: hidden; background: var(--surface-app); border-radius: var(--radius-sm); }
+.ve-asset-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ve-asset-label { display: grid; min-width: 0; }
+.ve-asset-label strong { font-weight: 500; text-overflow: ellipsis; overflow: hidden; }
+.ve-asset-label small { color: var(--text-muted); }
+.ve-monitor-column { display: grid; place-items: stretch; }
+.ve-inspector { background: var(--surface-raised); border-radius: var(--radius-md); padding: 10px; flex: 1; overflow: auto; }
+.ve-inspector h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
+.ve-inspector form, .ve-popover { display: grid; gap: 6px; }
+.ve-inspector label, .ve-popover label { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.ve-inspector label select, .ve-popover label select { width: min(66%, 180px); min-width: 0; }
+.ve-inspector input[type='number'], .ve-popover input[type='number'] { max-width: 85px; }
+.ve-inspector textarea, .ve-popover textarea { width: min(100%, 145px); min-height: 55px; resize: vertical; }
+.ve-resize { cursor: ns-resize; touch-action: none; background: var(--surface-app); display: grid; place-items: center; }
+.ve-resize[aria-orientation='vertical'] { cursor: ew-resize; }
+.ve-resize[aria-orientation='vertical']::before { width: 2px; height: 38px; }
+.ve-resize:hover::before, .ve-resize:focus-visible::before { background: var(--brand-solid); opacity: 1; }
+.ve-resize::before { content: ''; width: 42px; height: 2px; border-radius: 2px; background: var(--text-muted); opacity: .6; }
+.ve-settings, .ve-export { position: relative; flex: 0 0 auto; }
+.ve-popover { position: absolute; z-index: 8; right: 0; top: calc(100% + 6px); padding: 12px; width: min(302px, 78vw); max-height: min(64vh, 500px); overflow: auto; background: var(--surface-raised); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover, 0 4px 18px #0004); }
+.ve-subtitle-dialog { width: min(420px, 100%); padding: 18px; }
+.ve-subtitle-dialog form, .ve-subtitle-dialog label { display: grid; gap: 8px; }
+.ve-subtitle-dialog form { gap: 14px; }
+.ve-subtitle-dialog textarea { min-height: 84px; background: var(--surface-app); }
+.ve-subtitle-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+.ve-subtitle-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ve-editor .ve-timeline { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; background: var(--surface-raised); }
+.ve-time-scroll { overflow: auto; overscroll-behavior: contain; }
+.ve-time-grid { position: relative; touch-action: pan-y; }
+.ve-ruler-row, .ve-track-row { display: grid; grid-template-columns: var(--ve-track-head) minmax(0, 1fr); }
+.ve-ruler-row { position: sticky; top: 0; z-index: 4; min-height: 29px; background: var(--surface-raised); }
+.ve-ruler { position: relative; cursor: col-resize; touch-action: none; }
+.ve-ruler span { position: absolute; inset-block: 11px 0; padding-left: 4px; border-left: 1px solid var(--text-muted); font: 11px/14px ui-monospace, monospace; white-space: nowrap; pointer-events: none; }
+.ve-ruler span:last-child { max-width: 40px; overflow: hidden; }
+.ve-track-body { position: relative; min-width: 0; }
+.ve-track-row { min-height: 44px; }
+.ve-track-head { position: sticky; left: 0; z-index: 3; background: var(--surface-raised); padding: 2px 5px; font-size: 12px; }
+.ve-track-head[data-active='true'] { box-shadow: inset 2px 0 var(--brand-solid); }
+.ve-track-head button { min-height: 20px; padding: 1px 4px; }
+.ve-track-actions { display: flex; gap: 3px; }
+.ve-track-actions button { font-size: 10px; }
+.ve-track-head output { font-variant-numeric: tabular-nums; }
+.ve-lane { position: relative; background: var(--surface-app); min-height: 44px; margin-bottom: 2px; touch-action: none; overflow: hidden; }
+.ve-lane[data-locked='true'] { opacity: .75; }
+.ve-playhead { position: absolute; top: 0; bottom: 0; width: 1px; z-index: 2; background: var(--brand-solid); pointer-events: none; }
+.ve-clip { position: absolute; display: flex; align-items: stretch; overflow: hidden; top: 4px; bottom: 4px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--brand-solid) 24%, var(--surface-raised)); color: var(--text); user-select: none; }
+.ve-track-row[data-kind='audio'] .ve-clip { background: color-mix(in srgb, var(--status-success, #4a9a75) 24%, var(--surface-raised)); }
+.ve-track-row[data-kind='subtitle'] .ve-clip { background: color-mix(in srgb, var(--status-warning, #b68b52) 24%, var(--surface-raised)); }
+.ve-clip[data-active='true'] { box-shadow: inset 0 0 0 1px var(--brand-solid); }
+.ve-clip[data-gesture='true'] { opacity: .72; }
+.ve-clip .ve-clip-body { background: transparent; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 2px 11px; cursor: grab; position: relative; z-index: 1; }
+.ve-editor .ve-clip .ve-clip-body:hover { background: #ffffff1c; }
+.ve-trim { position: absolute; top: 2px; bottom: 2px; width: min(8px, 28%); z-index: 2; cursor: ew-resize; }
+.ve-trim:hover, .ve-trim:focus-visible { background: color-mix(in srgb, var(--brand-solid) 62%, transparent); }
+.ve-trim[data-trim='in'] { left: 0; }
+.ve-trim[data-trim='out'] { right: 0; }
+.ve-drop-preview, .ve-range { position: absolute; inset-block: 3px; pointer-events: none; z-index: 2; background: color-mix(in srgb, var(--brand-solid) 40%, transparent); outline: 1px solid var(--brand-solid); }
+.ve-add-tracks { position: sticky; left: 4px; display: flex; width: max-content; gap: 6px; padding-block: 4px; }
+.ve-timeline-status { padding: 4px 10px; }
+@container (max-width: 850px) {
+  .ve-timeline { --ve-track-head: 112px; }
+}
+@container (max-width: 590px) {
+  .ve-topbar .ve-spacer { display: none; }
+  .ve-topbar h2 { max-width: 42%; }
+}
+.ve-waveform { position: absolute; inset: 40% 0 1px; width: 100%; height: 58%; color: var(--text); opacity: .38; pointer-events: none; }
+
+.ve-timeline[data-range-tool="true"] .ve-lane, .ve-timeline[data-range-tool="true"] .ve-clip .ve-clip-body { cursor: crosshair; }
+
+.ve-filmstrip-window { position: absolute; top: 15px; bottom: 2px; pointer-events: none; overflow: hidden; }
+.ve-filmstrip { display: flex; height: 100%; opacity: .66; }
+.ve-filmstrip img { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; }

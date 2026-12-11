@@ -1,0 +1,56 @@
+.dream-generate-shell {
+  --chat-content-max-width: 996px;
+  --chat-content-gutter: 24px;
+  container-name: chat-content;
+  container-type: inline-size;
+}
+.dream-generate-shell .dream-message-area {
+  padding: 16px var(--chat-content-gutter) 12px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.dream-generate-shell .dream-results {
+  width: min(var(--chat-content-max-width), 100%);
+  min-width: 0;
+  margin: 0 auto;
+}
+.dream-generate-shell .dream-composer-dock {
+  box-sizing: border-box;
+  width: 100%;
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: 65dvh;
+  margin: 0;
+  padding: 12px var(--chat-content-gutter) 16px;
+  overflow: auto;
+  /* Reserve the same scrollbar space as the history, including while the dock is short. */
+  scrollbar-gutter: stable;
+}
+.dream-generate-shell .dream-composer-card {
+  width: 100%;
+  max-width: var(--chat-content-max-width);
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0;
+  display: block;
+  border: 0;
+  border-radius: 16px;
+  background: var(--composer-surface, var(--surface-1));
+  box-shadow: none;
+}
+.dream-generate-shell .media-composer__content {
+  min-height: 72px;
+}
+.dream-generate-shell .media-composer__textarea {
+  min-height: 72px;
+}
+@container chat-content (max-width: 760px) {
+  .dream-generate-shell :is(.dream-message-area, .dream-composer-dock) {
+    padding-inline: 16px;
+  }
+}
+@container chat-content (max-width: 540px) {
+  .dream-generate-shell :is(.dream-message-area, .dream-composer-dock) {
+    padding-inline: 12px;
+  }
+}

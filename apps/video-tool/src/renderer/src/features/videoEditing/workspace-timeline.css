@@ -1,0 +1,182 @@
+/* Timeline-only styling; the toolbar composition references OpenCut Classic
+   cf5e79e919144200294fb9fed22a222592a0aeea, apps/web/src/timeline/components/timeline-toolbar.tsx. */
+.ve-editor .ve-timeline-surface {
+  --ve-track-head: 148px;
+  container-type: inline-size;
+  isolation: isolate;
+  border-top: 1px solid var(--surface-hover);
+}
+
+.ve-timeline-surface .ve-time-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--surface-hover);
+}
+
+.ve-timeline-surface .ve-time-group,
+.ve-timeline-surface .ve-time-track-actions,
+.ve-timeline-surface .ve-time-split-button {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+
+.ve-timeline-surface .ve-time-group + .ve-time-group {
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--surface-hover);
+}
+
+.ve-timeline-surface .ve-time-view { margin-inline-start: auto; }
+
+.ve-editor .ve-timeline-surface :is(.ve-time-button, .action-menu-trigger) {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+}
+
+.ve-timeline-surface :is(.ve-time-button, .ve-time-select, .action-menu-trigger, .ve-time-track-select) svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.ve-editor .ve-timeline-surface .ve-time-select .select-menu-button {
+  gap: 5px;
+  height: 30px;
+  min-height: 0;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.ve-timeline-surface .ve-time-split-button {
+  gap: 0;
+  background: var(--surface-control);
+  border-radius: var(--radius-sm);
+}
+.ve-timeline-surface .ve-time-button-icon { display: grid; place-items: center; width: 22px; height: 22px; }
+.ve-editor .ve-timeline-surface .ve-time-delete-menu .action-menu-trigger { width: 23px; }
+.ve-timeline-surface .ve-time-delete-menu .action-menu-trigger[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.ve-timeline-surface :is(.ve-time-select .select-menu-button, .action-menu-trigger)[aria-expanded='true'] { background: var(--surface-control); }
+.ve-timeline-surface :is(.ve-time-select .select-menu-button, .action-menu-trigger)[aria-expanded='true']:hover:not(:disabled) { background: var(--surface-hover); }
+.ve-timeline-surface :is(.ve-time-select .select-menu-button, .action-menu-trigger)[aria-expanded='true']:active:not(:disabled) { background: var(--surface-pressed); }
+.ve-timeline-surface :is(.ve-time-select .select-menu-button, .action-menu-trigger):focus-visible:not(:disabled) {
+  background: var(--focus-bg); color: var(--focus-fg);
+}
+
+.ve-timeline-surface .ve-time-scroll { position: relative; }
+.ve-timeline-surface .ve-ruler-row { height: var(--ve-time-ruler-height); border-bottom: 1px solid var(--surface-hover); }
+.ve-timeline-surface .ve-ruler { overflow: hidden; }
+.ve-timeline-surface .ve-ruler::after {
+  content: '';
+  position: absolute;
+  left: var(--ve-ruler-cursor);
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--brand-solid);
+  pointer-events: none;
+}
+.ve-timeline-surface .ve-ruler::before {
+  content: '';
+  position: absolute;
+  left: max(0px, calc(var(--ve-ruler-cursor) - 4px));
+  top: 0;
+  width: 9px;
+  height: 7px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: var(--brand-solid);
+  pointer-events: none;
+}
+.ve-timeline-surface .ve-ruler span { inset-block-start: 10px; color: var(--text-secondary); }
+.ve-timeline-surface .ve-ruler span:last-child { max-width: none; }
+
+.ve-timeline-surface .ve-track-head {
+  box-sizing: border-box;
+  border-inline-end: 1px solid var(--surface-hover);
+}
+.ve-timeline-surface .ve-time-ruler-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.ve-timeline-surface .ve-time-ruler-head output {
+  color: var(--text-secondary);
+  font: 12px/1 ui-monospace, monospace;
+  white-space: nowrap;
+}
+.ve-timeline-surface .ve-track-row { min-height: var(--ve-time-row-height); }
+.ve-timeline-surface .ve-time-lane-head {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  padding: 0 5px 0 6px;
+  border-bottom: 1px solid var(--surface-hover);
+}
+.ve-editor .ve-timeline-surface .ve-time-track-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 22px;
+  padding: 1px 5px;
+  background: transparent;
+}
+.ve-timeline-surface .ve-time-track-select span { overflow: hidden; text-overflow: ellipsis; }
+.ve-editor .ve-timeline-surface .ve-time-track-actions :is(.ve-time-button, .action-menu-trigger) { width: 27px; height: 25px; }
+.ve-timeline-surface .ve-lane {
+  min-height: 0;
+  margin-bottom: 0;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--surface-hover);
+}
+.ve-editor .ve-timeline-surface .ve-clip .ve-clip-body { background: transparent; }
+.ve-editor .ve-timeline-surface .ve-clip .ve-clip-body:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
+.ve-timeline-surface .ve-lane[data-locked='true'] .ve-clip-body { cursor: default; }
+.ve-timeline-surface .ve-lane[data-invalid-target='true'] .ve-drop-preview {
+  background: color-mix(in srgb, var(--status-danger) 38%, transparent);
+  outline-color: var(--status-danger);
+}
+.ve-timeline-surface .ve-trim { top: 0; bottom: 0; width: min(10px, 26%); }
+.ve-timeline-surface .ve-clip[data-active='true'] .ve-trim:not([tabindex='-1'])::after {
+  content: '';
+  position: absolute;
+  inset: 25% auto 25% 50%;
+  width: 1px;
+  background: var(--text-primary);
+  pointer-events: none;
+}
+.ve-timeline-surface .ve-trim[tabindex='-1'] { pointer-events: none; }
+.ve-timeline-surface .ve-time-empty-picture {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border: 1px dashed var(--surface-hover);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ve-timeline-surface .ve-timeline-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 510px) {
+  .ve-timeline-surface .ve-time-tools { gap: 4px; padding-inline: 4px; }
+  .ve-timeline-surface .ve-time-group + .ve-time-group { padding-inline-start: 4px; }
+  .ve-editor .ve-timeline-surface .ve-time-tools :is(.ve-time-button, .action-menu-trigger) { width: 27px; }
+}

@@ -1,0 +1,70 @@
+/* Primary actions own one surface; focus and help never add a second grey plate. */
+:is(button.primary-button, button.primary, button[data-appearance="primary"],
+  button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+  .video-annotation-session-input__action button, button.dream-send-button) {
+  background: var(--brand-solid);
+  color: var(--brand-on-solid);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+}
+:is(button.primary-button, button.primary, button[data-appearance="primary"],
+  button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+  .video-annotation-session-input__action button, button.dream-send-button):hover:not(:disabled) {
+  background: var(--brand-hover);
+  color: var(--brand-on-solid);
+}
+:is(button.primary-button, button.primary, button[data-appearance="primary"],
+  button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+  .video-annotation-session-input__action button, button.dream-send-button):active:not(:disabled) {
+  background: var(--brand-pressed);
+  color: var(--brand-on-solid);
+}
+:is(button.primary-button, button.primary, button[data-appearance="primary"],
+  button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+  .video-annotation-session-input__action button, button.dream-send-button):focus-visible:not(:disabled) {
+  background: var(--brand-solid);
+  color: var(--brand-on-solid);
+  outline: 2px solid var(--brand-solid);
+  outline-offset: 3px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:is(button.primary-button, button.primary, button[data-appearance="primary"],
+  button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+  .video-annotation-session-input__action button, button.dream-send-button) :is(span, svg) {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+:is(button.primary-button, button.primary, button[data-appearance="primary"],
+  button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+  .video-annotation-session-input__action button, button.dream-send-button):focus-visible svg {
+  stroke-width: 2.5;
+}
+:is(button.primary-button, button.primary, button[data-appearance="primary"],
+  button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+  .video-annotation-session-input__action button, button.dream-send-button):disabled {
+  background: var(--state-disabled-bg);
+  color: var(--state-disabled-text);
+  opacity: 1;
+  cursor: not-allowed;
+}
+:is(.settings-save-button-slot, .media-composer__submit-help, .image-mask-editor__submit-help) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:is(.media-composer__submit-help, .image-mask-editor__submit-help):focus-visible {
+  border-radius: var(--radius-pill);
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  :is(button.primary-button, button.primary, button[data-appearance="primary"],
+    button.media-composer__send, button.image-mask-editor__generate, button.video-composer-control--primary,
+    .video-annotation-session-input__action button, button.dream-send-button,
+    .media-composer__submit-help, .image-mask-editor__submit-help):focus-visible {
+    outline-color: Highlight;
+  }
+}

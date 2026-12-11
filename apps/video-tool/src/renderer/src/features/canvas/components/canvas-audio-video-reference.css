@@ -1,0 +1,41 @@
+.canvas-audio-video-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(640px, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  padding: 24px;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 0;
+  border-radius: var(--radius-composer);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+.canvas-audio-video-dialog > header,
+.canvas-audio-video-dialog > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.canvas-audio-video-dialog h2 { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
+.canvas-audio-video-dialog p { margin: 0; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
+.canvas-audio-video-search { width: 100%; min-height: 36px; padding: 8px 12px; border: 0; border-radius: 8px; color: var(--text-primary); background: var(--surface-control); }
+.canvas-audio-video-search:focus,
+.canvas-audio-video-search:hover { background: var(--surface-control); outline: none; }
+.canvas-audio-video-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 100px; max-height: min(420px, 50vh); }
+.canvas-audio-video-choice { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; color: var(--text-primary); text-align: left; background: transparent; border: 0; border-radius: 8px; }
+.canvas-audio-video-choice:hover { background: var(--surface-hover); }
+.canvas-audio-video-choice:focus-visible { outline: none; background: var(--focus-bg); color: var(--focus-fg); }
+.canvas-audio-video-choice > span { display: flex; flex-direction: column; min-width: 0; }
+.canvas-audio-video-choice strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 22px; font-weight: 400; }
+.canvas-audio-video-choice small { font-size: 12px; line-height: 18px; color: var(--text-secondary); }
+.canvas-audio-video-error { color: var(--status-danger); }
+.canvas-audio-video-original { width: 100%; max-height: min(65vh, 560px); object-fit: contain; }
+.canvas-composer-audio-video-add .action-menu-trigger { min-height: 32px; }
+@media (forced-colors: active) {
+  .canvas-audio-video-search:focus-visible,
+  .canvas-audio-video-choice:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}

@@ -1,0 +1,76 @@
+.canvas-node-composer[data-node-type="text_generation"] .composer-material-single {
+  height: auto;
+  min-height: 72px;
+}
+
+.canvas-node-composer[data-node-type="text_generation"] .media-composer__submit > .canvas-text-attachments__document-context {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+}
+.canvas-node-composer[data-node-type="text_generation"] .media-composer__submit > .canvas-text-attachments__document-context input {
+  min-height: 14px;
+  padding: 0;
+}
+.canvas-node-composer[data-node-type="text_generation"] .media-composer__submit > .canvas-text-attachments__document-context:has(input:focus-visible) {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+
+.canvas-workbench .canvas-text-video-sampling {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 8px;
+  border: 0;
+  outline: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-control);
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+}
+.canvas-workbench .canvas-text-video-sampling legend {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+.canvas-workbench .canvas-text-video-sampling > span,
+.canvas-workbench .canvas-text-video-sampling > output {
+  flex-basis: 100%;
+}
+.canvas-workbench .canvas-text-video-sampling label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.canvas-workbench .canvas-text-video-sampling input {
+  width: 72px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  outline: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+.canvas-workbench .canvas-text-video-sampling button,
+.canvas-workbench .canvas-text-attachments__error button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  outline: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
+  color: var(--text-primary);
+}
+.canvas-workbench .canvas-text-video-sampling input:focus-visible,
+.canvas-workbench .canvas-text-video-sampling button:focus-visible,
+.canvas-workbench .canvas-text-attachments__error button:focus-visible {
+  background: var(--surface-hover);
+}
+.canvas-workbench .canvas-text-video-sampling button:disabled {
+  color: var(--state-disabled-text);
+}

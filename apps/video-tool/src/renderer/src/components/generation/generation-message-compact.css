@@ -1,0 +1,479 @@
+/* Chat message geometry belongs here, not in application-wide media overrides. */
+.chat-audio-workspace .chat-audio-message .ghost-button svg {
+  width: 14px;
+  height: 14px;
+}
+.generation-date-group {
+  gap: 12px;
+}
+.generation-date-group .generation-date-group__entries {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.generation-date-group + .generation-date-group {
+  margin-top: 24px;
+}
+.generation-date-group__heading {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+.generation-message-entry[data-compact-message] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.generation-message-entry[data-compact-message] > .generation-message-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.generation-message-prompt {
+  display: flex;
+  flex: 0 1 auto;
+  width: max-content;
+  max-width: 100%;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.generation-message-entry[data-compact-message] .generation-message-entry__prompt {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+.generation-message-prompt[data-expanded="true"] .generation-message-entry__prompt {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+.generation-message-prompt .generation-message-prompt__toggle {
+  flex: none;
+  padding: 2px 4px;
+  min-height: 32px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.generation-message-entry[data-compact-message] .generation-message-entry__metadata {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  gap: 2px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.generation-message-entry__metadata span + span::before {
+  content: "·";
+  margin-inline-end: 8px;
+}
+.generation-message-header__status {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 18px;
+}
+.generation-message-entry[data-compact-message] .status-badge {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0;
+  background: transparent;
+}
+.generation-message-entry[data-compact-message] .image-task-card__outputs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+.generation-message-entry[data-compact-message] .image-task-card__outputs > li {
+  display: block;
+  flex: 0 0 var(--chat-media-width);
+  width: var(--chat-media-width);
+  min-width: 0;
+  max-width: 100%;
+}
+.generation-message-entry[data-compact-message] .image-task-card__outputs > li:has(> .image-task-card__output[data-actions-placement="adjacent"]) {
+  /* Only the compact menu needs a hit target; never enlarge its original. */
+  min-width: 32px;
+}
+.generation-message-entry[data-compact-message] .image-task-card__output {
+  display: flex;
+  flex-direction: column;
+  align-content: start;
+  position: relative;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.generation-message-entry[data-compact-message] .image-task-card__preview {
+  position: relative;
+  display: block;
+  width: var(--chat-media-width);
+  max-width: 100%;
+  height: var(--chat-media-height);
+  max-height: none;
+  min-height: 0;
+  aspect-ratio: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+}
+.generation-message-entry[data-compact-message] .image-task-card__output[data-actions-placement="adjacent"] > .image-task-card__preview,
+.chat-inline-video[data-actions-placement="adjacent"] > .chat-inline-video__media {
+  /* Rounded clipping must not consume a very thin or very small original. */
+  border-radius: 0;
+}
+.generation-message-entry[data-compact-message] .image-task-card__open-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  cursor: zoom-in;
+}
+.generation-message-entry[data-compact-message] .image-task-card__open-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.generation-message-entry[data-compact-message] .image-task-card__output--missing {
+  display: grid;
+  width: 100%;
+  height: var(--chat-media-height);
+  min-height: 0;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  padding: 12px;
+  box-sizing: border-box;
+}
+.generation-message-entry[data-compact-message] > :is(.video-placeholder, .image-task-card__empty) {
+  width: min(480px, 100%);
+  min-height: 64px;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 0;
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--surface-1);
+}
+/* These overlays are siblings of the preview target, never nested buttons. */
+.generation-media-actions,
+.generation-message-entry[data-compact-message] .image-task-card__output-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  transform: none;
+}
+.generation-message-entry[data-compact-message] .image-task-card__output[data-actions-placement="adjacent"] > .image-task-card__output-actions,
+.chat-inline-video[data-actions-placement="adjacent"] > .generation-media-actions {
+  position: static;
+  align-self: flex-start;
+  width: max-content;
+  max-width: 100%;
+}
+.chat-inline-video[data-actions-placement="adjacent"] > .generation-media-actions {
+  margin-block: 4px;
+}
+.generation-media-actions :is(.secondary-button, .action-menu-trigger),
+.generation-message-entry[data-compact-message] .image-task-card__output-actions :is(.secondary-button, .action-menu-trigger) {
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+.generation-media-download {
+  opacity: 0;
+  pointer-events: none;
+}
+:is(.image-task-card__output, .chat-inline-video):is(:hover, :focus-within) .generation-media-download {
+  opacity: 1;
+  pointer-events: auto;
+}
+.chat-inline-video[data-actions-placement="adjacent"] .generation-media-download {
+  opacity: 1;
+  pointer-events: auto;
+}
+.generation-media-actions :is(.secondary-button, .action-menu-trigger):is(:hover, :focus-visible),
+.generation-message-entry[data-compact-message] .image-task-card__output-actions :is(.secondary-button, .action-menu-trigger):is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+}
+.generation-message-entry[data-compact-message] > .generation-message-entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  margin: -2px 0 0;
+  min-width: 0;
+  width: auto;
+}
+.generation-message-entry[data-compact-message] .generation-message-entry__actions .secondary-button {
+  height: 32px;
+  min-height: 32px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto;
+  min-width: 32px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.generation-message-entry[data-compact-message] .generation-message-entry__actions .secondary-button svg {
+  width: 14px;
+  height: 14px;
+}
+.generation-message-entry[data-compact-message] .generation-message-entry__actions .secondary-button:not(:disabled):not(.danger-button):hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.generation-message-entry[data-compact-message] > :is(.error-line, .image-task-card__partial, .task-local-save-status),
+.generation-message-entry[data-compact-message] .image-task-card__preview-failure {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.generation-message-entry[data-compact-message] .image-task-card__preview-failure {
+  color: var(--status-warning);
+}
+.chat-inline-video {
+  position: relative;
+  width: var(--chat-media-width);
+  max-width: 100%;
+  min-width: 0;
+  align-self: flex-start;
+  margin: 0;
+}
+.chat-inline-video[data-detached-controls="true"] {
+  /* A control rail may be wider than tiny media, but is never its backdrop. */
+  width: 180px;
+}
+.chat-inline-video__media {
+  position: relative;
+  width: var(--chat-media-width);
+  max-width: 100%;
+  height: var(--chat-media-height);
+  border-radius: 8px 8px 0 0;
+  overflow: hidden;
+  background: transparent;
+}
+.generation-message-entry[data-compact-message] .chat-inline-video .video-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: auto;
+  transform: none;
+}
+.chat-inline-video__controls {
+  display: grid;
+  gap: 0;
+  padding: 4px 6px;
+  background: var(--surface-1);
+  border-radius: 0 0 8px 8px;
+}
+.chat-inline-video__control-row {
+  display: flex;
+  /* Transport plus a separate seek row: never wrap volume onto a third row. */
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.chat-inline-video__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.chat-inline-video__button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text-primary);
+}
+.chat-inline-video__button:focus-visible {
+  background: transparent;
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chat-inline-video__button:focus-visible > svg { stroke-width: 2.5; }
+.chat-inline-video__time {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.chat-inline-video__preview {
+  width: auto;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.chat-inline-video[data-compact-controls="true"] .chat-inline-video__preview {
+  width: 32px;
+  padding: 0;
+}
+.chat-inline-video[data-compact-controls="true"] .chat-inline-video__preview span {
+  display: none;
+}
+.chat-inline-video__progress,
+.chat-inline-video__volume input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--text-secondary);
+}
+.chat-inline-video__volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 180px;
+  max-width: calc(100vw - 24px);
+  padding: 8px;
+}
+.chat-inline-video__failure {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--status-warning);
+}
+/* A full-size preview target exposes a compact focus label, not a tinted image. */
+.media-preview-focus-label {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+  font-size: 12px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.image-task-card__open-preview:focus-visible .media-preview-focus-label {
+  visibility: visible;
+}
+@media (hover: none) {
+  .generation-media-download {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+:is(.chat-inline-video__button,.compact-audio-player button):is(:hover,:active,:focus-visible) { background: transparent; color: var(--text-primary); }

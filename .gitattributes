@@ -1,0 +1,16 @@
+# Keep Biome-managed text deterministic across Windows checkouts.
+.gitattributes text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.cjs text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Raw provider-contract captures are evidence: preserve their downloaded bytes exactly.
+docs/**/*.md -text -eol whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
+contracts/hoodmagic/2026-07-28/source/*.md -text -eol whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol

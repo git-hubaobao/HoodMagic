@@ -1,0 +1,12 @@
+.chat-audio-reference-open > video {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  object-fit: cover;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.chat-audio-reference-open > span { display: flex; flex-direction: column; min-width: 0; }
+.chat-audio-reference-open small { font-size: 12px; line-height: 18px; color: var(--text-secondary); }
+.chat-audio-reference-chip.has-error { flex-wrap: wrap; max-width: 100%; }
+.chat-audio-reference-chip > [role="alert"] { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 18px; color: var(--status-danger); }

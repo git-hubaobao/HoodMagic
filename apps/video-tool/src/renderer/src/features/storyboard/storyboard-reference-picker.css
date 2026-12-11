@@ -1,0 +1,3 @@
+.storyboard-reference-text-detail { min-width: 0; }
+.storyboard-reference-text-detail > button { width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-primary); text-align: left; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.storyboard-reference-text-detail pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 20px; }

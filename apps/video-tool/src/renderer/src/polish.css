@@ -1,0 +1,1474 @@
+/* Shell and feature presentation; shared values live in styles/tokens.css. */
+
+
+
+button {
+  transition:
+    color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+button:disabled {
+
+  background: var(--state-disabled-bg);
+  color: var(--state-disabled-text);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+input,
+textarea {
+  caret-color: var(--primary);
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+* {
+  scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  background-clip: padding-box;
+}
+
+/* Shell and navigation */
+.app-shell {
+  background: var(--bg);
+}
+
+.sidebar {
+
+  background: color-mix(in srgb, var(--bg-soft) 92%, var(--bg));
+}
+
+.brand strong {
+  font-size: 14px;
+  font-weight: 720;
+}
+
+.brand span {
+  margin-top: 2px;
+  font-size: var(--type-meta);
+  font-weight: 550;
+}
+
+.sidebar-section-title {
+  min-height: 28px;
+  padding: 0 4px;
+  font-size: var(--type-meta);
+  font-weight: 700;
+}
+
+.nav-list {
+  gap: 5px;
+  padding-top: var(--space-2);
+  border: 0;
+}
+
+
+.nav-button:hover {
+
+  background: var(--control);
+}
+
+.nav-button[aria-pressed="true"] {
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}
+
+
+.nav-button svg {
+  color: var(--muted);
+  transition: color var(--motion-base) var(--ease-standard);
+}
+
+.nav-button[aria-pressed="true"] svg {
+
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}
+
+.sidebar-status {
+  gap: 5px;
+  padding: 0 2px;
+}
+
+.view-stage {
+  animation: view-in var(--motion-base) var(--ease-standard) both;
+}
+
+.loading-pane {
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.loading-pane[aria-busy="true"]::before {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background: var(--brand-solid);
+  clip-path: circle(25% at 50% 25%);
+  border-radius: 50%;
+  content: "";
+  animation: spin 720ms linear infinite;
+}
+
+/* Shared surfaces and controls */
+.panel,
+.page-panel {
+
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  box-shadow: none;
+}
+
+.panel-heading {
+  min-height: 48px;
+  padding: 0 var(--space-3);
+
+}
+
+.panel-heading h2 {
+  font-size: var(--type-section-title);
+  line-height: var(--line-section-title);
+  font-weight: 600;
+}
+
+.primary-button {
+
+  background: var(--primary-strong);
+  color: var(--brand-on-solid);
+  box-shadow: none;
+}
+
+.primary-button:hover:not(:disabled) {
+
+  background: var(--brand-hover);
+}
+
+.secondary-button {
+
+  background: var(--control);
+}
+
+.secondary-button:hover:not(:disabled) {
+
+  background: var(--control-hover);
+}
+
+.icon-button:hover:not(:disabled) {
+
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+.field {
+  gap: 6px;
+}
+
+.field > span,
+.settings-form-grid .field > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.field input:where(:not([type]), [type="text"], [type="number"], [type="search"], [type="email"], [type="password"], [type="url"], [type="tel"]),
+.field textarea,
+.settings-form-grid input:where(:not([type]), [type="text"], [type="number"], [type="search"], [type="email"], [type="password"], [type="url"], [type="tel"]),
+.asset-search-box,
+.mention-search-box {
+  min-height: 38px;
+
+  border-radius: var(--radius-sm);
+  background: var(--control);
+}
+
+.field input:hover,
+.field textarea:hover,
+.settings-form-grid input:hover {
+
+}
+
+/* Video generation */
+.dream-generate-shell {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.dream-message-area {
+  position: relative;
+  min-height: 0;
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.dream-results {
+  width: min(var(--chat-content-max-width, 996px), 100%);
+  margin: 0 auto;
+}
+
+.dream-results > .empty-card {
+  min-height: 120px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-weak);
+}
+
+.dream-task-grid {
+  grid-template-columns: repeat(auto-fill, minmax(286px, 1fr));
+  gap: var(--space-3);
+}
+
+.dream-task-card {
+  gap: var(--space-2);
+  padding: var(--space-3);
+
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: none;
+  animation: item-in 240ms var(--ease-standard) both;
+}
+
+.task-message-top strong {
+  font-size: 12px;
+  font-weight: 680;
+}
+
+.video-placeholder {
+  width: 100%;
+  max-height: min(68vh, 680px);
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 88%, var(--bg-soft));
+}
+
+.dream-task-card .task-actions {
+  gap: 6px;
+}
+
+.dream-composer-dock {
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 82%, transparent), var(--bg));
+}
+
+.dream-composer-card {
+  width: min(960px, 100%);
+  margin: 0 auto;
+  padding: var(--space-3);
+  overflow: visible;
+
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-soft) 88%, var(--panel-strong));
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--bg) 58%, transparent);
+  transition:
+    border-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard),
+    background-color var(--motion-base) var(--ease-standard);
+}
+
+.dream-composer-card:focus-within {
+
+  box-shadow: none;
+}
+
+.composer-drag-active {
+
+  background: color-mix(in srgb, var(--primary) 8%, var(--bg-soft));
+}
+
+.dream-prompt-row {
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.dream-reference-tile {
+  min-height: 68px;
+
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+}
+
+.dream-reference-tile:hover {
+
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  color: var(--text);
+}
+
+.dream-prompt-row textarea {
+  min-height: 68px;
+  max-height: 148px;
+  padding: 9px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: none;
+}
+
+.dream-prompt-row textarea:focus-visible {
+  box-shadow: none;
+}
+
+.dream-toolbar {
+  gap: 6px;
+  padding-top: var(--space-3);
+  border: 0;
+}
+.dream-toolbar .toggle-pill,
+.dream-toolbar .icon-button {
+  min-height: 34px;
+  height: 34px;
+}
+
+.dream-toolbar .toggle-pill {
+  padding: 0 10px;
+
+  background: transparent;
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.dream-toolbar .toggle-pill[aria-pressed="true"] {
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}
+
+.dream-send-button {
+  min-width: 112px;
+  min-height: 38px;
+  margin-left: auto;
+
+  border-radius: var(--radius-md);
+  background: var(--primary-strong);
+  color: var(--brand-on-solid);
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dream-send-button:hover:not(:disabled) {
+
+  background: var(--brand-hover);
+}
+
+.dream-send-button[aria-busy="true"] svg {
+  animation: spin 720ms linear infinite;
+}
+
+.advanced-strip {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--control) 58%, transparent);
+  animation: reveal-in var(--motion-base) var(--ease-standard) both;
+}
+
+.dream-reference-list {
+  width: 100%;
+  padding-bottom: var(--space-2);
+}
+
+.dream-reference-chip {
+  flex-basis: 76px;
+  width: 76px;
+  min-width: 76px;
+  height: 76px;
+  min-height: 76px;
+}
+
+.dream-reference-chip img,
+.dream-reference-chip video,
+.dream-reference-chip > span {
+  width: 76px;
+  height: 76px;
+  border-radius: var(--radius-sm);
+}
+
+/* Asset library */
+
+
+.compact-group-sidebar,
+.compact-asset-main {
+  border-radius: 0;
+  background: transparent;
+}
+
+.compact-group-sidebar {
+  padding: 0 var(--space-3) 0 0;
+  border: 0;
+}
+
+.compact-group-sidebar .panel-heading {
+  min-height: 42px;
+  padding: 0 2px 0 6px;
+}
+
+.compact-new-group {
+  gap: 6px;
+  padding: var(--space-2) 0;
+}
+
+.compact-group-sidebar .group-button {
+  min-height: 38px;
+  border-radius: var(--radius-sm);
+}
+
+.compact-group-row {
+  gap: 4px;
+}
+
+.compact-asset-main {
+  padding: 0;
+}
+
+.asset-page-header {
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+}
+
+.asset-page-header h2 {
+  font-size: 16px;
+  font-weight: 720;
+}
+
+.asset-upload-actions {
+  gap: var(--space-2);
+}
+
+.asset-notice {
+  margin: 0 0 var(--space-2);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.compact-asset-toolbar {
+  grid-template-columns: minmax(180px, 1fr) 118px 118px auto;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.asset-search-box {
+  min-width: 0;
+}
+
+.compact-asset-grid {
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: var(--space-3);
+  align-content: start;
+}
+
+.compact-asset-card {
+  padding: var(--space-2);
+
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: none;
+  transition:
+    border-color var(--motion-base) var(--ease-standard),
+    background-color var(--motion-base) var(--ease-standard),
+    transform var(--motion-base) var(--ease-standard);
+}
+
+.compact-asset-card:hover {
+
+  background: var(--panel-strong);
+  transform: translateY(-1px);
+}
+
+.asset-preview-frame {
+  border-radius: var(--radius-sm);
+}
+
+.asset-card-meta strong {
+  font-size: 12px;
+}
+
+.asset-url-button,
+.asset-card-meta small {
+  font-size: var(--type-meta);
+}
+
+.asset-card-actions {
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.asset-card-actions .icon-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+}
+
+.asset-empty-state {
+  min-height: 220px;
+  border-radius: var(--radius-md);
+}
+
+/* Task history */
+.page-panel {
+  height: calc(100% - 24px);
+  margin: var(--space-3);
+  overflow: hidden;
+}
+
+.page-panel.usage-statistics {
+  width: auto;
+  height: auto;
+  min-height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.task-table {
+  gap: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow: auto;
+}
+
+.task-table-head,
+.task-table-row {
+  grid-template-columns: 86px minmax(160px, 1fr) minmax(160px, 0.85fr) minmax(220px, 1.2fr);
+  gap: var(--space-3);
+  min-width: 720px;
+}
+
+.task-table-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--type-meta);
+  font-weight: 650;
+}
+
+.task-table-row {
+  min-height: 68px;
+  margin-top: 0;
+  padding: 10px;
+  border: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  transition:
+    border-color var(--motion-base) var(--ease-standard),
+    background-color var(--motion-base) var(--ease-standard);
+}
+
+.task-table-row:hover {
+  background: transparent;
+}
+
+.task-table-row strong {
+  font-size: 12px;
+  font-weight: 680;
+}
+
+.task-table-row span,
+.task-table-row small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.task-table-row .row-actions {
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.task-table-row .task-row-actions {
+  background: var(--surface-raised);
+}
+
+.task-table-row .icon-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+}
+
+.status-badge {
+  min-height: 24px;
+  border-radius: var(--radius-sm);
+  font-size: var(--type-meta);
+  font-weight: 650;
+}
+
+/* Settings and dialogs */
+.settings-modal-backdrop,
+.dialog-backdrop,
+.asset-upload-modal-backdrop,
+.asset-reference-backdrop {
+  animation: backdrop-in var(--motion-base) var(--ease-standard) both;
+}
+
+.settings-modal,
+.asset-upload-modal,
+.asset-reference-popover {
+  animation: dialog-in var(--motion-base) var(--ease-standard) both;
+}
+
+.modal-close-button {
+  width: 36px;
+  height: 36px;
+}
+
+.settings-nav button:hover {
+  background: var(--control);
+  color: var(--text);
+}
+
+.settings-nav button[aria-pressed="true"] {
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}
+
+.settings-nav button[aria-pressed="true"] svg {
+
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}
+
+.settings-save-button {
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.settings-save-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.save-button-saving svg {
+  animation: spin 720ms linear infinite;
+}
+
+.save-button-saved {
+
+  background: color-mix(in srgb, var(--primary) 82%, var(--brand-on-solid) 8%);
+  color: var(--text-inverse);
+}
+
+.save-button-error {
+
+  background: color-mix(in srgb, var(--danger) 22%, var(--control));
+  color: var(--danger);
+}
+
+.provider-tabs {
+  gap: 4px;
+  margin: 0 var(--space-3) var(--space-3);
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--control) 66%, transparent);
+}
+
+.provider-tabs button {
+  min-height: 34px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 13px;
+}
+
+.provider-tabs button[aria-pressed="true"] {
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}
+
+.model-row {
+  min-height: 48px;
+  border: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.toggle-card,
+.toggle-row label {
+  border-radius: var(--radius-sm);
+}
+
+.asset-drop-zone,
+.asset-reference-drop {
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--control) 56%, transparent);
+}
+
+.toast {
+  right: var(--space-4);
+  bottom: var(--space-4);
+  max-width: min(420px, calc(100vw - 32px));
+  min-height: 42px;
+  padding: 10px 13px;
+
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--bg) 72%, transparent);
+  font-size: 12px;
+  pointer-events: none;
+  animation: toast-in 220ms var(--ease-standard) both;
+}
+
+.app-shell:has(.canvas-workbench) > .toast {
+  right: calc(var(--space-4) + 32px + var(--space-2));
+  max-width: min(420px, calc(100vw - var(--space-4) - 32px - var(--space-2) - var(--space-4)));
+}
+
+.generate-feedback-region {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: min(960px, calc(100% - 2 * var(--space-5)));
+  margin: var(--space-2) auto 0;
+}
+
+.generate-inline-toast {
+  position: static;
+  right: auto;
+  bottom: auto;
+  width: fit-content;
+  max-width: min(420px, 100%);
+  pointer-events: none;
+}
+
+.error-toast {
+
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: none;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+    transform: none;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 1080px) {
+  .dream-message-area,
+  .dream-composer-dock {
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+  }
+
+  .compact-asset-toolbar {
+    grid-template-columns: minmax(180px, 1fr) 112px 112px auto;
+  }
+
+  .task-table-head,
+  .task-table-row {
+    grid-template-columns: 76px minmax(145px, 1fr) minmax(145px, 0.85fr) minmax(210px, 1.2fr);
+    gap: var(--space-2);
+  }
+}
+
+@media (hover: none) {
+  .task-table-row .task-row-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 860px) {
+
+  .compact-asset-toolbar {
+    grid-template-columns: 1fr 108px 108px;
+  }
+
+  .compact-asset-toolbar .secondary-button {
+    grid-column: 3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto;
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+  }
+}
+
+/* Workspace UI V2: one quiet surface, with controls aligned to a shared rail. */
+.dream-composer-dock {
+  width: 100%;
+  margin: 0;
+  padding: var(--space-3) 0 var(--space-4);
+  border: 0;
+  background: transparent;
+}
+
+.dream-composer-card {
+  margin: 0 auto;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: stretch;
+  padding: 18px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--composer-surface);
+  box-shadow: var(--shadow-popover);
+  transition:
+    background-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard);
+}
+
+.dream-composer-card:focus-within {
+  box-shadow: var(--shadow-popover);
+}
+
+.dream-composer-card.composer-drag-active {
+
+  background: color-mix(in srgb, var(--primary) 7%, var(--composer-surface));
+}
+
+.dream-composer-card > .generation-mode-select {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+  justify-self: start;
+  width: 132px;
+}
+
+.dream-composer-card > .prompt-template-trigger {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+  justify-self: start;
+  margin: 0 0 0 4px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dream-composer-card > .dream-toolbar {
+  grid-column: 3;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 37px;
+  padding: 0;
+  border: 0;
+}
+
+.dream-composer-card > .dream-toolbar .field {
+  display: contents;
+}
+
+.dream-composer-card > .dream-toolbar .field > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.dream-composer-card > .dream-toolbar .dream-select,
+.dream-composer-card > .dream-toolbar .toggle-pill,
+.dream-composer-card > .dream-toolbar > .icon-button {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.dream-composer-card > .prompt-template-trigger,
+.dream-composer-card > .dream-toolbar .toggle-pill,
+.dream-composer-card > .dream-toolbar > .icon-button {
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--composer-control-surface);
+  color: var(--text);
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.dream-composer-card > .dream-toolbar .model-select {
+  width: 120px;
+}
+
+.dream-composer-card > .dream-toolbar .ratio-select {
+  width: 84px;
+}
+
+.dream-composer-card > .dream-toolbar .duration-select {
+  width: 70px;
+}
+
+.dream-composer-card > .dream-toolbar .resolution-select {
+  width: 80px;
+}
+
+.dream-composer-card > .dream-toolbar .dream-send-button {
+  flex: 0 0 auto;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--composer-send-bg);
+  color: var(--composer-send-fg);
+  box-shadow: var(--composer-send-shadow);
+}
+
+.dream-composer-card > .dream-toolbar .dream-send-button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.dream-composer-card > .dream-prompt-row {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: start;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--composer-body-min);
+  padding: 0;
+  gap: 16px;
+}
+
+.dream-composer-card > .dream-prompt-row--video:has(> .dream-reference-list) {
+  grid-template-columns: 72px minmax(128px, 240px) minmax(0, 1fr);
+}
+
+.dream-composer-card > .dream-prompt-row--image {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.dream-composer-card > .dream-prompt-row .dream-reference-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  min-height: 72px;
+  gap: 5px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--composer-reference-surface);
+  color: var(--composer-reference-icon);
+  box-shadow: none;
+  transform: none;
+  font-size: var(--type-meta);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dream-composer-card > .dream-prompt-row .dream-reference-tile:hover:not(:disabled) {
+  background: var(--composer-reference-hover);
+  color: var(--text);
+}
+
+.dream-composer-card > .dream-prompt-row .reference-add-glyph {
+  display: block;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.dream-composer-card > .dream-prompt-row textarea {
+  width: 100%;
+  height: 72px;
+  min-height: 72px;
+  max-height: 92px;
+  padding: 8px 2px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.dream-composer-card > .dream-prompt-row textarea:focus {
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.dream-composer-card > .dream-prompt-row textarea:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.dream-composer-card > .dream-prompt-row > .dream-reference-list {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 72px;
+  max-height: 72px;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.dream-composer-card > .dream-prompt-row > .dream-reference-list .dream-reference-chip {
+  flex-basis: 48px;
+  width: 48px;
+  min-width: 48px;
+  height: 48px;
+  min-height: 48px;
+}
+
+.dream-composer-card > .dream-prompt-row > .dream-reference-list .dream-reference-chip img,
+.dream-composer-card > .dream-prompt-row > .dream-reference-list .dream-reference-chip video,
+.dream-composer-card > .dream-prompt-row > .dream-reference-list .dream-reference-chip > span {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray {
+  align-self: stretch;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 72px;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__picker {
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  min-height: 72px;
+  gap: 5px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--composer-reference-surface);
+  color: var(--composer-reference-icon);
+  box-shadow: none;
+  font-size: var(--type-meta);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray.is-drop-active .image-reference-tray__picker {
+  background: color-mix(in srgb, var(--primary) 14%, var(--composer-control-surface));
+  color: var(--text);
+  box-shadow: none;
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__list {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 220px;
+  min-height: 72px;
+  overflow-x: auto;
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__item {
+  flex: 0 0 auto;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--composer-reference-surface);
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__remove {
+  border-radius: 50%;
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__metadata,
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__expired {
+  display: none;
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__item-copy {
+  display: block;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__status,
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__error {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  margin-top: 4px;
+  font-size: var(--type-meta);
+}
+
+html[data-theme="light"] .dream-composer-card {
+  background: var(--composer-surface);
+  box-shadow: none;
+}
+
+html[data-theme="light"] .dream-composer-card.composer-drag-active {
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface-1));
+}
+html[data-theme="light"] .dream-composer-card > .prompt-template-trigger,
+html[data-theme="light"] .dream-composer-card > .dream-toolbar .toggle-pill,
+html[data-theme="light"] .dream-composer-card > .dream-toolbar > .icon-button {
+  background: var(--control);
+  color: var(--text);
+  box-shadow: none;
+}
+
+html[data-theme="light"]
+  .dream-composer-card
+  > .dream-prompt-row
+  > .image-reference-tray
+  .image-reference-tray__picker {
+  background: var(--composer-reference-surface);
+  color: var(--composer-reference-icon);
+  box-shadow: none;
+}
+
+html[data-theme="light"]
+  .dream-composer-card
+  > .dream-prompt-row
+  > .image-reference-tray.is-drop-active
+  .image-reference-tray__picker {
+  background: color-mix(in srgb, var(--primary) 14%, var(--control));
+  color: var(--text);
+}
+
+.dream-composer-card > .advanced-strip {
+  position: absolute;
+  inset-inline: 18px;
+  bottom: 60px;
+  z-index: 5;
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-1);
+}
+
+.composer-drop-layer {
+  position: absolute;
+  inset: 8px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--primary) 12%, var(--bg-soft));
+  color: var(--text);
+  pointer-events: none;
+}
+
+/* Chat result geometry and actions are owned by generation-message-compact.css. */
+
+/* Preview content and the Canvas modal host are owned by MediaViewer.css. */
+
+.generation-message-entry__actions .danger-button {
+  background: color-mix(in srgb, var(--danger) 12%, var(--control));
+  color: var(--danger);
+}
+
+.generation-back-to-bottom {
+  position: sticky;
+  inset-inline-start: 50%;
+  bottom: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  margin: var(--space-3) 0 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--control);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+  transform: translateX(-50%);
+}
+
+.generation-back-to-bottom:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+@media (max-width: 1179px) {
+  .dream-composer-card {
+    grid-template-rows: minmax(var(--composer-body-min), 1fr) auto;
+  }
+
+  .dream-composer-card > .dream-toolbar {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 6px;
+  }
+
+  .dream-composer-card > .dream-toolbar .dream-send-button {
+    margin-inline-start: auto;
+  }
+
+  .dream-composer-card > .dream-toolbar .model-select {
+    width: 128px;
+  }
+
+  .dream-composer-card > .dream-toolbar .ratio-select {
+    width: 82px;
+  }
+
+  .dream-composer-card > .dream-toolbar .duration-select {
+    width: 70px;
+  }
+
+  .dream-composer-card > .dream-toolbar .resolution-select {
+    width: 82px;
+  }
+}
+
+@media (max-width: 979px) {
+  .dream-composer-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(var(--composer-body-min), 1fr) auto auto;
+    gap: 10px;
+  }
+
+  .dream-composer-card > .generation-mode-select,
+  .dream-composer-card > .prompt-template-trigger {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .dream-composer-card > .generation-mode-select {
+    justify-self: start;
+  }
+
+  .dream-composer-card > .prompt-template-trigger {
+    justify-self: end;
+    margin-inline-end: 0;
+  }
+
+  .dream-composer-card > .dream-toolbar {
+    grid-column: 1;
+    grid-row: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: center;
+    width: 100%;
+    padding: 0;
+    gap: 6px;
+  }
+
+
+
+}
+
+@media (max-width: 700px) {
+
+
+
+}
+
+.dream-composer-card > .dream-toolbar .toggle-pill:focus-visible {
+  outline: none;
+
+
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+.dream-composer-card > .prompt-template-trigger:focus-visible,
+.dream-composer-card > .dream-toolbar > .icon-button:focus-visible,
+.dream-composer-card > .dream-prompt-row .dream-reference-tile:focus-visible,
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__picker:focus-visible,
+.dream-composer-card .image-parameter-picker__trigger:focus-visible {
+  outline: none;
+
+
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+
+.dream-composer-card > .dream-toolbar .toggle-pill:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+.dream-composer-card > .prompt-template-trigger:hover:not(:disabled),
+.dream-composer-card > .dream-toolbar > .icon-button:hover:not(:disabled),
+.dream-composer-card > .dream-prompt-row > .image-reference-tray .image-reference-tray__picker:hover:not(:disabled),
+.dream-composer-card .image-parameter-picker__trigger:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+.dream-composer-card > .dream-toolbar .dream-send-button:hover:not(:disabled) {
+  background: var(--brand-hover);
+  color: var(--brand-on-solid);
+}
+
+.dream-composer-card > .dream-toolbar .toggle-pill[aria-pressed="true"] {
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}
+
+html[data-theme="light"] .dream-composer-card > .dream-toolbar .toggle-pill[aria-pressed="true"] {
+
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+
+  box-shadow: none;
+}

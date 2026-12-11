@@ -1,0 +1,78 @@
+{
+  "package": "@lobehub/icons-static-svg",
+  "version": "1.95.1",
+  "integrity": "sha512-Hw7EPPgVnC4NZLXBfTNJG6hyQgqECfUPC11VVXodPSr1aebKcFxDZlSpxhWwYNdCc6bhxps/x5TtXoPmfKH2ag==",
+  "tarball": "https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.95.1.tgz",
+  "license": "MIT",
+  "repository": {
+    "url": "git+https://github.com/lobehub/lobe-icons.git",
+    "type": "git"
+  },
+  "checkedOfficialSites": [
+    {
+      "brand": "volcengine",
+      "status": 200,
+      "url": "https://www.volcengine.com/"
+    },
+    {
+      "brand": "aliyun",
+      "status": 200,
+      "url": "https://www.aliyun.com/"
+    },
+    {
+      "brand": "minimax",
+      "status": 200,
+      "url": "https://www.minimax.io/"
+    },
+    {
+      "brand": "deepseek",
+      "status": 200,
+      "url": "https://www.deepseek.com/"
+    },
+    {
+      "brand": "openai",
+      "status": 403,
+      "url": "https://openai.com/"
+    },
+    {
+      "brand": "gemini"
+    }
+  ],
+  "archiveIntegrityVerified": true,
+  "files": [
+    {
+      "file": "volcengine-color.svg",
+      "sha256": "84f9e2cd1da7e73dc6c9a0f2521745d39cae96c008752cdb1baf57a8c94393a1"
+    },
+    {
+      "file": "alibabacloud-color.svg",
+      "sha256": "73ea97baf919edb3d888a77cd45b21574e190a80124a59e199ea6953a28a959c"
+    },
+    {
+      "file": "minimax-color.svg",
+      "sha256": "7f7187fa6d9b341ac5f22f6c5a970523afb439dc45566d64eb4f4b9b604d6b01"
+    },
+    {
+      "file": "deepseek-color.svg",
+      "sha256": "deba5f98a5c1796e20fcac3149bcd7eb8a32f0bdd04d048819400b1f28bd1439"
+    },
+    {
+      "file": "openai.svg",
+      "sha256": "a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186"
+    },
+    {
+      "file": "gemini-color.svg",
+      "sha256": "8ab0a9bafec11f7e69bcb9fc4ffd8f1bc927d1ddcbbb6ff36dee5ae8b5a9d602"
+    },
+    {
+      "file": "kling-color.svg",
+      "sha256": "a8aa4def0eb1c3ca0f0528597d28fa495249aa710aa403d3c571c47c81c6150c",
+      "packageVersion": "1.95.1",
+      "sourceArchive": "https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.95.1.tgz",
+      "sourcePath": "package/icons/kling-color.svg",
+      "license": "MIT",
+      "modified": false,
+      "verifiedAt": "2026-10-17"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+.generation-storage-maintenance-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.generation-maintenance-facts,
+.generation-maintenance-group {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.generation-maintenance-facts > label,
+.generation-maintenance-group > label {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.generation-maintenance-facts > label { flex-basis: 160px; }
+
+.generation-maintenance-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.generation-maintenance-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.generation-maintenance-actions > button > svg { flex-shrink: 0; }
+.generation-maintenance-actions > button > span { min-width: 0; }
+.generation-maintenance-group .select-menu { width: 100%; min-width: 0; }

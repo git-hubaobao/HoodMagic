@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+overrides:
+  '@fast-csv/format>@types/node': '24.10.4'
+  '@fast-csv/parse>@types/node': '24.10.4'
+
+# Electron's pinned postinstall installs the runtime required by pnpm dev.
+onlyBuiltDependencies:
+  - 'electron@41.2.1'

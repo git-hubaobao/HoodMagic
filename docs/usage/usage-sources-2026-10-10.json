@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "reviewedOn": "2026-10-10",
+  "timezone": "Asia/Shanghai",
+  "official": [
+    {
+      "id": "volcPricing",
+      "title": "模型价格",
+      "url": "https://docs.volcengine.com/docs/ark/model-pricing",
+      "publicDocumentApi": "https://docs.volcengine.com/api/doc/getDocDetail?LibraryCode=ark&DocumentCode=model-pricing",
+      "documentId": 1544106,
+      "sourceVersion": "2026-10-08T09:09:03Z",
+      "readAt": "2026-10-10T02:38:30+08:00",
+      "contentSha256": "84f4d3dfd35641e8ddc17966b441db3d5dc5b4d6a8a4b8c8b32af4d33ce31187",
+      "localSnapshot": "tmp/usage-item8/volcPricing-api.json",
+      "facts": [
+        "Video formula is an estimate; API usage.completion_tokens is authoritative.",
+        "Seedance 2.0 series and 2.5 require an applicable minimum when input contains video.",
+        "2.5 Draft has two independently measured tasks; stage 2 uses stage 1 original input duration and excludes Draft duration."
+      ]
+    },
+    {
+      "id": "arkImages",
+      "title": "图片生成 API",
+      "url": "https://docs.volcengine.com/docs/ark/image-generation-api",
+      "publicDocumentApi": "https://docs.volcengine.com/api/doc/getDocDetail?LibraryID=82379&DocumentID=1541523",
+      "documentId": 1541523,
+      "sourceVersion": "2026-09-22T04:13:35Z",
+      "readAt": "2026-10-09T19:10:01.857Z",
+      "contentSha256": "e350ac947953b00d7bc42f8e29ca3242687f848b6ff2838a81011827d2ad4b0b",
+      "localSnapshot": "tmp/usage-item8/arkImagesCurrent.json",
+      "facts": [
+        "usage.generated_images is output image count.",
+        "usage.output_tokens is an output token counter, not image count.",
+        "The current response reference describes output_tokens as sum(output image width * height) / 256 followed by integer conversion. The canonical estimator uses all complete committed successful output dimensions, with exact model/version and official Ark contract admission; input/total are not inferred.",
+        "The text does not specify floor, ceil or nearest for fractional quotients. Integral combined-area quotients are admitted; fractional quotients remain unavailable with image_rounding_rule_not_verified."
+      ]
+    },
+    {
+      "id": "arkModelList",
+      "title": "模型列表",
+      "url": "https://docs.volcengine.com/docs/ark/model-list",
+      "publicDocumentApi": "https://docs.volcengine.com/api/doc/getDocDetail?LibraryCode=ark&DocumentCode=model-list",
+      "documentId": 1330310,
+      "sourceVersion": "2026-10-09T09:49:07Z",
+      "readAt": "2026-10-09T19:10:01.894Z",
+      "contentSha256": "1b2cdd9b378dcf24739bdeba198a593a010ffa5e7b4718f1961d486a31b9c1a1",
+      "localSnapshot": "tmp/usage-item8/arkModelList.json",
+      "facts": [
+        "The image-generation model section links the image-generation API and names exact IDs: doubao-seedream-5-0-pro-260628, doubao-seedream-5-0-flash-260915, doubao-seedream-5-0-260128, doubao-seedream-5-0-lite-260128, doubao-seedream-4-5-251128, doubao-seedream-4-0-250828.",
+        "The 5-0-260128 row explicitly identifies 5-0-lite-260128 as another supported name. A usage whitelist does not grant generation capabilities to an unimplemented model."
+      ]
+    },
+    {
+      "id": "seedance",
+      "title": "Doubao Seedance 2.5 教程",
+      "url": "https://docs.volcengine.com/docs/ark/seedance-2-5",
+      "publicDocumentApi": "https://docs.volcengine.com/api/doc/getDocDetail?LibraryCode=ark&DocumentCode=seedance-2-5",
+      "documentId": 2607688,
+      "sourceVersion": "2026-09-30T02:11:41Z",
+      "readAt": "2026-10-09T18:40:23.318Z",
+      "contentSha256": "bdcdcad8de90c044853c87d1500cbc92c5ae0ea83e5d10fd3d003d8777bb2d62",
+      "localSnapshot": "tmp/usage-item8/seedance.txt",
+      "facts": [
+        "Draft stage generates 480p preview followed by target-resolution generation."
+      ]
+    },
+    {
+      "url": "https://platform.minimax.io/docs/api-reference/speech-t2a-http",
+      "status": 200,
+      "readAt": "2026-10-09T18:32:43.565Z",
+      "sha256": "a3b618c9322fa236caf8e2c982383b99942956ba91d79efeaa51c922703fee24",
+      "bytes": 714020,
+      "id": "minimaxSpeech",
+      "sourceVersion": "content-sha256",
+      "localSnapshot": "tmp/usage-item8/minimaxSpeech.txt",
+      "facts": [
+        "extra_info.usage_characters uses billable characters; extra_info.audio_length uses milliseconds."
+      ]
+    },
+    {
+      "url": "https://platform.minimax.io/docs/api-reference/music-generation",
+      "status": 200,
+      "readAt": "2026-10-09T18:32:43.086Z",
+      "sha256": "7b2cffd442ed6cec3816aa7cf6a14f4b33b406cc8c19e6f3e73fe3fec9942e2a",
+      "bytes": 685799,
+      "id": "minimaxMusic",
+      "sourceVersion": "content-sha256",
+      "localSnapshot": "tmp/usage-item8/minimaxMusic.txt",
+      "facts": [
+        "The response example contains extra_info.music_duration but the current page does not define its unit. A millisecond conversion is not admitted."
+      ]
+    }
+  ],
+  "limitations": [
+    {
+      "rule": "Seedance minimum floor tuples",
+      "auditState": "Passed",
+      "state": "Blocked",
+      "reason": "The minimum requirement and its applicability are audited. Official numeric tuples are linked from an external Lark table; the coordinator's follow-up web read also could not retrieve it. No numeric tuple or inferred minimum is admitted.",
+      "followupEvidence": "output/usage-item8/coordinator-official-followup-2026-10-10.json"
+    },
+    {
+      "rule": "Seedance 2.5 Draft finalize estimation",
+      "auditState": "Passed",
+      "state": "Blocked",
+      "reason": "The official two-stage rule is clear. The current production contract neither submits draft=true nor represents content.draft_task.id. Default task snapshots use draftMode=off; accepted recipes and estimate snapshots do not freeze a verified stage relationship or original stage 1 video-input duration. Current persisted facts cannot establish both stages or prove that stage 1 had no video; this is a data-contract prerequisite, not unimplemented aggregation of already sufficient facts. No old Draft multiplier is applied.",
+      "sourceEvidence": [
+        "packages/provider-adapters/src/providers/volcengineSeedanceProvider.ts:93-113",
+        "packages/video-core/src/shared/types/videoGenerationPrimitives.ts:52-56",
+        "apps/video-tool/src/main/features/generation/video/VideoGenerationRequestPreparer.ts:351-366",
+        "packages/video-core/src/shared/types/videoGeneration.ts:113-159",
+        "apps/video-tool/src/main/videoTaskCoordinator.ts:130-138",
+        "apps/video-tool/src/main/workflows/workflowRunnerRunNodeUseCase.ts:287-295",
+        "packages/storage/src/videoTokenUsage.ts:128-177",
+        "packages/video-core/src/videoTaskAcceptedRecipe.ts:6-21",
+        "packages/provider-adapters/src/providers/volcengineSeedanceProvider.ts:140-186"
+      ],
+      "officialEvidence": [
+        "tmp/usage-item8/volcPricing.md:229-237",
+        "tmp/usage-item8/seedance.md:2903-2912",
+        "tmp/usage-item8/seedance.md:3008-3035"
+      ],
+      "followupEvidence": "output/usage-item8/coordinator-official-followup-2026-10-10.json"
+    },
+    {
+      "rule": "OpenAI tokenizer/image token estimates",
+      "state": "Blocked",
+      "reason": "Official image page returned HTTP 403; raw official tokenizer notebook request timed out. No new estimate rule enabled."
+    },
+    {
+      "rule": "Google token conversion/counting rules",
+      "state": "Blocked",
+      "reason": "Official page and public discovery schema reads failed. No new estimate rule enabled; normalized usage receipts remain distinct from estimates."
+    },
+    {
+      "rule": "MiniMax music_duration unit",
+      "state": "Blocked",
+      "reason": "The current primary page has an example only, without a unit definition. Provider duration remains unavailable; controlled saved-audio duration is separate."
+    },
+    {
+      "rule": "Ark image fractional quotient rounding direction",
+      "state": "Blocked",
+      "reason": "The current primary reference says integer conversion after sum(width * height) / 256, without a floor/ceil/nearest definition. Exact integer combined-area quotients are implemented; only fractional quotients are unavailable."
+    }
+  ]
+}

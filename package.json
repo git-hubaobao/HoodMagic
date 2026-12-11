@@ -1,0 +1,39 @@
+{
+  "name": "hoodmagic",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HoodMagic unified image, video, and infinite canvas desktop app",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.11.1"
+  },
+  "packageManager": "pnpm@10.27.0",
+  "scripts": {
+    "dev": "pnpm --filter video-tool dev",
+    "clean:workspace": "node scripts/clean-workspace.cjs",
+    "format": "pnpm exec biome format --write .",
+    "format:check": "pnpm exec biome format .",
+    "lint": "pnpm exec biome lint .",
+    "build": "pnpm --filter video-tool build",
+    "test": "pnpm --filter @hoodmagic/generation-core test && pnpm --filter @hoodmagic/image-core test && pnpm --filter @hoodmagic/video-core test && pnpm --filter @hoodmagic/storage test && pnpm --filter @hoodmagic/provider-adapters test && pnpm --filter video-tool test",
+    "test:unit": "pnpm --filter @hoodmagic/generation-core test && pnpm --filter @hoodmagic/image-core test && pnpm --filter @hoodmagic/video-core test && pnpm --filter video-tool exec vitest run src/renderer",
+    "test:contract": "pnpm --filter @hoodmagic/provider-adapters test",
+    "test:integration": "pnpm --filter @hoodmagic/storage test && pnpm --filter video-tool exec vitest run src/main src/preload",
+    "typecheck": "pnpm --filter @hoodmagic/generation-core typecheck && pnpm --filter @hoodmagic/image-core typecheck && pnpm --filter @hoodmagic/video-core typecheck && pnpm --filter @hoodmagic/storage typecheck && pnpm --filter @hoodmagic/provider-adapters typecheck && pnpm --filter video-tool typecheck",
+    "secret:scan": "node scripts/check-secret-scan.mjs",
+    "test:secret-scan": "node --test scripts/check-secret-scan.test.mjs",
+    "check:project-boundary": "node scripts/check-project-file-boundary.cjs",
+    "test:project-boundary": "node --test scripts/lib/project-path-policy.test.cjs scripts/check-project-file-boundary.test.cjs",
+    "test:workspace-cleanup": "node --test scripts/clean-workspace.test.cjs",
+    "test:workspace": "pnpm run test:secret-scan && pnpm run test:project-boundary && pnpm run test:workspace-cleanup && node --test scripts/audit-reference-inputs.test.cjs scripts/lib/opencode-runtime-bundle.test.cjs",
+    "check": "pnpm run typecheck && pnpm run test && pnpm run test:workspace && pnpm run secret:scan && pnpm run build",
+    "ci": "pnpm run check",
+    "package-windows": "node scripts/package-windows-contained.cjs",
+    "package": "node scripts/package-windows-contained.cjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.2.4",
+    "typescript": "5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

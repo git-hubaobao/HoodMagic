@@ -1,0 +1,24 @@
+.audio-generation-composer { width: 100%; min-width: 0; }
+.audio-generation-composer .audio-creation-editor { display: grid; gap: 6px; padding: 0; color: var(--text-secondary); font-size: 12px; }
+.audio-generation-composer .audio-creation-methods { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.audio-generation-composer :is(.audio-creation-editor label, .canvas-music-description) { display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; }
+.audio-generation-composer .audio-creation-editor label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 5px; }
+.audio-generation-composer .audio-creation-editor input[type="checkbox"] { appearance: auto; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; min-height: 16px; flex: 0 0 16px; padding: 0; margin: 0; }
+.audio-generation-composer__writing { display: grid; gap: 8px; min-width: 0; }
+.audio-generation-composer__references-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.audio-generation-composer__references-actions:empty { display: none; }
+.audio-generation-composer__references-actions > .canvas-composer-pick-materials { flex: 0 1 auto; }
+.audio-generation-composer__templates { display: inline-flex; align-items: center; flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; min-width: 0; }
+/* Keep writing geometry owned here in every state, including when Canvas host styles load later. */
+.audio-generation-composer .media-composer .media-composer__prompt :is(.canvas-music-description, .audio-creation-editor) textarea,
+.audio-generation-composer .media-composer .media-composer__prompt :is(.canvas-music-description, .audio-creation-editor) textarea:is(:hover, :focus, :focus-visible, :active) { box-sizing: border-box; width: 100%; min-height: 64px; max-height: 132px; resize: vertical; overflow: auto; border: 0; border-radius: 7px; background: var(--surface-control); padding: 7px 9px; color: var(--text-primary); font: inherit; font-size: 14px; line-height: 22px; transition: none; }
+.audio-generation-composer .audio-creation-editor > .template-text-trigger { justify-self: start; }
+.audio-music-actions { display: grid; gap: 4px; padding: 0; }
+.audio-music-actions__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.audio-music-actions .audio-music-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: 7px; background: var(--surface-1); color: var(--text-primary); font: 12px/20px var(--font-ui); cursor: pointer; }
+.audio-music-actions .audio-music-action:not(:disabled):hover { background: var(--surface-hover); }
+.audio-music-actions .audio-music-action:focus-visible { outline: 0; background: var(--focus-bg); color: var(--focus-fg); }
+.audio-music-actions .audio-music-action svg { flex-shrink: 0; }
+.audio-music-actions .audio-music-action:disabled { opacity: .55; cursor: not-allowed; }
+.audio-music-actions__hint { margin: 0; color: var(--text-secondary); font: 12px/18px var(--font-ui); overflow-wrap: anywhere; }
+.audio-music-actions__buttons > [role="status"], .audio-music-actions__buttons > output { color: var(--text-secondary); font: 12px/18px var(--font-ui); }

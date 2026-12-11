@@ -1,0 +1,82 @@
+.native-video-source {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-size: var(--type-label);
+  line-height: var(--line-label);
+}
+.native-video-source legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+.native-video-source p {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.native-video-source > label {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.native-video-source .native-video-source__consent,
+.native-video-source__receipt > label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  min-width: 0;
+}
+.native-video-source :is(input[type="checkbox"], input[type="radio"]) {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+.native-video-source :is(input[type="url"], input[type="file"]) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-primary);
+  background: var(--surface-control);
+  border: 0;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2);
+}
+.native-video-source button {
+  justify-self: start;
+  max-width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-primary);
+  background: var(--surface-control);
+  border: 0;
+  border-radius: var(--radius-xs);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.native-video-source button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.native-video-source button:disabled {
+  color: var(--state-disabled-text);
+  cursor: not-allowed;
+}
+.native-video-source__receipt,
+.native-video-source__selection {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+}
+.native-video-source [role="alert"] {
+  color: var(--status-warning);
+}

@@ -1,0 +1,35 @@
+.desktop-window {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 0;
+  background: var(--desktop-window-backdrop-color, var(--surface-sidebar));
+}
+
+.desktop-window-titlebar {
+  position: relative;
+  z-index: 10000;
+  flex: none;
+  height: env(titlebar-area-height, 28px);
+  width: env(titlebar-area-width, calc(100% - 138px));
+  background: var(--desktop-window-backdrop-color, var(--surface-sidebar));
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+.desktop-window-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* Rounded work surfaces reveal the same continuous backing as the caption and rail. */
+  background: var(--surface-sidebar);
+}
+
+.desktop-window-content > .app-shell,
+.desktop-window-content .workspace {
+  height: 100%;
+}
+
+:root:has(:fullscreen) .desktop-window-titlebar {
+  display: none;
+}

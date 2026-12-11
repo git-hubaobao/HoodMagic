@@ -1,0 +1,89 @@
+.canonical-usage-record:focus {
+  outline: 0;
+}
+.canonical-task-location {
+  display: block;
+  margin-block: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.canonical-task-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.canonical-task-details > :is(dl, section, details) {
+  min-width: 0;
+  margin: 0;
+}
+.canonical-task-details h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.canonical-task-details .canonical-task-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.canonical-task-details .canonical-task-facts > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 0.8fr) minmax(0, 1.2fr);
+  gap: 8px;
+}
+.canonical-task-details .canonical-task-facts dt {
+  flex: none;
+  color: var(--text-secondary);
+}
+.canonical-task-details .canonical-task-facts dd,
+.canonical-task-details p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.canonical-task-prompt {
+  max-height: 240px;
+  overflow: auto;
+}
+.canonical-task-lyrics summary {
+  width: fit-content;
+  min-height: 32px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.canonical-task-outputs,
+.canonical-task-attempts {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.canonical-task-outputs > li,
+.canonical-task-attempts > li {
+  display: grid;
+  gap: 4px;
+}
+.canonical-task-attempts .ghost-button {
+  width: fit-content;
+  min-height: 32px;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+}
+.canonical-task-attempts time {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+@container (max-width: 680px) {
+  .canonical-task-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
