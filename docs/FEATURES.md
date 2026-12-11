@@ -1,6 +1,6 @@
 # HoodMagic 界面图鉴
 
-[返回项目首页](../README.md) · [下载 Windows 预览版](https://github.com/git-hubaobao/HoodMagic/releases)
+[返回项目首页](../README.md) · [完整产品介绍](PRODUCT.md) · [下载 Windows 预览版](https://github.com/git-hubaobao/HoodMagic/releases)
 
 用短片《我有很多创意》的穿越段落展示 HoodMagic：助手整理镜头备忘，画布保留长提示词和参考帧，分镜本细化动作、运镜和声音，再进导演台或剪辑。下图均为 Windows 预览版实拍；参考帧来自该短片已有素材，原始素材与分镜文件不随仓库发布。
 

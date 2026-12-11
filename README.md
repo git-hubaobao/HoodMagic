@@ -6,7 +6,8 @@
 <p align="center">为 AI 短片与视觉创作而做的开源 Windows 桌面应用。从讨论创意、编排提示词和分镜，到 3D 预演与剪辑，都在一个工作台里完成。</p>
 <p align="center">
   <a href="https://github.com/git-hubaobao/HoodMagic/releases"><strong>下载 Windows 预览版</strong></a> ·
-  <a href="docs/FEATURES.md">查看完整界面图鉴</a> ·
+  <a href="docs/PRODUCT.md"><strong>完整产品介绍</strong></a> ·
+  <a href="docs/FEATURES.md">界面图鉴</a> ·
   <a href="DEVELOPMENT.md">开发指南</a> ·
   <a href="LICENSE">Apache-2.0</a>
 </p>
@@ -33,6 +34,22 @@
 </table>
 
 **本地分镜、画布和剪辑不需要 API Key。** 使用云端生成时，再配置支持相应能力的服务商与模型。[查看模型配置界面](docs/FEATURES.md#设置)。
+
+## 功能速览
+
+| 功能 | 适合在哪一步用 |
+| --- | --- |
+| [创作助手](docs/PRODUCT.md#创作助手) | 按项目讨论创意和镜头，附加已有上下文，跟进任务及审核，从支持的成果入口回到编辑器。 |
+| [工作台与 Canvas](docs/PRODUCT.md#工作台与-canvas) | 把长提示词、参考图、分镜和剪辑工程放在同一画布上，按需连接生成节点。 |
+| [独立 Chat](docs/PRODUCT.md#独立-chat) | 单独准备媒体提示词，保存草稿，管理生成记录和候选。 |
+| [分镜本](docs/PRODUCT.md#分镜本) | 每镜一行，核对参考画面、动作、运镜、时长和音效。 |
+| [3D 导演台](docs/PRODUCT.md#3d-导演台) | 摆场景、设相机和关键帧，试构图与机位，导出镜头图或预演视频。 |
+| [视频剪辑](docs/PRODUCT.md#视频剪辑) | 在时间线上排素材、分割修剪、加音轨和字幕，再导出 MP4。 |
+| [动画制作](docs/PRODUCT.md#动画制作) | 用图层与关键帧做片头或动效，导出单帧或视频。 |
+| [素材库](docs/PRODUCT.md#素材库) · [模板库](docs/PRODUCT.md#模板库) | 找回常用参考素材，复用提示词与画板结构。 |
+| [设置与模型管理](docs/PRODUCT.md#设置与模型管理) | 配置供应商和默认模型，管理助手的审核方式；本地编辑可先不配模型。 |
+
+[读完整产品介绍：各模块怎么用、怎么接到下一步](docs/PRODUCT.md) · [看完整界面图鉴](docs/FEATURES.md)
 
 ## Windows 预览版
 
