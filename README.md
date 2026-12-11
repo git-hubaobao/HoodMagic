@@ -4,6 +4,12 @@ HoodMagic 是一款仍在开发中的 Windows 桌面创作工具，集成创作�
 
 开发先读 [开发约定](AGENTS.md) 和 [开发说明](DEVELOPMENT.md)。按任务查阅 [当前开发状态](docs/CURRENT_STATE.md)、[界面规范](DESIGN.md)、[原生工具](docs/native-tools/README.md) 或 [开发脚本](scripts/README.md)。上手可参考 [视频剪辑操作指南](docs/usage/video-editing.md)。
 
+## Windows 预览版
+
+在 [GitHub Releases](https://github.com/git-hubaobao/HoodMagic/releases) 下载 `Windows-x64-Online-Setup.exe` 结尾的安装包，并用同页 `SHA256SUMS.txt` 校验。适用于 Windows 10/11 x64，安装时需要访问 GitHub 和 npm（约 260 MB 运行库下载），不需要预装 Node.js、pnpm 或 FFmpeg。该预览版未签名，Windows 可能提示发布者未知。安装程序不会自动启动应用；安装后从开始菜单打开 **HoodMagic Preview**。
+
+这是开发预览，不建议处理不受信任的媒体或唯一一份重要项目。更新前在 Windows 的「已安装的应用」卸载旧预览版；卸载不删除 `%APPDATA%/HoodMagic/` 中的设置和项目。下载失败可参考[上游缓存说明](DEVELOPMENT.md#构建公开-windows-联网预览安装包)。安装完不需要重复下载运行库；云端生成仍需要自行配置模型和联网。
+
 ## 本地开发
 
 使用 Windows、Node.js 24.11.1 或更新的 24.x，以及 pnpm 10.27.0。

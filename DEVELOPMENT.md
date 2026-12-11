@@ -31,3 +31,12 @@
 - 公开内容以源码、锁文件、自编文档和合成夹具为准。厂商文档优先链接到[官方入口](docs/PROVIDER_REFERENCES.md)，未经核对授权的文档副本、演示录屏、截图和历史诊断不随源码发布。
 - `pnpm run secret:scan` 只扫描当前工作树中的非忽略文本，不检查 Git 历史或图像中的内容。不要把本机开发仓库的历史、工作区备份或内部引用直接推到公开仓库。
 - 二进制分发是单独的工作。尤其不要把本地生成的 `win-unpacked` 上传到公开 Release；见[第三方许可说明](THIRD_PARTY_NOTICES.md)。
+
+## 构建公开 Windows 联网预览安装包
+
+1. 按 README 安装锁定依赖，另备 [NSIS 3.x](https://nsis.sourceforge.io/Download)。将 `makensis.exe` 放入 `PATH`，或把 `HOODMAGIC_MAKENSIS` 指向其绝对路径。
+2. 在 Windows x64 运行 `pnpm run package-windows-preview`。脚本独立构建和验包，在 `tmp/windows-preview-*` 暂存完整开发包，仅将联网安装器和 SHA-256 清单写入 `output/windows-preview/`；不会覆盖日常 `win-unpacked`。
+3. `scripts/windows-preview/runtime-lock.json` 固定上游 Electron / OpenCode 和 npm Windows 原生包的 URL 与校验值。升级依赖时，从上游核对并同步该清单；`pnpm-lock.yaml` 中的 npm 完整性和本地 OpenCode 合同在构建时交叉校验。不要把暂存的完整开发包上传到 Release。
+4. 发布前核对安装器内没有缓存的原生运行库，在隔离配置试装、重启和卸载；检查每个下载库完整性、安装后基本运行和许可文件。Release 只放联网安装器和校验清单。
+
+若网络下载不稳定，可从清单中的上游地址手动下载同名文件，放入安装器旁的 `runtimes/` 文件夹。Setup 仍会逐个校验，不接受不同版本或修改过的文件。不要把该缓存一起上传。

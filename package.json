@@ -29,6 +29,7 @@
     "check": "pnpm run typecheck && pnpm run test && pnpm run test:workspace && pnpm run secret:scan && pnpm run build",
     "ci": "pnpm run check",
     "package-windows": "node scripts/package-windows-contained.cjs",
+    "package-windows-preview": "node scripts/windows-preview/build.cjs",
     "package": "node scripts/package-windows-contained.cjs"
   },
   "devDependencies": {

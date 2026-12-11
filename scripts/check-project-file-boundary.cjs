@@ -39,6 +39,7 @@ const appPackage = readJson('apps/video-tool/package.json')
 assert.equal(rootPackage.scripts['check:project-boundary'], 'node scripts/check-project-file-boundary.cjs')
 assert.equal(rootPackage.scripts['package-windows'], 'node scripts/package-windows-contained.cjs')
 assert.equal(rootPackage.scripts.package, 'node scripts/package-windows-contained.cjs')
+assert.equal(rootPackage.scripts['package-windows-preview'], 'node scripts/windows-preview/build.cjs')
 assert.equal(appPackage.scripts.package, 'node ../../scripts/package-windows-contained.cjs')
 assert.equal(appPackage.scripts.dist, 'node ../../scripts/package-windows-contained.cjs')
 
@@ -51,11 +52,12 @@ const scriptFiles = fs
   .map((entry) => path.join(entry.parentPath, entry.name))
 
 const outputOverrides = scriptFiles.flatMap((filePath) => {
-  if (['check-project-file-boundary.cjs', 'package-windows-contained.cjs'].includes(path.basename(filePath))) return []
+  const allowedOverrides = ['check-project-file-boundary.cjs', 'package-windows-contained.cjs', 'windows-preview/build.cjs']
+  if (allowedOverrides.includes(path.relative(__dirname, filePath).split(path.sep).join('/'))) return []
   const source = fs.readFileSync(filePath, 'utf8')
   return source.includes('--config.directories.output=') ? [path.relative(repositoryRoot, filePath)] : []
 })
-assert.deepEqual(outputOverrides, [], `Only the contained packaging wrapper may override Electron Builder output.`)
+assert.deepEqual(outputOverrides, [], `Only the two explicit Windows packaging wrappers may override Electron Builder output.`)
 
 const worktreeOutput = childProcess.execFileSync('git', ['worktree', 'list', '--porcelain'], {
   cwd: repositoryRoot,

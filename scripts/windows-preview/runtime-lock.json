@@ -1,0 +1,38 @@
+{
+  "electron": {
+    "version": "41.2.1",
+    "url": "https://github.com/electron/electron/releases/download/v41.2.1/electron-v41.2.1-win32-x64.zip",
+    "digest": "sha256:b44d951f36dfc785cd04bf7bbb342672df365a62ef3c966073eb46e5838c13dd"
+  },
+  "opencode": {
+    "version": "1.19.5",
+    "url": "https://github.com/anomalyco/opencode/releases/download/v1.19.5/opencode-windows-x64.zip",
+    "digest": "sha256:09a6e693157f0887e504f2cf4357a8cbddc5ead5d0dffb9a269dcc47c48640f5"
+  },
+  "npm": [
+    {
+      "name": "@img/sharp-win32-x64",
+      "version": "0.35.3",
+      "url": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.3.tgz",
+      "digest": "sha512:0f8cb5bcd799ac820908dfae1da595b47f3a07e682add31862389ccbda571ef6c665e1982cb49ddf0755b82dfb171557954d4046c93ce1e2967d631719812abc"
+    },
+    {
+      "name": "@napi-rs/canvas-win32-x64-msvc",
+      "version": "1.0.11",
+      "url": "https://registry.npmjs.org/@napi-rs/canvas-win32-x64-msvc/-/canvas-win32-x64-msvc-1.0.11.tgz",
+      "digest": "sha512:0c5629fd941174aba723f2cf7345244571b5be536324a3897fc3bc0ad6fcfb09b636dd842e0f446a6737d43d95a1a9247c6a3c2fecf421e8f3e96b456d0c321b"
+    },
+    {
+      "name": "@ffmpeg-installer/win32-x64",
+      "version": "4.1.0",
+      "url": "https://registry.npmjs.org/@ffmpeg-installer/win32-x64/-/win32-x64-4.1.0.tgz",
+      "digest": "sha512:0ebb79bb6bf30e720e35fe191242ad1656efc23eab237931c350a4f5fa6e766b606992070f8b9cb160769426415d1c4981747ed88312b62fb8aed3380b8ad782"
+    },
+    {
+      "digest": "sha512:3d10623aa2b899c474aef9ba9f26ceee948e6114766736b4fb8dd42b622f6d519e97332a6558a264998e586b96397ebbf1028448ee98ac7c77eb3e379d24ba89",
+      "url": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-win32-x64/-/msgpackr-extract-win32-x64-3.0.7.tgz",
+      "name": "@msgpackr-extract/msgpackr-extract-win32-x64",
+      "version": "3.0.7"
+    }
+  ]
+}

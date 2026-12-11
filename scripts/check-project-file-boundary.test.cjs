@@ -19,7 +19,7 @@ test('project boundary gate passes for the checked-in configuration', () => {
   assert.match(outcome.stdout, /release[\\/]win-unpacked/u)
 })
 
-test('all public package commands use the contained packaging wrapper', () => {
+test('developer packaging stays contained and public Preview uses a separate command', () => {
   const rootPackage = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'package.json'), 'utf8'))
   const appPackage = JSON.parse(
     fs.readFileSync(path.join(repositoryRoot, 'apps', 'video-tool', 'package.json'), 'utf8'),
@@ -27,6 +27,7 @@ test('all public package commands use the contained packaging wrapper', () => {
 
   assert.equal(rootPackage.scripts['package-windows'], 'node scripts/package-windows-contained.cjs')
   assert.equal(rootPackage.scripts.package, 'node scripts/package-windows-contained.cjs')
+  assert.equal(rootPackage.scripts['package-windows-preview'], 'node scripts/windows-preview/build.cjs')
   assert.equal(appPackage.scripts.package, 'node ../../scripts/package-windows-contained.cjs')
   assert.equal(appPackage.scripts.dist, 'node ../../scripts/package-windows-contained.cjs')
 })
