@@ -48,7 +48,7 @@ export class StoryboardCoverService {
     this.active.set(request.operationId, { fingerprint, controller, task })
     return task
   }
-  async bindForSubmission(invocation: Invocation): Promise<void> {
+  async bindForSubmission(invocation: Invocation, canvas?: { binding: import('./StoryboardStoreContracts').StoryboardCanvasBinding; assetId?: string }): Promise<void> {
     const selected = invocation.inputSnapshot.coverPreparationOperationId
     if (selected === undefined) return
     await this.initialize()
@@ -68,8 +68,14 @@ export class StoryboardCoverService {
     const creation = invocation.inputSnapshot.creation
     if (!record(creation) || creation.intent !== 'music' || creation.instrumental !== false || creation.musicInputMode !== 'lyrics' || typeof creation.lyrics !== 'string' || creation.lyrics.trim().length < 10 || creation.lyrics.length > 1000) throw new StoryboardInputError('storyboard_cover_lyrics_required', 'Review the extracted lyrics (10–1000 characters) before generating the prepared cover.')
     const identity = { workflowId: invocation.workflowId, nodeId: invocation.nodeId, modelConfigId: feature.modelConfigId, providerConnectionId: feature.providerConnectionId, reference: feature.reference }
+    if (canvas) {
+      if (!canvas.assetId) throw new StoryboardInputError('storyboard_cover_changed', 'The original cover asset is unavailable.')
+      identity.workflowId = canvas.binding.workflowId
+      identity.nodeId = canvas.binding.nodeId
+      identity.reference = `asset:${canvas.assetId}:${feature.reference.split(':').at(-1)}`
+    }
     this.d.shared.coverSessions.save(identity, feature.featureId, feature.expiresAt)
-    if (this.d.shared.coverSessions.confirm(identity, invocation.expectedNodeRevision) !== 'confirmed') throw new StoryboardInputError('storyboard_cover_expired', 'The cover preparation expired before submission.')
+    if (this.d.shared.coverSessions.confirm(identity, canvas?.binding.workflowRevision ?? invocation.expectedNodeRevision) !== 'confirmed') throw new StoryboardInputError('storyboard_cover_expired', 'The cover preparation expired before submission.')
   }
   async dispose(): Promise<void> {
     this.stopped = true

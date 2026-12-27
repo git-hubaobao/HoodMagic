@@ -6,6 +6,22 @@ import { createBuiltInProviderTransportBindingResolver } from './ProviderTranspo
 const resolver = () => createBuiltInProviderTransportBindingResolver(createBuiltInProviderCapabilityRegistry())
 
 describe('ProviderTransportBindingResolver', () => {
+  it('checks independent speech roots before compiling credentials from a stored connection', () => {
+    const transport = resolver()
+    for (const [adapterId, endpointSchemaId, credentialSchemaId, root, wrong] of [
+      ['volcengine.seed-tts', 'endpoint.volcengine-seed-tts-url.v1', 'credential.volcengine-seed-audio.v1',
+        'https://openspeech.bytedance.com/', 'https://ark.cn-beijing.volces.com/api/v3'],
+      ['bailian.speech-synthesizer', 'endpoint.bailian-audio.v1', 'credential.openai-bearer.v1',
+        'https://dashscope.aliyuncs.com/api/v1', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
+    ] as const) {
+      const resolve = (baseUrl: string) => transport.resolve({ adapterId, contractVersion: 1, endpointSchemaId,
+        credentialSchemaId, credentials: { apiKey: 'fixture-key' }, endpointConfig: { baseUrl } })
+      expect(resolve(root).endpoint).toBe(root)
+      for (const baseUrl of [wrong, 'https://relay.example.test', root + '/operation'])
+        expect(() => resolve(baseUrl)).toThrow()
+    }
+  })
+
   it('keeps Kling and Bailian image credentials on reviewed official roots', () => {
     const transport = resolver()
     const kling = {
@@ -23,6 +39,7 @@ describe('ProviderTransportBindingResolver', () => {
     const image = { ...kling, adapterId: 'bailian.images', endpointSchemaId: 'endpoint.bailian-image.v1' }
     expect(transport.resolve({ ...image, endpointConfig: { baseUrl: 'https://dashscope.aliyuncs.com/api/v1' } }).endpoint).toBe('https://dashscope.aliyuncs.com/api/v1')
     expect(() => transport.resolve({ ...image, endpointConfig: { baseUrl: 'https://relay.example.test/api/v1' } })).toThrow()
+    expect(() => transport.resolve({ ...image, endpointConfig: { baseUrl: 'https://workspace.cn-hongkong.maas.aliyuncs.com/api/v1' } })).toThrow()
     expect(() => transport.resolve({ ...image, endpointConfig: { baseUrl: 'https://dashscope.aliyuncs.com/api/v1/services/images' } })).toThrow()
   })
 

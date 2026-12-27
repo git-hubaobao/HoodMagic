@@ -1,15 +1,21 @@
 {
+  "python": {
+    "version": "3.14.11",
+    "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip",
+    "digest": "sha256:52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+  },
   "electron": {
     "version": "41.2.1",
     "url": "https://github.com/electron/electron/releases/download/v41.2.1/electron-v41.2.1-win32-x64.zip",
     "digest": "sha256:b44d951f36dfc785cd04bf7bbb342672df365a62ef3c966073eb46e5838c13dd"
   },
-  "opencode": {
-    "version": "1.19.5",
-    "url": "https://github.com/anomalyco/opencode/releases/download/v1.19.5/opencode-windows-x64.zip",
-    "digest": "sha256:09a6e693157f0887e504f2cf4357a8cbddc5ead5d0dffb9a269dcc47c48640f5"
-  },
   "npm": [
+    {
+      "name": "@esbuild/win32-x64",
+      "version": "0.27.7",
+      "url": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.27.7.tgz",
+      "digest": "sha512:e7a8620093e1c10d51e22fb6d45545ed5f24483e73653747715b9114c5b4867ef9def55f40df31971e2e38f4f8c68187d19fe85404ee47cd808aa4930c8a5a1e"
+    },
     {
       "name": "@img/sharp-win32-x64",
       "version": "0.35.3",
@@ -27,12 +33,6 @@
       "version": "4.1.0",
       "url": "https://registry.npmjs.org/@ffmpeg-installer/win32-x64/-/win32-x64-4.1.0.tgz",
       "digest": "sha512:0ebb79bb6bf30e720e35fe191242ad1656efc23eab237931c350a4f5fa6e766b606992070f8b9cb160769426415d1c4981747ed88312b62fb8aed3380b8ad782"
-    },
-    {
-      "digest": "sha512:3d10623aa2b899c474aef9ba9f26ceee948e6114766736b4fb8dd42b622f6d519e97332a6558a264998e586b96397ebbf1028448ee98ac7c77eb3e379d24ba89",
-      "url": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-win32-x64/-/msgpackr-extract-win32-x64-3.0.7.tgz",
-      "name": "@msgpackr-extract/msgpackr-extract-win32-x64",
-      "version": "3.0.7"
     }
   ]
 }

@@ -74,7 +74,7 @@ runRendererAudit(async () => {
   button('Placement mode').focus(); await key('Tab');
   await wait(() => document.activeElement === snap && snap.matches(':focus-visible') && fill(snap) === token('focus-bg'), 'snap has distinct keyboard focus when off');
   await key('Space'); await assertSnapSelection(snap);
-  check(fill(snap.firstElementChild) === token('focus-bg') && getComputedStyle(snap).outlineStyle === 'none', 'focused snap retains its selection and marks its icon, not an outline');
+  check(snap.getAttribute('aria-pressed') === 'true' && snap.matches(':focus-visible') && parseFloat(getComputedStyle(snap).outlineWidth) >= 2, 'selected snap retains keyboard focus ring');
   snap.blur();
   check([...timeline.querySelectorAll('[data-lane]')].slice(0, 2).map(el => el.dataset.lane).join() === 'overlay,picture', 'picture rows follow compositing depth');
   check(timeline.querySelector('[data-lane=picture]').textContent.includes('Drag media here to start editing'), 'blank main picture offers a direct drop hint');

@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { GenerationArtifact, GenerationExecutor, GenerationRun } from '@hoodmagic/generation-core'
 import { expect, it, vi } from 'vitest'
-import type { StoryboardCellAddress, StoryboardColumn } from '../../../shared/workbench/storyboardContracts'
-import { storyboardColumnDefinition } from '../../../shared/workbench/storyboardColumnCategories'
+import type { StoryboardCellAddress } from '../../../shared/workbench/storyboardContracts'
+import { storyboardColumnCategory } from '../../../shared/workbench/storyboardColumnCategories'
 import { GenerationRuntimeHost } from '../../features/generation/GenerationRuntimeHost'
 import { SqliteGenerationRepository } from '../../features/generation/sqlite/SqliteGenerationRepository'
 import { StoryboardCellInvocationFactory, type StoryboardInvocationDependencies } from './StoryboardCellInvocationFactory'
@@ -15,7 +15,7 @@ import { validateNativeDomainSchema } from '../../creative/tools/CreativeDomainT
 
 vi.mock('../../features/generation/GenerationCatalogCapabilityResolver',()=>({resolveGenerationCatalogCapabilityForIdentity:()=>({acceptedInputMediaKinds:[]})}))
 
-it('uses exact stable owners for every text category, repeated/custom columns, parallel placement and cold restart', async () => {
+it('guards parallel fixed-column generations through dependency edits, row movement and cold restart', async () => {
   const root=resolve('../../tmp/main-tests');await mkdir(root,{recursive:true})
   const directory=await mkdtemp(join(root,'storyboard-text-placement-'))
   let store=new SqliteGenerationRepository(join(directory,'generation.sqlite'))
@@ -41,10 +41,6 @@ it('uses exact stable owners for every text category, repeated/custom columns, p
   }
   try{
     let document=await store.workbench({type:'createStoryboardBook',input:{commandId:'create',title:'Independent text cells'}})
-    for(const [index,column]of [storyboardColumnDefinition('visual'),{title:'Custom notes',kind:'text',binding:{kind:'record_only'},options:[]}].entries()){
-      await store.workbench({type:'applyStoryboardCommand',input:{commandId:'column-'+index,clientId:'test',bookId:document.book.bookId,guard:{structureRevision:document.book.structureRevision},operation:{kind:'insertColumn',column:column as StoryboardColumn}}})
-      document=await store.workbench({type:'getStoryboardBook',input:{bookId:document.book.bookId}})
-    }
     const columns=document.columns.filter(column=>column.kind==='text'||column.kind==='motion')
     expect(columns.length).toBeGreaterThanOrEqual(5)
     const targets:StoryboardCellAddress[]=columns.map(column=>{const cell=document.cells.find(cell=>cell.columnId===column.columnId)!;return {bookId:cell.bookId,rowId:cell.rowId,columnId:cell.columnId,cellId:cell.cellId}})
@@ -55,11 +51,8 @@ it('uses exact stable owners for every text category, repeated/custom columns, p
     for(const view of views)validateNativeDomainSchema(nativeStoryboardGenerationSchema,view)
     validateNativeDomainSchema(nativeStoryboardDocumentSchema,document)
     expect(new Set(views.map(view=>view.runId)).size).toBe(targets.length)
-    const edited=targets[1]!,changedColumn=targets.at(-1)!
+    const edited=targets[1]!
     await store.workbench({type:'applyStoryboardCommand',input:{commandId:'later-body',clientId:'test',bookId:edited.bookId,guard:{cells:[{cellId:edited.cellId,expectedValueRevision:0}]},operation:{kind:'setCellValue',cellId:edited.cellId,value:columns[1]!.kind==='motion'?{kind:'motion',text:'Later manual body',slots:[]}:{kind:'text',text:'Later manual body'}}}})
-    document=await store.workbench({type:'getStoryboardBook',input:{bookId:edited.bookId}})
-    const custom=columns.at(-1)!
-    await store.workbench({type:'applyStoryboardCommand',input:{commandId:'change-semantics',clientId:'test',bookId:edited.bookId,guard:{structureRevision:document.book.structureRevision},operation:{kind:'updateColumn',columnId:custom.columnId,column:{title:custom.title,kind:'text',binding:{kind:'prompt',role:'additional',semanticOrder:99},options:[]},preserveIncompatible:false}}})
     document=await store.workbench({type:'getStoryboardBook',input:{bookId:edited.bookId}})
     await store.workbench({type:'applyStoryboardCommand',input:{commandId:'new-unrelated-row',clientId:'test',bookId:edited.bookId,guard:{structureRevision:document.book.structureRevision},operation:{kind:'insertRows',count:1}}})
     document=await store.workbench({type:'getStoryboardBook',input:{bookId:edited.bookId}})
@@ -72,19 +65,34 @@ it('uses exact stable owners for every text category, repeated/custom columns, p
       expect(view).toMatchObject({state:'succeeded',target:request.target})
       expect(view!.versionIds).toHaveLength(1)
       const saved=await store.workbench({type:'getStoryboardCell',input:{target:request.target}})
+      const category=storyboardColumnCategory(columns.find(column=>column.columnId===request.target.columnId)!)
+      const acceptedPrompt=submissions.find(run=>run.nodeId===request.target.cellId)!.inputSnapshot.prompt
+      expect(acceptedPrompt).toContain('Latest '+request.target.cellId)
       if(request.target.cellId===edited.cellId){expect(saved.value).toMatchObject({text:'Later manual body'});expect(view?.adoptionBlocked).toBe(true)}
-      else if(request.target.cellId===changedColumn.cellId){expect(saved.value.kind).toBe('empty');expect(view?.adoptionBlocked).toBe(true)}
-      else expect(saved.value).toMatchObject({text:'Result for Latest '+request.target.cellId})
+      else if(category==='storyboard_video_prompt'||category==='storyboard_visual_prompt'){expect(saved.value.kind).toBe('empty');expect(view?.adoptionBlocked).toBe(true)}
+      else expect(saved.value).toMatchObject({text:'Result for '+acceptedPrompt})
       const versions=await store.workbench({type:'listStoryboardCellVersions',input:request.target})
-      expect(versions.filter(version=>version.origin==='generation'&&version.sourceArtifactId)).toMatchObject([{cellId:request.target.cellId,text:'Result for Latest '+request.target.cellId}])
+      expect(versions.filter(version=>version.origin==='generation'&&version.sourceArtifactId)).toMatchObject([{cellId:request.target.cellId,text:'Result for '+acceptedPrompt}])
     }
     expect(submissions).toHaveLength(targets.length)
     expect(submissions.every(run=>run.configurationSnapshot.upstreamModel==='gpt-6.1-sol')).toBe(true)
+    const video=targets[columns.findIndex(column=>storyboardColumnCategory(column)==='storyboard_video_prompt')]!
+    const submitVideo=async(commandId:string,expectedValueRevision:number)=>{
+      const preview=await service!.preview(video)
+      await service!.start({commandId,target:video,expectedValueRevision,expectedDraftRevision:1,expectedContextToken:preview.contextToken})
+      await host!.waitForIdle()
+      return service!.get({commandId,target:video})
+    }
+    const accepted=await submitVideo('video-again',0)
+    expect(accepted?.adoptionBlocked).toBeFalsy()
+    const generated=await store.workbench({type:'getStoryboardCell',input:{target:video}})
+    expect(generated.value).toMatchObject({kind:'text',text:expect.stringContaining('时间轴提示词')})
+    await store.workbench({type:'applyStoryboardCommand',input:{commandId:'edit-video',clientId:'test',bookId:video.bookId,guard:{cells:[{cellId:video.cellId,expectedValueRevision:generated.valueRevision}]},operation:{kind:'setCellValue',cellId:video.cellId,value:{kind:'text',text:'Manually edited video prompt'}}}})
     const before=await store.workbench({type:'getStoryboardBook',input:{bookId:edited.bookId}})
     await service!.dispose();service=undefined;await host!.dispose();host=undefined;await store.close()
     store=new SqliteGenerationRepository(join(directory,'generation.sqlite'));open();await host!.recoverOnStartup();await service!.initialize()
     expect(await store.workbench({type:'getStoryboardBook',input:{bookId:edited.bookId}})).toEqual(before)
     for(const request of requests){const view=await service!.get({commandId:request.commandId,target:request.target});expect(view!.versionIds).toHaveLength(1)}
-    expect(submissions).toHaveLength(targets.length)
+    expect(submissions).toHaveLength(targets.length+1)
   }finally{release();await service?.dispose();await host?.dispose();await store.close();await rm(directory,{recursive:true,force:true})}
 },30000)

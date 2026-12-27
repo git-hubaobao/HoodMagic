@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => 'test-profile') },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
 }))
 vi.mock('../workflows/CanvasRecoveryRepository', () => ({
@@ -30,9 +31,6 @@ vi.mock('../features/generation/video/registerVideoGenerationIpc', () => ({
   registerVideoGenerationIpc: vi.fn(),
 }))
 // These independent resource registrations are outside the Canvas migration boundary.
-vi.mock('./MainH3RegenerationComposition', () => ({ registerMainH3Regeneration: vi.fn(() => ({ dispose: vi.fn() })) }))
-vi.mock('./MainH3ContextComposition', () => ({ registerMainH3Context: vi.fn(() => ({ dispose: vi.fn() })) }))
-vi.mock('./MainKlingEditSessionComposition', () => ({ registerMainKlingEditSessions: vi.fn(() => ({ dispose: vi.fn() })) }))
 vi.mock('../media/portrait/registerArkPortraitIpc', () => ({ registerArkPortraitIpc: vi.fn(() => ({ dispose: vi.fn() })) }))
 
 vi.mock('../media/windows/CanvasMediaWindowRuntime', () => ({

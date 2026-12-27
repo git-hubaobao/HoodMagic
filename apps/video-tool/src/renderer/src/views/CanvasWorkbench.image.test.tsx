@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { createPrimaryWorkflow } from '@hoodmagic/video-core'
+import { createPrimaryWorkflow, type WorkflowImageGenerationNode } from '@hoodmagic/video-core'
+import { ReactFlowProvider } from '@xyflow/react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { canvasNodeTypes } from '../components/workflow/CanvasNodeTypes'
+import { CanvasMotionContext, createCanvasMotion } from '../components/workflow/MovingNodePreview'
+import { ImageResultWorkflowNode, WorkflowNodeActionsProvider } from '../components/workflow/WorkflowNodes'
 import { hasSameWorkflowPersistedContent } from '../workflow/canvasModelInternals'
 
 const foundationSource = readFileSync(
@@ -139,10 +144,6 @@ const canvasVideoDefaultsSource = readFileSync(
 )
 const canvasCss = readFileSync(new URL('../canvas.css', import.meta.url), 'utf8')
 const workflowNodesSource = readFileSync(new URL('../components/workflow/WorkflowNodes.tsx', import.meta.url), 'utf8')
-const canvasNodeTypesSource = readFileSync(
-  new URL('../components/workflow/CanvasNodeTypes.ts', import.meta.url),
-  'utf8',
-)
 
 describe('CanvasWorkbench image MVP wiring', () => {
   it('keeps viewport persistence in local view state without changing graph revision', () => {
@@ -192,9 +193,48 @@ describe('CanvasWorkbench image MVP wiring', () => {
     expect(reconciliationSource).toMatch(/viewport:\s*_viewport,/u)
   })
 
-  it('registers both image workflow node renderers and projects V5 runtime image profiles', () => {
-    expect(canvasNodeTypesSource).toContain('image_generation: ImageGenerationWorkflowNode')
-    expect(canvasNodeTypesSource).toContain('image_result: ImageResultWorkflowNode')
+  it('keeps the registered image editor available for selection and after an overview gesture', () => {
+    expect(canvasNodeTypes.image_result).toBe(ImageResultWorkflowNode)
+    const ImageNode = canvasNodeTypes.image_generation
+    const node: WorkflowImageGenerationNode = {
+      id: 'image', type: 'image_generation', position: { x: 0, y: 0 },
+      data: {
+        label: 'Image', prompt: 'Draft portrait', providerProfileId: 'provider', modelConfigId: 'model',
+        size: '1024x1024', quality: 'auto', outputFormat: 'png', count: 1,
+      },
+    }
+    const motion = createCanvasMotion()
+    const renderImage = (selected: boolean) => renderToStaticMarkup(
+      <ReactFlowProvider>
+        <WorkflowNodeActionsProvider value={{
+          language: 'en', mutationsDisabled: false,
+          workflow: { ...createPrimaryWorkflow('image-registration'), nodes: [node], edges: [] },
+          runsByNodeId: new Map(), runningNodeIds: new Set(), modifiedNodeIds: new Set(),
+          getMentionCandidates: () => [], hasMentionConsumers: () => false,
+          onPromptChange: () => undefined, onPromptMentionSelect: () => false,
+          getRunDisabledReason: () => undefined, onRunNode: () => undefined,
+        }}>
+          <CanvasMotionContext.Provider value={motion}>
+            <ImageNode id={node.id} type="image_generation" data={node.data} selected={selected}
+              width={256} height={256} positionAbsoluteX={0} positionAbsoluteY={0}
+              dragging={false} zIndex={0} draggable selectable deletable isConnectable />
+          </CanvasMotionContext.Provider>
+        </WorkflowNodeActionsProvider>
+      </ReactFlowProvider>,
+    )
+
+    motion.moving(0.4)
+    const preview = renderImage(false)
+    expect(preview).toContain('workflow-motion-preview')
+    expect(preview).toContain('Draft portrait')
+    expect(renderImage(true)).toContain('workflow-node-image-generator')
+    motion.settle()
+    const settled = renderImage(false)
+    expect(settled).toContain('workflow-node-image-generator')
+    expect(settled).toContain('workflow-node-keyboard-activation')
+  })
+
+  it('projects V5 runtime image profiles and keeps image previews non-draggable', () => {
     expect(workbenchRuntimeStateSource).toContain('projectReadyRuntimeImageProfiles(providerRuntimeCatalog)')
     expect(workbenchRuntimeStateSource).toContain('setImageProfileLoadError')
     expect(surfaceViewSource).toContain('CanvasImageProfileErrorBanner')

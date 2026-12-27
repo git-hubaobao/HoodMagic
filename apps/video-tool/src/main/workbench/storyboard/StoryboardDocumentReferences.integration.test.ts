@@ -41,7 +41,7 @@ it('imports document references through Main, persists originals and full text, 
   let library=makeLibrary()
   try{
     const document=await store.workbench({type:'createStoryboardBook',input:{commandId:'document-book',title:'Document reference integration'}})
-    const cell=document.cells.find(cell=>document.columns.find(column=>column.columnId===cell.columnId)?.kind==='text')!
+    const cell=document.cells.find(cell=>document.columns.some(column=>column.columnId===cell.columnId && column.binding.kind==='prompt' && column.binding.role==='subject_prompt'))!
     const target={bookId:cell.bookId,rowId:cell.rowId,columnId:cell.columnId,cellId:cell.cellId}
     await store.workbench({type:'applyStoryboardCommand',input:{commandId:'document-body',bookId:cell.bookId,clientId:'test',guard:{cells:[{cellId:cell.cellId,expectedValueRevision:0}]},operation:{kind:'setCellValue',cellId:cell.cellId,value:{kind:'text',text:'已采用正文不能被参考上传覆盖'}}}})
     const before=await store.workbench({type:'getStoryboardCell',input:{target}})

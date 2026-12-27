@@ -42,7 +42,7 @@ runRendererAudit(async()=>{
 describe('Director reference identity in the actual Renderer', () => {
   it('captures the true Canvas task and refuses a graph returned for another owner', async () => {
     const { result } = await runElectronRendererAudit<{ distinctTaskAndOwner: boolean; capturedGraphRevision: number; referenceCalls: number; foreignOwnerRefused: boolean }>({
-      label: 'director-reference-legacy-identity', module, evidenceDirectory: 'creative-harness', width: 950, height: 750, focusIsolation: true, timeoutMs: 45_000,
+      label: 'director-reference-legacy-identity', module, evidenceDirectory: 'ux-20261216/C', width: 950, height: 750, focusIsolation: true, timeoutMs: 45_000,
     })
     expect(result).toMatchObject({ distinctTaskAndOwner: true, capturedGraphRevision: 17, referenceCalls: 1, foreignOwnerRefused: true })
   }, 60_000)

@@ -14,6 +14,7 @@ import type {
   SubmitContext,
   SubmitResult,
 } from '@hoodmagic/generation-core'
+import { videoSubmissionDenial } from './VideoCreationAdmission'
 import type { VideoTaskStatus } from '@hoodmagic/video-core'
 import { safeVideoReferencePreparationError } from '../../../videos/VideoReferencePreparationError'
 
@@ -299,6 +300,8 @@ export class VideoGenerationExecutor implements GenerationExecutor<PreparedVideo
     let validated: PreparedVideoExecution
     try {
       validated = requirePreparedExecution(prepared)
+      const denial = videoSubmissionDenial(validated, context.run)
+      if (denial) throw new VideoGenerationRequestPreparerError(denial)
     } catch (error) {
       return Object.freeze({ disposition: 'failed', error: errorForPreparation(error) })
     }

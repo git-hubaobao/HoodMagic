@@ -1,10 +1,4 @@
-import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { runElectronRendererAudit } from '../../../../test-support/runElectronRendererAudit'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 type InteractionAudit = Readonly<{
@@ -44,11 +38,9 @@ type InteractionAudit = Readonly<{
   }>
 }>
 
-const componentUrl = new URL('./CanvasInspector.tsx', import.meta.url)
-const appRoot = fileURLToPath(new URL('../../../../../', import.meta.url))
-
 const browserAuditModule = `
 import { ReactFlowProvider } from "@xyflow/react";
+import { auditBridge, nextPaint, runRendererAudit } from "/src/test-support/rendererAuditClient.ts";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -57,7 +49,7 @@ import { CanvasInspector } from "/src/renderer/src/components/workflow/CanvasIns
 import { CanvasWorkflowNodeActionsProvider } from "/src/renderer/src/components/workflow/AudioWorkflowNodes.tsx";
 import { CanvasNodeComposerLayer } from "/src/renderer/src/features/canvas/components/CanvasNodeComposerLayer.tsx";
 import { CanvasNodeTopTools } from "/src/renderer/src/features/canvas/components/CanvasNodeTopTools.tsx";
-import "/src/renderer/src/canvas.css";
+import "/src/renderer/src/styles/renderer.css";
 
 const deferred = () => {
   let resolve;
@@ -70,7 +62,7 @@ const settle = async () => {
 };
 const settleGeometry = async () => {
   await settle();
-  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await nextPaint();
 };
 const byText = (root, selector, text) => {
   const element = [...root.querySelectorAll(selector)].find((candidate) => candidate.textContent.trim().includes(text));
@@ -98,7 +90,7 @@ const containedBy = (container, element) => {
 const visiblyRendered = (element) =>
   Boolean(element && getComputedStyle(element).display !== "none" && getComputedStyle(element).visibility !== "hidden");
 
-window.__runCanvasInspectorAudit = async () => {
+runRendererAudit(async () => {
   const workflow = createPrimaryWorkflow("canvas-inspector-interaction", "2026-07-28T00:00:00.000Z");
   const node = {
     id: "image-interaction",
@@ -376,6 +368,7 @@ window.__runCanvasInspectorAudit = async () => {
       id: "video-model",
       label: "Video model",
       model: "video-upstream",
+      operations: { reference: "ready" },
       provider: "hoodmagic",
       supportedResolutions: ["720p"],
       supportedRatios: ["16:9"],
@@ -393,6 +386,7 @@ window.__runCanvasInspectorAudit = async () => {
       id: "video-model-constrained",
       label: "Constrained video model",
       model: "video-constrained",
+      operations: { reference: "ready" },
       provider: "hoodmagic",
       supportedResolutions: ["480p"],
       supportedRatios: ["adaptive"],
@@ -402,9 +396,14 @@ window.__runCanvasInspectorAudit = async () => {
       supportsAudio: false,
       supportsWebSearch: false,
       supportsLastFrame: false,
-      supportsOmniReference: false,
+      supportsOmniReference: true,
       supportsFirstFrame: false,
       supportsFirstLastFrame: false,
+    }, {
+      id: "video-unavailable",
+      label: "Unavailable video model",
+      model: "video-unavailable",
+      operations: { reference: "unsupported" },
     }],
     getMentionCandidates: () => [],
     hasMentionConsumers: () => false,
@@ -543,7 +542,7 @@ window.__runCanvasInspectorAudit = async () => {
   setControlValue(textNumbers[1], "512");
   host.querySelector('button[aria-label="Text settings"]')?.click();
   host.querySelector(".media-composer__model button")?.click();
-  await settle();
+  await settleGeometry();
   const menu = document.querySelector(".select-menu-options");
   const configurationMenuContained = containedBy(document.documentElement, menu);
 
@@ -558,21 +557,44 @@ window.__runCanvasInspectorAudit = async () => {
       count: 2,
     },
   };
+  const selectModel = async (label, kind) => {
+    const trigger = host.querySelector('.media-composer__model button');
+    trigger.click();
+    await settleGeometry();
+    const menu = document.querySelector('[role="listbox"]');
+    if (!menu || !containedBy(document.documentElement, menu)) throw new Error("Model menu out of view: " + label);
+    await auditBridge().capture(kind + '-model-menu');
+    if (kind === "video") {
+      const unavailable = byText(menu, '[role="option"]', "Unavailable video model");
+      if (!unavailable.disabled) throw new Error("Unsupported video model is selectable");
+      unavailable.click();
+    }
+    const option = byText(menu, '[role="option"]', label);
+    if (option.disabled) throw new Error("Ready model is disabled: " + label);
+    const rect = option.getBoundingClientRect();
+    const point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    if (!option.contains(document.elementFromPoint(point.x, point.y))) throw new Error("Model option occluded: " + label);
+    await auditBridge().input({ type: 'mouseMove', ...point });
+    await auditBridge().input({ type: 'mouseDown', button: 'left', ...point });
+    await nextPaint();
+    if (!host.querySelector(".canvas-node-composer") || !option.isConnected) throw new Error("Model pointer closed Composer");
+    await auditBridge().input({ type: 'mouseUp', button: 'left', ...point });
+    await settleGeometry();
+    if (document.querySelector('[role="listbox"]') || trigger.getAttribute("aria-expanded") !== "false" ||
+        document.activeElement !== trigger || !host.querySelector(".canvas-node-composer"))
+      throw new Error("Model selection must close only the list and refocus its trigger: " + label);
+    trigger.click();
+    await settleGeometry();
+    const reopened = document.querySelector('[role="listbox"]');
+    if (!reopened?.contains(document.activeElement)) throw new Error("Reopened list did not receive focus");
+    await auditBridge().input({ type: 'keyDown', keyCode: 'Escape' });
+    await auditBridge().input({ type: 'keyUp', keyCode: 'Escape' });
+    await settleGeometry();
+    if (reopened.isConnected || document.activeElement !== trigger || !host.querySelector(".canvas-node-composer"))
+      throw new Error("Escape must close only the list and refocus its trigger: " + label);
+  };
   renderConfiguration(imageConfigurationNode);
-  host.querySelector('.media-composer__model button')?.click();
-  await settle();
-  const imageModelOption = byText(document.body, "button", "Constrained image model");
-  imageModelOption.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
-  await settle();
-  const imageModelPortalPreservesComposer = Boolean(host.querySelector(".canvas-node-composer"));
-  imageModelOption.click();
-  await settle();
-  // Select value lists persist after selection in the current design contract.
-  // Escape still closes only that list, never the Canvas composer.
-  const imageModelMenuPersists = Boolean(document.querySelector(".select-menu-options"));
-  imageModelOption.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  await settle();
-  const imageModelMenuEscapes = !document.querySelector(".select-menu-options");
+  await selectModel("Constrained image model", "image");
   host.querySelector('.image-parameter-picker__trigger')?.click();
   await settle();
   const imageParameterPanel = document.querySelector(".image-parameter-picker__popover");
@@ -686,18 +708,7 @@ window.__runCanvasInspectorAudit = async () => {
     },
   };
   renderConfiguration(videoConfigurationNode);
-  host.querySelector('.media-composer__model button')?.click();
-  await settle();
-  const videoModelOption = byText(document.body, "button", "Constrained video model");
-  videoModelOption.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
-  await settle();
-  const videoModelPortalPreservesComposer = Boolean(host.querySelector(".canvas-node-composer"));
-  videoModelOption.click();
-  await settle();
-  const videoModelMenuPersists = Boolean(document.querySelector(".select-menu-options"));
-  videoModelOption.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  await settle();
-  const videoModelMenuEscapes = !document.querySelector(".select-menu-options");
+  await selectModel("Constrained video model", "video");
   host.querySelector('button[aria-label="Video parameters"]')?.click();
   await settle();
   const videoParameterPanel = document.querySelector(".video-parameter-popover");
@@ -769,8 +780,7 @@ window.__runCanvasInspectorAudit = async () => {
     videoSettingsUseCompactSwitches,
     inlineVoiceVisible,
     configurationAssetPickerCalls: configurationCalls.assetPicker,
-    configurationComposerPreserved: imageModelPortalPreservesComposer && imageModelMenuPersists && imageModelMenuEscapes &&
-      videoModelPortalPreservesComposer && videoModelMenuPersists && videoModelMenuEscapes && imageUploadComposerPreserved &&
+    configurationComposerPreserved: imageUploadComposerPreserved &&
       configurationCalls.composerCloseCount === 0,
     imageUploadPortal: {
       allSourcesVisible: imageUploadAllSourcesVisible,
@@ -782,148 +792,22 @@ window.__runCanvasInspectorAudit = async () => {
       uploadCalls: configurationCalls.uploads,
     },
   };
-};
+});
 `
-
-const runBrowserAudit = async (): Promise<InteractionAudit | undefined> => {
-  if (!existsSync(componentUrl)) return undefined
-  const moduleId = 'virtual:hoodmagic-canvas-inspector-audit.tsx'
-  const resolvedModuleId = `\0${moduleId}`
-  const temporaryRoot = join(appRoot, '..', '..', 'tmp', 'renderer-tests')
-  await mkdir(temporaryRoot, { recursive: true })
-  const tempDirectory = await mkdtemp(join(temporaryRoot, 'canvas-inspector-audit-'))
-  const server = await createServer({
-    cacheDir: join(tempDirectory, 'vite-cache'),
-    configFile: false,
-    root: appRoot,
-    logLevel: 'silent',
-    plugins: [
-      {
-        name: 'hoodmagic-canvas-inspector-audit',
-        resolveId: (id) => (id === moduleId ? resolvedModuleId : undefined),
-        load: (id) => (id === resolvedModuleId ? browserAuditModule : undefined),
-        configureServer(devServer) {
-          devServer.middlewares.use(async (request, response, next) => {
-            if (request.url?.split('?', 1)[0] !== '/__canvas-inspector-audit') {
-              next()
-              return
-            }
-            try {
-              const html = await devServer.transformIndexHtml(
-                request.url ?? '/__canvas-inspector-audit',
-                `<!doctype html><html><body><script type="module" src="/@id/${moduleId}"></script></body></html>`,
-              )
-              response.statusCode = 200
-              response.setHeader('Content-Type', 'text/html; charset=utf-8')
-              response.end(html)
-            } catch (error) {
-              next(error)
-            }
-          })
-        },
-      },
-    ],
-    server: { host: '127.0.0.1', port: 0, strictPort: false },
-  })
-  const mainPath = join(tempDirectory, 'main.cjs')
-  const userDataPath = join(tempDirectory, 'user-data')
-  const mainSource = `
-const { app, BrowserWindow } = require("electron");
-const initializationTimeoutMs = 15_000;
-const readinessPollIntervalMs = 50;
-app.commandLine.appendSwitch("disable-gpu");
-app.setPath("userData", process.env.HOODMAGIC_CANVAS_INSPECTOR_AUDIT_USER_DATA);
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
-  const diagnostics = [];
-  window.webContents.on("console-message", (details) => {
-    diagnostics.push("console[" + details.level + "] " + details.message + " (" + details.sourceId + ":" + details.lineNumber + ")");
-  });
-  window.webContents.on("did-fail-load", (_event, code, description, url) => {
-    diagnostics.push("did-fail-load " + code + " " + description + " " + url);
-  });
-  window.webContents.on("render-process-gone", (_event, details) => {
-    diagnostics.push("render-process-gone " + JSON.stringify(details));
-  });
-  await window.loadURL(process.env.HOODMAGIC_CANVAS_INSPECTOR_AUDIT_URL);
-  let ready = "undefined";
-  const readinessDeadline = Date.now() + initializationTimeoutMs;
-  while (Date.now() < readinessDeadline) {
-    ready = await window.webContents.executeJavaScript("typeof window.__runCanvasInspectorAudit", true);
-    if (ready === "function") break;
-    await new Promise((resolve) => setTimeout(resolve, readinessPollIntervalMs));
-  }
-  if (ready !== "function") {
-    const pageState = await window.webContents.executeJavaScript(
-      'JSON.stringify({ readyState: document.readyState, location: location.href, body: document.body.innerHTML, resources: performance.getEntriesByType("resource").map((entry) => ({ name: entry.name, duration: entry.duration, transferSize: entry.transferSize })) })',
-      true,
-    ).catch((error) => JSON.stringify({ probeError: String(error?.stack ?? error) }));
-    throw new Error(
-      "Canvas Inspector audit module did not initialize within " + initializationTimeoutMs + "ms.\\n" +
-      "pageState=" + pageState + "\\n" + diagnostics.join("\\n"),
-    );
-  }
-  const result = await window.webContents.executeJavaScript("window.__runCanvasInspectorAudit()", true);
-  process.stdout.write("HOODMAGIC_CANVAS_INSPECTOR_AUDIT:" + JSON.stringify(result) + "\\n");
-  app.exit(0);
-}).catch((error) => { process.stderr.write(String(error?.stack ?? error) + "\\n"); app.exit(1); });
-`
-
-  try {
-    await writeFile(mainPath, mainSource, 'utf8')
-    await server.listen()
-    const address = server.httpServer?.address()
-    if (!address || typeof address === 'string') throw new Error('Vite audit port unavailable.')
-    const electronPath = createRequire(import.meta.url)('electron') as string
-    const output = await new Promise<string>((resolve, reject) => {
-      const child = spawn(electronPath, [mainPath], {
-        cwd: appRoot,
-        env: {
-          ...process.env,
-          HOODMAGIC_CANVAS_INSPECTOR_AUDIT_URL: `http://127.0.0.1:${address.port}/__canvas-inspector-audit`,
-          HOODMAGIC_CANVAS_INSPECTOR_AUDIT_USER_DATA: userDataPath,
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      })
-      let stdout = ''
-      let stderr = ''
-      const timeout = setTimeout(() => {
-        child.kill()
-        reject(new Error(`Canvas Inspector browser audit timed out: ${stderr}`))
-      }, 30_000)
-      child.stdout.on('data', (chunk) => {
-        stdout += String(chunk)
-      })
-      child.stderr.on('data', (chunk) => {
-        stderr += String(chunk)
-      })
-      child.once('error', (error) => {
-        clearTimeout(timeout)
-        reject(error)
-      })
-      child.once('close', (code) => {
-        clearTimeout(timeout)
-        if (code === 0) resolve(stdout)
-        else reject(new Error(`Canvas Inspector browser audit exited ${code}: ${stderr}`))
-      })
-    })
-    const marker = 'HOODMAGIC_CANVAS_INSPECTOR_AUDIT:'
-    const line = output.split(/\r?\n/u).find((candidate) => candidate.startsWith(marker))
-    if (!line) throw new Error(`Canvas Inspector audit result missing: ${output}`)
-    return JSON.parse(line.slice(marker.length)) as InteractionAudit
-  } finally {
-    await server.close()
-    await rm(tempDirectory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
-  }
-}
 
 describe('CanvasInspector browser interaction', () => {
-  let audit: InteractionAudit | undefined
+  let audit: InteractionAudit
 
   beforeAll(async () => {
-    audit = await runBrowserAudit()
-  }, 60_000)
+    const { result } = await runElectronRendererAudit<InteractionAudit>({
+      label: 'canvas-inspector-composer',
+      module: browserAuditModule,
+      width: 800,
+      height: 640,
+      graphics: 'warp',
+    })
+    audit = result
+  }, 75_000)
 
   it('opens, shows history and routes selection, run, retry, cancel and close clicks', () => {
     expect(audit).toBeDefined()

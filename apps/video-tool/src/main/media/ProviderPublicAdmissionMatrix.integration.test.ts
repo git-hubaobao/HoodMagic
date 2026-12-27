@@ -5,6 +5,9 @@ import { createPublicAdmissionFixture } from './ProviderPublicAdmissionFixture'
 import { PUBLIC_ADMISSION_GROUPS } from './ProviderPublicAdmissionExpectations'
 import { isOfficialModelRetired } from './registry/officialModelRetirements'
 
+// Independent exact expectations: the rest of the protocol inventory is historical only.
+const productVideos = new Set(['doubao-seedance-2-0-260128','doubao-seedance-2-0-fast-260128',
+  'doubao-seedance-2-0-mini-260615','doubao-seedance-2-5-260628','wan2.6-r2v','wan2.6-r2v-flash','wan2.7-r2v'])
 const root = resolve(process.cwd(), '../../output/verification')
 const createDirectory = async (name: string) => { await mkdir(root, { recursive: true }); return mkdtemp(join(root, 'public-admission-' + name + '-')) }
 type Evidence = { key: string; provider: string; service: string; adapter: string; model: string; media: string; source: string; status: 'Passed'|'Failed'; modelConfigId?: string; path?: string; failure?: string; restart?: boolean }
@@ -49,6 +52,15 @@ describe('independently expected public provider admission, not execution', () =
           const template = 'preset:support.' + preset!.id
           const candidate = preview.items.find(item => item.upstreamModel === model && item.mediaKind === group.media && (item.allowedTemplates?.includes(template) || !item.allowedTemplates?.length))
             ?? preview.items.find(item => item.upstreamModel === model && item.mediaKind === group.media)
+          if (group.media === 'video' && !productVideos.has(model)) {
+            expect(preview.items.some(item => item.upstreamModel === model && item.supportState === 'supported')).toBe(false)
+            await expect(fixture.facade.addManagedModel({registryFingerprint,providerInstallationId:installationId,upstreamModel:model}))
+              .rejects.toThrow(/provider_installation_model_(not_supported|runtime_unavailable)/)
+            expect((await fixture.facade.listManagedModels()).some(item => item.upstreamModel === model)).toBe(false)
+            row.path = 'historical protocol; new admission refused'
+            row.status = 'Passed'
+            continue
+          }
           let id: string
           if (candidate && candidate.supportState === 'supported') {
             const added = await fixture.facade.addSelectedProviderModels({
@@ -101,6 +113,11 @@ describe('independently expected public provider admission, not execution', () =
       fixture = await createPublicAdmissionFixture(directory, group.models)
       expect((await fixture.dataStore.read()).providerConfigurationV5!.defaults).toEqual(originalDefaults)
       expect((await fixture.facade.listProviderInstallations()).some(item => item.id === installationId)).toBe(true)
+      const reopened = await fixture.facade.listManagedModels()
+      for (const row of evidence.filter(row => row.path === 'historical protocol; new admission refused')) {
+        expect(reopened.some(item => item.upstreamModel === row.model)).toBe(false)
+        row.restart = true
+      }
       for (const [model, saved] of bindings) {
         const binding = await fixture.configuration.resolveRuntimeBinding(saved.id, group.media)
         expect(binding).toMatchObject({ adapterId: group.adapter, upstreamModel: model, providerConnectionId: saved.connection, providerProfileId: saved.profile, credentialBindingId: saved.credential })

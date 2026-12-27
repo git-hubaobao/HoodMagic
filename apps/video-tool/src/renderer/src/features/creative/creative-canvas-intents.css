@@ -1,0 +1,37 @@
+.creative-intent-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.creative-intent-actions > * { min-width: 0; max-width: 100%; }
+.creative-intent-tools { width: min(800px, calc(100% - 48px)); margin: 4px auto 0; }
+.creative-intent-tools > summary { width: fit-content; cursor: pointer; color: var(--text-secondary); font-size: 13px; padding: 4px 8px; }
+.creative-intent-tools > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.creative-intent-actions button:disabled { opacity: .55; cursor: default; }
+.creative-intent-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-1);
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.creative-intent-card p { margin: 0; white-space: pre-wrap; }
+.creative-intent-card :is(output, small) { color: var(--text-secondary); font-size: 13px; }
+.creative-intent-card :is(img, video) { max-width: 100%; max-height: 320px; border-radius: 8px; object-fit: contain; }
+.assistant-shot-plan > label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.assistant-shot-plan input[type="checkbox"] { flex: none; accent-color: var(--brand-solid); }
+.assistant-shot-plan ol { padding-inline-start: 1.75em; margin-block: var(--space-1); }
+.assistant-shot-plan li { padding-block: var(--space-1); }

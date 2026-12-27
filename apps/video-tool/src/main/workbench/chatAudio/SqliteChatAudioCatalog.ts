@@ -126,7 +126,13 @@ export class SqliteChatAudioCatalog {
       return
     }
     const owner = generationOwnerForExecution(run.owner, run)
-    if (owner.kind === 'canvas') { this.attachCanvasScope(run, owner); return }
+    if (owner.kind === 'canvas') {
+      this.attachCanvasScope(run, owner)
+      // A cell intent can bind only to a verified board. Commit its receipt
+      // with the run, or roll both back if the source changed after preflight.
+      new SqliteStoryboardGeneration(this.db, this.now).attachCanvasRun(run)
+      return
+    }
     if (owner.kind === 'storyboard') { new SqliteStoryboardGeneration(this.db,this.now).attachAcceptedRun(run); return }
     if (run.mediaKind === 'text') { new SqliteChatTextGenerationCatalog(this.db, this.now).attachAcceptedRun(run); return }
     if (run.mediaKind !== 'audio') return fail('chat_audio_media_invalid', 'The Chat audio execution scope accepts only audio generation.')

@@ -32,7 +32,7 @@ describe('Main Agent model gateway boundaries', () => {
     const gateway = new AgentModelGateway({ binding: { ...binding, protocol, ...overrides }, tools: { definitions: [{ name: 'read_project', description: 'read', parameters: { type: 'object' } }], execute: async invocation => ({ operationId: invocation.callId, state: 'committed', targetRefs: [] }) }, transport: async request => { requests.push(request.body); return new Response('data: {"tool_calls":[]}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }) }, admitRequest: async id => { if (admissions.has(id)) return false; admissions.add(id); return true } })
     gateways.push(gateway); await gateway.start(); gateway.registerSession('session-main')
     const { origin, token } = gateway.connection
-    const post = (route: string, body: unknown, auth = token, session = 'session-main') => fetch(`${origin}${route}`, { method: 'POST', headers: { authorization: `Bearer ${auth}`, 'content-type': 'application/json', 'x-opencode-session-id': session }, body: JSON.stringify(body) })
+    const post = (route: string, body: unknown, auth = token, session = 'session-main') => fetch(`${origin}${route}`, { method: 'POST', headers: { authorization: `Bearer ${auth}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': session }, body: JSON.stringify(body) })
     return { gateway, requests, post, admissions }
   }
   it('keeps role/tool/schema/call identity and SSE bytes intact while resolving only the selected model', async () => {
@@ -121,7 +121,7 @@ describe('Main Agent model gateway boundaries', () => {
   it('never relabels a transport exception with a matching budget string as a trusted local rejection', async () => {
     const gateway = new AgentModelGateway({ binding, tools: { definitions: [], execute: async () => { throw new Error('unrun') } }, transport: async () => { throw new Error('agent_context_budget_exceeded') } })
     gateways.push(gateway); await gateway.start(); gateway.registerSession('main'); gateway.beginInput('main', 'input')
-    const result = await fetch(gateway.connection.origin + '/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-opencode-session-id': 'main' }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: 'continue' }] }) })
+    const result = await fetch(gateway.connection.origin + '/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': 'main' }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: 'continue' }] }) })
     expect(result.status).toBe(400); expect(await result.json()).toEqual({ error: 'agent_context_budget_exceeded' })
     expect(gateway.inputObservation('main', 'input')).toMatchObject({ modelAdmissions: 1, localRejections: [] })
   })
@@ -144,7 +144,7 @@ describe('Main Agent model gateway boundaries', () => {
     } })
     gateways.push(gateway); await gateway.start(); gateway.registerSession('primary'); gateway.registerSession('worker')
     const { origin, token } = gateway.connection
-    const post = (label: string, signal?: AbortSignal) => fetch(`${origin}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-opencode-session-id': label === 'first' ? 'primary' : 'worker' }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: label }] }), ...(signal ? { signal } : {}) })
+    const post = (label: string, signal?: AbortSignal) => fetch(`${origin}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': label === 'first' ? 'primary' : 'worker' }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: label }] }), ...(signal ? { signal } : {}) })
     const first = await post('first'); expect(submitted).toBe(1)
     const cancelled = new AbortController(); const second = post('second', cancelled.signal); const rejected = expect(second).rejects.toThrow()
     await new Promise(resolve => setTimeout(resolve, 30)); expect(submitted).toBe(1)
@@ -155,4 +155,27 @@ describe('Main Agent model gateway boundaries', () => {
     await third.body!.cancel()
     const fourth = await post('fourth'); expect(submitted).toBe(3); streams[2]!.close(); await fourth.text()
   })
+})
+
+it('replaces discovery and prior selections with the Main-issued worker catalog on the wire and at invocation', async () => {
+  const names = ['canvas_read', 'canvas_apply', 'native_load_modules', 'harness_delegate', 'project_context', 'canvas_generate']
+  const requests: Record<string, unknown>[] = []
+  let restricted = false
+  const execute = vi.fn(async () => ({ operationId: 'op', state: 'read', targetRefs: [] }))
+  const gateway = new AgentModelGateway({ binding, moduleForTool: { canvas_read: 'canvas', canvas_apply: 'canvas', canvas_generate: 'canvas' },
+    tools: { definitions: names.map(name => ({ name, description: name, parameters: { type: 'object' } })), execute,
+      fixedToolNames: id => restricted && id === 'worker' ? ['canvas_read', 'canvas_apply'] : undefined },
+    transport: async request => { requests.push(request.body); return new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }) } })
+  gateways.push(gateway); await gateway.start(); gateway.registerSession('worker')
+  gateway.selectToolModules('worker', ['canvas'])
+  restricted = true
+  expect(() => gateway.selectToolModules('worker', ['canvas'])).toThrow()
+  const { origin, token } = gateway.connection
+  const post = (route: string, body: unknown) => fetch(`${origin}${route}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': 'worker' }, body: JSON.stringify(body) })
+  const tools = names.map(name => ({ type: 'function', function: { name, parameters: { type: 'object' } } }))
+  const response = await post('/v1/chat/completions', { model: 'creative-agent', messages: [{ role: 'user', content: 'layout' }], tools })
+  await response.text()
+  expect(requests[0]?.tools).toEqual(tools.slice(0, 2))
+  for (const toolName of names) await (await post('/tools/execute', { sessionId: 'worker', messageId: 'message', callId: toolName, toolName, args: {} })).text()
+  expect(execute).toHaveBeenCalledTimes(2)
 })

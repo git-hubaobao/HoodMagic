@@ -2,7 +2,7 @@ import { AudioLines, Cloud, Download, File, FileText, Film, Image, ImageOff, Fil
 import { useState, type DragEvent, type MouseEvent } from 'react'
 import type { LibraryCopy } from './libraryCopy'
 import { libraryMetadataLine } from '../../../../shared/assetMetadata'
-import { LibraryMenu } from './LibraryMenu'
+import { cardMenuEvents, LibraryMenu } from './LibraryMenu'
 import { formatLibraryBytes, type LibraryRow } from './libraryPresentation'
 
 export function LibraryCard({ row, selected, busy, t, language, onSelect, onPreview, onRename, onMove, onTrash, onRestore, onUpload, onCopy, onExport, onDrag, onPortrait }: Readonly<{
@@ -20,7 +20,7 @@ export function LibraryCard({ row, selected, busy, t, language, onSelect, onPrev
   const loading = Boolean(canThumbnail && imageState.loadedUrl !== url)
   const status = missing ? t.missing : unreadable ? t.originalUnreadable : failed ? cloud ? t.remoteUnavailable : entry.availability === 'available' ? t.previewAvailable : t.previewUnverified : loading ? t.thumbnailLoading : cloud ? t.remote : entry.previewState === 'unsupported' ? t.unsupportedPreview : t[entry.availability]
   const needsStatus = missing || failed || unreadable || entry.availability === 'unknown'
-  return <article className={`library-card${selected ? ' is-selected' : ''}`} data-library-entry={entry.id} data-placement-id={placement.id} data-content-kind={entry.contentKind} data-preview-state={missing ? 'missing' : failed ? 'failed' : loading ? 'loading' : entry.previewState ?? 'unverified'}>
+  return <article {...cardMenuEvents} className={`library-card${selected ? ' is-selected' : ''}`} data-library-entry={entry.id} data-placement-id={placement.id} data-content-kind={entry.contentKind} data-preview-state={missing ? 'missing' : failed ? 'failed' : loading ? 'loading' : entry.previewState ?? 'unverified'}>
     <button type="button" className="library-card-preview" data-focus-surface="content" aria-label={`${t.preview}: ${entry.title}`} title={entry.previewState === 'unsupported' ? t.unsupportedPreview : undefined} disabled={trash} draggable={!trash} onDragStart={onDrag} onClick={onPreview}>
       {canThumbnail ? <img src={url} loading="lazy" decoding="async" alt="" draggable={false} onLoad={() => setImageState({ loadedUrl: url })} onError={() => setImageState({ failedUrl: url })} /> : <Icon aria-hidden="true" size={38} strokeWidth={1.3} />}
       {loading ? <output className="library-thumbnail-loading">{t.thumbnailLoading}</output> : null}

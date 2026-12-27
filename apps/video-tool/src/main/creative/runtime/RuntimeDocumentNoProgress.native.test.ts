@@ -10,7 +10,7 @@ import { VideoToolDataStore } from '../../videoToolDataStore'
 import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeExtensions } from '../CreativeExtensions'
 import { CreativeHarnessService } from '../CreativeHarnessService'
-import { OPENCODE_WINDOWS_EXE_SHA256, type AgentProtocol, type RuntimeProgressState } from './contracts'
+import { NATIVE_AGENT_VERSION, type AgentProtocol, type RuntimeProgressState } from './contracts'
 import { RUNTIME_NO_PROGRESS_CORRECTION } from './RuntimeToolLoopGuard'
 // @ts-expect-error Existing local model protocol fixture; it executes no domain operation.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
@@ -20,10 +20,9 @@ import { creativeScenarioReplies } from '../../../../../../scripts/creative-harn
 type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type ModelFixture = { origin: string; evidence: unknown[]; diagnostics: { firstError: unknown }; close(): Promise<void> }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const title = 'Native no-op evidence', before = 'Actual unchanged document body', after = 'One actual native document content change'
 
-describe.skipIf(!executable)('official runtime with production Main semantic document progress', () => {
+describe('embedded runtime with production Main semantic document progress', () => {
   it.each((['chat_completions', 'responses'] as const).flatMap(protocol => (['correct', 'stop'] as const).map(mode => ({ protocol, mode }))))('$protocol / $mode preserves correction across known schema selections and counts actual no-op receipts', async ({ protocol, mode }) => {
     const temporary = resolve('../../tmp/autonomy-r2-runtime-document'); await mkdir(temporary, { recursive: true })
     const profile = await mkdtemp(join(temporary, 'profile-'))
@@ -64,7 +63,7 @@ describe.skipIf(!executable)('official runtime with production Main semantic doc
     } } }) as ModelFixture
     const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), ports: {}, animation: {} as AnimationApi,
       extensions: new CreativeExtensions({ projects, root: join(profile, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }),
-      runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
+      runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }),
       resolveModel: async () => ({ configurationFingerprint: `actual-native-document-${protocol}`, binding: { providerId: 'authorized-local-fixture', modelId: 'fixture-agent', protocol: protocol as AgentProtocol, toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => {
         const progress = (await projects.list('operation', created.projectId)).find(row => row.value.kind === 'runtime_progress')?.value.state as RuntimeProgressState | undefined
         requests.push({ index: requests.length, corrected: JSON.stringify(body).includes(RUNTIME_NO_PROGRESS_CORRECTION), body: structuredClone(body), ...(progress ? { progress: structuredClone(progress) } : {}) })
@@ -73,7 +72,6 @@ describe.skipIf(!executable)('official runtime with production Main semantic doc
     })
     let status: 'Passed' | 'Failed' = 'Failed', failure: unknown
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const settings = await service.settings(); await service.request({ type: 'saveSettings', operationId: 'document-noop-explicit-local-policy', expectedRevision: settings.revision, settings: { ...settings.settings, modelId: 'fixture-agent', reviewPolicy: 'automatic' } }); await service.initialize()
       await service.request({ type: 'send', operationId: turnId, sessionId: created.sessionId, text: 'Improve the isolated editable project document and read back the saved work. Deterministic bounded no-progress replay.' })
       const began = Date.now()
@@ -108,7 +106,7 @@ describe.skipIf(!executable)('official runtime with production Main semantic doc
     } catch (error) { failure = { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined }; throw error }
     finally {
       await service.close(); await fixture.close()
-      await writeFile(join(output, 'actual-main-document-noop-proof.json'), JSON.stringify({ status, failure, boundary: 'Production Main CreativeHarnessService/document CAS/journal/SQLite/progress store + official pinned OpenCode runtime and actual local model protocol transport. Scripted model choices only; no autonomous model, media provider or package UI.', protocol, mode, executable, executableSha256: createHash('sha256').update(await readFile(executable!)).digest('hex'), profile, created, turnId, documentId, step, linked, requests, operations: await projects.list('operation', created.projectId), documents: await projects.list('document', created.projectId), fixtureDiagnostics: fixture.diagnostics, fixtureEvidence: fixture.evidence }, null, 2), { flag: 'wx' })
+      await writeFile(join(output, 'actual-main-document-noop-proof.json'), JSON.stringify({ status, failure, boundary: 'Production Main CreativeHarnessService/document CAS/journal/SQLite/progress store + embedded agent and actual local model protocol transport. Scripted model choices only; no autonomous model, media provider or package UI.', protocol, mode, runtimeVersion: NATIVE_AGENT_VERSION, profile, created, turnId, documentId, step, linked, requests, operations: await projects.list('operation', created.projectId), documents: await projects.list('document', created.projectId), fixtureDiagnostics: fixture.diagnostics, fixtureEvidence: fixture.evidence }, null, 2), { flag: 'wx' })
       repository.close()
     }
   }, 90000)

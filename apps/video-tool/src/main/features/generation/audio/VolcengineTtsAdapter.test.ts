@@ -29,6 +29,24 @@ const input = (overrides: Partial<VolcengineTtsExecutionInput> = {}): Volcengine
 })
 
 describe('Volcengine TTS 2.0 bounded adapter', () => {
+  it.each(['https://ark.cn-beijing.volces.com/api/v3', 'https://relay.example.test',
+    'https://openspeech.bytedance.com:444', 'https://openspeech.bytedance.com/api/v3/tts/create'])(
+    'rejects %s before sending a speech key', async baseUrl => {
+      const stream = vi.fn<ProviderStreamingHttpClient['stream']>()
+      const adapter = new VolcengineTtsAdapter({ httpClient: { stream, request: vi.fn() } })
+      const binding = { ...input().binding, endpointSchemaId: 'endpoint.volcengine-seed-tts-url.v1', endpointConfig: { baseUrl } }
+      await expect(adapter.execute(input({ binding }))).rejects.toThrow(/TTS base URL/)
+      expect(stream).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not treat the optional Seed Audio voice marker as a cloned TTS speaker', async () => {
+    const stream = vi.fn<ProviderStreamingHttpClient['stream']>()
+    const adapter = new VolcengineTtsAdapter({ httpClient: { stream, request: vi.fn() } })
+    await expect(adapter.execute(input({ input: { ...input().input, voiceId: '__none__' } }))).rejects.toThrow(/voice/i)
+    expect(stream).not.toHaveBeenCalled()
+  })
+
   it('uses only its own credential, resource and speaker; assembles split HTTP chunks', async () => {
     const stream = vi.fn<ProviderStreamingHttpClient['stream']>(async (_request, sink) => {
       const payload = `${frame(bytes.subarray(0, 10))}\n${frame(bytes.subarray(10))}\n`

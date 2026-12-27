@@ -21,6 +21,7 @@ export type CanvasContextMenuProps = Readonly<{
 }>
 
 import { canvasMenuItems } from './canvasContextMenuItems'
+import { usePluginNodeMenu } from '../../features/canvas/plugins/CanvasPluginSurface'
 import {
   CANVAS_MENU_RUNTIME,
   type CanvasStageBounds,
@@ -52,6 +53,7 @@ export const CanvasContextMenu = ({
     state.target.kind === 'node' && (state.target.nodeType === 'image_result' || state.target.nodeType === 'imported_result') ? state.target.id : undefined,
     mutationsDisabled,
   )
+  const pluginItems = usePluginNodeMenu(state.flowPoint, mutationsDisabled)
   const items = [
     ...(legacy.menuItem ? [{ key: legacy.menuItem.id, label: legacy.menuItem.label, icon: WandSparkles,
       disabled: Boolean(legacy.menuItem.disabled), danger: false, select: legacy.menuItem.onSelect }] : []),
@@ -60,6 +62,7 @@ export const CanvasContextMenu = ({
       disabled: Boolean((mutationsDisabled && item.mutates) || isCommandDisabled?.(item.command)),
       select: () => onCommand(item.command),
     })),
+    ...(state.target.kind === 'pane' ? pluginItems : []),
   ]
   const enabled = items.map((item) => !item.disabled)
   const [size, setSize] = useState({
@@ -156,7 +159,7 @@ export const CanvasContextMenu = ({
       onKeyDown={handleKeyDown}
       ref={rootRef}
       role="menu"
-      style={{ left: position.x, top: position.y }}
+      style={{ left: position.x, top: position.y, maxHeight: Math.max(1, liveStageRect.height - 16), overflowY:'auto' }}
       tabIndex={-1}
     >
       {items.map((item, index) => {

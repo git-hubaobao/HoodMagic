@@ -2,12 +2,13 @@
 export const STORYBOARD_SCHEMA_VERSION = 1 as const
 export const STORYBOARD_COLUMN_KINDS = ['text', 'image', 'audio', 'video', 'motion', 'select', 'number', 'boolean', 'model', 'mode', 'parameter', 'linked_outputs'] as const
 export type StoryboardColumnKind = typeof STORYBOARD_COLUMN_KINDS[number]
-export const STORYBOARD_PROMPT_ROLES = ['style', 'visual', 'action', 'composition', 'camera', 'dialogue', 'sound', 'additional'] as const
+export const STORYBOARD_PROMPT_ROLES = ['style', 'visual', 'action', 'composition', 'camera', 'dialogue', 'sound', 'additional',
+  'storyboard_visual', 'storyboard_video', 'shot_size', 'lighting_mood', 'subject_prompt', 'scene_prompt'] as const
 export type StoryboardPromptRole = typeof STORYBOARD_PROMPT_ROLES[number]
 export const STORYBOARD_REFERENCE_ROLES = ['first_frame', 'last_frame', 'reference_image', 'subject', 'scene', 'style', 'reference_video', 'reference_audio', 'postproduction'] as const
 export type StoryboardReferenceRole = typeof STORYBOARD_REFERENCE_ROLES[number]
 /** Cell drafts express these operations with explicit adopted slots and scalar controls. */
-export const STORYBOARD_CELL_VIDEO_MODES = ['text_only', 'first_frame', 'last_frame', 'first_last_frame', 'reference'] as const
+export const STORYBOARD_CELL_VIDEO_MODES = ['reference'] as const
 export type StoryboardCellVideoMode = typeof STORYBOARD_CELL_VIDEO_MODES[number]
 export const STORYBOARD_PARAMETER_KEYS = ['modelConfigId', 'mode', 'aspectRatio', 'resolution', 'durationSeconds', 'generateAudio', 'seed'] as const
 export type StoryboardParameterKey = typeof STORYBOARD_PARAMETER_KEYS[number]
@@ -43,6 +44,8 @@ export type StoryboardDraftReference = Readonly<{
 }>
 export type StoryboardCellDraft = Readonly<{
   prompt: string; modelConfigId?: string; mode?: string
+  /** An intentionally blank prompt overrides the paired reference default. */
+  promptCleared?: boolean
   parameters: Readonly<Record<string, StoryboardScalar | readonly import('@hoodmagic/video-core').OfficialRegistrationReference[]>>
   contextSelections: readonly string[]
   mediaSelections: readonly string[]
@@ -90,6 +93,7 @@ export type StoryboardViewPreferences = Readonly<{
   rowHeight: 'compact' | 'media'; search: string; sort: 'manual' | 'shot_ascending' | 'shot_descending'
 }>
 export type StoryboardDocument = Readonly<{
+  migrationDiagnostic?: StoryboardDiagnostic
   book: StoryboardBook; columns: readonly StoryboardColumn[]; rows: readonly StoryboardRow[]; cells: readonly StoryboardCell[]
 }>
 export type StoryboardBookSummary = StoryboardBook & Readonly<{ rowCount: number; cover?: StoryboardMediaSource }>
@@ -183,7 +187,7 @@ export type StoryboardApi = Readonly<{
   listCanvasStoryboardSnapshots(request: { workflowId: string; nodeId: string }): Promise<readonly Readonly<{ snapshotId: string; bookId: string; rowId: string; semanticHash: string; createdAt: string; promptSummary: string }>[]>
   previewCanvasStoryboardInput(request: { workflowId: string; nodeId: string }): Promise<StoryboardShotPreview>
   getStoryboardCellPreviews(target: StoryboardCellAddress): Promise<readonly Readonly<{ slotId: string; versionId: string; source: StoryboardMediaSource }>[]>
-  addStoryboardToCanvas(request: { commandId: string; bookId: string; workspaceItemId: string; expectedGraphRevision: number; rowIds?: readonly string[]; createVideoNodes?: boolean }): Promise<{ workflowId: string; workspaceItemId: string; nodeId: string; graphRevision: number; createdVideoNodeIds: readonly string[] }>
+  addStoryboardToCanvas(request: { commandId: string; expectedBookRevision?: number; bookId: string; workspaceItemId: string; expectedGraphRevision: number; rowIds?: readonly string[]; createVideoNodes?: boolean }): Promise<{ workflowId: string; workspaceItemId: string; nodeId: string; graphRevision: number; createdVideoNodeIds: readonly string[] }>
   detachStoryboardInput(request: { commandId: string; workflowId: string; nodeId: string; expectedGraphRevision: number; mode: 'restore_local' | 'retain_effective'; snapshotId?: string }): Promise<{ workflowId: string; graphRevision: number }>
   listStoryboardBooks(query: StoryboardBookQuery): Promise<StoryboardBookPage>
   getStoryboardBook(bookId: string): Promise<StoryboardDocument>

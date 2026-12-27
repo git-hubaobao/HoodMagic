@@ -7,7 +7,7 @@ import type { CreativeArtifactRef } from '../../../../shared/creative/artifacts'
 import { creativeLinkTarget, creativeObjectIdentity } from './creativeObjectNavigation'
 
 const nativeKinds: Readonly<Record<string, CreativeArtifactRef['kind']>> = {
-  animation: 'animation', storyboard: 'storyboard', storyboard_book: 'storyboard',
+  photocraft: 'photocraft', animation: 'animation', storyboard: 'storyboard', storyboard_book: 'storyboard',
   director: 'director_scene', director_scene: 'director_scene', director_export: 'director_export',
   library_entry: 'library_entry', asset: 'asset', template: 'template',
 }
@@ -47,7 +47,7 @@ export function CreativeSidebarWorks({ links, projectId, language, read, onOpen 
     return () => { live = false }
   }, [projectId, scope, read])
   const names: Record<string, string> = {
-    animation: c('动画', 'Animation'), storyboard: c('分镜本', 'Storyboard'),
+    photocraft: c('图片编辑', 'Image editor'), animation: c('动画', 'Animation'), storyboard: c('分镜本', 'Storyboard'),
     director_scene: c('导演场景', 'Director scene'), director_export: c('导演台渲染', 'Director render'),
     library_entry: c('素材', 'Asset'), asset: c('素材', 'Asset'), template: c('模板', 'Template'),
   }

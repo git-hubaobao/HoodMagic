@@ -1,5 +1,9 @@
+import { isVideoProductEndpoint } from '../registry/VideoProductPolicy'
 import type { MediaKind } from '@hoodmagic/image-core'
-import { isBailianAudioBaseUrl, isBailianOfficialHost, isBailianOfficialBaseUrl, isMiniMaxOfficialBaseUrl } from '@hoodmagic/video-core'
+import {
+  bailianServiceBaseUrl, isBailianAudioBaseUrl, isBailianImageBaseUrl, isBailianOfficialHost,
+  isBailianOfficialBaseUrl, isMiniMaxOfficialBaseUrl, isVolcengineSpeechBaseUrl,
+} from '@hoodmagic/video-core'
 export { isBailianOfficialHost } from '@hoodmagic/video-core'
 
 export type ProviderInstallationConnectionScope = Readonly<{
@@ -54,11 +58,12 @@ const isMiniMaxCompatibleRoot = avoidsOperationPaths(
  * arbitrary Volcengine-compatible relay from the separate Ark contract.
  */
 const isVolcengineSeedAudioCompatibleRoot = (url: URL): boolean => {
+  if (url.hostname === 'openspeech.bytedance.com') return isVolcengineSpeechBaseUrl(url)
   const path = normalizedPath(url)
   return (
     isSafeHttpsBaseUrl(url) &&
     avoidsOperationPaths('/api/v3/tts/create')(url) &&
-    (url.hostname.toLowerCase() === 'openspeech.bytedance.com' || /(?:^|\/)seed-audio(?:\/v1)?$/u.test(path))
+    /(?:^|\/)seed-audio(?:\/v1)?$/u.test(path)
   )
 }
 
@@ -79,7 +84,7 @@ const isVolcengineArkCompatibleRoot = (url: URL): boolean =>
 const CONNECTION_SCOPES = [
   { id: 'google.text', providerDefinitionId: 'google', slotIds: ['text-generation'], endpointSchemaId: 'endpoint.google-gemini.v1', credentialSchemaId: 'credential.google-api-key.v1', generatedNameBase: 'Google Text', labelKey: 'provider.connection.textGeneration', mediaKinds: ['text'], explicitSelectionOnly: true, acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) && url.hostname === 'generativelanguage.googleapis.com' && !url.port && ['', '/v1beta'].includes(normalizedPath(url)) },
   { id: 'bailian.hosted-speech', providerDefinitionId: 'bailian', slotIds: ['hosted-speech'], endpointSchemaId: 'endpoint.bailian-hosted-speech.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Bailian Hosted MiniMax', labelKey: 'provider.connection.hostedSpeech', mediaKinds: ['audio'], explicitSelectionOnly: true, acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) && url.hostname === 'dashscope.aliyuncs.com' && !url.port && normalizedPath(url) === '' },
-  { id: 'bailian.image', providerDefinitionId: 'bailian', slotIds: ['image-generation'], endpointSchemaId: 'endpoint.bailian-image.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Bailian Image', labelKey: 'provider.connection.imageGeneration', mediaKinds: ['image'], explicitSelectionOnly: true, acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) && isBailianOfficialHost(url.hostname) && !url.port && ['', '/api/v1'].includes(normalizedPath(url)) },
+  { id: 'bailian.image', providerDefinitionId: 'bailian', slotIds: ['image-generation'], endpointSchemaId: 'endpoint.bailian-image.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Bailian Image', labelKey: 'provider.connection.imageGeneration', mediaKinds: ['image'], explicitSelectionOnly: true, acceptsUrl: isBailianImageBaseUrl },
   { id: 'kling.multimedia', providerDefinitionId: 'kling', slotIds: ['image-generation', 'video-generation', 'audio-generation'], endpointSchemaId: 'endpoint.kling.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Kling', labelKey: 'provider.connection.multimedia', mediaKinds: ['image', 'video', 'audio'], acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) && url.hostname === 'api-beijing.klingai.com' && !url.port && normalizedPath(url) === '' },
   { id: 'google.video', providerDefinitionId: 'google', slotIds: ['video-generation'], endpointSchemaId: 'endpoint.google-gemini.v1', credentialSchemaId: 'credential.google-api-key.v1', generatedNameBase: 'Google Video', labelKey: 'provider.connection.videoGeneration', mediaKinds: ['video'], explicitSelectionOnly: true, acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) && url.hostname === 'generativelanguage.googleapis.com' && !url.port && ['', '/v1beta'].includes(normalizedPath(url)) },
   { id: 'google.audio', providerDefinitionId: 'google', slotIds: ['audio-generation'], endpointSchemaId: 'endpoint.google-gemini.v1', credentialSchemaId: 'credential.google-api-key.v1', generatedNameBase: 'Google Audio', labelKey: 'provider.connection.audioGeneration', mediaKinds: ['audio'], explicitSelectionOnly: true, acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) && url.hostname === 'generativelanguage.googleapis.com' && !url.port && ['', '/v1beta'].includes(normalizedPath(url)) },
@@ -87,7 +92,7 @@ const CONNECTION_SCOPES = [
   { id: 'minimax.video', providerDefinitionId: 'minimax', slotIds: ['video-generation'], endpointSchemaId: 'endpoint.minimax-h3.v1', credentialSchemaId: 'credential.minimax-bearer.v1', generatedNameBase: 'MiniMax Video', labelKey: 'provider.connection.videoGeneration', mediaKinds: ['video'], explicitSelectionOnly: true, acceptsUrl: isMiniMaxCompatibleRoot },
   { id: 'minimax.speech', providerDefinitionId: 'minimax', slotIds: ['audio-generation'], endpointSchemaId: 'endpoint.minimax-h3.v1', credentialSchemaId: 'credential.minimax-bearer.v1', generatedNameBase: 'MiniMax Speech', labelKey: 'provider.connection.speechSynthesis', mediaKinds: ['audio'], explicitSelectionOnly: true, acceptsUrl: isMiniMaxCompatibleRoot },
   { id: 'minimax.music', providerDefinitionId: 'minimax', slotIds: ['music-generation'], endpointSchemaId: 'endpoint.minimax-h3.v1', credentialSchemaId: 'credential.minimax-bearer.v1', generatedNameBase: 'MiniMax Music', labelKey: 'provider.connection.musicGeneration', mediaKinds: ['audio'], explicitSelectionOnly: true, acceptsUrl: isMiniMaxCompatibleRoot },
-  { id: 'bailian.video', providerDefinitionId: 'bailian', slotIds: ['video-generation'], endpointSchemaId: 'endpoint.bailian-wan.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Bailian Video', labelKey: 'provider.connection.videoGeneration', mediaKinds: ['video'], acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) && isBailianOfficialHost(url.hostname) && ['', '/api/v1'].includes(normalizedPath(url)) },
+  { id: 'bailian.video', providerDefinitionId: 'bailian', slotIds: ['video-generation'], endpointSchemaId: 'endpoint.bailian-wan.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Bailian Video', labelKey: 'provider.connection.videoGeneration', mediaKinds: ['video'], acceptsUrl: (url: URL) => isBailianOfficialBaseUrl(url) && ['', '/api/v1'].includes(normalizedPath(url)) },
   { id: 'bailian.audio', providerDefinitionId: 'bailian', slotIds: ['audio-generation'], endpointSchemaId: 'endpoint.bailian-audio.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Bailian Audio', labelKey: 'provider.connection.audioGeneration', mediaKinds: ['audio'], explicitSelectionOnly: true, acceptsUrl: isBailianAudioBaseUrl },
   { id: 'bailian.music', providerDefinitionId: 'bailian', slotIds: ['music-generation'], endpointSchemaId: 'endpoint.bailian-audio.v1', credentialSchemaId: 'credential.openai-bearer.v1', generatedNameBase: 'Bailian Music', labelKey: 'provider.connection.musicGeneration', mediaKinds: ['audio'], explicitSelectionOnly: true, acceptsUrl: isBailianAudioBaseUrl },
   { id: 'minimax.language-image-legacy', providerDefinitionId: 'minimax', slotIds: ['text-generation', 'image-generation'], endpointSchemaId: 'endpoint.minimax-h3.v1', credentialSchemaId: 'credential.minimax-bearer.v1', generatedNameBase: 'MiniMax', labelKey: 'provider.connection.languageImage', mediaKinds: ['text', 'image'], availableForNewInstallation: false, acceptsUrl: isMiniMaxCompatibleRoot },
@@ -179,8 +184,7 @@ const CONNECTION_SCOPES = [
     credentialSchemaId: 'credential.volcengine-seed-audio.v1',
     generatedNameBase: 'Volcengine Seed TTS', labelKey: 'provider.connection.volcengineSeedTts',
     mediaKinds: ['audio'], explicitSelectionOnly: true,
-    acceptsUrl: (url: URL) => isSafeHttpsBaseUrl(url) &&
-      url.hostname.toLowerCase() === 'openspeech.bytedance.com' && normalizedPath(url) === '',
+    acceptsUrl: isVolcengineSpeechBaseUrl,
   },
 ] as const satisfies readonly ProviderInstallationConnectionScope[]
 
@@ -201,7 +205,7 @@ export const projectProviderInstallationConnectionScopes = (
     id: scope.id,
     labelKey: scope.labelKey,
     mediaKinds: scope.mediaKinds,
-    ...((scope.id === 'bailian.audio' || scope.id === 'bailian.music' || scope.id === 'bailian.image') ? { officialUrlPreset: 'https://dashscope.aliyuncs.com/api/v1' } :
+    ...(scope.providerDefinitionId === 'bailian' && scope.id !== 'bailian.text' ? { officialUrlPreset: bailianServiceBaseUrl('', scope.id) } :
       scope.id === 'volcengine.seed-tts' ? { officialUrlPreset: 'https://openspeech.bytedance.com' } :
       scope.id === 'volcengine.seed-audio' ? { officialUrlPreset: 'https://openspeech.bytedance.com' } :
       scope.id === 'volcengine.ark-language-image-video' ? { officialUrlPreset: 'https://ark.cn-beijing.volces.com/api/v3' } : {}),
@@ -300,7 +304,7 @@ export const isOfficialProviderUrl = (providerDefinitionId: string, value: unkno
     return (
       providerDefinitionId === 'volcengine' &&
       ((url.hostname === 'ark.cn-beijing.volces.com' && ['', '/api/v3'].includes(path)) ||
-        (url.hostname === 'openspeech.bytedance.com' && path === ''))
+        isVolcengineSpeechBaseUrl(url))
     )
   } catch {
     return false
@@ -334,13 +338,11 @@ export const isOfficialVideoConnection = (
   isOfficialProviderUrl(profile.providerDefinitionId, connection.endpointConfig.baseUrl)
 )
 
-/** Explicit relay contract, never inferred from a custom URL or model name. */
+/** Product video connections are a subset of historical adapter routes. */
 export const isRunnableVideoConnection = (
   profile: Parameters<typeof isOfficialArkVideoConnection>[0],
   connection: Parameters<typeof isOfficialArkVideoConnection>[1],
-): boolean => isOfficialVideoConnection(profile, connection) || (
-  profile.providerDefinitionId === 'third-party-compatible' &&
-  connection.endpointSchemaId === 'endpoint.openai-compatible.v1' &&
-  typeof connection.endpointConfig.baseUrl === 'string' &&
-  providerInstallationConnectionScopeAcceptsUrl('third-party-compatible', 'third-party.multimedia', connection.endpointConfig.baseUrl)
+): boolean => isOfficialVideoConnection(profile, connection) && (
+  (connection.endpointSchemaId === 'endpoint.volcengine-ark.v1' && connection.endpointConfig.region === 'cn-beijing') ||
+  isVideoProductEndpoint(profile.providerDefinitionId, connection.endpointConfig.baseUrl, connection.endpointSchemaId)
 )

@@ -1,3 +1,4 @@
+import { resolveCreativeEditProject } from '../CreativeNativeObjectLocation'
 import { readCreativeChatImageOriginals } from './CreativeChatImageOriginals'
 import type { CreativeArtifactPresentation, CreativeArtifactRef } from '../../../shared/creative/artifacts'
 import type { AnimationApi } from '../../../shared/animation/contracts'
@@ -17,8 +18,8 @@ const safeMediaUrl = (url: string | undefined) => {
   try { const parsed = new URL(url); return ['hoodmagic-image:', 'hoodmagic-media:', 'hoodmagic-workbench:'].includes(parsed.protocol) && !parsed.username && !parsed.password && !/^[^:]+:\/\/[^/?#]*@/u.test(url) ? url : undefined } catch { return undefined }
 }
 const title = (input: unknown, fallback: string) => typeof input === 'string' && input.trim() ? input.slice(0, 240) : fallback
-const kinds = new Set(['document', 'task', 'workflow', 'canvas_node', 'chat_message', 'storyboard', 'director_scene', 'director_export', 'library_entry', 'library_folder', 'asset', 'template', 'generation_run', 'image_task', 'video_task', 'animation'])
-type Dependencies = { projects: CreativeProjectService; core: MainCoreRuntime; workflows: MainWorkflowRuntime; animation: AnimationApi; chatText: ChatTextService }
+const kinds = new Set(['document', 'task', 'workflow', 'canvas_node', 'chat_message', 'storyboard', 'director_scene', 'director_export', 'library_entry', 'library_folder', 'asset', 'template', 'generation_run', 'image_task', 'video_task', 'animation', 'edit_project', 'photocraft'])
+type Dependencies = { projects: CreativeProjectService; core: MainCoreRuntime; workflows: MainWorkflowRuntime; animation: AnimationApi; editProjects?: Pick<import('../../editProjects/EditProjectService').EditProjectService, 'get'>; photoEditor?: Pick<import('../../photo-editor/PhotoEditorService').PhotoEditorService, 'assertProject' | 'get'>; chatText: ChatTextService }
 
 /** Read-only card projection. Membership and original availability are rechecked on every read. */
 export function createCreativeArtifactPresentation(d: Dependencies) {
@@ -49,6 +50,19 @@ export function createCreativeArtifactPresentation(d: Dependencies) {
         if (ref.kind === 'task') {
           const item = (await d.core.readVideoToolData()).workspaceItems.find(item => item.id === ref.id)
           output.push(item ? { ...base, title: title(item.title, base.title) } : missing()); continue
+        }
+        if (ref.kind === 'edit_project') {
+          if (parentId !== undefined) { output.push(missing()); continue }
+          const project = await resolveCreativeEditProject(d, projectId, ref.id, ref.revision)
+          output.push({ ...base, title: project.name, sourceRevision: ref.revision ?? project.revision })
+          continue
+        }
+        if (ref.kind === 'photocraft') {
+          if (!d.photoEditor || parentId !== undefined) { output.push(missing()); continue }
+          d.photoEditor.assertProject(projectId)
+          const document = await d.photoEditor.get(ref.id)
+          if (document.id !== ref.id || (ref.revision !== undefined && ref.revision > document.revision)) { output.push(missing('version_missing')); continue }
+          output.push({ ...base, title: document.title, sourceRevision: ref.revision ?? document.revision }); continue
         }
         if (ref.kind === 'animation') {
           const document = await d.animation.get(ref.id)

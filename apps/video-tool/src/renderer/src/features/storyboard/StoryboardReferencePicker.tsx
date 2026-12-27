@@ -10,6 +10,7 @@ import { AssetSelectionContent, type AssetSelectionItem } from '../../components
 import { directorMetadataLine, libraryMetadataLine } from '../../../../shared/assetMetadata'
 import { assetTypeLabel } from '../../i18n'
 import type { StoryboardEditorController } from './StoryboardEditorController'
+import { OpenDirectorForShot } from './StoryboardDirectorBrief'
 import { type StoryboardLanguage, storyboardError, storyboardText } from './storyboardUi'
 import './storyboard-reference-picker.css'
 import { librarySelectionCatalogWarning, loadLibrarySelectionCatalog } from '../library/librarySelectionCatalog'
@@ -34,7 +35,7 @@ export function StoryboardReferencePicker({
   api: VideoToolApi
   cell: StoryboardCell
   role: StoryboardReferenceRole
-  kind: 'library' | 'director'
+  kind: 'library' | 'portrait' | 'director'
   controller: StoryboardEditorController
   language: StoryboardLanguage
   onClose(): void
@@ -66,8 +67,8 @@ export function StoryboardReferencePicker({
       const epoch = ++life.current.epoch
       setLoading(true)
       try {
-        if (kind === 'library') {
-          const values = await loadLibrarySelectionCatalog(api, { search })
+        if (kind !== 'director') {
+          const values = await loadLibrarySelectionCatalog(api, kind === 'portrait' ? { search, category: 'image', collection: 'portrait' } : { search })
           if (life.current.live && activeSession.current === session && epoch === life.current.epoch) {
             setItems(values.items)
             setError(librarySelectionCatalogWarning(values, language))
@@ -162,6 +163,7 @@ export function StoryboardReferencePicker({
   const eligible = items.filter(
     (item) =>
       !item.placement.deletedAt &&
+      (kind !== 'portrait' || item.placement.scope.kind === 'local' && item.entry.categories?.includes('portrait') && item.entry.contentKind === 'image') &&
       (item.entry.availability === 'available' || item.placement.scope.kind === 'cloud' && item.entry.availability === 'remote') &&
       acceptedKinds.some(kind=>kind===item.entry.contentKind),
   )
@@ -170,7 +172,7 @@ export function StoryboardReferencePicker({
   )
   const disabled=busy||Boolean(pending.current)
   const effectiveFilter=acceptedKinds.includes(filter)?filter:'all'
-  const rows:AssetSelectionItem[]=kind==='library'?eligible.filter(item=>effectiveFilter==='all'||effectiveFilter===item.entry.contentKind).map(item=>{
+  const rows:AssetSelectionItem[]=kind!=='director'?eligible.filter(item=>effectiveFilter==='all'||effectiveFilter===item.entry.contentKind).map(item=>{
     const mediaType=item.entry.contentKind==='video'?'Video':item.entry.contentKind==='audio'?'Audio':'Image',isText=item.entry.contentKind==='text'
     return {id:item.placement.id,name:item.entry.title,description:libraryMetadataLine(item,language),disabled,text:isText,
       thumbnail:isText?undefined:{mediaType,name:item.entry.title,previewUrl:mediaType==='Image'?(item.entry.thumbnailUrl??item.entry.previewUrl):mediaType==='Video'?item.entry.thumbnailUrl:undefined,
@@ -180,7 +182,10 @@ export function StoryboardReferencePicker({
     description:directorMetadataLine(item,language),
     thumbnail:{mediaType:item.kind==='video'?'Video':'Image',name:item.title,previewUrl:item.thumbnailUrl??(item.kind==='image'?item.previewUrl:undefined)},
     onSelect:()=>{void choose({kind:'director',item})}}))
-  const activeText=kind==='library'?eligible.find(item=>item.placement.id===activeTextId&&(effectiveFilter==='all'||effectiveFilter===item.entry.contentKind)):undefined
+  const activeText=kind!=='director'?eligible.find(item=>item.placement.id===activeTextId&&(effectiveFilter==='all'||effectiveFilter===item.entry.contentKind)):undefined
+  const title = kind === 'portrait' ? t('选择人像资产', 'Choose a portrait asset')
+    : kind === 'library' ? t('选择素材库原件', 'Choose a library original')
+    : acceptedKinds.includes('image') ? t('选择导演台相机截图','Choose a Director camera frame') : t('选择导演台运镜视频','Choose a Director camera video')
   return (
     <ModalSurface
       open
@@ -190,7 +195,7 @@ export function StoryboardReferencePicker({
       backdropClassName="modal-backdrop storyboard-reference-backdrop"
       surfaceClassName="storyboard-reference-drawer"
     >
-      <AssetSelectionContent titleId={titleId} title={kind==='library'?t('选择素材库原件','Choose a library original'):t('选择导演台运镜视频','Choose a Director camera video')}
+      <AssetSelectionContent titleId={titleId} title={title}
         subtitle={destination==='draft'?t('添加到生成参考','Add to generation references'):t('添加到当前单元格正文','Add to this cell')}
         closeLabel={t('关闭','Close')} language={language} search={search} searchLabel={t('搜索素材','Search media')}
         searchPlaceholder={t('搜索素材','Search media')} searchDisabled={disabled} onSearchChange={setSearch}
@@ -201,7 +206,8 @@ export function StoryboardReferencePicker({
           ...(['image','video','audio','text'] as const).filter(candidate=>acceptedKinds.includes(candidate)).map(candidate=>({id:candidate,
             label:candidate==='text'?t('文本','Text'):assetTypeLabel(candidate==='image'?'Image':candidate==='video'?'Video':'Audio',language),selected:filter===candidate,disabled,onSelect:()=>setFilter(candidate)}))]:undefined}
         details={activeText?<div className="storyboard-reference-text-detail"><LibrarySelectionPreview key={`${activeText.placement.id}:${activeText.placement.revision}:${activeText.entry.revision}`} api={api} item={activeText} language={language}/></div>:null}
-        footer={pending.current?<button type="button" disabled={busy} onClick={()=>{void choose()}}>{t('恢复原附加操作','Recover original attachment')}</button>:undefined} />
+        footer={pending.current ? <button type="button" disabled={busy} onClick={()=>{void choose()}}>{t('恢复原附加操作','Recover original attachment')}</button>
+          : kind === 'director' && column?.kind === 'motion' && !busy ? <OpenDirectorForShot api={api} controller={controller} cell={cell} zh={language==='zh'} /> : undefined} />
     </ModalSurface>
   )
 }

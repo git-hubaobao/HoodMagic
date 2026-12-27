@@ -1,0 +1,21 @@
+name: Keep the latest Windows installer
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+concurrency: hoodmagic-installer-retention
+jobs:
+  retain:
+    if: github.repository == 'git-hubaobao/HoodMagic'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify downloads and remove superseded installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/windows-preview/retain-latest.cjs "$RELEASE_TAG" --apply

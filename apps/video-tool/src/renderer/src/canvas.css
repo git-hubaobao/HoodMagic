@@ -27,7 +27,8 @@
 .canvas-workbench :where(input, select, textarea) { color: var(--text); }
 
 .canvas-workbench button:not(.primary-button, .primary, [data-appearance="primary"], .media-composer__send, .image-mask-editor__generate):not(:where(.canvas-node-video-player__button,.compact-audio-player *,.chat-inline-video__button)):not([data-focus-surface="content"]):focus-visible {
-  outline: 0;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
   box-shadow: none;
   background: var(--focus-bg);
   color: var(--focus-fg);
@@ -2007,7 +2008,7 @@
   color: var(--muted);
   font-size: var(--type-meta);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 
@@ -5382,7 +5383,6 @@ body .video-prompt-material-menu .video-prompt-material-menu__copy small {
   align-items: center;
 }
 .canvas-workbench .audio-creation-editor input[type="checkbox"] {
-  appearance: auto;
   box-sizing: border-box;
   width: 16px;
   height: 16px;
@@ -5469,4 +5469,23 @@ body .video-prompt-material-menu .video-prompt-material-menu__copy small {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.canvas-workbench .workflow-motion-preview.workflow-node-unified {
+  background: var(--canvas-node);
+  border-radius: 12px;
+}
+.canvas-workbench .workflow-node.workflow-motion-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: auto;
+}
+.canvas-workbench .workflow-motion-preview > :is(strong, span) {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }

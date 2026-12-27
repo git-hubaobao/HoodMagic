@@ -331,8 +331,9 @@ describe('resolveGenerationCatalogCapability', () => {
       capabilityValues: { supportsFirstFrame: true, supportsFirstLastFrame: true, supportsOmniReference: false },
     })
     const projected = resolveGenerationCatalogCapability(videoNode, catalog([configured]))
-    expect(projected?.acceptedInputMediaKinds).toEqual(['image'])
-    expect(projected).not.toHaveProperty('promptMaterialMentionDialect')
+    expect(projected).toBeUndefined()
+    expect(configured.capabilityValues).toEqual({supportsFirstFrame:true, supportsFirstLastFrame:true, supportsOmniReference:false})
+    expect(configured).not.toHaveProperty('promptMaterialMentionDialect')
   })
 
   it('projects an executable V5 Seed Audio contract without a legacy protocol string', () => {

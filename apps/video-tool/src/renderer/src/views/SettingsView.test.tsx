@@ -20,10 +20,9 @@ describe('SettingsView dynamic media management', () => {
     expect(source).not.toContain('SettingsSaveButton')
   })
 
-  it('keeps nine visible sections and resolves legacy links inside one Settings session', () => {
-    expect(source).toMatch(
-      /type SettingsSection = ['"]assistant['"] \| ['"]extensions['"] \| ['"]animation['"] \| ['"]general['"] \| ['"]api['"] \| ['"]models['"] \| ['"]storage['"] \| ['"]network['"] \| ['"]diagnostics['"] \| ['"]tasks['"] \| ['"]usage['"]/u,
-    )
+  it('keeps task history out of settings navigation and resolves legacy links inside one Settings session', () => {
+    const nav = source.split('export const SETTINGS_NAVIGATION = ')[1]?.split(' as const')[0]
+    expect(nav).toBe("['general','creation','api','models','storage','shortcuts','extensions','animation','network','diagnostics']")
     expect(source).toContain('className="settings-nav"')
     expect(source).toContain('className="settings-content"')
     expect(source).toContain('<ObjectStorageSettings')
@@ -36,9 +35,9 @@ describe('SettingsView dynamic media management', () => {
     expect(getCopy('zh').settings.providers).toBe('供应商')
     expect(getCopy('zh').settings.tasks).toBe('任务')
     expect(getCopy('en').settings.tasks).toBe('Tasks')
-    expect(source).toContain("section === 'usage' ? 'tasks' : section")
-    expect(source).toContain("section === 'diagnostics' ? 'general'")
-    expect(source).not.toContain('DiagnosticsSettingsPanel')
+    expect(source).toContain("section === 'usage' ? 'tasks' : section === 'assistant' ? 'creation' : section")
+    expect(source).toContain("selectedSection==='diagnostics'")
+    expect(source).toContain('<DiagnosticsSettingsPanel')
     expect(source).not.toContain('{t.diagnostics.nav}')
     expect(source).not.toContain("setSelectedSection('diagnostics')")
     expect(source).toContain('<PopoverBoundaryProvider boundaryRef={contentRef}>')

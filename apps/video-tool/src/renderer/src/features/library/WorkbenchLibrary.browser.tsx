@@ -42,11 +42,13 @@ runRendererAudit(async () => {
     listWorkbenchLibrary: async (query: LibraryListQuery) => {
       calls.push({ kind: 'query', value: query })
       const scopeRows = rows.filter((row) => row.placement.scope.kind === query.scope.kind && Boolean(row.placement.deletedAt) === Boolean(query.trash))
-      const items = scopeRows.filter((row) => (!query.collection || row.entry.categories?.includes(query.collection)) && (!query.category || query.category === 'all' || (query.category === 'other' ? ['audio', 'file'].includes(row.entry.contentKind) : row.entry.contentKind === query.category)) && (!query.search || row.entry.title.toLowerCase().includes(query.search.toLowerCase())) && (query.folderId === undefined || row.placement.folderId === query.folderId))
+      const items = scopeRows.filter((row) => (!query.collection || (query.collection === 'outputs' ? row.entry.source.kind === 'creative_text' : row.entry.categories?.includes('portrait'))) && (!query.category || query.category === 'all' || (query.category === 'other' ? ['audio', 'file'].includes(row.entry.contentKind) : row.entry.contentKind === query.category)) && (!query.search || row.entry.title.toLowerCase().includes(query.search.toLowerCase())) && (query.folderId === undefined || row.placement.folderId === query.folderId))
       return { items, folders: folders.filter((folder) => folder.scope.kind === query.scope.kind), total: items.length, revision, scope: query.scope, searchScope: 'known-library' }
     },
     mutateWorkbenchLibrary: mutation,
     getWorkbenchFolderImpact: async (folderId) => ({ folderId, revision: 1, childFolderCount: 0, placementCount: 0, activePlacementCount: 0, fingerprint: 'a'.repeat(64) }),
+    inspectLibraryUsage:async()=>{throw new Error('Missing fixture')},
+    changeLibraryOriginal:async()=>{throw new Error('Unexpected write')},
     previewWorkbenchLibrary: async (entryId, placementId) => { const row = findRow(entryId, placementId); calls.push({ kind: 'preview', value: { entryId, placementId } }); if (previewGate) { const gate = previewGate; previewGate = undefined; return gate.promise } return { entry: row.entry, kind: row.entry.contentKind, ...(row.entry.contentKind === 'text' ? { text: content, format: 'markdown' } : row.entry.contentKind === 'image' ? { mediaUrl: row.entry.previewUrl! } : { warning: 'download-only' }) } },
     exportWorkbenchLibrary: async (entryId, placementId) => { calls.push({ kind: 'export', value: { entryId, placementId } }); return { cancelled: false } },
     copyWorkbenchLibrary: async () => ({ kind: 'text', value: content }),
@@ -85,6 +87,12 @@ runRendererAudit(async () => {
   await waitForAudit(() => document.querySelectorAll('[data-library-entry]').length === 7, 'all category')
 
   const textTrigger = document.querySelector<HTMLButtonElement>('[data-library-entry="text-one"] .library-card-preview')!
+  textTrigger.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+  const cardMenu = await waitForAudit(() => visibleAuditElement<HTMLElement>('.action-menu-popover'), 'context menu')
+  assertAudit(cardMenu.getAttribute('aria-label')?.includes(textTrigger.closest('article')!.querySelector('strong')!.textContent!) && !visibleAuditElement('.library-preview-dialog'), 'Context menu lost its card')
+  await auditBridge().capture('library-context-menu')
+  await escapeAudit()
+  await waitForAudit(() => !visibleAuditElement('.action-menu-popover'), 'context menu dismissal')
   await clickAudit(textTrigger)
   const dialog = await waitForAudit(() => visibleAuditElement<HTMLElement>('.library-preview-dialog'), 'text original preview')
   await waitForAudit(() => dialog.querySelector('.library-text-preview')?.textContent?.includes('<script>'), 'safe text content')
@@ -198,6 +206,7 @@ runRendererAudit(async () => {
   checks.push('cloud-empty-setup', 'scoped-cloud-query')
   await clickAudit(document.querySelector<HTMLButtonElement>('[data-library-tab="portrait"]')!)
   await waitForAudit(() => calls.some(call => call.kind === 'query' && (call.value as LibraryListQuery).collection === 'portrait') && document.querySelectorAll('[data-library-entry]').length === 0, 'empty offline portrait collection')
+  assertAudit(!document.querySelector('.library-toolbar,.library-selection-bar,.library-pagination'), 'Empty library must not offer filters, batch actions or pagination')
   assertLibraryColumns('portrait desktop')
   assertAudit(Boolean(document.querySelector('.library-folder-sidebar')), 'Portrait collection must reuse ordinary library folder management')
   checks.push('portrait-domain-separation')

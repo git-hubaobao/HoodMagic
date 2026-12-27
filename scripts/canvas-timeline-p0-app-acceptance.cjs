@@ -6,7 +6,7 @@ const path = require('node:path')
 const { createRequire } = require('node:module')
 const { randomUUID } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
-const { createVideos, prepareRuntime, sha, timeline } = require('./canvas-timeline-p0-fixtures.cjs')
+const { createVideos, verifyNativeBuild, sha, timeline } = require('./canvas-timeline-p0-fixtures.cjs')
 const { operationFiles, runRender } = require('./canvas-timeline-p1a-render.cjs')
 
 const root = path.resolve(__dirname, '..')
@@ -96,7 +96,7 @@ async function run(electronLauncher, options = {}) {
   const transportLog = path.join(output, 'provider-transport.ndjson')
   const fixturePath = path.join(temporary, 'deny-provider-transport.json')
   await fs.writeFile(fixturePath, JSON.stringify({ routes: [], captureNativeRequests: true, logPath: transportLog }))
-  const report = { status: 'Running', app: 'Windows Electron developer build', model: 'Scripted loopback text model via real pinned OpenCode and production Main tool dispatcher',
+  const report = { status: 'Running', app: 'Windows Electron developer build', model: 'Scripted loopback text model via real pinned built-in agent and production Main tool dispatcher',
     p0: 'Unrun', p1aRender: 'Unrun', p1aEdit: 'Unrun', realModel: { status: 'Blocked', reason: 'No authorization for a real model' },
     profile, output, startedAt: new Date().toISOString(), checks: [], launches: [], network: [] }
   const reportPath = path.join(output, 'report.json')
@@ -112,7 +112,7 @@ async function run(electronLauncher, options = {}) {
   let app, page, fixture, model, runtime, setup
   const launch = async () => {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:ELECTRON_|HOODMAGIC_|OPENCODE_|NODE_OPTIONS$|(?:HTTP|HTTPS|ALL)_PROXY$)/iu.test(key)))
-    Object.assign(env, { HOODMAGIC_OPENCODE_EXE: runtime.executable, HOODMAGIC_CREATIVE_FIXTURE_URL: fixture.origin,
+    Object.assign(env, { HOODMAGIC_CREATIVE_FIXTURE_URL: fixture.origin,
       HOODMAGIC_PROVIDER_CHAIN_FIXTURE: fixturePath })
     app = await electronLauncher.launch({ executablePath: appRequire('electron'), cwd: root, env, timeout: 45_000,
       args: [appRoot, `--user-data-dir=${profile}`, '--provider-chain-test', '--use-angle=d3d11-warp', '--no-proxy-server'] })
@@ -177,7 +177,7 @@ async function run(electronLauncher, options = {}) {
   }, 'persisted graph revision after native timeline gesture')
   try {
     const ffmpeg = await check('real-windows-ffmpeg-two-local-originals', () => createVideos(temporary, appRequire))
-    runtime = await check('checksum-pinned-local-opencode', () => prepareRuntime(root, temporary, appRequire, options.archive))
+    runtime = await check('native-engines', () => verifyNativeBuild(root))
     const { startCreativeHarnessFixture } = await import('./creative-harness-fixture.mjs')
     const { createScenario, prompt } = await import('./canvas-timeline-p0-model.mjs')
     model = createScenario(() => setup)
@@ -607,7 +607,7 @@ async function run(electronLauncher, options = {}) {
 if (require.main === module) {
   const modulePath = flag('playwright-module')
   const playwright = modulePath ? require(path.resolve(modulePath)) : require('playwright')
-  run(playwright._electron, { archive: flag('opencode-archive'), render: process.argv.includes('--render'), localEdit: process.argv.includes('--local-edit'), localRecipes: process.argv.includes('--local-recipes'), previewAudio: process.argv.includes('--preview-audio') }).then(report => {
+  run(playwright._electron, { render: process.argv.includes('--render'), localEdit: process.argv.includes('--local-edit'), localRecipes: process.argv.includes('--local-recipes'), previewAudio: process.argv.includes('--preview-audio') }).then(report => {
     console.log(JSON.stringify({ status: report.status, p0: report.p0, p1aRender: report.p1aRender, p1aEdit: report.p1aEdit, output: report.output,
       checks: report.checks.map(({ id, status }) => ({ id, status })), error: report.error ?? report.closeError }))
     process.exitCode = report.status === 'Passed' ? 0 : 1

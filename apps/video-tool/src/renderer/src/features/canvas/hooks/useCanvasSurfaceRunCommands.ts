@@ -47,12 +47,12 @@ export const useCanvasSurfaceRunCommands = ({
   const { commitDocument } = documentView
   const { currentWorkflowWithAssetStatuses, loadRuns, upsertRun, workflow } = runtimeModel
   const t = getCopy(language).canvas
-  const preflight = useCanvasRunPreflightDiagnostics({ api, persistence, workflow })
+  const preflight = useCanvasRunPreflightDiagnostics({ api, language, persistence, workflow })
   const imageValidationReason = useCallback(
     (code?: string): string => {
       const detail = code ? ` (${code})` : ''
       return languageRef.current === 'zh'
-        ? `鍥剧墖鐢熸垚閰嶇疆涓嶅彲鐢紝璇锋鏌ユ彁绀鸿瘝銆佹ā鍨嬪拰鍙傝€冨浘${detail}`
+        ? `图片生成配置不可用，请检查提示词、模型和参考图${detail}`
         : `Image generation configuration is unavailable. Check the prompt, model, and references${detail}`
     },
     [languageRef],

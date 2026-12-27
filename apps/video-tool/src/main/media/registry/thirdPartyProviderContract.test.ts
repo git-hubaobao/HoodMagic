@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBuiltInProviderCapabilityRegistry } from './builtInProviderCapabilityRegistry'
-import { createBuiltInModelSupportDescriptors, ModelSupportRegistry } from '../discovery/ModelSupportRegistry'
+import { createBuiltInModelSupportDescriptors, findExactProtocolDescriptor, ModelSupportRegistry } from '../discovery/ModelSupportRegistry'
 import { GenerationModelResolver } from '../runtime/GenerationModelResolver'
 import { ProviderProtocolAvailabilityMatrix } from '../runtime/ProviderProtocolAvailabilityMatrix'
 import { ProviderGenerationAdapterRegistry } from '../runtime/ProviderGenerationAdapterRegistry'
@@ -69,12 +69,15 @@ describe('third party multi-vendor connection contract', () => {
       'wan3.0-video',
       'gemini-3-pro-image-preview',
     ]) {
-      expect(support.match({ providerDefinitionId: 'third-party-compatible', upstreamModel })).toBeDefined()
+      const identity = { providerDefinitionId: 'third-party-compatible', upstreamModel }
+      expect(findExactProtocolDescriptor(support.list(), identity)).toBeDefined()
+      if (upstreamModel === 'gemini-3-pro-image-preview') expect(support.match(identity)).toBeDefined()
+      else expect(support.match(identity)).toBeUndefined()
     }
     expect(support.match({ providerDefinitionId: 'third-party-compatible', upstreamModel: 'doubao-seedance-2.5' })).toBeUndefined()
     expect(registry.modelPresets.list().some(preset => preset.adapterId.startsWith('moyu.'))).toBe(false)
     expect(builtInAdapterDefinitions().some(adapter => adapter.adapterId.startsWith('moyu.'))).toBe(false)
-    expect(support.match({ providerDefinitionId: 'third-party-compatible', upstreamModel: 'MiniMax-H3' })).toMatchObject({ adapterId: 'minimax.h3' })
+    expect(findExactProtocolDescriptor(support.list(), { providerDefinitionId: 'third-party-compatible', upstreamModel: 'MiniMax-H3' })).toMatchObject({ adapterId: 'minimax.h3' })
     expect(
       support.match({ providerDefinitionId: 'third-party-compatible', upstreamModel: 'speech-2.8-hd' }),
     ).toBeDefined()
@@ -90,7 +93,7 @@ describe('third party multi-vendor connection contract', () => {
           endpointConfig: { baseUrl: 'https://relay.example/proxy/v1' },
         },
       ),
-    ).toBe(true)
+    ).toBe(false)
     expect(
       isRunnableVideoConnection(
         { providerDefinitionId: 'volcengine', connectionKind: 'custom' },

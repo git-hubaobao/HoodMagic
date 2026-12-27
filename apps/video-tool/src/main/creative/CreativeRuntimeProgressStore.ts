@@ -3,9 +3,48 @@ import type { CreativeProjectService } from './CreativeProjectService'
 import type { CreativeEffectGateService } from './CreativeEffectGate'
 import { creativeFingerprint } from './CreativeStore'
 import { RUNTIME_NO_PROGRESS_POLICY, RuntimeInputNoProgressError, runtimeProgressCycleCount } from './runtime/RuntimeToolLoopGuard'
-import type { CreativeRecord } from '../../shared/creative/contracts'
+import { creativeGoalContractHash, creativeGoalSourceHash, GOAL_DECISION_PURPOSE } from './CreativeGoalContracts'
+import type { GoalContract } from './CreativeGoalTypes'
+import type { CreativeReadCheck, CreativeRecord } from '../../shared/creative/contracts'
 
 type RootRuntimeProgress = { ownerOperationId: string; runtimeKey: string; state: RuntimeProgressState }
+// A discussion has no native requirement subset. Only the exact follow-up
+// created by the original human answer may inherit the primary input's budget.
+async function discussionChecks(projects: CreativeProjectService, input: CreativeRecord, root: CreativeRecord, goal: GoalContract): Promise<CreativeReadCheck[]> {
+  const fixed = input.value.frozenInput as Record<string, unknown>
+  const ref = input.value.decisionFollowup as { decisionId?: string; revision?: number } | undefined
+  const confirmation = goal.confirmation
+  const invalid = () => new Error('runtime_progress_root_scope_changed')
+  if (goal.version !== 1 || goal.status !== 'confirmed' || !confirmation || goal.admission ||
+      goal.proposal.slots.length || goal.proposal.requirements.length || input.value.goalScope !== undefined ||
+      input.value.continuationId || input.value.repairOf || input.value.answerSourceTurnId ||
+      !confirmation.humanOperationId || input.id !== `${confirmation.humanOperationId}:continue` ||
+      goal.rootTurnId !== root.id || goal.projectId !== root.projectId || goal.sessionId !== root.value.sessionId ||
+      typeof root.value.text !== 'string' || goal.userTextHash !== creativeGoalSourceHash(root.value.text) ||
+      goal.hash !== creativeGoalContractHash(goal) || fixed.nativeGoalText !== root.value.text ||
+      fixed.nativeGoalMessageId !== goal.userMessageId || fixed.nativeGoalDecisionId !== goal.decisionId ||
+      !ref || ref.decisionId !== goal.decisionId || confirmation.decisionId !== goal.decisionId ||
+      ref.revision !== confirmation.decisionRevision) throw invalid()
+
+  const decision = await projects.get('document', goal.decisionId)
+  const d = decision?.value
+  if (!decision || decision.projectId !== goal.projectId || decision.revision !== confirmation.decisionRevision ||
+      d?.kind !== 'decision' || d.purpose !== GOAL_DECISION_PURPOSE || d.workItemId ||
+      d.sessionId !== goal.sessionId || d.rootTurnId !== root.id || d.goalHash !== goal.hash ||
+      d.goalGeneration !== goal.generation || d.userMessageId !== goal.userMessageId || d.userTextHash !== goal.userTextHash ||
+      d.status !== 'answered' || d.answeredBy !== 'human' || d.answer !== 'confirm_complete_checklist' ||
+      d.answeredAt !== confirmation.confirmedAt) throw invalid()
+  const session = await projects.session(goal.sessionId)
+  if (session.projectId !== goal.projectId || session.value.role !== 'primary' || session.value.lifecycle === 'archived' ||
+      !session.value.messages.some(m => m.role === 'user' && m.id === goal.userMessageId && m.turnId === root.id && m.text === root.value.text)) throw invalid()
+  const answer = await projects.replay(confirmation.humanOperationId, {
+    action: 'goal.answer_human', operationId: confirmation.humanOperationId, projectId: goal.projectId,
+    decisionId: decision.id, expectedRevision: decision.revision - 1, answer: d.answer,
+  })
+  if (!answer) throw invalid()
+  return [input, root, decision].map(row => ({ kind: row.kind, id: row.id, projectId: goal.projectId, expectedRevision: row.revision }))
+}
+
 /** Only Main-admitted primary inputs share this lane. Parallel workers keep
  * their independent scopes; a repair cannot acquire a fresh read-loop budget. */
 async function rootProgress(projects: CreativeProjectService, input: CreativeRecord) {
@@ -14,13 +53,15 @@ async function rootProgress(projects: CreativeProjectService, input: CreativeRec
   if (!fixed || typeof fixed.nativeGoalTurnId !== 'string') return undefined
   const root = await projects.get('operation', fixed.nativeGoalTurnId)
   if (!root || root.projectId !== input.projectId || root.value.sessionId !== input.value.sessionId || root.value.workItemId || root.value.continuationId || !root.value.frozenInput) throw new Error('runtime_progress_root_invalid')
+  let checks: CreativeReadCheck[] = []
   if (input.id !== root.id) {
     const scope = input.value.goalScope as { rootTurnId?: string; hash?: string; generation?: number } | undefined
-    const goal = root.value.nativeGoal as { hash?: string; generation?: number; status?: string } | undefined
-    if (!scope || !goal || scope.rootTurnId !== root.id || scope.hash !== goal.hash || scope.generation !== goal.generation || goal.status !== 'confirmed') throw new Error('runtime_progress_root_scope_changed')
+    const goal = root.value.nativeGoal as GoalContract | undefined
+    if (goal?.proposal?.intent === 'discussion') checks = await discussionChecks(projects, input, root, goal)
+    else if (!scope || !goal || scope.rootTurnId !== root.id || scope.hash !== goal.hash || scope.generation !== goal.generation || goal.status !== 'confirmed') throw new Error('runtime_progress_root_scope_changed')
   }
   const id = `goal-progress:${root.id}`, budget = await projects.get('operation', id)
-  return { id, root, budget, saved: budget?.value.runtimeProgress as RootRuntimeProgress | undefined }
+  return { id, root, budget, checks, saved: budget?.value.runtimeProgress as RootRuntimeProgress | undefined }
 }
 
 function inheritRootProgress(state: RuntimeProgressState, sessionId: string, inputId: string): RuntimeProgressState {
@@ -73,7 +114,7 @@ export function creativeRuntimeProgressPort(d: {
       await d.projects.commit(`${id}:s${state.sequence}`,{state},[
         {kind:'operation',id,projectId:d.projectId,expectedRevision:prior?.revision??0,value:{kind:'runtime_progress',phase:'completed',sessionId:input.value.sessionId,inputOperationId:input.id,runtimeKey:d.runtimeKey,state}},
         ...(shared?[{kind:'operation' as const,id:shared.id,projectId:d.projectId,expectedRevision:shared.budget?.revision??0,value:{...shared.budget?.value,kind:'goal_progress_budget',phase:'completed',sessionId:input.value.sessionId,rootTurnId:shared.root.id,runtimeProgress:{ownerOperationId:input.id,runtimeKey:d.runtimeKey,state}}}]:[]),
-      ],null)
+      ],null,undefined,shared?.checks)
     },
     async commitStop(proof:RuntimeNoProgressProof) {
       const input=await original(proof.sessionId,proof.inputId)
@@ -112,7 +153,7 @@ export function creativeRuntimeProgressPort(d: {
           {kind:'operation',id:current.id,projectId:d.projectId,expectedRevision:current.revision,value:{...current.value,phase:'failed',internalStopOperationId:stopId,error}},
           ...(ownWork?[{kind:'work' as const,id:ownWork.id,projectId:d.projectId,expectedRevision:ownWork.revision,value:{...ownWork.value,state:'failed',internalStopOperationId:stopId,error:'runtime_no_progress_stopped',finishedAt:new Date().toISOString()}}]:[]),
           ...(ownContinuation?[{kind:'continuation' as const,id:ownContinuation.id,projectId:d.projectId,expectedRevision:ownContinuation.revision,value:{...ownContinuation.value,state:'cancelled',internalStopOperationId:stopId,error:'runtime_no_progress_stopped',observedInputPhase:'failed'}}]:[]),
-        ],{operationId:stopId,revision:1},{projectId:d.projectId,sessionId:session.id,operationId:current.id,type:'input_internally_stopped',data:{stopOperationId:stopId,reason:proof.reason}},checks)
+        ],{operationId:stopId,revision:1},{projectId:d.projectId,sessionId:session.id,operationId:current.id,type:'input_internally_stopped',data:{stopOperationId:stopId,reason:proof.reason}},[...checks,...(shared?.checks.filter(check => check.kind === 'document') ?? [])])
         return {operationId:stopId,revision:1}
       })
     },

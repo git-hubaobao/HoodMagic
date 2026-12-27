@@ -19,6 +19,16 @@ const requestFor = (model:string):OfficialVideoGenerationRequest => {
   return withMedia(request,spec.kind==='text'?[]:spec.kind==='frames'?[image(0,'first_frame'),image(1,'last_frame')]:spec.kind==='first'||spec.kind==='image27'?[image(0,'first_frame')]:[video(),image()])
 }
 describe('literal native Wan generation contracts',()=>{
+  it('accepts only matching, measured inline images on Wan 2.7 reference generation', () => {
+    const make = (url: string) => withMedia(requestFor('wan2.7-r2v'), [
+      { type: 'image_url', image_url: { url }, role: 'reference_image' },
+    ])
+    const url = 'data:image/png;base64,' + 'A'.repeat(134) + '=='
+    expect(buildBailianWanRequestBody(make(url))).toMatchObject({ input: { media: [{ type: 'reference_image', url }] } })
+    expect(() => buildBailianWanRequestBody(make(url.replace('png','jpeg')))).toThrow()
+    expect(() => buildBailianWanRequestBody(make(url.slice(0,-4)))).toThrow()
+    expect(() => buildBailianWanRequestBody({...make(url),model:'wan2.6-r2v-flash'})).toThrow()
+  })
   it.each(Object.keys(WAN_GENERATION_CONTRACTS))('%s compiles its exact native request and never substitutes a model alias',(model)=>{
     const body=buildBailianWanRequestBody(requestFor(model)) as {model:string;input:Record<string,unknown>;parameters:Record<string,unknown>}
     const spec=WAN_GENERATION_CONTRACTS[model]!

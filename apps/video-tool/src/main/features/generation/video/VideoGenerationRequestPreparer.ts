@@ -1,3 +1,5 @@
+import { videoCreationDenial } from './VideoCreationAdmission'
+import { wanReferencePrompt } from './VideoProductInputs'
 import { resolveOfficialPortraitReferences, type OfficialPortraitResolver } from './OfficialPortraitReferences'
 import type { GenerationRun } from '@hoodmagic/generation-core'
 import {
@@ -24,6 +26,7 @@ import type { CanonicalVideoGenerationReference, VideoGenerationReferenceResolve
 import {
   safeVideoGenerationTransportUrl,
   safeVideoInlineImageTransport,
+  supportsInlineLocalImage,
   safeVideoInlineMediaTransport,
   videoGenerationReferenceMatchesResolution,
   videoGenerationRequestContentFor,
@@ -472,8 +475,10 @@ export class VideoGenerationRequestPreparer {
       }
       return fail('video_generation_catalog_invalid')
     }
-    const inputRules = getVideoModelInputRules(configuration.modelId)
     if (configuration.providerResources?.length) return fail('model_protocol_retired')
+    const denial = videoCreationDenial(runtimeBinding, binding.config.baseUrl, configuration, input.references)
+    if (denial) return fail(denial)
+    const inputRules = getVideoModelInputRules(configuration.modelId)
     const registrationSelections = configuration.officialRegistrations ?? []
     const officialAssetReferences = await resolveOfficialPortraitReferences(registrationSelections, runtimeBinding, configuration.generationMode, configuration.duration, this.dependencies.resolveOfficialPortrait)
     const elementCount =
@@ -617,9 +622,7 @@ export class VideoGenerationRequestPreparer {
         const inline =
           runtimeBinding.providerDefinitionId === 'google' && runtimeBinding.adapterId === 'google.video'
             ? safeVideoInlineMediaTransport(resolved.url)
-            : runtimeBinding.providerDefinitionId === 'third-party-compatible' &&
-                runtimeBinding.adapterId === 'volcengine.seedance' &&
-                reference.mediaKind === 'image'
+            : reference.mediaKind === 'image' && supportsInlineLocalImage(runtimeBinding)
               ? safeVideoInlineImageTransport(resolved.url)
               : undefined
         const url = requireValue(
@@ -639,8 +642,11 @@ export class VideoGenerationRequestPreparer {
         configuration.modelId,
         configuration.duration,
       )
+    const firstFrame = configuration.bailian?.reference?.firstFrameImageIndex
+    const prompt = configuration.modelId === 'wan2.6-r2v' || configuration.modelId === 'wan2.6-r2v-flash' || firstFrame !== undefined
+      ? wanReferencePrompt(input.prompt, references, input.mentions, firstFrame) : input.prompt
     const content: VideoGenerationRequest['content'] = [
-      Object.freeze({ type: 'text' as const, text: input.prompt }),
+      Object.freeze({ type: 'text' as const, text: prompt }),
       ...resolvedReferences.map(({ reference, url }) =>
         requireValue(videoGenerationRequestContentFor(reference, url), 'video_generation_snapshot_invalid'),
       ),
@@ -661,7 +667,7 @@ export class VideoGenerationRequestPreparer {
         provider: binding.provider,
         modelConfigId,
         model: configuration.modelId,
-        prompt: input.prompt,
+        prompt,
         mode: configuration.generationMode,
         content,
         resolution: configuration.resolution,

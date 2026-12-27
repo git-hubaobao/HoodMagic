@@ -1,10 +1,10 @@
-import { useCallback, useRef, useState } from 'react'
+import { useEffect, useCallback, useRef, useState } from 'react'
 
 export const WORKBENCH_PANEL_PREFERENCE_KEY = 'hoodmagic.workbench.panel.v1'
 export const WORKBENCH_PANEL_MIN_WIDTH = 200
 export const WORKBENCH_PANEL_MAX_WIDTH = 320
 export type WorkbenchPanelPreferences = Readonly<{ width: number; collapsed: boolean }>
-const defaults: WorkbenchPanelPreferences = { width: 240, collapsed: false }
+const defaults: WorkbenchPanelPreferences = { width: 256, collapsed: false }
 
 export const clampWorkbenchPanelWidth = (width: number): number =>
   Number.isFinite(width)
@@ -26,7 +26,7 @@ export function readWorkbenchPanelPreferences(storage: Pick<Storage, 'getItem'>)
   }
 }
 
-export function useWorkbenchPanelPreferences() {
+export function useWorkbenchPanelPreferences(remember=true) {
   const [preferences, setPreferences] = useState<WorkbenchPanelPreferences>(() => {
     try {
       return readWorkbenchPanelPreferences(window.localStorage)
@@ -37,13 +37,14 @@ export function useWorkbenchPanelPreferences() {
   const latest = useRef(preferences)
   const [saveFailed, setSaveFailed] = useState(false)
   const save = useCallback(() => {
+    if (!remember) return
     try {
       window.localStorage.setItem(WORKBENCH_PANEL_PREFERENCE_KEY, JSON.stringify(latest.current))
       setSaveFailed(false)
     } catch {
       setSaveFailed(true)
     }
-  }, [])
+  }, [remember])
   const update = useCallback(
     (patch: Partial<WorkbenchPanelPreferences>, persist = true) => {
       latest.current = { ...latest.current, ...patch }
@@ -52,6 +53,12 @@ export function useWorkbenchPanelPreferences() {
     },
     [save],
   )
+  useEffect(() => {
+    if (!remember) update(defaults,false)
+    const reset = () => update(defaults)
+    window.addEventListener('hoodmagic:reset-panels',reset)
+    return () => window.removeEventListener('hoodmagic:reset-panels',reset)
+  }, [update,remember])
   const resize = useCallback(
     (width: number, persist = true) => {
       update({ width: clampWorkbenchPanelWidth(width) }, persist)

@@ -1,7 +1,7 @@
 import { createElement as h, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from '../../App'
-import { createDefaultVideoToolSettings } from '@hoodmagic/storage'
+import { createDefaultVideoToolSettings, type PatchUserPreferencesRequest, type UserPreferenceReceipt } from '@hoodmagic/storage'
 import type { LibraryEntry, LibraryPage, LibraryPreview, LibraryListQuery, LibraryMutation } from '../../../../shared/workbench/libraryContracts'
 import { auditBridge, assertAudit as check, waitForAudit as wait, visibleAuditElement as visible, auditButton as button, nextPaint as paint, runRendererAudit, assertWithinViewport } from '../../../../test-support/rendererAuditClient'
 import { assertLibraryColumns, assertLibraryNotificationClearance } from './libraryLayoutAssertions'
@@ -24,11 +24,13 @@ const portraitCalls: string[] = []
 let exports = 0
 const groupCalls: string[] = [], listeners = new Set<() => void>()
 const api = new Proxy({
-  getSettings: async () => settings,
+  projectFileWindow: false,
+  getSettings: async () => structuredClone(settings),
   saveSettings: async (next: typeof settings) => { Object.assign(settings, next); return { ...settings } },
-  patchUserPreferences: async (request: { operationId: string; sequence: number; patch: Partial<typeof settings> }) => {
+  patchUserPreferences: async (request: PatchUserPreferencesRequest): Promise<UserPreferenceReceipt> => {
     Object.assign(settings, request.patch)
-    return { operationId: request.operationId, revision: request.sequence, preferences: { appearanceTheme: settings.appearanceTheme, interfaceLanguage: settings.interfaceLanguage } }
+    const { appearanceTheme, interfaceLanguage } = settings
+    return { operationId: request.operationId, revision: request.sequence, preferences: { appearanceTheme, interfaceLanguage, ...request.patch } }
   },
   getSessionState: async () => session,
   listProviderRuntimeCatalog: async () => ({ schemaVersion: 1, models: [], retiredModels: [], defaults: {} }),
@@ -48,7 +50,7 @@ const api = new Proxy({
     return { groups: [], cache: { source: 'persistent', fetchedAt: time, contractVersion: 'fixture', offlineSnapshot: false } }
   },
   getWorkbenchLibraryStatus: async () => ({ connections: [], interruptedBatchCount: 0, publicationWarnings: 0, searchScope: 'known-library' }),
-  listWorkbenchLibrary: async (query: LibraryListQuery) => { if (pendingList) return pendingList.promise; if (listFailure) { listFailure = false; throw new Error('fixture directory failure') }; const items = page.items.filter(row => !query.collection || row.entry.categories?.includes(query.collection)); return { ...page, items, total: items.length } },
+  listWorkbenchLibrary: async (query: LibraryListQuery) => { if (pendingList) return pendingList.promise; if (listFailure) { listFailure = false; throw new Error('fixture directory failure') }; const items = page.items.filter(row => !query.collection || (query.collection === 'outputs' ? row.entry.source.kind === 'creative_text' : row.entry.categories?.includes('portrait'))); return { ...page, items, total: items.length } },
   mutateWorkbenchLibrary: async (input: LibraryMutation) => { if (input.type === 'set_entry_category') page = { ...page, revision: page.revision + 1, items: page.items.map(row => row.entry.id === input.entryId ? { ...row, entry: { ...row.entry, revision: row.entry.revision + 1, categories: input.included ? ['portrait'] : [] } } : row) }; listeners.forEach(listener => listener()); return { operationId: input.operationId, revision: page.revision, changedPlacementIds: [] } },
   arkPortraitOperation: async (input: { operation: string }) => { portraitCalls.push(input.operation); if (pendingPortrait) return pendingPortrait.promise; if (portraitFailure) throw { code: 'ark_portrait_permission_denied' }; return { snapshot: { connections: [], groups: [], registrations: [], models: [] } } },
   listWorkbenchImports: async () => { if (importsFailure) { importsFailure = false; throw new Error('fixture import status failure') }; return [] },
@@ -82,7 +84,17 @@ async function realClick(element: HTMLElement) {
 const options = new URLSearchParams(location.hash.slice(1))
 const auditZoom = Number(options.get('zoom') ?? 1) as 1 | 1.25 | 1.5
 const language = options.get('language') === 'en' ? 'en' : 'zh', theme = options.get('theme') === 'light' ? 'light' : 'dark'
-const text = language === 'en' ? { assets: 'Assets', workspace: 'Workbench', portrait: 'Volcano portrait assets', refresh: 'Refresh', retry: 'Retry', close: 'Close', export: 'Export original', available: 'Preview unavailable; original available', missing: 'Original missing', unsupported: 'Thumbnail preview unsupported' } : { assets: '素材库', workspace: '工作台', portrait: '火山人像资产', refresh: '刷新', retry: '重试', close: '关闭', export: '导出原件', available: '预览不可用，原件可用', missing: '原件缺失', unsupported: '暂不支持缩略预览' }
+const text = language === 'en' ? { assets: 'Assets', board: 'Canvas', refresh: 'Refresh', close: 'Close', export: 'Export original', available: 'Preview unavailable; original available', missing: 'Original missing', unsupported: 'Thumbnail preview unsupported' } : { assets: '素材库', board: '画板', refresh: '刷新', close: '关闭', export: '导出原件', available: '预览不可用，原件可用', missing: '原件缺失', unsupported: '暂不支持缩略预览' }
+
+async function openGeneralSettings() {
+  await realClick(button('设置', visible('.app-navigation-rail')))
+  const modal = await wait(() => visible('.settings-modal'), 'settings dialog')
+  if (!visible('.settings-content', modal)) {
+    await realClick(button('通用', modal))
+  }
+  await wait(() => visible('.general-settings-fields', modal), 'General settings')
+  return modal
+}
 
 runRendererAudit(async () => {
   await wait(() => visible('.app-shell .app-workspace > .workspace-content') && !visible('.loading-pane'), 'full application ready')
@@ -92,19 +104,14 @@ runRendererAudit(async () => {
   check(visible('.sidebar') && visible('.workspace .view-stage'), 'Full shell missing')
   check(!groupCalls.some((kind) => !['local', 'public_url'].includes(kind)), 'Startup requested remote/all groups')
   if (theme === 'light') {
-    await realClick(button('设置', visible('.app-navigation-rail')))
-    const settings = await wait(() => visible<HTMLElement>('.settings-modal'), 'General settings')
+    const settings = await openGeneralSettings()
     await realClick(button('选择界面主题', settings))
     await realClick(button('浅色', visible('.select-menu-list') ?? document))
     await realClick(button('关闭', settings))
     await wait(() => !visible('.settings-modal'), 'General settings closed')
   }
   if (language === 'en') {
-    if (!visible('.settings-modal')) {
-      await realClick(button('设置', visible('.app-navigation-rail')))
-      await wait(() => visible<HTMLElement>('.settings-modal'), 'General settings')
-    }
-    const settings = visible<HTMLElement>('.settings-modal')
+    const settings = await openGeneralSettings()
     await realClick(button('选择界面语言', settings))
     await realClick(button('English', visible('.select-menu-list') ?? document))
     await wait(() => button('Assets'), 'English app')
@@ -114,8 +121,11 @@ runRendererAudit(async () => {
     }
   }
   const checks = ['startup-catalog-is-local']
+  check(document.documentElement.dataset.theme === theme && document.documentElement.lang.startsWith(language), 'Requested language or theme not applied')
+  check(!visible('.error-toast'), 'App settings failed before entering the library')
   await realClick(button(text.assets, document.querySelector('.nav-list')!))
   await wait(() => document.querySelectorAll('[data-library-entry]').length === 3, 'real library in shell')
+  check(button(language === 'zh' ? '本地' : 'Local', document.querySelector('.library-sidebar')!).dataset.libraryTab === 'local', 'Expected the main window local library')
   assertLibraryColumns('full AppShell local')
   await assertLibraryNotificationClearance()
   checks.push('full-height-library-columns', 'right-toolbar-notification-clearance')
@@ -159,7 +169,7 @@ runRendererAudit(async () => {
   await wait(() => !visible('.library-error'), 'background retry')
   const slowList = deferred(); pendingList = slowList
   await realClick(button(text.refresh, document.querySelector('.library-toolbar')!))
-  await realClick(button(text.workspace, document.querySelector('.nav-list')!))
+  await realClick(button(text.board, document.querySelector('.nav-list')!))
   await wait(() => !visible('.workbench-library'), 'leave during catalog request')
   slowList.reject(new Error('late list failure')); pendingList = undefined
   await paint()
@@ -196,6 +206,7 @@ runRendererAudit(async () => {
   await wait(() => document.querySelectorAll('[data-library-entry]').length === 0, 'remove category')
   await realClick(document.querySelector<HTMLButtonElement>('[data-library-tab="local"]')!)
   await wait(() => document.querySelectorAll('[data-library-entry]').length === 3, 'originals retained')
+  check(portraitCalls.length > 0 && portraitCalls.every(operation => operation === 'list'), 'Portrait settings must only read the list')
   checks.push('portrait-source-real-retry', 'late-portrait-errors-dropped', 'offline-portrait-add-remove-no-upload')
   return { checks, viewport: [innerWidth, innerHeight], contentSize, language, theme, paidRequests: 0, exports }
 })

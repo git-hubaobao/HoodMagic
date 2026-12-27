@@ -3,8 +3,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createDefaultProviderConfigurationV5, type VideoToolData } from '@hoodmagic/storage'
 import sharp from 'sharp'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { CredentialStore } from '../credentials/credentialStore'
+import { GenerationRuntimeHost } from '../features/generation/GenerationRuntimeHost'
+import { ImageGenerationRuntime } from '../features/generation/image/ImageGenerationRuntime'
+import { SqliteGenerationRepository } from '../features/generation/sqlite/SqliteGenerationRepository'
 import { ImageArtifactStore } from '../images/imageArtifactStore'
 import { ImageReferenceStagingService } from '../images/imageReferenceStagingService'
 import { ImageTaskCoordinator } from '../images/imageTaskCoordinator'
@@ -158,8 +161,17 @@ describe.each(['official', 'custom'] as const)(
           generationAdapterRegistry: runtimes,
           providerFetch: fetch,
         })
-        // Exactly the production registration and concrete runtime object. No activateAllForTest.
+        // Main also validates the Canvas runtime when preparing a Chat-origin image.
+        const store = new SqliteGenerationRepository(join(directory, 'generation.sqlite'))
+        const getWorkflow = async (): Promise<never> => { throw new Error('Chat must not execute a workflow') }
+        const host = new GenerationRuntimeHost({
+          dataDirectory: directory, store, getWorkflow, getRuntimeCatalog: () => configuration.listRuntimeCatalog(),
+        })
+        onTestFinished(async () => {
+          try { await host.dispose() } finally { await store.close() }
+        })
         activateImageProviderRuntimes(runtimes, 'chat', provider)
+        activateImageProviderRuntimes(runtimes, 'canvas', new ImageGenerationRuntime({ host, getWorkflow }))
         const discovery = createMainProviderModelDiscoveryService({
           getDataStore: () => dataStore,
           getMediaConfigurationV5Service: () => configuration,

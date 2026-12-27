@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createDefaultProviderConfigurationV5, type VideoToolData } from '@hoodmagic/storage'
-import type { WorkflowVideoGenerationNode } from '@hoodmagic/video-core'
+import { createCanvasPrimaryWorkflow, getAssetLibraryKind, type WorkflowVideoGenerationNode } from '@hoodmagic/video-core'
 import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
 import type { StoryboardCell, StoryboardDocument, StoryboardGenerationView, StoryboardCellVersion } from '../../shared/workbench/storyboardContracts'
 import type { MainCoreRuntime } from '../bootstrap/MainCoreRuntime'
 import type { MainWorkflowRuntime } from '../bootstrap/MainWorkflowRuntime'
-import { createMainCoreImageProviderService } from '../bootstrap/MainCoreImageProviderService'
+import { createMainCoreImageProviderService, lookupImageArtifactInVideoToolData } from '../bootstrap/MainCoreImageProviderService'
 import { activateImageProviderRuntimes } from '../bootstrap/MainCoreImageRuntimeComposition'
 import { createMainCoreModelDiscoveryReadinessResolver } from '../bootstrap/MainCoreRuntimeSupport'
 import { createMainProviderGenerationAdapterRegistry } from '../bootstrap/MainProviderGenerationAdapterComposition'
@@ -16,14 +16,15 @@ import { createMainProviderModelDiscoveryService } from '../bootstrap/MainProvid
 import { CredentialStore } from '../credentials/credentialStore'
 import { GenerationRuntimeHost } from '../features/generation/GenerationRuntimeHost'
 import { resolveGenerationCatalogCapability } from '../features/generation/GenerationCatalogCapabilityResolver'
+import { CanvasGenerationApplicationService } from '../features/generation/canvas/CanvasGenerationApplicationService'
+import { CanvasGenerationBindingResolver } from '../features/generation/canvas/CanvasGenerationBindingResolver'
+import { createCanvasGenerationOwnerResolver } from '../features/generation/canvas/CanvasGenerationOwnerResolver'
+import { CanvasGenerationPreflightService } from '../features/generation/canvas/CanvasGenerationPreflightService'
 import { CanvasStoryboardCommandService } from '../features/generation/canvas/CanvasStoryboardCommandService'
 import { CanvasStoryboardCreationService } from '../features/generation/canvas/CanvasStoryboardCreationService'
 import { CanvasStoryboardInputService } from '../features/generation/canvas/CanvasStoryboardInputService'
-import { ImageArtifactMaterializer } from '../features/generation/image/ImageArtifactMaterializer'
-import { ImageGenerationRuntime } from '../features/generation/image/ImageGenerationRuntime'
-import { ManagedImageInputStore } from '../features/generation/image/ManagedImageInputStore'
+import { createAuthoritativeImageAssetResolver, createImageGenerationComposition } from '../features/generation/image/imageGenerationComposition'
 import { createMainImageExecutionConfiguration } from '../features/generation/image/ImageGenerationRequestPreparerSnapshot'
-import { registerImageGenerationRuntime } from '../features/generation/image/registerImageGenerationRuntime'
 import { SqliteGenerationRepository } from '../features/generation/sqlite/SqliteGenerationRepository'
 import { ImageArtifactStore } from '../images/imageArtifactStore'
 import { ImageReferenceStagingService } from '../images/imageReferenceStagingService'
@@ -35,11 +36,14 @@ import { MediaConfigurationV5Service, type ProviderConfigurationV5Catalog, type 
 import { createBuiltInProviderCapabilityRegistryInput } from '../media/registry/builtInProviderCapabilityRegistry'
 import { createProviderCapabilityRegistry } from '../media/registry/ProviderCapabilityRegistry'
 import { officialVideoCapabilityValues } from '../media/registry/officialVideoManifests'
+import { resolveStoryboardBoard } from '../plugins/StoryboardBoard'
+import { matchesCanvasRun } from '../workbench/storyboard/StoryboardCanvasOwnership'
 import { ChatTextService } from '../workbench/chatText/ChatTextService'
 import { WorkbenchLibraryService } from '../workbench/library/WorkbenchLibraryService'
 import { templateServiceTestFixture } from '../workbench/templates/templateServiceTestFixture'
 import { StoryboardDocumentService } from '../workbench/storyboard/StoryboardDocumentService'
 import { StoryboardRuntime } from '../workbench/storyboard/StoryboardRuntime'
+import * as storyboardIntent from '../workflows/StoryboardCanvasIntent'
 import { WorkflowRepository } from '../workflows/workflowRepository'
 import { CreativeExtensions } from './CreativeExtensions'
 import { CreativeHarnessService } from './CreativeHarnessService'
@@ -100,26 +104,50 @@ async function nativeStoryboardFixture() {
   }
   const database = f.database as SqliteGenerationRepository
   const store = new Proxy(database, { get(target, key) { if (key === 'close') return async () => {}; const value: unknown = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value } })
-  const host = new GenerationRuntimeHost({ dataDirectory: directory, store, getWorkflow: id => f.repository.getWorkflow(id), getRuntimeCatalog: catalog, reconcileDelayMs: 0 })
-  const staging = new ImageReferenceStagingService({ directory: join(directory, 'references') }), coordinator = new ImageTaskCoordinator({ dataStore: f.data, providerService: provider, stagingService: staging, artifactStore: new ImageArtifactStore({ directory: join(directory, 'image-artifacts') }), eventBus: new ImageTaskEventBus() })
-  const managed = new ManagedImageInputStore(directory), imageMaterializer = new ImageArtifactMaterializer({ contentStore: managed })
-  const resolveRuntimeBinding = async (id: string) => createMainImageExecutionConfiguration(await configuration.resolveRuntimeBinding(id, 'image'))
-  registerImageGenerationRuntime({ host, coordinator, dataStore: f.data, readArtifact: item => readFile(item.filePath), staging, managedInputs: managed, artifactMaterializer: imageMaterializer, resolveRuntimeBinding })
-  const image = new ImageGenerationRuntime({ host, getWorkflow: id => f.repository.getWorkflow(id), resolveRuntimeBinding, persistInput: async input => { if (input.kind !== 'bytes') throw Error('Only local managed bytes are permitted.'); return { kind: 'managed_input', ...await managed.put(input.bytes, { expectedMimeType: input.expectedMimeType }) } } })
+  const getWorkflow = (id: string) => f.repository.getWorkflow(id)
+  const host = new GenerationRuntimeHost({ dataDirectory: directory, store, getWorkflow, getRuntimeCatalog: catalog, reconcileDelayMs: 0,
+    resolveCanvasOwner: createCanvasGenerationOwnerResolver(async () => (await f.data.readStrict()).workspaceItems) })
+  const lookup = async (id: string) => lookupImageArtifactInVideoToolData(await f.data.readStrict(), id)
+  const resolveAsset = createAuthoritativeImageAssetResolver({ readData: () => f.data.readStrict(), lookupOwnedArtifact: lookup, isLocalAsset: asset => getAssetLibraryKind(asset) === 'local' })
+  const staging = new ImageReferenceStagingService({ directory: join(directory, 'references'), artifactDirectory: join(directory, 'image-artifacts'),
+    additionalArtifactDirectories: [join(directory, 'local-assets')], lookupArtifact: lookup, readArtifact: artifact => readFile(artifact.filePath), readTasks: async () => (await f.data.readStrict()).imageTasks })
+  const coordinator = new ImageTaskCoordinator({ dataStore: f.data, providerService: provider, stagingService: staging, artifactStore: new ImageArtifactStore({ directory: join(directory, 'image-artifacts') }), eventBus: new ImageTaskEventBus() })
+  const composition = createImageGenerationComposition({ getHost: () => host, dataDirectory: directory, getWorkflow, resolveAsset, runtimeV2Enabled: true,
+    legacyRuns: { getRun: (workflowId, runId) => f.repository.getRun(workflowId, runId) }, resolveActiveText: async () => undefined,
+    resolveRuntimeBinding: async id => createMainImageExecutionConfiguration(await configuration.resolveRuntimeBinding(id, 'image')),
+    getRegistration: () => ({ coordinator, dataStore: f.data, readArtifact: artifact => readFile(artifact.filePath), downloadAsset: f.notCalled, staging }),
+    getReferenceResolverOptions: () => { throw Error('Unexpected legacy reference lookup.') },
+  })
+  composition.registerRuntime()
+  const image = composition.getRuntime()
   activateImageProviderRuntimes(adapters, 'canvas', image)
-  const library = new WorkbenchLibraryService({ ...f.library.dependencies, dialog: f.dialog as never })
+  const library = new WorkbenchLibraryService({ ...f.library.dependencies, transactData: update => f.data.transact(update), dialog: f.dialog as never })
   type RuntimeDependencies = ConstructorParameters<typeof StoryboardRuntime>[0]
-  const storyboard = new StoryboardRuntime({ store: f.store, host, library, catalog, image, text: {} as RuntimeDependencies['text'], audioArtifacts: {} as RuntimeDependencies['audioArtifacts'], resolveAudioBinding: f.notCalled, resolveVideoBinding: f.notCalled, validateAudioReferences: f.notCalled, readImage: artifact => imageMaterializer.readArtifact(artifact) })
+  const storyboard = new StoryboardRuntime({ store: f.store, host, library, catalog, image, text: {} as RuntimeDependencies['text'], audioArtifacts: {} as RuntimeDependencies['audioArtifacts'], resolveAudioBinding: f.notCalled, resolveVideoBinding: f.notCalled, validateAudioReferences: f.notCalled, readImage: composition.readArtifact })
   const projects = new CreativeProjectService(f.store, f.data), created = await projects.createProject({ operationId: 'native-storyboard-project', title: 'Native Storyboard chain', creationMode: 'mixed' }) as { projectId: string; sessionId: string }
   const task = await projects.createTask({ operationId: 'native-storyboard-canvas', projectId: created.projectId, kind: 'canvas', title: 'Explicit Storyboard Canvas' }) as { workspaceItemId: string }
-  const workflow = await f.repository.getPrimaryWorkflow(task.workspaceItemId)
+  const workflow = await f.repository.getPrimaryWorkflow(task.workspaceItemId, createCanvasPrimaryWorkflow)
   const resolveCanvasWorkspace = async (id: string) => { if (id !== task.workspaceItemId) throw Error('Wrong native Canvas owner.'); return { workspaceItemId: id, workflowId: workflow.id, workflowOwnerId: workflow.projectId } }
   const inputs = new CanvasStoryboardInputService({ runtime: storyboard, store: f.store, resolveCanvasWorkspace }, async node => resolveGenerationCatalogCapability(node, await catalog()))
   const canvasCommands = new CanvasStoryboardCommandService({ inputs, workflows: f.repository, queries: host.queries, resolveCanvasWorkspace, defaultVideoModelConfigId: async () => 'local-video-model' })
   const canvasCreate = new CanvasStoryboardCreationService({ store: f.store, documents: storyboard.documents, workflows: f.repository, resolveCanvasWorkspace })
   storyboard.registerCanvasApi({ ...canvasCommands, createStoryboardOnCanvas: canvasCreate.create }); host.registerStoryboardSnapshotValidator(inputs.validateRun)
-  await storyboard.initialize()
   const core = { readVideoToolData: () => f.data.readStrict(), getVideoToolDataDir: () => directory, getStoryboardRuntime: () => storyboard, getWorkbenchLibraryService: () => library, getWorkbenchTemplateService: () => f.service, getMediaConfigurationV5Service: () => configuration } as unknown as MainCoreRuntime
+  const getAsset = async (id: string) => {
+    const asset = (await f.data.readStrict()).assetCache.items.find(item => item.id === id)
+    if (!asset || asset.status !== 'Active' || asset.assetType !== 'Image' || !asset.contentHash) throw Error('Missing native image reference.')
+    return asset
+  }
+  const preflight = new CanvasGenerationPreflightService({ getWorkflow, storyboard: inputs,
+    bindings: new CanvasGenerationBindingResolver({ queries: host.queries, getAsset }),
+    resolveCatalogCapability: async node => resolveGenerationCatalogCapability(node, await catalog()),
+    resolveStaticAssetContentIdentity: async ({ assetId }) => (await resolveAsset(assetId))?.contentIdentity,
+    resolveAssetMediaKind: async ({ assetId }) => (await resolveAsset(assetId))?.assetType === 'Image' ? 'image' : undefined,
+  })
+  const application = new CanvasGenerationApplicationService({ preflight, generationHost: host })
+  storyboard.registerCanvasIntents({ workflows: f.repository, application,
+    resolveBoard: ({ bookId }) => resolveStoryboardBoard(bookId, created.projectId, projects, core, f.repository) })
+  await storyboard.initialize()
   const workflows = { getWorkflowRepository: () => f.repository, getGenerationRuntimeHost: () => host } as MainWorkflowRuntime, chatText = new ChatTextService({ store: f.store, chatExists: async () => false })
   const verifier = createProductionCreativeDeliveryVerifier({ core, workflows, projects, chatText, animation: {} as never })
   const ports = createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier: verifier })
@@ -156,9 +184,6 @@ it('changes only the guarded third shot camera text, preserving the adopted main
     let seq = 0
     const read = async () => (await a.execute('storyboard_read', { bookId }, `third-shot-read-${++seq}`)).result as StoryboardDocument
     await native.apply({ commandId: 'human-add-shots', clientId: 'editor', bookId, guard: { structureRevision: initial.book.structureRevision }, operation: { kind: 'insertRows', count: 2 } })
-    const withRows = await native.get(bookId)
-    await native.apply({ commandId: 'human-add-dialogue', clientId: 'editor', bookId, guard: { structureRevision: withRows.book.structureRevision },
-      operation: { kind: 'insertColumn', column: { title: 'Dialogue', kind: 'text', binding: { kind: 'prompt', role: 'dialogue', semanticOrder: 500 }, options: [] } } })
     const seeded = await native.get(bookId)
     expect(seeded.rows).toHaveLength(3)
     const rowId = seeded.rows[2]!.rowId
@@ -212,8 +237,10 @@ it('changes only the guarded third shot camera text, preserving the adopted main
     expect(after.rows).toEqual(before.rows)
     expect(after.cells.filter(item => item.cellId !== edited.cellId)).toEqual(before.cells.filter(item => item.cellId !== edited.cellId))
     const compile = (operationId: string) => a.execute('storyboard_compile_shot', { bookId, rowId, overrides: { configuration: { modelConfigId: 'local-video-model' } } }, operationId)
-    expect((await compile('third-shot-compile')).result).toMatchObject({ bookId, rowId, state: 'ready',
-      segments: expect.arrayContaining([{ columnId: camera.columnId, role: 'camera', text: motionText }, { columnId: dialogue.columnId, role: 'dialogue', text: dialogueText }]),
+    expect((await compile('third-shot-compile')).result).toMatchObject({ bookId, rowId, state: 'incompatible', prompt: '',
+      diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'storyboard_prompt_invalid' })]),
+      segments: expect.arrayContaining([expect.objectContaining({ text: expect.stringContaining(motionText) }),
+        expect.objectContaining({ text: expect.stringContaining(dialogueText) })]),
       references: [expect.objectContaining({ cellId: observedMain.cellId, versionId, source: original!.mediaSource })] })
     const humanText = 'Continue the dolly, then stop on the lantern.'
     await native.apply({ commandId: 'human-takes-over-camera', clientId: 'editor', bookId, guard: { cells: [{ cellId: edited.cellId, expectedValueRevision: edited.valueRevision }] },
@@ -237,6 +264,7 @@ it('changes only the guarded third shot camera text, preserving the adopted main
 
 it('executes a formal cell image chain with independent draft bytes, stale-context refusal, candidate adoption, human revisions and native Canvas detach boundaries', async () => {
   const a = await nativeStoryboardFixture()
+  const submit = vi.spyOn(storyboardIntent, 'submitStoryboardCanvasIntent')
   let release: (() => void) | undefined
   try {
     const document = (await a.execute('storyboard_create', { title: 'Formal native storyboard' }, 'creative-chain-book')).result as StoryboardDocument
@@ -295,9 +323,19 @@ it('executes a formal cell image chain with independent draft bytes, stale-conte
     await vi.waitFor(async () => expect((await a.storyboard.generations.get({ commandId: 'creative-chain-generate', target }))?.state).toBe('succeeded'), { timeout: 20000 })
     const completed = (await a.execute('storyboard_generation_read', { target, existingCommandId: 'creative-chain-generate' }, 'creative-chain-observe')).result as StoryboardGenerationView
     const run = await a.host.queries.requireRun(accepted.runId!), artifacts = await a.host.queries.getArtifacts(run.id)
-    expect(run.owner).toEqual({ kind: 'storyboard', ...target }); expect(run.status).toBe('succeeded'); expect(artifacts).toHaveLength(1)
+    // The cell still owns the frozen request; the native board owns execution.
+    expect(submit).toHaveBeenCalledTimes(1)
+    const { command } = submit.mock.calls[0]![1]
+    expect(command.owner).toEqual({ kind: 'storyboard', ...target })
+    expect(command.inputSnapshot).toMatchObject({ mode: { type: 'image_to_image', input: { kind: 'managed_input', contentHash: digest(originals[1]!.bytes) } } })
+    const record = await a.f.store.workbench({ type: 'getStoryboardGenerationRecord', input: { commandId: command.commandId, canvasRunId: run.id } })
+    expect(record?.view.target).toEqual(target)
+    expect(record?.frozenInput).toMatchObject({ inputSnapshot: command.inputSnapshot })
+    expect(matchesCanvasRun(record!, run)).toBe(true)
+    expect(run.owner).toEqual({ kind: 'canvas', workspaceItemId: a.task.workspaceItemId, workflowId: a.workflow.id, nodeId: run.nodeId })
+    expect(run.status).toBe('succeeded'); expect(artifacts).toHaveLength(1)
     expect(run.configurationSnapshot.modelConfigId).toBe(a.model.id)
-    expect(run.inputSnapshot).toMatchObject({ mode: { type: 'image_to_image', input: { kind: 'managed_input', contentHash: digest(originals[1]!.bytes) } } })
+    expect(run.inputSnapshot).toMatchObject({ mode: { type: 'image_to_image', input: { kind: 'asset', contentHash: digest(originals[1]!.bytes) } } })
     expect(a.submissions[0]).toMatchObject({ path: '/v1/images/edits', fields: { model: 'gpt-image-2', prompt: `${manualText}\n\nRender a cinematic lake shot.`, quality: 'high', output_format: 'png', n: '1' }, inputs: [{ sha256: digest(originals[1]!.bytes), sizeBytes: originals[1]!.bytes.length }] })
     expect(JSON.stringify(a.submissions)).not.toContain('human-replacement.png')
     const afterGeneration = await currentCell()
@@ -334,7 +372,15 @@ it('executes a formal cell image chain with independent draft bytes, stale-conte
     // A newly created native target has no historical localDraft. Its native
     // restore action clears the recipe while retaining the real target/model.
     expect(restoreNode.data.storyboardInput?.localDraft).toBeUndefined()
-    expect((await a.canvasCommands.previewCanvasStoryboardInput({ workflowId: graph.id, nodeId: retainNodeId })).state).toBe('ready')
+    expect(await a.canvasCommands.previewCanvasStoryboardInput({ workflowId: graph.id, nodeId: retainNodeId }))
+      .toMatchObject({ state: 'incompatible', prompt: '' })
+    const updated = await a.f.repository.applyCanvasCommand({ commandId: 'explicit-target-prompt', workflowId: graph.id,
+      expectedGraphRevision: graph.revision, operations: [{ type: 'replace_nodes', nodes: graph.nodes.flatMap(node =>
+        node.id === retainNodeId && node.type === 'video_generation' ? [{ ...node, data: { ...node.data,
+          storyboardInput: { ...node.data.storyboardInput, overrides: { prompt: { mode: 'replace' as const, text: 'Pan across the lake' } } } } }] : []) }] })
+    graph = updated.workflow
+    expect(await a.canvasCommands.previewCanvasStoryboardInput({ workflowId: graph.id, nodeId: retainNodeId }))
+      .toMatchObject({ state: 'ready', prompt: 'Pan across the lake' })
     await a.execute('storyboard_detach_canvas', { workflowId: graph.id, nodeId: restoreNodeId, expectedGraphRevision: graph.revision, mode: 'restore_local' }, 'creative-chain-restore-local')
     graph = await a.f.repository.getWorkflow(graph.id)
     expect(graph.nodes.find(node => node.id === restoreNodeId)).toMatchObject({ id: restoreNodeId, type: 'video_generation', data: { label: restoreNode.data.label, modelConfigId: 'local-video-model', prompt: '', generationMode: 'reference', resolution: '720p', ratio: '16:9', duration: 5 } })
@@ -371,6 +417,6 @@ it('executes a formal cell image chain with independent draft bytes, stale-conte
     await mkdir(evidenceDirectory, { recursive: true })
     await writeFile(join(evidenceDirectory, 'generated-original.png'), resultBytes)
     await writeFile(join(evidenceDirectory, 'draft-reference.png'), originals[1]!.bytes)
-    await writeFile(join(evidenceDirectory, 'local-native-storyboard-chain.json'), JSON.stringify({ status: 'Passed', boundary: 'Production Main services/ports/Harness journal, actual image adapter HTTP serialization with local PNG response, native scheduler, SQLite, originals, cell history and Canvas commands. Autonomous real model, real media supplier, production Electron and packaged UI are Unrun in this test.', bookId, target, bodyVersionId, generated, run, artifacts, submissions: a.submissions, firstPreflight, freshPreflight, completed, collected, snapshotId, storedSnapshot, rejectedContextOperation: await a.projects.get('operation', 'creative-chain-stale-context'), rejectedDetachOperation: await a.projects.get('operation', 'creative-chain-stale-detach'), activeUnknownGates: await a.gates.list(a.created.projectId), finalDocument: persistedDocument, finalGraph: graph, originalSha256: digest(resultBytes), inputSha256: digest(originals[1]!.bytes) }, null, 2))
-  } finally { release?.(); a.hold(undefined); await a.close() }
+    await writeFile(join(evidenceDirectory, 'local-native-storyboard-chain.json'), JSON.stringify({ status: 'Passed', boundary: 'Production Main services/ports/Harness journal, actual image adapter HTTP serialization with local PNG response, native scheduler, SQLite with atomic cell acceptance, originals, cell history and Canvas commands. Autonomous real model, real media supplier, production Electron and packaged UI are Unrun in this test.', bookId, target, bodyVersionId, generated, run, artifacts, submissions: a.submissions, firstPreflight, freshPreflight, completed, collected, snapshotId, storedSnapshot, rejectedContextOperation: await a.projects.get('operation', 'creative-chain-stale-context'), rejectedDetachOperation: await a.projects.get('operation', 'creative-chain-stale-detach'), activeUnknownGates: await a.gates.list(a.created.projectId), finalDocument: persistedDocument, finalGraph: graph, originalSha256: digest(resultBytes), inputSha256: digest(originals[1]!.bytes) }, null, 2))
+  } finally { submit.mockRestore(); release?.(); a.hold(undefined); await a.close() }
 }, 60000)

@@ -31,6 +31,8 @@ const text: TextLibraryItemSummary = {
 const read = (
   filter: 'All' | 'Image' | 'Video' | 'Audio' | 'Text',
   bindingMediaType?: 'Image' | 'audio_prompt_material',
+  libraryItems: readonly LibrarySelectionItem[] = [],
+  assetSearch = '',
 ) => {
   let result: ReturnType<typeof useCanvasSurfaceAssetList> | undefined
   const Harness = () => {
@@ -42,7 +44,8 @@ const read = (
             ? { mediaType: bindingMediaType, nodeId: 'image-1' }
             : undefined,
       assetFilter: filter,
-      assetSearch: '',
+      assetSearch,
+      libraryItems,
       assets: [
         asset,
         { ...asset, id: 'audio-1', assetType: 'Audio', name: 'Audio reference' },
@@ -58,6 +61,25 @@ const read = (
 }
 
 describe('Canvas text-library drawer view model', () => {
+  it('includes local library originals once, preserving legacy text dragging and excluding text during binding', () => {
+    const original: LibrarySelectionItem = {
+      entry: { id: 'entry', title: 'Script.md', contentKind: 'text', source: { kind: 'managed_file', fileId: 'original' },
+        revision: 3, availability: 'available', createdAt: text.createdAt, updatedAt: text.updatedAt },
+      placement: { id: 'placement', entryId: 'entry', scope: { kind: 'local' }, folderId: 'folder', revision: 1 },
+    }
+    const items: LibrarySelectionItem[] = [
+      original,
+      { entry: { ...original.entry, id: 'legacy', source: { kind: 'text_item', textItemId: text.id } },
+        placement: { ...original.placement, id: 'duplicate', entryId: 'legacy' } },
+      { entry: original.entry, placement: { ...original.placement, id: 'cloud', scope: { kind: 'cloud', connectionId: 'remote' } } },
+      { entry: original.entry, placement: { ...original.placement, id: 'trash', deletedAt: text.updatedAt } },
+    ]
+    expect(read('All', undefined, items).libraryCounts).toEqual({ All: 5, Image: 1, Video: 1, Audio: 1, Text: 2 })
+    expect(read('Text', undefined, items).visibleLibraryItems).toEqual([{ kind: 'text', text }, { kind: 'library', item: original }])
+    expect(read('All', undefined, items, ' SCRIPT ').visibleLibraryItems).toEqual([{ kind: 'library', item: original }])
+    expect(read('All', 'Image', items).visibleLibraryItems).toEqual([{ kind: 'asset', asset }])
+  })
+
   it('shows local and cloud placements once while preserving existing stable asset drag identities', () => {
     const makeItem = (id: string, cloud: boolean): LibrarySelectionItem => ({
       entry: { id: 'registered-original', title: 'Registered original', contentKind: 'image', source: { kind: 'legacy_asset', assetId: asset.id }, revision: 4, availability: cloud ? 'remote' : 'available', createdAt: text.createdAt, updatedAt: text.updatedAt },

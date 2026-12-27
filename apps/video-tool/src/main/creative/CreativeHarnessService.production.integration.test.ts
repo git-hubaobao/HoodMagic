@@ -18,7 +18,16 @@ import { startCreativeHarnessFixture } from '../../../../../scripts/creative-har
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 
 type FixtureCall = { id: string; function: { name: string; arguments: string } }
-type Scenario = { steps: { match?: string; calls: { name: string; args: Record<string, unknown> }[] }[]; exclusiveMatches?: string[]; selectCalls?: (input: {body:unknown;call(name:string,args:Record<string,unknown>):FixtureCall})=>FixtureCall[] }
+type ModelRequest = { body: unknown; tools: { function?: { name: string }; name?: string }[]; userText: string; call(name:string,args:Record<string,unknown>):FixtureCall }
+type Scenario = { steps: { match?: string; calls: { name: string; args: Record<string, unknown> }[] }[]; exclusiveMatches?: string[]; selectCalls?: (input: ModelRequest)=>FixtureCall[] | undefined }
+function loadHostTools({ tools, call }: ModelRequest, toolNames: string[]) {
+  const available = new Set(tools.map(tool => tool.function?.name ?? tool.name))
+  if (toolNames.every(name => available.has(name))) return undefined
+  const args = { modules: [], toolNames }
+  const selected = call('native_load_modules', args)
+  selected.function.arguments = JSON.stringify({ input: args })
+  return [selected]
+}
 type ModelTransportDiagnostic = { requestIndex: number; origin: string; startedAt: string; finishedAt?: string; requestBytes: number; statusCode?: number; responseBody?: string; error?: { message: string; cause?: string } }
 type ModelFixture = { origin: string; diagnostics?: unknown; transportDiagnostics?: ModelTransportDiagnostic[]; evidence: { requestIndex: number; contextKind: string; startedAt: string; finishedAt: string | null; emittedToolNames: string[] }[]; close(): Promise<void> }
 const cleanup: (() => Promise<unknown> | void)[] = []
@@ -79,7 +88,7 @@ async function harness(root: string, projects: CreativeProjectService, fixture: 
       requireFixtureAgentModel(settings.modelId)
       return { binding: { providerId: 'local-protocol-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: modelTransport }
     },
-    runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state:'ready', version:'1.19.5' }),
+    runtimeCheck: async () => ({ installed: true, state:'ready', version:'1.19.5' }),
   })
   cleanup.push(() => service.close()); await service.initialize(); await selectFixtureAgentModel(service); return service
 }
@@ -219,11 +228,14 @@ describe('production CreativeProjectService + SqliteGenerationRepository', () =>
     await expect(grants.resolve(one.projectId, grant.grantId, 'product.txt')).rejects.toThrow('unavailable')
   })
 })
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('production Main Harness service + actual OpenCode + local model fixture', () => {
+describe('production Main Harness service + embedded agent + local model fixture', () => {
   it('gives an existing runtime fresh Main reconciliation authority after human release while preserving the historical unknown tool outcome', async () => {
     const { root, projects } = await setup(), created = await projects.createProject({ operationId: 'native-reconciliation-project', title: 'Human reconciliation context', creationMode: 'mixed' }) as { projectId: string; sessionId: string }
     let pending: { id: string; name: string } | undefined, stage: 'initial' | 'initial_done' | 'context' | 'save' | 'done' = 'initial', originalOperationId = '', oldUnknownObserved = false, freshPromptObserved = false, freshContextObserved = false
-    const emittedTools: string[] = [], scenario: Scenario = { steps: [], selectCalls: ({ body, call }) => {
+    const emittedTools: string[] = [], scenario: Scenario = { steps: [], selectCalls: request => {
+      const load = loadHostTools(request, ['project_document'])
+      if (load) return load
+      const { body, call } = request
       const messages = (body as { messages?: { role: string; content: string | { text?: string }[] }[] }).messages ?? [], latest = [...messages].reverse().find(message => message.role === 'user')?.content
       const prompt = typeof latest === 'string' ? latest : (latest ?? []).map(part => part.text ?? '').join('\n'), continuing = prompt.includes('CONTINUE_AFTER_HUMAN_RECONCILIATION')
       if (continuing && !freshPromptObserved) {
@@ -266,7 +278,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('production Main Harness se
     expect(await service.gates.list(created.projectId)).toEqual([])
     expect((await projects.list('document', created.projectId)).map(record => record.value.title).sort()).toEqual(['New permitted document', 'Original uncertain document'])
     expect(emittedTools).toEqual(['project_document', 'project_context', 'project_document'])
-    const out = evidenceRoot(); await mkdir(out, { recursive: true }); await writeFile(path.join(out, 'reconciliation-context-native-proof.json'), JSON.stringify({ status: 'Passed', originalOperationId, originalOutcomePreserved: true, oldUnknownObserved, freshPromptObserved, freshContextObserved, emittedTools, noOriginalReplay: true, requests: fixture.evidence, scope: 'Official OpenCode 1.19.5 + production Main/SQLite + local deterministic model protocol fixture. Durable native document acknowledgement deliberately lost. No Electron UI or paid provider.' }, null, 2))
+    const out = evidenceRoot(); await mkdir(out, { recursive: true }); await writeFile(path.join(out, 'reconciliation-context-native-proof.json'), JSON.stringify({ status: 'Passed', originalOperationId, originalOutcomePreserved: true, oldUnknownObserved, freshPromptObserved, freshContextObserved, emittedTools, noOriginalReplay: true, requests: fixture.evidence, scope: 'embedded agent + production Main/SQLite + local deterministic model protocol fixture. Durable native document acknowledgement deliberately lost. No Electron UI or paid provider.' }, null, 2))
   }, 150000)
   it('keeps harness_work structured and bounded for legal completed multi-work history while preserving the polling identity/state/delivery contract',async()=>{
     const {root,projects}=await setup(),created=await projects.createProject({operationId:'native-large-work-project',title:'Large work polling',creationMode:'mixed'}) as {projectId:string;sessionId:string},objective='完整创作目标与验收说明。'.repeat(1500)
@@ -275,7 +287,10 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('production Main Harness se
     await projects.commit('seed-native-large-work',{},[{kind:'operation',id:`scheduler-${created.projectId}`,projectId:created.projectId,expectedRevision:0,value:{snapshot:saved}},...works.map(work=>({kind:'work' as const,id:work.id,projectId:created.projectId,expectedRevision:0,value:{...work}})),...works.map((work,i)=>({kind:'document' as const,id:`historical-document-${i}`,projectId:created.projectId,expectedRevision:0,value:{title:`Historical delivery ${i}`,text:objective,sourceWorkItemId:work.id,sourceSessionId:created.sessionId}}))],null)
     const returnedIds:string[]=[],tools:{name:string;bytes:number}[]=[];let pending:{id:string;name:string}|undefined,observed:Record<string,unknown>|undefined,cursor:string|undefined,schedulerRevision=0,workRevision=0,stage:'page'|'poll'|'objective'|'deliveries'|'scheduler'|'done'='page'
     const selectedIds=works.slice(-2).map(work=>work.id)
-    const scenario:Scenario={steps:[],selectCalls:({body,call})=>{
+    const scenario:Scenario={steps:[],selectCalls:request=>{
+      const load = loadHostTools(request, ['harness_work', 'project_context_read'])
+      if (load) return load
+      const { body, call } = request
       if(pending){
         observed=(creativeScenarioReplies(body) as Map<string,Record<string,unknown>>).get(pending.id);expect(observed?.state).toBe('read');const bytes=Buffer.byteLength(JSON.stringify(observed));tools.push({name:pending.name,bytes});expect(bytes).toBeLessThan(40000)
         if(pending.name==='harness_work'){
@@ -304,12 +319,15 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('production Main Harness se
     await expect(projects.contextRead(foreign.projectId,{collection:'scheduler',objectId:`scheduler-${created.projectId}`,field:'budgets'})).rejects.toThrow('outside')
     await expect(projects.contextRead(created.projectId,{collection:'scheduler',objectId:'native-large-work-request',field:'budgets'})).rejects.toThrow('scheduler context is unavailable')
     await expect(projects.contextRead(created.projectId,{collection:'scheduler',objectId:`scheduler-${created.projectId}`,field:'works'})).rejects.toThrow('field is unavailable')
-    const out=evidenceRoot();await mkdir(out,{recursive:true});await writeFile(path.join(out,'harness-work-large-history-proof.json'),JSON.stringify({status:'Passed',sourceBytes:Buffer.byteLength(JSON.stringify(saved)),legalWorkCount:works.length,objectiveCharacters:objective.length,allWorkIdsRead:returnedIds,specificPollIds:selectedIds,deliveryReferencesPreserved:true,fullObjectiveAndDeliveryAndSchedulerRead:true,uiWorkContentUnchanged:true,modelTools:tools,fixtureDiagnostics:fixture.diagnostics,transportDiagnostics:fixture.transportDiagnostics,scope:'Actual official OpenCode 1.19.5 + production Main/SQLite + local model protocol fixture; restored legally bounded completed work objectives and standard document receipts. No Electron or paid supplier.'},null,2))
+    const out=evidenceRoot();await mkdir(out,{recursive:true});await writeFile(path.join(out,'harness-work-large-history-proof.json'),JSON.stringify({status:'Passed',sourceBytes:Buffer.byteLength(JSON.stringify(saved)),legalWorkCount:works.length,objectiveCharacters:objective.length,allWorkIdsRead:returnedIds,specificPollIds:selectedIds,deliveryReferencesPreserved:true,fullObjectiveAndDeliveryAndSchedulerRead:true,uiWorkContentUnchanged:true,modelTools:tools,fixtureDiagnostics:fixture.diagnostics,transportDiagnostics:fixture.transportDiagnostics,scope:'Actual embedded agent + production Main/SQLite + local model protocol fixture; restored legally bounded completed work objectives and standard document receipts. No Electron or paid supplier.'},null,2))
   },150000)
   it('returns intact bounded project context to the real native model loop after megabytes of UI activity and reads exact identities and long saved text through Main pages',async()=>{
     const {root,projects}=await setup(),created=await projects.createProject({operationId:'native-large-project',title:'Native context without truncation',creationMode:'mixed'}) as {projectId:string;sessionId:string},seed=await seedLargeModelContext(projects,created)
     const seen:{tool:string;bytes:number;state:unknown}[]=[],linkIds:string[]=[];let pending:{id:string;name:string}|undefined,contextRead=false,docText='',nextOffset=0,linkCursor:string|undefined,messageRevision=0,messagePageRead=false,stage:'context'|'links'|'text'|'history'|'message'|'deliver'|'done'='context'
-    const scenario:Scenario={steps:[],selectCalls:({body,call})=>{
+    const scenario:Scenario={steps:[],selectCalls:request=>{
+      const load = loadHostTools(request, ['project_context_page', 'project_context_read', 'project_session_messages', 'project_document'])
+      if (load) return load
+      const { body, call } = request
       if(pending){const replies=creativeScenarioReplies(body) as Map<string,Record<string,unknown>>,receipt=replies.get(pending.id);if(!receipt)throw new Error(`native_context_missing_receipt:${pending.name}`);seen.push({tool:pending.name,bytes:Buffer.byteLength(JSON.stringify(receipt)),state:receipt.state});expect(receipt.state).toBe('read')
         if(pending.name==='project_context'){const snapshot=receipt.snapshot as Awaited<ReturnType<CreativeProjectService['contextSnapshot']>>;expect(snapshot.events).toEqual([]);expect(snapshot.modelSummary).toBe(true);expect(JSON.stringify(receipt)).not.toContain('bytes truncated');expect(Buffer.byteLength(JSON.stringify(receipt))).toBeLessThan(40000);linkIds.push(...snapshot.links.map(link=>String(link.value.objectId)));linkCursor=(snapshot.contextPages.links as {nextAfterId?:string}).nextAfterId;stage=linkCursor?'links':'text';contextRead=true}
         else if(pending.name==='project_context_page'){const result=receipt.result as Awaited<ReturnType<CreativeProjectService['contextPage']>>;linkIds.push(...result.items.map(link=>String(link.value.objectId)));linkCursor=result.nextAfterId;stage=linkCursor?'links':'text'}
@@ -333,11 +351,13 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('production Main Harness se
     expect(contextRead).toBe(true);expect(stage).toBe('done');expect(new Set(linkIds).size).toBe(43);expect(linkIds).toContain(seed.assetId);expect(docText).toBe(seed.longText);expect(messagePageRead).toBe(true)
     const delivered=(await projects.list('document',created.projectId)).find(document=>document.value.title==='Native context identity proof');expect(delivered?.value.text).toContain(seed.assetId)
     const ui=await projects.snapshot(created.projectId);expect(Buffer.byteLength(JSON.stringify(ui.events))).toBeGreaterThan(1000000)
-    const out=evidenceRoot();await mkdir(out,{recursive:true});await writeFile(path.join(out,'model-context-native-large-event-proof.json'),JSON.stringify({status:'Passed',evidenceBoundary:'Actual production Main Harness/SQLite + official OpenCode runtime/SDK 1.19.5 + local model protocol fixture. No Electron UI or paid model/media provider.',projectId:created.projectId,uiEventBytes:Buffer.byteLength(JSON.stringify(ui.events)),modelTools:seen,exactAssetIdentitiesRead:linkIds,fullDocumentCharactersRead:docText.length,nativeSessionMessagePageRead:messagePageRead,savedDelivery:delivered,requests:fixture.evidence,fixtureDiagnostics:fixture.diagnostics,transportDiagnostics:fixture.transportDiagnostics},null,2))
+    const out=evidenceRoot();await mkdir(out,{recursive:true});await writeFile(path.join(out,'model-context-native-large-event-proof.json'),JSON.stringify({status:'Passed',evidenceBoundary:'Actual production Main Harness/SQLite + embedded agent runtime/SDK 1.19.5 + local model protocol fixture. No Electron UI or paid model/media provider.',projectId:created.projectId,uiEventBytes:Buffer.byteLength(JSON.stringify(ui.events)),modelTools:seen,exactAssetIdentitiesRead:linkIds,fullDocumentCharactersRead:docText.length,nativeSessionMessagePageRead:messagePageRead,savedDelivery:delivered,requests:fixture.evidence,fixtureDiagnostics:fixture.diagnostics,transportDiagnostics:fixture.transportDiagnostics},null,2))
   },150000)
   it('runs two independently scoped workers concurrently, saves actual editable documents, protects human changes, and resumes after SQLite/runtime reconstruction without new model submission', async () => {
     const { root, repository, databasePath, dataPath, projects } = await setup()
-    const scenario: Scenario = { steps: [] }, fixture = await startCreativeHarnessFixture({ scenario, delayMs: 120, outputDirectory: path.join(nativeDiagnosticsDirectory(root), 'model-fixture') }) as ModelFixture; cleanup.push(() => fixture.close())
+    const scenario: Scenario = { steps: [], selectCalls: request => loadHostTools(request,
+      /Role:\s*(copy|assets)|FIXTURE_(MANUAL_LOCK|STALE_DOCUMENT)/u.test(request.userText) ? ['project_document'] : ['harness_delegate'],
+    ) }, fixture = await startCreativeHarnessFixture({ scenario, delayMs: 120, outputDirectory: path.join(nativeDiagnosticsDirectory(root), 'model-fixture') }) as ModelFixture; cleanup.push(() => fixture.close())
     const service = await harness(root, projects, fixture)
     const created = (await service.request({ type: 'createProject', operationId: 'native-project', title: '产品创作完整本地案例', creationMode: 'mixed' })).result as { projectId: string; workspaceId: string; sessionId: string }
     const second = (await service.request({ type: 'createSession', operationId: 'native-second-session', projectId: created.projectId, title: '独立主会话' })).result as { sessionId: string }
@@ -376,7 +396,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('production Main Harness se
     expect(recovered.documents).toHaveLength(2); expect(recovered.work).toHaveLength(2); expect(recovered.work.every(work => work.value.state === 'succeeded')).toBe(true)
     expect(recovered.documents.find(item => item.id === document.id)!.value.text).toContain('HUMAN_EDIT_PRESERVED')
     const out = evidenceRoot(); await mkdir(out, { recursive: true })
-    await writeFile(path.join(out, 'production-harness-proof.json'), JSON.stringify({ evidenceBoundary: 'Actual production Main services and SQLite + official OpenCode runtime/SDK + local protocol model fixture. No Electron UI or paid provider.', projectId: created.projectId, workspaceId: created.workspaceId, primarySessions: [created.sessionId, second.sessionId], workers: recovered.work, documents: recovered.documents, simultaneousWorkerRequests: overlaps, humanEditPreserved: true, lockedAndStaleWritesRejected: true, modelRequestsBeforeRestart: beforeRestart, modelRequestsAfterResumeAndInputReplay: fixture.evidence.length, requests: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, transportDiagnostics: fixture.transportDiagnostics }, null, 2))
+    await writeFile(path.join(out, 'production-harness-proof.json'), JSON.stringify({ evidenceBoundary: 'Actual production Main services and SQLite + embedded agent runtime/SDK + local protocol model fixture. No Electron UI or paid provider.', projectId: created.projectId, workspaceId: created.workspaceId, primarySessions: [created.sessionId, second.sessionId], workers: recovered.work, documents: recovered.documents, simultaneousWorkerRequests: overlaps, humanEditPreserved: true, lockedAndStaleWritesRejected: true, modelRequestsBeforeRestart: beforeRestart, modelRequestsAfterResumeAndInputReplay: fixture.evidence.length, requests: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, transportDiagnostics: fixture.transportDiagnostics }, null, 2))
   }, 150000)
 })
 

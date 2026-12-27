@@ -7,6 +7,7 @@ import { type CanvasFlowStageEventOptions, createCanvasFlowStageEventProps } fro
 
 type UseCanvasFlowStagePropsOptions = CanvasFlowStageEventOptions &
   Readonly<{
+    wheel?: 'zoom'|'pan' | undefined
     flowEdges: NonNullable<CanvasFlowStageProps['edges']>
     flowNodes: NonNullable<CanvasFlowStageProps['nodes']>
     graphAriaLabel: string
@@ -27,6 +28,7 @@ type UseCanvasFlowStagePropsOptions = CanvasFlowStageEventOptions &
   }>
 
 export const useCanvasFlowStageProps = ({
+  wheel = 'zoom',
   flowEdges,
   flowNodes,
   graphAriaLabel,
@@ -72,7 +74,7 @@ export const useCanvasFlowStageProps = ({
   onMoveEnd: handleMoveEnd,
   onNodesChange: handleNodesChange,
   panOnDrag: spacePanActive ? [0, 1] : [1],
-  panOnScroll: false,
+  panOnScroll: wheel==='pan',
   proOptions: { hideAttribution: true },
   selectionKeyCode: 'Shift',
   selectionMode: SelectionMode.Partial,
@@ -82,5 +84,5 @@ export const useCanvasFlowStageProps = ({
   stageOnKeyDown,
   stageRef: eventOptions.canvasElementRef,
   zoomOnDoubleClick: false,
-  zoomOnScroll: true,
+  zoomOnScroll: wheel==='zoom',
 })

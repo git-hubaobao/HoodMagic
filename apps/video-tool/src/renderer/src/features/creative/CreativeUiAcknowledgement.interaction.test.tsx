@@ -27,6 +27,7 @@ const api={listProviderRuntimeCatalog:async()=>({models:[]}),creative:async requ
  if(request.type==='effectGates'||request.type==='toolApprovals')return{result:[]};
  if(request.type==='conversationEvents')return{result:{events:[],lastSequence:0}};
 
+ if(request.type==='recentProjectFolders'||request.type==='inspectCanvasOriginal')return{result:[]};
  if(request.type==='snapshot')return{snapshot:structuredClone(state)};
  if(request.type==='saveSessionDraft'){
    saveCalls.push({...request});const target=state.sessions.find(row=>row.id===request.sessionId);
@@ -41,10 +42,11 @@ const api={listProviderRuntimeCatalog:async()=>({models:[]}),creative:async requ
    const pending=delayed?.type==='createSession'?delayed:undefined;if(pending)await pending.promise;
    const id='session-new-'+sequence++;state.sessions.push({...session('A'),id,projectId:request.projectId,value:{...session('A').value,title:request.title}});return{result:{sessionId:id}};
  }
- if(request.type==='createProject'){
+ if(request.type==='createProjectFolder'){
    createCalls.push(structuredClone(request));
-   const pending=delayed?.type==='createProject'?delayed:undefined;if(pending)await pending.promise;
-   const suffix='new-'+sequence++,p=project(suffix),s=session(suffix);p.value.title=request.title;state.projects.push(p);state.sessions.push(s);return{result:{projectId:p.id,sessionId:s.id}};
+   const pending=delayed?.type==='createProjectFolder'?delayed:undefined;if(pending)await pending.promise;
+   state.projects.push(project('C'));state.sessions.push(session('C'));
+   return {result:{projectId:'project-C',sessionId:'session-C'}};
  }
  throw Error('Unexpected business request '+request.type);
 }};
@@ -69,16 +71,16 @@ runRendererAudit(async()=>{
  await wait(()=>state.sessions[1].value.draft==='Project B human draft','B draft saved',5000);
  await pick('A');const chat=gate('createSession');await click(button('New chat',host));await wait(()=>button('New chat',host).disabled,'new chat pending');await pick('B');chat.release();delayed=undefined;
  await wait(()=>state.sessions.length===3&&!button('New chat',host).disabled,'new conversation acknowledgement');check(selected()==='Project B'&&input().value==='Project B human draft','Late new chat stole current view');
- await pick('A');await click(button('Chat project',host));await click(button('New project…',document.querySelector('[role=listbox]')));const projectDialog=()=>document.querySelector('.text-input-dialog'),projectName=()=>projectDialog()?.querySelector('input');await wait(()=>projectName(),'project naming dialog');await value(projectName(),'Original pending project');const creation=gate('createProject');await click(button('Create project',projectDialog()));await wait(()=>button('Create project',projectDialog()).disabled,'create pending');check(projectName().readOnly&&projectName().value==='Original pending project','Pending creation preserves the exact name in its read-only shared dialog');check(button('Project B',host).closest('[inert]')&&button('Cancel',projectDialog()).disabled,'Pending creation prevents background navigation and form replacement');const projectsBefore=state.projects.length;flushSync(()=>projectDialog().querySelector('form').requestSubmit());await paint();check(createCalls.length===1&&state.projects.length===projectsBefore&&selected()==='Project A','Pending creation cannot duplicate the operation or change the current project');creation.release();delayed=undefined;
- await wait(()=>state.projects.length===3&&!projectDialog()&&!button('New chat',host).disabled,'create acknowledgement');check(createCalls.length===1&&selected()==='Original pending project'&&host.querySelector('.creative-composer').dataset.sessionId===state.sessions.at(-1).id,'Successful explicit creation adopts the actual returned project and session once');
+ await pick('A');await click(button('Chat project',host));await click(button('New project…',document.querySelector('[role=listbox]')));const projectDialog=()=>document.querySelector('.text-input-dialog'),projectName=()=>projectDialog()?.querySelector('input');await wait(()=>projectName(),'project naming dialog');await value(projectName(),'Original pending project');const creation=gate('createProjectFolder');await click(button('Choose location…',projectDialog()));await wait(()=>button('Choose location…',projectDialog()).disabled,'create pending');check(projectName().readOnly&&projectName().value==='Original pending project','Pending creation preserves the exact name in its read-only shared dialog');check(button('Project B',host).closest('[inert]')&&button('Cancel',projectDialog()).disabled,'Pending creation prevents background navigation and form replacement');const projectsBefore=state.projects.length;flushSync(()=>projectDialog().querySelector('form').requestSubmit());await paint();check(createCalls.length===1&&state.projects.length===projectsBefore&&selected()==='Project A','Pending creation cannot duplicate the operation or change the current project');creation.release();delayed=undefined;
+ await wait(()=>!projectDialog()&&!button('New chat',host).disabled,'create acknowledgement');check(createCalls.length===1&&createCalls[0].title==='Original pending project'&&state.projects.length===projectsBefore+1&&selected()==='Project C'&&host.querySelector('.creative-composer').dataset.sessionId==='session-C','The new folder and its primary session open in the current window');
  await pick('A');const savesBefore=saveCalls.length,sendsBefore=sendCalls.length;saveFault='append';await value(input(),'Draft rebased after runtime answer');await click(button('Send',host));
  await wait(()=>sendCalls.length===sendsBefore+1&&!input().value,'message-only CAS recovery',5000);const rebased=saveCalls.slice(savesBefore);
  check(rebased.length===2,'Message-only CAS should require exactly one draft retry');check(rebased[1].expectedRevision===rebased[0].expectedRevision+1,'Retry did not use refreshed session revision');check(rebased[0].operationId!==rebased[1].operationId,'Changed CAS payload must have a new draft operation identity');
  const beforeRemoteSends=sendCalls.length,beforeRemoteSaves=saveCalls.length;saveFault='remote';await value(input(),'Local draft must survive remote conflict');await click(button('Send',host));
  const remoteError=await wait(()=>{const element=host.querySelector('.creative-error');return element?.textContent===draftConflict.messageEn?element:false},'explicit safe draft conflict error');check(!remoteError.textContent.includes('session changed'),'Raw draft CAS exception leaked into product error');check(input().value==='Local draft must survive remote conflict','Conflict discarded local draft');check(saveCalls.length===beforeRemoteSaves+1,'Remote human draft must not be retried');check(sendCalls.length===beforeRemoteSends,'Draft conflict admitted a model send');check(state.sessions[0].value.draft==='Remote human draft','Remote human draft overwritten');
  await auditBridge().capture('late-ack-selection-and-draft-preserved');root.unmount();
- return{compositionEndSchedulesSave:true,lateSameSessionDraft:true,lateOtherProjectDraft:true,lateNewConversation:true,pendingProjectDialogDraftProtected:true,projectCreationUsesReturnedIdentity:true,messageOnlyDraftRetry:true,remoteHumanDraftRejected:true,noDuplicateSend:true,evidence:'Actual production React component in isolated Electron with delayed public-API fixture acknowledgements and synthetic composition event coverage; not OS IME, production Main/runtime or packaged App'};
+ return{compositionEndSchedulesSave:true,lateSameSessionDraft:true,lateOtherProjectDraft:true,lateNewConversation:true,pendingProjectDialogDraftProtected:true,fileCreationKeepsCurrentSession:true,messageOnlyDraftRetry:true,remoteHumanDraftRejected:true,noDuplicateSend:true,evidence:'Actual production React component in isolated Electron with delayed public-API fixture acknowledgements and synthetic composition event coverage; not OS IME, production Main/runtime or packaged App'};
 });`,
   })
-  expect(result).toMatchObject({ lateSameSessionDraft: true, lateOtherProjectDraft: true, lateNewConversation: true, pendingProjectDialogDraftProtected: true, projectCreationUsesReturnedIdentity: true, messageOnlyDraftRetry: true, remoteHumanDraftRejected: true, noDuplicateSend: true })
+  expect(result).toMatchObject({ lateSameSessionDraft: true, lateOtherProjectDraft: true, lateNewConversation: true, pendingProjectDialogDraftProtected: true, fileCreationKeepsCurrentSession: true, messageOnlyDraftRetry: true, remoteHumanDraftRejected: true, noDuplicateSend: true })
 }, 75_000)

@@ -1,54 +1,55 @@
 'use strict'
 const assert = require('node:assert/strict')
-const fs = require('node:fs/promises')
+const fs = require('node:fs')
 const path = require('node:path')
-const { createHash } = require('node:crypto')
 const test = require('node:test')
+const { createHash } = require('node:crypto')
 const { resolveAuditRuntime } = require('./verify-creative-answer-ipc.cjs')
+const { packageReader } = require('./lib/native-engines.cjs')
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex')
-async function fixture(t) {
-  const parent = path.resolve(__dirname, '../tmp/creative-answer-ipc-runtime-tests')
-  await fs.mkdir(parent, { recursive: true })
-  const directory = await fs.mkdtemp(path.join(parent, 'case-'))
-  t.after(() => fs.rm(directory, { recursive: true, force: true }))
-  const root = path.join(directory, 'repository')
-  const contract = path.join(root, 'apps/video-tool/src/main/creative/runtime/contracts.ts')
-  const executable = path.join(root, 'fixtures/supplied-runtime.exe')
-  await fs.mkdir(path.dirname(contract), { recursive: true })
-  await fs.mkdir(path.dirname(executable), { recursive: true })
-  const writeContract = expected => fs.writeFile(contract, [
-    "export const OPENCODE_VERSION = '1.19.5'",
-    "export const OPENCODE_COMMIT = '" + '1'.repeat(40) + "'",
-    "export const OPENCODE_WINDOWS_ZIP_SHA256 = '" + '2'.repeat(64) + "'",
-    "export const OPENCODE_WINDOWS_EXE_SHA256 = '" + expected + "'",
-  ].join('\n'))
-  const bytes = Buffer.from('isolated inert runtime reference')
-  await fs.writeFile(executable, bytes)
-  await writeContract(hash(bytes))
-  return { root, directory, executable, bytes, writeContract }
+function fixture(t) {
+  const base = path.resolve(__dirname, '../tmp')
+  fs.mkdirSync(base, {recursive:true})
+  const root = fs.mkdtempSync(path.join(base, 'embedded-main-fixture-'))
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}))
+  const app = path.join(root,'apps/video-tool')
+  const contract = path.join(app,'src/main/creative/runtime/contracts.ts')
+  const entry = path.join(app,'out/main/index.js')
+  fs.mkdirSync(path.dirname(contract), {recursive:true})
+  fs.mkdirSync(path.dirname(entry), {recursive:true})
+  fs.writeFileSync(contract, "export const NATIVE_AGENT_VERSION = 'fixture-2'")
+  const bytes = 'fixture-2 agent.sqlite hoodmagic-solid/1 .pcraft PhotoBundle'
+  fs.writeFileSync(entry,bytes)
+  return {root, entry, bytes}
 }
 
-test('audit uses only an explicit runtime and does not require an old tmp fixture', async t => {
-  const { root, executable } = await fixture(t)
-  await assert.rejects(resolveAuditRuntime(root, ''), /Set HOODMAGIC_OPENCODE_EXE/)
-  assert.equal(await resolveAuditRuntime(root, 'fixtures/supplied-runtime.exe'), await fs.realpath(executable))
-  await assert.rejects(fs.stat(path.join(root, 'tmp/creative-runtime')), { code: 'ENOENT' })
+test('IPC audit fingerprints the current Main without a supplied executable or cache', t => {
+  const {root, entry, bytes} = fixture(t)
+  assert.deepEqual(resolveAuditRuntime(root), {
+    version:'fixture-2', from:entry, bytes:bytes.length, sha256:createHash('sha256').update(bytes).digest('hex')
+  })
+  assert(!fs.existsSync(path.join(root,'tmp')))
 })
 
-test('audit validates against the current runtime contract and rejects modified bytes', async t => {
-  const { root, executable, writeContract } = await fixture(t)
-  const updated = Buffer.from('another inert pinned reference')
-  await fs.writeFile(executable, updated)
-  await assert.rejects(resolveAuditRuntime(root, executable), /project-pinned local runtime/)
-  await writeContract(hash(updated))
-  assert.equal(await resolveAuditRuntime(root, executable), await fs.realpath(executable))
+test('IPC audit rejects stale, partial and externally delegated Main bundles', t => {
+  const {root, entry, bytes} = fixture(t)
+  for (const marker of bytes.split(' ')) {
+    fs.writeFileSync(entry,bytes.replace(marker,''))
+    assert.throws(() => resolveAuditRuntime(root), /Missing native Main component/u)
+  }
+  for (const legacy of ['opencode.exe','photocraft-cli.exe','sculta.exe','opencode-windows-x64.zip','@opencode-ai/sdk']) {
+    fs.writeFileSync(entry,bytes + ' ' + legacy)
+    assert.throws(() => resolveAuditRuntime(root), /Unexpected external engine/u)
+  }
 })
 
-test('audit rejects missing and out-of-repository references before launching', async t => {
-  const { root, directory, bytes } = await fixture(t)
-  await assert.rejects(resolveAuditRuntime(root, 'missing.exe'), { code: 'ENOENT' })
-  const external = path.join(directory, 'external.exe')
-  await fs.writeFile(external, bytes)
-  await assert.rejects(resolveAuditRuntime(root, external), /stay inside this repository/)
+test('packaged audits verify the actual ASAR and reject bundled sidecars', async t => {
+  const {root, entry, bytes} = fixture(t)
+  const resources = path.join(root,'resources')
+  fs.mkdirSync(resources)
+  await packageReader().createPackage(path.resolve(entry,'../../..'), path.join(resources,'app.asar'))
+  fs.unlinkSync(entry)
+  assert.equal(resolveAuditRuntime(root,{resources}).sha256,createHash('sha256').update(bytes).digest('hex'))
+  fs.writeFileSync(path.join(resources,'sculta.exe'),'inert fixture')
+  assert.throws(() => resolveAuditRuntime(root,{resources}), /Unexpected external engine/u)
 })

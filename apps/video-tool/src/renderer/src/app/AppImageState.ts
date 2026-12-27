@@ -41,7 +41,7 @@ export const projectReadyRuntimeImageProfiles = (
 ): readonly RuntimeImageProfile[] => {
   if (!catalog) return []
   return catalog.models.flatMap((model) => {
-    if (model.mediaKind !== 'image' || model.readiness !== 'ready' || model.surfaces.chat !== 'ready') {
+    if (model.mediaKind !== 'image' || model.readiness !== 'ready' || model.surfaces.canvas !== 'ready') {
       return []
     }
     const imageModel: RuntimeImageModel = Object.freeze({

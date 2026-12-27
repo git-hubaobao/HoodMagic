@@ -3,6 +3,7 @@ import { prepareAndDetectVideoFaces } from '../features/generation/video/VideoFa
 import { getOfficialVideoFaceDetectionService } from './OfficialVideoTaskService'
 import { createManagedVideoInlineMedia } from './MainVideoInlineMedia'
 import { createManagedVideoInlineImage } from './MainVideoInlineImage'
+import { supportsInlineLocalImage } from '../features/generation/video/VideoGenerationReferenceTransport'
 import { storageConfigForAsset } from '../services/objectStorage/objectStorageConnections'
 import { getAssetLibraryKind, type ProviderHttpClient } from '@hoodmagic/video-core'
 import type { GenerationArtifact } from '@hoodmagic/generation-core'
@@ -257,7 +258,7 @@ export const createMainVideoGenerationRuntimeComposition = (
       },
       inlineLocalImage: async ({ asset, expectedContentIdentity, modelConfigId, signal }) => {
         const binding = await dependencies.getMediaConfigurationV5Service?.().resolveRuntimeBinding(modelConfigId, 'video')
-        if (binding?.providerDefinitionId !== 'third-party-compatible' || binding.adapterId !== 'volcengine.seedance') return undefined
+        if (!binding || !supportsInlineLocalImage(binding)) return undefined
         return createManagedVideoInlineImage(dependencies.getLocalAssetResultsDir(), asset, expectedContentIdentity, signal)
       },
       promoteLocalAsset: createOwnedLocalVideoReferencePromoter(dependencies),

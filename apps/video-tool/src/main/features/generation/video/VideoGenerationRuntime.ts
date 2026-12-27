@@ -100,6 +100,22 @@ export class VideoGenerationRuntime {
   }
 
   async getNodeView(workflowId: string, nodeId: string): Promise<VideoGenerationNodeView> {
+    return this.projectNodeView(workflowId, nodeId, () => this.options.getWorkflow(workflowId))
+  }
+
+  // The workflow can contain hundreds of nodes and local asset references.
+  // Share one lazy, trusted snapshot only within this board projection.
+  createNodeViewReader(workflowId: string) {
+    let snapshot: Promise<WorkflowDocument> | undefined
+    const load = () => snapshot ??= this.options.getWorkflow(workflowId)
+    return (nodeId: string) => this.projectNodeView(workflowId, nodeId, load)
+  }
+
+  private async projectNodeView(
+    workflowId: string,
+    nodeId: string,
+    loadWorkflow: () => Promise<WorkflowDocument>,
+  ): Promise<VideoGenerationNodeView> {
     const runs: GenerationRun[] = []
     let cursor: Readonly<{ submissionSequence: number; runId: string }> | undefined
     do {
@@ -155,7 +171,7 @@ export class VideoGenerationRuntime {
       : undefined
     const inputMediaFacts: Record<string, CanvasVideoInputMediaFact> = {}
     if (this.options.resolveAssetMediaFacts) {
-      const workflow = await this.options.getWorkflow(workflowId)
+      const workflow = await loadWorkflow()
       if (workflow.id !== workflowId) throw new Error('Invalid workflow ownership')
       const target = workflow.nodes.find((node) => node.id === nodeId)
       const ids = new Set<string>()

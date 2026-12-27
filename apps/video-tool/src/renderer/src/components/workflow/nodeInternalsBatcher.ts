@@ -1,5 +1,5 @@
 import { useUpdateNodeInternals } from '@xyflow/react'
-import { createContext, createElement, type JSX, type ReactNode, useContext, useMemo } from 'react'
+import { createContext, createElement, type JSX, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 
 type NodeInternalsUpdater = (nodeIds: string | string[]) => void
 type MicrotaskScheduler = (callback: () => void) => void
@@ -67,4 +67,22 @@ export const useBatchedNodeInternals = (): BatchedNodeInternals => {
     }),
     [batcher, updateNodeInternals],
   )
+}
+
+
+/** React Flow observes every newly mounted node with one shared ResizeObserver.
+ * Do not schedule a second forced DOM query/measurement per card on zoom-in or
+ * zoom-out. Explicitly refresh subsequent changes (including restored ratios)
+ * and keep the fallback for hosts without layout observation. */
+export function useMediaNodeInternals(id: string, width: number, height: number) {
+  const internals = useBatchedNodeInternals()
+  const previous = useRef<{ id: string; width: number; height: number } | undefined>(undefined)
+  useEffect(() => {
+    const prior = previous.current
+    previous.current = { id, width, height }
+    if (width <= 0 || height <= 0) return
+    if (typeof ResizeObserver !== 'undefined' && (!prior || prior.id !== id || (prior.width === width && prior.height === height))) return
+    internals.request(id)
+    return () => internals.cancel(id)
+  }, [id, width, height, internals])
 }

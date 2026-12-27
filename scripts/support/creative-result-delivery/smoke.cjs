@@ -9,7 +9,7 @@ const http = require('node:http')
 const net = require('node:net')
 const { once } = require('node:events')
 const { connect, wait } = require('../../media-in-app-editing/electron-driver.cjs')
-const { readRuntimeContract } = require('../../lib/opencode-runtime-bundle.cjs')
+const { verifyNativeBuild } = require('../../lib/native-engines.cjs')
 
 const root = path.resolve(__dirname, '../../..')
 const applicationRoot = path.join(root, 'apps/video-tool')
@@ -36,37 +36,6 @@ function files(base) {
     const file = path.join(base, entry.name)
     return entry.isSymbolicLink() ? [] : entry.isDirectory() ? files(file) : entry.isFile() ? [file] : []
   })
-}
-
-async function localRuntime(temporary) {
-  const contract = await readRuntimeContract(root)
-  const supplied = process.env.HOODMAGIC_OPENCODE_EXE
-  const executable = supplied ? path.resolve(supplied) : path.join(temporary, 'runtime', 'opencode.exe')
-  if (!supplied) {
-    const archive = [path.join(root, 'tmp/package-resources/creative-runtime/opencode-windows-x64.zip'),
-      path.join(root, 'tmp/creative-runtime/opencode-windows-x64.zip'),
-      path.join(applicationRoot, 'release/win-unpacked/resources/creative-runtime/opencode-windows-x64.zip')]
-      .find(file => fs.existsSync(file) && digest(fs.readFileSync(file)) === contract.archiveSha256)
-    assert(archive, 'No verified offline OpenCode ZIP. Set HOODMAGIC_OPENCODE_EXE to the pinned executable; this runner will not download it.')
-    fs.mkdirSync(path.dirname(executable))
-    const zip = await new Promise((resolve, reject) => appRequire('yauzl').open(archive, { lazyEntries: true }, (error, value) => error ? reject(error) : resolve(value)))
-    await new Promise((resolve, reject) => {
-      zip.on('error', reject)
-      zip.on('end', () => reject(Error('Verified ZIP has no opencode.exe')))
-      zip.on('entry', entry => {
-        if (entry.fileName.split('/').at(-1).toLowerCase() !== 'opencode.exe') return zip.readEntry()
-        zip.openReadStream(entry, async (error, source) => {
-          if (error) { zip.close(); reject(error); return }
-          try { await require('node:stream/promises').pipeline(source, fs.createWriteStream(executable, { flags: 'wx' })); resolve() }
-          catch (error) { reject(error) }
-          finally { zip.close() }
-        })
-      })
-      zip.readEntry()
-    })
-  }
-  assert.equal(digest(fs.readFileSync(executable)), contract.executableSha256, 'OpenCode executable differs from the pinned SHA-256')
-  return { executable, version: contract.version, sha256: contract.executableSha256, from: supplied ? 'explicit verified executable' : 'verified offline ZIP' }
 }
 
 async function makeProvider(temporary) {
@@ -114,8 +83,8 @@ async function main() {
     assert(fs.existsSync(entry), `Build current source first: ${build}`)
     const buildManifest = files(path.join(applicationRoot, 'out')).sort().map(file => [path.relative(applicationRoot, file), digest(fs.readFileSync(file))])
     report.build = { fileCount: buildManifest.length, sha256: digest(JSON.stringify(buildManifest)) }
-    const runtime = await localRuntime(temporary)
-    report.opencode = { version: runtime.version, sha256: runtime.sha256, source: runtime.from }
+    const runtime = verifyNativeBuild(root)
+    report.agent = { version: runtime.version, sha256: runtime.sha256, source: runtime.from }
     const media = await makeProvider(temporary)
     // Existing explicit test transport accepts only an output-root log path. It records no auth headers or bodies.
     const transportLog = path.join(output, 'fixture-transport.ndjson')
@@ -142,7 +111,7 @@ async function main() {
     for (const [key, value] of Object.entries(process.env)) if (/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|COMSPEC|PROGRAMFILES(?:\(X86\))?|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|OS)$/iu.test(key)) env[key] = value
     Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, TEMP: sandboxTemp, TMP: sandboxTemp,
       HTTP_PROXY: denyProxy, HTTPS_PROXY: denyProxy, ALL_PROXY: denyProxy, NO_PROXY: '127.0.0.1,localhost',
-      HOODMAGIC_OPENCODE_EXE: runtime.executable, HOODMAGIC_CREATIVE_FIXTURE_URL: fixture.origin, HOODMAGIC_PROVIDER_CHAIN_FIXTURE: media.fixture,
+      HOODMAGIC_CREATIVE_FIXTURE_URL: fixture.origin, HOODMAGIC_PROVIDER_CHAIN_FIXTURE: media.fixture,
     })
     const executable = appRequire('electron')
     child = spawn(executable, [applicationRoot, `--user-data-dir=${profile}`, '--provider-chain-test', `--inspect=127.0.0.1:${port}`, `--proxy-server=${denyProxy}`,
@@ -157,7 +126,7 @@ async function main() {
       const audit = globalThis.__mediaInAppAudit
       const require = process.getBuiltinModule('module').createRequire(audit.electron.app.getAppPath() + '/package.json')
       const { Agent, setGlobalDispatcher } = require('undici')
-      // Node fetch used by the fixture bridge bypasses Chromium. Allow only literal loopback for OpenCode and the model fixture.
+      // Node fetch used by the fixture bridge bypasses Chromium. Allow only literal loopback for the model fixture.
       const loopback = new Agent()
       setGlobalDispatcher({ dispatch(options, handlers) {
         const url = new URL(String(options.origin))
@@ -193,7 +162,7 @@ async function main() {
     }, { host, upstreamModel, op: randomUUID() })
     const probe = await call({ type: 'testAgentModel', modelId: 'fixture-agent' })
     report.modelProbe = { status: probe.status, toolCallCount: probe.toolCallCount, returnedNonceVerified: probe.returnedNonceVerified }
-    assert.equal(probe.status, 'passed', 'Pinned local runtime tool capability probe failed')
+    assert.equal(probe.status, 'passed', 'Native agent tool capability probe failed')
     const openAssistant = () => driver.click('.app-navigation-rail button', ['创作助手', 'Creative Assistant'])
     const insert = (selector, text) => driver.main((id, selector, text) => {
       const window = globalThis.__mediaInAppAudit.electron.BrowserWindow.fromId(id)

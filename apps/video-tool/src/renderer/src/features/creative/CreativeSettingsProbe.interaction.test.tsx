@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { runElectronRendererAudit } from '../../../../test-support/runElectronRendererAudit'
 
-it('shows preserved historical model evidence as requiring retest and probes only after a deliberate click in both languages', async () => {
+it('shows preserved historical model evidence as expired and probes only after a deliberate click in both languages', async () => {
   const { result } = await runElectronRendererAudit({
     label: 'creative-settings-probe-evidence-v2', evidenceDirectory: 'creative-assistant-ux-2026-11-09', graphics: 'warp', timeoutMs: 45_000,
     module: `
@@ -11,7 +11,7 @@ import {flushSync} from 'react-dom';
 import {CreativeSettingsPanel} from '/src/renderer/src/features/creative/CreativeSettingsPanel.tsx';
 import {assertAudit as check,waitForAudit as wait,auditButton as button,clickAudit as click,runRendererAudit} from '/src/test-support/rendererAuditClient.ts';
 import '/src/renderer/src/styles/renderer.css';
-const settings={modelId:'preserved-selected-model',providerId:'provider',runtimeExecutable:'',inferenceConcurrency:2,mediaConcurrency:2,generationBudget:20,renderConcurrency:1,creationMode:'mixed'};
+const settings={modelId:'preserved-selected-model',providerId:'provider',runtimeExecutable:'',inferenceConcurrency:2,mediaConcurrency:2,generationBudget:20,renderConcurrency:1,creationMode:'chat'};
 let probeState='retest_required',probeCalls=0,settingsReads=0;const errors=[];
 const api={listProviderRuntimeCatalog:async()=>({models:[]}),creative:async request=>{
  if(request.type==='snapshot')return{snapshot:{projects:[{id:'project-one',value:{title:'Project one',lifecycle:'active'}}]}};
@@ -27,8 +27,12 @@ runRendererAudit(async()=>{
   probeState='retest_required';const before=probeCalls;
   flushSync(()=>root.render(h(CreativeSettingsPanel,{key:language,api,language,section:'assistant',onError:message=>errors.push(message)})));
   await wait(()=>host.querySelector('[data-agent-model-probe-state="retest_required"]'),'historical evidence requires retest');
+  const advanced=host.querySelector('details.creative-advanced');
+  await click(advanced.querySelector('summary'));
+  check(advanced.open&&advanced.textContent.includes(language==='zh'?'每个项目生成预算':'Generation budget per project'),'Advanced controls should remain accessible');
+  check(!/默认作品落点偏好|Preferred workspace for new work/.test(advanced.textContent)&&!advanced.querySelector('[data-value="chat"]'),'A legacy profile must not offer Chat as an output destination');
   const status=host.querySelector('[data-agent-model-probe-state]');
-  check(status.textContent.includes(language==='zh'?'需要重新测试':'Retest model tools'),'Stale evidence must require retesting');
+  check(status.textContent.includes(language==='zh'?'可直接发送或重新测试':'Send directly or retest'),'Stale evidence should allow sending without a probe');
   check(probeCalls===before,'Read-only settings must never automatically probe the model');
   check(settings.modelId==='preserved-selected-model','Retest must not change the selected model');
   const action=button(language==='zh'?'测试模型工具能力':'Test model tools',host);

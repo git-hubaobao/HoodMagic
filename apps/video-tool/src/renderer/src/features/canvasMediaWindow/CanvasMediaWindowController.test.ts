@@ -6,7 +6,6 @@ import type {
   CanvasMediaWindowSession,
 } from '../../../../shared/ipc/canvasMediaWindow'
 import type { RendererGenerationRuntimeModelDto } from '../../../../shared/providerConfigurationV5Contracts'
-import { createChatMediaWindowDraft } from '../mediaWindow/ChatVideoEditorSession'
 import { createMediaWindowEditorDraft, isEditableImageModel } from '../mediaWindow/MediaWindowEditorModel'
 import { canvasEditorSnapshot, CanvasMediaWindowController } from './CanvasMediaWindowController'
 
@@ -207,17 +206,17 @@ describe('independent Canvas child controller', () => {
     await cancelled
     dispose()
   })
-  it('admits Canvas-only editable models without changing Chat surface admission', () => {
+  it('reuses a pinned image model only when the current Canvas admits it', () => {
+    const unavailable = { ...imageModel, surfaces: { ...imageModel.surfaces, canvas: 'unavailable' as const } }
     expect(isEditableImageModel(imageModel, 'canvas')).toBe(true)
-    expect(isEditableImageModel(imageModel, 'chat')).toBe(false)
-    const canvas = createMediaWindowEditorDraft(canvasEditorSnapshot(initial()))
-    const chat = createChatMediaWindowDraft({
-      ...initial(),
-      workspaceItemId: 'unrelated-chat',
-      source: { kind: 'image_artifact', artifactId: 'chat-image' },
-    })
-    expect(canvas.kind === 'image' && canvas.modelConfigId).toBe(imageModel.modelConfigId)
-    expect(chat.kind === 'image' && chat.modelConfigId).toBe('')
+    expect(isEditableImageModel(unavailable, 'canvas')).toBe(false)
+    const first = createMediaWindowEditorDraft(canvasEditorSnapshot(initial()))
+    const second = createMediaWindowEditorDraft(canvasEditorSnapshot({
+      ...initial(), sessionId: 'second-session', workspaceItemId: 'second-canvas', workflowId: 'second-workflow',
+      models: [unavailable], source: { kind: 'generation_artifact', runId: 'V2-run', artifactId: 'V2-image' },
+    }))
+    expect(first.kind === 'image' && first.modelConfigId).toBe(imageModel.modelConfigId)
+    expect(second.kind === 'image' && second.modelConfigId).toBe('')
   })
   it('saves only the Canvas draft revision, and explicitly generates for the pinned owner once', async () => {
     const h = mount()
@@ -246,7 +245,7 @@ describe('independent Canvas child controller', () => {
     for (const change of [
       { nodeId: 'other-node' },
       { workflowId: 'other-canvas' },
-      { sessionId: 'chat-session' },
+      { sessionId: 'second-session' },
       { target: { kind: 'existing' as const, nodeId: 'other-editor' } },
       { source: { kind: 'generation_artifact' as const, runId: 'V3-run', artifactId: 'V3-image' } },
     ]) {
@@ -320,7 +319,7 @@ describe('independent Canvas child controller', () => {
     const h = mount({
       submit: vi.fn<CanvasMediaWindowApi['submit']>(async () => ({
         status: 'accepted',
-        workflowId: 'chat-or-foreign-workflow',
+        workflowId: 'other-workflow',
         nodeId: 'foreign-node',
       })),
     })
@@ -339,7 +338,7 @@ describe('independent Canvas child controller', () => {
     h.controller.updateDraft(draft)
     await h.controller.runAction(draft, true)
     const original = h.controller.getSnapshot().session
-    h.publish({ submission: { status: 'accepted', workflowId: 'chat-workflow', nodeId: 'derived-editor' } })
+    h.publish({ submission: { status: 'accepted', workflowId: 'second-workflow', nodeId: 'derived-editor' } })
     expect(h.controller.getSnapshot().session).toBe(original)
     expect(h.controller.getSnapshot().error).toBe('source_changed')
     h.publish({
@@ -388,7 +387,7 @@ describe('independent Canvas child controller', () => {
     if (!ownRequest) throw Error('Playback request missing')
     h.playbackEvent({ playerId: ownRequest.playerId, webContentsId: 2 })
     expect(h.controller.getSnapshot()).toBe(original)
-    h.playbackEvent({ playerId: 'chat-media-window:other', webContentsId: 3 })
+    h.playbackEvent({ playerId: 'canvas-media-window:other', webContentsId: 3 })
     expect(h.controller.getSnapshot()).toEqual({ ...original, pauseSignal: original.pauseSignal + 1 })
     h.controller.playback(false)
     h.controller.playback(true)

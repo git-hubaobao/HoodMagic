@@ -125,12 +125,12 @@ describe('removed model Renderer catalog projection', () => {
       expect(renderer.models.map(model => model.modelConfigId)).toEqual(['model-4', 'model-5', 'model-6', 'model-7'])
       expect(new Set(renderer.models.map(model => model.mediaKind))).toEqual(new Set(['text', 'image', 'video', 'audio']))
       expect(renderer.models.find(model => model.modelConfigId === 'model-5')).toMatchObject({ readiness: 'unavailable' })
-      expect(renderer.defaults).toEqual({})
+      expect(renderer.defaults).toEqual({text:'model-4', speech:'model-7'})
       const settings = await current.listRuntimeCatalog()
       expect(settings.mediaModelConfigs).toHaveLength(8)
       for (const target of targets) expect(settings.mediaModelConfigs.find(model => model.id === target.id)?.runtimeReadiness)
         .toEqual({ state: 'unavailable', reasonCode: 'model_removed' })
-      expect(settings.defaults).toEqual({})
+      expect(settings.defaults).toEqual({defaultTextModelId:'model-4', defaultSpeechModelId:'model-7'})
       await expect(current.resolveRuntimeBinding(targets[0]!.id, 'text')).rejects.toMatchObject({ code: 'model_runtime_unavailable' })
       expect(await readFile(fixture.statePath, 'utf8')).toBe(original)
     }
@@ -138,7 +138,7 @@ describe('removed model Renderer catalog projection', () => {
     expect(fixture.getBinding).not.toHaveBeenCalled()
     await writeFile(join(fixture.directory, 'result.json'), JSON.stringify({ status: 'Passed', mediaKinds: ['text', 'image', 'video', 'audio'],
       targetIds: targets.map(model => model.id), peersVisible: ['model-4', 'model-5', 'model-6', 'model-7'], coldReopens: 2,
-      defaultsCleared: true, historyPreserved: true, projectionReadOnly: true, networkCalls: 0 }, null, 2))
+      removedDefaultsCleared: true, historyPreserved: true, projectionReadOnly: true, networkCalls: 0 }, null, 2))
   })
 
   it('shows an explicitly restored binding again without changing its saved identity or silently enabling it', async () => {

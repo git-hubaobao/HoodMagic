@@ -38,11 +38,11 @@ async function closeCalendar(){await auditBridge().input({type:'keyDown',keyCode
 runRendererAudit(async()=>{
  await nativeClick(button('开始日期，打开日历'));await wait(()=>document.querySelector('.date-field-calendar'),'calendar');await auditBridge().capture('shared-calendar');
  await nativeClick(button('2026-10-04'));check(current==='2026-10-04T23:45','Calendar changed local time');
- check(document.querySelector('.date-field-calendar'),'Choosing a date unexpectedly closed the persistent calendar');await closeCalendar();check(current==='2026-10-04T23:45','Escape reverted the chosen date');
+ check(!document.querySelector('.date-field-calendar')&&document.activeElement===button('开始日期，打开日历'),'Date should close and return focus');await nativeClick(button('开始日期，打开日历'));await closeCalendar();check(current==='2026-10-04T23:45','Escape reverted the chosen date');
  const time=host.querySelector('input[type=time]');await setValue(time,'00:15');check(current==='2026-10-04T00:15','Time did not update date-time');
  check(new Date(current).toISOString()===new Date(2026,9,4,0,15).toISOString(),'Local timezone conversion changed');await auditBridge().capture('cross-midnight-value');
  await nativeClick(button('开始日期，打开日历'));await nativeClick(button('清空'));check(current==='T00:15','Clearing calendar silently changed time');check(Number.isNaN(Date.parse(current)),'Incomplete date silently accepted');
- await closeCalendar();check(current==='T00:15','Escape changed the incomplete date-time draft');
+ await nativeClick(button('开始日期，打开日历'));await closeCalendar();check(current==='T00:15','Escape changed the incomplete date-time draft');
  await setValue(time,'');check(current==='','Clearing both did not clear filter');
  await setValue(time,'18:30');check(current==='T18:30','Time-first draft lost');
  const date=host.querySelector('#local-date');await setValue(date,'2026-10-05');date.focus();await auditBridge().input({type:'keyDown',keyCode:'Enter'});await auditBridge().input({type:'keyUp',keyCode:'Enter'});await paint();check(current==='2026-10-05T18:30','Date typing did not preserve time-first input');await auditBridge().capture('typed-date-time');

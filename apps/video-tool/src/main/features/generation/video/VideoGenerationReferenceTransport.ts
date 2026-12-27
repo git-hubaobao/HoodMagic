@@ -6,6 +6,15 @@ import type { CanonicalVideoGenerationReference, ResolvedVideoGenerationReferenc
 
 const MAX_TRANSPORT_URL_LENGTH = 16_384
 
+export function supportsInlineLocalImage(binding: {
+  providerDefinitionId?: string
+  adapterId: string
+  upstreamModel: string
+}): boolean {
+  return (binding.providerDefinitionId === 'third-party-compatible' && binding.adapterId === 'volcengine.seedance') ||
+    (binding.providerDefinitionId === 'bailian' && binding.adapterId === 'bailian.wan' && binding.upstreamModel === 'wan2.7-r2v')
+}
+
 /** Only used for Main-produced image transport on a declared inline-capable contract. */
 export const safeVideoInlineImageTransport = (value: unknown): string | undefined => {
   if (typeof value !== 'string' || value.length > 42_000_000) return undefined

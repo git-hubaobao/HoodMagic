@@ -290,7 +290,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 10px;
+  font-size: var(--type-meta);
 }
 .media-composer__asset--primary-empty .media-composer__asset-main {
   position: relative;
@@ -338,7 +338,7 @@
   min-height: 18px;
   height: 18px;
   padding: 0 3px;
-  font-size: 10px;
+  font-size: var(--type-meta);
 }
 .media-composer__asset-role .select-menu {
   min-width: 0;
@@ -409,7 +409,7 @@
   min-width: 0;
 }
 .media-composer .image-reference-tray__item-copy strong {
-  font-size: 10px;
+  font-size: var(--type-meta);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -530,7 +530,7 @@
   flex-direction: column;
   min-height: 50px;
   padding: 5px 2px;
-  font-size: 11px;
+  font-size: var(--type-meta);
 }
 .video-parameter-options--resolutions {
   display: grid;
@@ -559,17 +559,6 @@
   border-radius: 5px;
   background: var(--surface-1);
   color: var(--text-primary);
-}
-.video-parameter-picker__secondary input[type="checkbox"],
-.video-duration-controls input[type="checkbox"] {
-  appearance: auto;
-  width: 13px;
-  height: 13px;
-  min-width: 13px;
-  min-height: 13px;
-  flex: 0 0 13px;
-  margin: 0;
-  padding: 0;
 }
 .video-duration-controls__inputs {
   display: grid;
@@ -659,7 +648,7 @@ body .video-duration-controls input[type="number"] {
   height: 14px;
   margin: 0 calc(var(--duration-thumb-size) / 2) 6px;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--type-meta);
 }
 .video-duration-controls__ticks span {
   white-space: nowrap;

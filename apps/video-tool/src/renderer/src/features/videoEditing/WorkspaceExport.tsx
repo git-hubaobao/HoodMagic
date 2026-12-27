@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { SelectMenu } from '../../components/SelectMenu'
+import { ClassicExchangePanel, type ClassicReview } from './ClassicExchangePanel'
 import { formatTime, sequenceEnd } from './workspaceTimelineModel'
 import { DEFAULT_EDIT_SETTINGS } from '@hoodmagic/video-core'
 import type { EditProject, EditProjectExportJob, EditProjectExportRequest, EditProjectIpcApi } from '../../../../shared/ipc/editProjects'
 
-export function WorkspaceExport({ api, project, disabled, language }: { api: EditProjectIpcApi; project: EditProject; disabled: boolean; language: 'en' | 'zh' }) {
+export function WorkspaceExport({ api, project, disabled, language, onClassicChange }: {
+  onClassicChange: (review: ClassicReview) => Promise<void>
+  api: EditProjectIpcApi; project: EditProject; disabled: boolean; language: 'en' | 'zh' }) {
   const t = (en: string, zh: string) => language === 'zh' ? zh : en
   const [open, setOpen] = useState(false)
+  const [exchange, setExchange] = useState(false)
   const [subtitleMode, setSubtitleMode] = useState<NonNullable<EditProjectExportRequest['subtitleMode']>>('soft')
   const [job, setJob] = useState<EditProjectExportJob>()
   const [working, setWorking] = useState(false)
@@ -78,16 +83,21 @@ export function WorkspaceExport({ api, project, disabled, language }: { api: Edi
     finally { dispatching.current = false; setWorking(false) }
   }
   return <div className="ve-export">
-    <button className={hasPicture ? 've-primary' : undefined} type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{rendering ? t('Exporting…', '正在导出…') : t('Export MP4', '导出 MP4')}</button>
-    {open && <section className="ve-popover" aria-label={t('MP4 export', '导出 MP4')} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.stopPropagation(); event.currentTarget.parentElement?.querySelector('button')?.focus(); setOpen(false) } }}>
+    {api.exchangeClassicEdit && !rendering && <button type="button" aria-expanded={exchange} onClick={() => { setOpen(false); setExchange(!exchange) }}>{t('Exchange','交换格式')}</button>}
+    {exchange && !rendering && <section className="ve-popover" aria-label={t('Advanced exchange','高级交换')}>
+      <ClassicExchangePanel {...{ api, project, language, onClassicChange }} disabled={working || checking || disabled || !hasPicture} />
+      {!hasPicture && <small>{t('Add a picture clip before exporting.', '请先添加画面片段。')}</small>}
+    </section>}
+    <button className={hasPicture ? 've-primary' : undefined} type="button" aria-expanded={open} onClick={() => { setExchange(false); setOpen(value => !value) }}>{rendering ? t('Exporting…', '正在导出…') : t('Export MP4', '导出 MP4')}</button>
+    {open && <section className="ve-popover" aria-label={t('MP4 export', '导出 MP4')} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.stopPropagation(); event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('button[aria-expanded=true]')?.focus(); setOpen(false) } }}>
       <h3>{t('Export MP4', '导出 MP4')}</h3>
       {rendering && job ? <span>{job.fileName}</span> : <>
         <span>{project.name} · {settings.width} × {settings.height} · {(settings.frameRate.numerator / settings.frameRate.denominator).toFixed(3).replace(/\.?0+$/u, '')} fps · {formatTime(sequenceEnd(project.sequence))}</span>
-        <small>{t(`Revision to export: ${project.revision}`, `将导出修订 ${project.revision}`)}</small>
       </>}
-      {!rendering && <label>{t('Subtitles', '字幕')} <select value={subtitleMode} disabled={rendering || working} onChange={event => setSubtitleMode(event.target.value as typeof subtitleMode)}>
-        <option value="soft">{t('Selectable subtitles', '可开关软字幕')}</option><option value="burn">{t('Burn into video', '烧录到画面')}</option><option value="none">{t('No subtitles', '不导出字幕')}</option>
-      </select></label>}
+      {!rendering && <div className="ve-setting-row">{t('Subtitles', '字幕')}
+        <SelectMenu ariaLabel={t('Subtitles','字幕')} value={subtitleMode} disabled={working} onChange={value => setSubtitleMode(value as typeof subtitleMode)}
+          options={[{value:'soft',label:t('Selectable subtitles','可开关软字幕')},{value:'burn',label:t('Burn into video','烧录到画面')},{value:'none',label:t('No subtitles','不导出字幕')}]}/>
+      </div>}
       {!rendering && <small>{t('The save dialog chooses the destination. Later edits do not affect the export.', '在保存对话框选择位置。之后的剪辑不会改变本次导出。')}</small>}
       {rendering && job && <><progress aria-label={t('Export progress', '导出进度')} max={1} value={job.progress} /><span>{`${Math.round(job.progress * 100)}% · ${t('Revision', '修订')} ${job.revision}`}</span>
         {api.cancelEditProjectExport && <button type="button" disabled={working} onClick={() => { void cancel() }}>{t('Cancel export', '取消导出')}</button>}</>}

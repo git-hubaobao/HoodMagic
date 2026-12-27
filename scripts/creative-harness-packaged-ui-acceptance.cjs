@@ -34,7 +34,7 @@ async function createCreativeHarnessPackagedSession(electronLauncher, options = 
   delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
   const report = { status: 'Running', startedAt: new Date().toISOString(), profile, output,
     packageIdentity: { executable, executableSha256: hash(executable), asar, asarSha256: hash(asar) },
-    evidenceClass: 'Packaged Windows App, production Main/preload/SQLite, official native OpenCode and local model protocol fixture. No real supplier requests.',
+    evidenceClass: 'Packaged Windows App, production Main/preload/SQLite, native agent and local model protocol fixture. No real supplier requests.',
     inventory: [
       { claim: 'Parent workspace, separate sessions and native Canvas/Chat tasks', controls: 'Project create/tree/context/task buttons/session create', check: 'UI create/open/edit and Main identity assertions', capture: 'project-tree-and-children' },
       { claim: 'Two real workers with independent contexts and deliveries', controls: 'Creative request/send/work list/results', check: 'Real native runtime, overlap intervals, two durable project documents', capture: 'parallel-deliveries' },
@@ -114,7 +114,7 @@ async function runBasicCreativeHarnessAcceptance(s, options = {}) {
   await s.check('official-runtime-two-workers-real-deliveries', async () => {
     const requestsBefore = await s.modelRequestCount()
     await s.page.getByRole('textbox', { name: '创作需求', exact: true }).fill('请把产品文案和素材整理分给两个工作 Agent 并行完成，各自保存真实项目文档。')
-    await s.click(button('发送'), 'send to real OpenCode runtime')
+    await s.click(button('发送'), 'send to native agent')
     const state = await waitFor(async () => {
       const snapshot = await s.snapshot(), work = snapshot.work.filter(work => work.projectId === identity.projectId)
       if (work.some(work => ['failed', 'reconciliation_required'].includes(work.value.state))) throw new Error('Worker failed: ' + JSON.stringify(work))

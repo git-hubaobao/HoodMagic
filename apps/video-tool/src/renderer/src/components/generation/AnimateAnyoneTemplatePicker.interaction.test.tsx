@@ -4,7 +4,7 @@ import { runElectronRendererAudit } from '../../../../test-support/runElectronRe
 it.each([{language:'zh',theme:'dark',width:460,zoom:1 as const},{language:'en',theme:'light',width:760,zoom:1.25 as const}])(
   'keeps AnimateAnyone explicit and ignores late receipts ($language/$theme)', async ({language,theme,width,zoom}) => {
   const {result}=await runElectronRendererAudit<{explicit:boolean;lateIgnored:boolean;preserved:boolean;created:number}>({
-    label:'animate-template-picker-'+language+'-'+theme,width,height:900,zoom,graphics:'warp',timeoutMs:60000,
+    label:`animate-template-picker-${language}-${theme}`,width,height:900,zoom,graphics:'warp',timeoutMs:60000,
     module:`
 import '/src/renderer/src/styles/renderer.css';
 import {createElement as h,useState} from 'react';import {createRoot} from 'react-dom/client';
@@ -42,7 +42,7 @@ runRendererAudit(async()=>{
  check(created===2&&refreshes===0&&changes===0,'create must not query or generate or select');
  await click(button(zh?'刷新任务':'Refresh task'));await wait(()=>refreshes===1&&button(zh?'隐藏本地回执':'Hide local receipt'),'ready after explicit query');
  const selector=document.querySelector('button[aria-label="'+(zh?'动作模板':'Action template')+'"]');await click(selector);await wait(()=>document.querySelector('[role="listbox"]'),'template menu');
- await click([...document.querySelectorAll('[role="option"]')].find(x=>x.textContent.includes('New motion')));await click(selector);await wait(()=>!document.querySelector('[role="listbox"]'),'close menu');
+ await click([...document.querySelectorAll('[role="option"]')].find(x=>x.textContent.includes('New motion')));check(!document.querySelector('[role=listbox]')&&document.activeElement===selector&&selector.getAttribute('aria-expanded')==='false','Selection must close the list and return focus');
  check(currentValue==='22222222-2222-4222-8222-222222222222'&&changes===1,'only opaque selected receipt stored');
  await click(button(zh?'隐藏本地回执':'Hide local receipt'));check(forgets===0,'opening confirm must be idle');await click(button(zh?'取消':'Cancel'));check(forgets===0,'cancel');
  await auditBridge().capture('explicit-template-picker');

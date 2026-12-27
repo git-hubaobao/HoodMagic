@@ -42,7 +42,19 @@ function active(store = new RuntimeRecoveryContext(), returned = receipt()) {
   return { store, token }
 }
 
-describe('Main-returned tool facts after official runtime overflow', () => {
+describe('Main-returned tool facts after runtime overflow', () => {
+  it('can project identities under schema pressure without changing the original receipts', () => {
+    const { store, token } = active()
+    store.remember(token, invocation({ callId: 'call-b' }), receipt({ operationId: 'operation-b', effect: 'unknown' }))
+    const original = payload(store.project('session-a', chatBody(), 'chat_completions'))
+    const compressed = payload(store.project('session-a', chatBody(), 'chat_completions', true))
+    expect(compressed.entries[0]).toMatchObject({ operationId: 'operation-a', callId: 'call-a', summaryOnly: true, omittedFields: ['$.receipt'] })
+    expect(compressed.entries[0]?.receipt).toBeUndefined()
+    expect(compressed.entries[1]).toEqual(original.entries[1])
+    expect(compressed.entries[1]?.receipt?.operationId).toBe('operation-b')
+    expect(payload(store.project('session-a', chatBody(), 'chat_completions'))).toEqual(original)
+  })
+
   const canvasResult = (ids: string[]) => ({
     commandId: 'operation-a', graphRevision: 5, changedNodeIds: ids, changedEdgeIds: [],
     nodeIdentityAssignments: ids.map((id, index) => ({ draftNodeId: `temporary-${index}`, permanentNodeId: id })),

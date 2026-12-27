@@ -2,16 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { OpenCodeRuntimeAdapter } from './OpenCodeRuntimeAdapter'
+import { NativeAgentRuntime } from './NativeAgentRuntime'
 import { AGENT_CONTEXT_POLICY, AGENT_REQUEST_OUTPUT_TOKEN_BUDGET, assertAgentModelInputBudget } from './AgentModelPolicy'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256, isInternalRuntimeMessage, type AgentModelBinding, type RuntimeToolInvocation, type RuntimeToolReceipt } from './contracts'
+import { NATIVE_AGENT_VERSION, isInternalRuntimeMessage, type AgentModelBinding, type RuntimeToolInvocation, type RuntimeToolReceipt } from './contracts'
 import { RUNTIME_RECOVERY_CONTEXT_BEGIN, RUNTIME_RECOVERY_CONTEXT_END } from './RuntimeRecoveryContext'
 
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const proofRoot = path.resolve('../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native/runtime-recovery-compaction')
 const profileRoot = path.resolve('../../tmp/creative-runtime/recovery-compaction')
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
-const boundary = 'Pinned official Windows OpenCode EXE and SDK + production Main OpenCodeRuntimeAdapter/AgentModelGateway. Deterministic local model protocol and public read-only tool fixtures. No real domain operation, Electron UI, autonomous model, media supplier, paid call, upload or OAuth.'
+const boundary = 'Embedded agent + production Main NativeAgentRuntime/AgentModelGateway. Deterministic local model protocol and public read-only tool fixtures. No real domain operation, Electron UI, autonomous model, media supplier, paid call, upload or OAuth.'
 type Message = { role?: string; content?: unknown; tool_call_id?: string }
 type RecoveryEntry = { messageId: string; callId: string; toolName: string; operationId: string; summaryOnly: boolean; receipt?: RuntimeToolReceipt }
 type RecoveryPayload = { source: string; sessionId: string; inputId: string; entries: RecoveryEntry[]; omittedEntryCount: number }
@@ -48,7 +47,7 @@ function completion(body: Record<string, unknown>, text: string, calls: { id: st
   ].join(''), { headers: { 'content-type': 'text/event-stream' } })
 }
 
-describe.skipIf(!executable)('official overflow recovery of Main-returned receipt facts', () => {
+describe('embedded overflow recovery of Main-returned receipt facts', () => {
   it('supplies the exact current loader result after real overflow excludes its original tool history, without executing either read twice', async () => {
     await Promise.all([mkdir(profileRoot, { recursive: true }), mkdir(proofRoot, { recursive: true })])
     const profileDirectory = await mkdtemp(path.join(profileRoot, 'profile-'))
@@ -74,10 +73,10 @@ describe.skipIf(!executable)('official overflow recovery of Main-returned receip
     const summaryRequests: number[] = [], ordinaryRecoveryRequests: { requestIndex: number; roles: (string | undefined)[]; recovery: RecoveryPayload; originalToolRoles: number; loaderOriginalOutsideRecovery: boolean }[] = []
     let sessionId: string | undefined, currentContextBytes = 0, callsEmitted = false, currentTurnReadBytes = 0
     let loaderReceipt: RuntimeToolReceipt | undefined, loaderInvocation: RuntimeToolInvocation | undefined
-    let observation: AdmissionObservation | undefined, finalMessages: Awaited<ReturnType<OpenCodeRuntimeAdapter['messages']>> = []
-    let actualExeSha256: string | undefined, sdkVersion: string | undefined, status: 'Passed' | 'Failed' = 'Failed', failure: { message: string; stack?: string } | undefined
-    const runtime = new OpenCodeRuntimeAdapter({
-      executablePath: executable!, profileDirectory, binding,
+    let observation: AdmissionObservation | undefined, finalMessages: Awaited<ReturnType<NativeAgentRuntime['messages']>> = []
+    let status: 'Passed' | 'Failed' = 'Failed', failure: { message: string; stack?: string } | undefined
+    const runtime = new NativeAgentRuntime({
+      profileDirectory, binding,
       tools: { definitions, execute: async invocation => {
         if (!['native_large_read', 'native_load_modules'].includes(invocation.toolName)) throw new Error('The local model requested an unplanned fixture tool.')
         if (invocations.some(entry => entry.invocation.callId === invocation.callId)) throw new Error('A fixture tool was replayed; the original identity must be reconciled.')
@@ -139,12 +138,8 @@ describe.skipIf(!executable)('official overflow recovery of Main-returned receip
     })
     const bounded = <T>(operation: Promise<T>) => Promise.race([operation, deadline])
     try {
-      actualExeSha256 = sha256(await readFile(executable!))
-      sdkVersion = (JSON.parse(await readFile(path.resolve('node_modules/@opencode-ai/sdk/package.json'), 'utf8')) as { version: string }).version
-      expect(actualExeSha256).toBe(OPENCODE_WINDOWS_EXE_SHA256)
-      expect(sdkVersion).toBe(OPENCODE_VERSION)
       await bounded(runtime.start())
-      expect(await bounded(runtime.health())).toEqual({ healthy: true, version: OPENCODE_VERSION })
+      expect(await bounded(runtime.health())).toEqual({ healthy: true, version: NATIVE_AGENT_VERSION })
       sessionId = await bounded(runtime.createSession({ title: 'Original tool receipt excluded by real overflow' }))
       await bounded(runtime.send(sessionId, 'RECOVERY_OLD_GENUINE_USER: finish this earlier independent turn. Do not call tools.', oldInputId))
       finalMessages = await bounded(runtime.send(sessionId, 'RECOVERY_CURRENT_GENUINE_USER: call native_large_read and native_load_modules once each, then continue only from the actual received public result identities. Never replay either operation.', currentInputId))
@@ -187,12 +182,9 @@ describe.skipIf(!executable)('official overflow recovery of Main-returned receip
       const originalFailure = failure
       let closeFailure: unknown
       await runtime.close().catch(error => { closeFailure = error; failure ??= { message: `Isolated runtime close: ${String(error)}` }; status = 'Failed' })
-      const sourceFiles = ['RuntimeRecoveryContext.ts', 'OpenCodeRuntimeAdapter.ts', 'AgentModelGateway.ts', 'RuntimeRecoveryCompaction.native.test.ts']
+      const sourceFiles = ['RuntimeRecoveryContext.ts', 'NativeAgentRuntime.ts', 'AgentModelGateway.ts', 'RuntimeRecoveryCompaction.native.test.ts']
       const sources = await Promise.all(sourceFiles.map(async file => ({ file: `apps/video-tool/src/main/creative/runtime/${file}`, sha256: sha256(await readFile(path.resolve('src/main/creative/runtime', file))) })))
-      const logPath = path.join(profileDirectory, 'data/opencode/log/opencode.log')
-      const log = await readFile(logPath, 'utf8').catch(error => `Log unavailable: ${String(error)}`)
-      await writeFile(path.join(evidenceDirectory, 'runtime-relevant.log'), log.split(/\r?\n/u).filter(line => /compaction|context_budget_exceeded|stream error/u.test(line)).join('\n'))
-      await writeFile(path.join(evidenceDirectory, 'proof.json'), JSON.stringify({ status, boundary, evidenceDirectory, profileDirectory, sessionId, oldInputId, currentInputId, runtimeVersion: OPENCODE_VERSION, sdkVersion, actualExeSha256, expectedExeSha256: OPENCODE_WINDOWS_EXE_SHA256, sources, contextPolicy: AGENT_CONTEXT_POLICY, outputBudget: binding.maxOutputTokens, currentContextBytesBeforeToolResults: currentContextBytes, largeReadTextBytes: currentTurnReadBytes, actualLocalAdmissionObservation: observation, wire, summaryRequests, ordinaryRecoveryRequests, toolInvocations: invocations, compactionParts: finalMessages.flatMap(message => message.parts).filter(part => !!part && typeof part === 'object' && (part as { type?: string }).type === 'compaction'), finalMessages, summaryFixture: { text: summaryText, keepsCurrentOriginalToolReceipt: false, suppliedUsage: { prompt_tokens: 120, completion_tokens: 40, total_tokens: 160 } }, runtimeDiagnostics, failure, verification: { officialRuntimeAdapterGateway: status, domainService: 'Unrun', packagedApp: 'Unrun', autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun' } }, null, 2))
+      await writeFile(path.join(evidenceDirectory, 'proof.json'), JSON.stringify({ status, boundary, evidenceDirectory, profileDirectory, sessionId, oldInputId, currentInputId, runtimeVersion: NATIVE_AGENT_VERSION, sources, contextPolicy: AGENT_CONTEXT_POLICY, outputBudget: binding.maxOutputTokens, currentContextBytesBeforeToolResults: currentContextBytes, largeReadTextBytes: currentTurnReadBytes, actualLocalAdmissionObservation: observation, wire, summaryRequests, ordinaryRecoveryRequests, toolInvocations: invocations, compactionParts: finalMessages.flatMap(message => message.parts).filter(part => !!part && typeof part === 'object' && (part as { type?: string }).type === 'compaction'), finalMessages, summaryFixture: { text: summaryText, keepsCurrentOriginalToolReceipt: false, suppliedUsage: { prompt_tokens: 120, completion_tokens: 40, total_tokens: 160 } }, runtimeDiagnostics, failure, verification: { officialRuntimeAdapterGateway: status, domainService: 'Unrun', packagedApp: 'Unrun', autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun' } }, null, 2))
       if (closeFailure && !originalFailure) throw closeFailure
     }
   }, 150_000)

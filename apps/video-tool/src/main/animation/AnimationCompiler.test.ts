@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { compileAnimation } from './AnimationCompiler'
 
 describe('isolated animation TypeScript compiler', () => {
+  it('transpiles isolated Remotion components, resolves only bundled imports and requires an entry point',async()=>{
+    const scene='function Scene(){const frame:number=useCurrentFrame();return <AbsoluteFill>{frame}</AbsoluteFill>}'
+    const compile=(text:string)=>compileAnimation('// @remotion\n'+text)
+    expect((await compile(scene)).javascript).toContain('React.createElement')
+    for(const text of [
+      'import React, {useMemo as memo} from "react"; import {AbsoluteFill,useCurrentFrame as frame} from "remotion"; export const Card: React.FC = () => <AbsoluteFill>{frame()}</AbsoluteFill>',
+      'export default '+scene.replace('Scene','Duck'),
+      'const Scene = () => <div/>; export default Scene',
+    ]){
+      const result=await compile(text)
+      expect(result.ok).toBe(true)
+      expect(result.javascript).not.toMatch(/require\(|^import |^export /m)
+      expect(result.javascript).toContain('React.createElement')
+    }
+    for(const text of [scene+scene,'import {unknown} from "remotion";'+scene,'import "./local";'+scene,'import fs from "node:fs";'+scene,'export * from "react";'+scene,scene.replace('Scene','render'),'function Scene(){return import("fs")}']){
+      expect(await compile(text)).toMatchObject({ok:false,javascript:''})
+    }
+  },12000)
   it('compiles TypeScript without executing top-level project code in Main or the compiler worker', async () => {
     const result = await compileAnimation('throw new Error("never execute here"); function render(context: AnimationContext): void { const frame: number = context.frame; }')
     expect(result.ok).toBe(true); expect(result.compiler).toBe('TypeScript 5.8.3')

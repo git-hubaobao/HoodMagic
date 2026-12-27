@@ -1,5 +1,3 @@
-import { cp, mkdir } from 'node:fs/promises'
-import { basename, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runElectronRendererAudit } from '../../../../test-support/runElectronRendererAudit'
 
@@ -24,6 +22,14 @@ const fixtureJob=(id,state,title)=>({id,sceneId:scene.id,sceneRevision:scene.rev
 const jobs=[fixtureJob('completed-normal','completed','Compact scene'),fixtureJob('failed-long','failed',longTitle),fixtureJob('completed-long','completed',longTitle)];
 const exportRequests=[],keyframeRequests=[],dialogLayouts=[],menuOrders=[];
 const known={
+ projectFileWindow:false,
+ async listCanvasPlugins(){return {plugins:[],statuses:[]}},
+ async creative(request){
+   const doc={pluginId:'director',id:scene.id,title:scene.content.title,revision:scene.revision,attachable:true}
+   if(request.action==='list')return {result:{available:['director'],documents:[doc],boards:[]}}
+   if(request.action==='read')return {result:doc}
+   throw new Error('Unhandled action '+request.action)
+ },
  async getSettings(){return settings},async getSessionState(){return session},async listProviderRuntimeCatalog(){return {schemaVersion:1,models:[],retiredModels:[],defaults:{}}},
  async listAssets(){return {items:[],rejectedItems:[],pageNumber:1,pageSize:60,totalCount:0}},async listAssetGroups(){return {groups:[]}},
  async getWorkbenchLibraryStatus(){return {connections:[],interruptedBatchCount:0,publicationWarnings:0,searchScope:'known-library'}},
@@ -64,13 +70,13 @@ const inspectDialog=async(language,kind,standard,name)=>{
  dialogLayouts.push({name,language,kind,width:bounds.width,height:bounds.height,ordinaryCardHeight:cards[0].getBoundingClientRect().height,scrollable:body.scrollHeight>body.clientHeight,wrappedTitleLines:wrapLines(long)});
  await auditBridge().capture('director-'+name+'-'+kind);await closeDialog(language,selector);await wait(()=>document.activeElement===trigger,'dialog focus returns to More trigger');
 };
-const assertBorderless=()=>{for(const element of document.querySelectorAll('.director-editor [class],.director-dialog [class]')){if(!element.getClientRects().length)continue;const cs=getComputedStyle(element);check(['Top','Right','Bottom','Left'].every(side=>parseFloat(cs['border'+side+'Width'])===0),'Director visible border: '+element.className);check(parseFloat(cs.outlineWidth)===0||cs.outlineStyle==='none','Director visible outline: '+element.className);check(!cs.boxShadow.includes('inset'),'Director inset shadow: '+element.className)}};
-const measure=(name,standard=false)=>{assertBorderless();const viewport=visible('.director-viewport').getBoundingClientRect(),timeline=visible('.director-timeline').getBoundingClientRect(),header=visible('.director-editor-header').getBoundingClientRect();check(document.querySelector('.app-shell .sidebar')&&document.querySelector('.app-shell .app-workspace > .workspace-content'),'Missing full AppShell');check(document.body.scrollWidth<=innerWidth+1,'Director widened AppShell');if(standard){check(viewport.height>=300,'Standard viewport below 400: '+viewport.height);check(timeline.height>=112&&timeline.height<=260,'Timeline budget: '+timeline.height);check(header.height<=50,'Scene toolbar is not one compact row: '+header.height)}check(Math.abs(engine.editorCamera.aspect-viewport.width/viewport.height)<.015,'Resize did not update editor projection');geometries.push({name,innerWidth,innerHeight,viewportHeight:viewport.height,viewportWidth:viewport.width,timelineHeight:timeline.height,headerHeight:header.height})};
+const assertViewportFocus=()=>{const viewport=visible('.director-viewport');check(viewport&&viewport.clientWidth>0&&viewport.clientHeight>0,'Viewport is unavailable');const focused=document.activeElement;if(focused?.matches('.director-editor button:focus-visible'))check(parseFloat(getComputedStyle(focused).outlineWidth)>=1||getComputedStyle(focused).boxShadow!=='none','No visible keyboard focus')};
+const measure=(name,standard=false)=>{assertViewportFocus();const viewport=visible('.director-viewport').getBoundingClientRect(),timeline=visible('.director-timeline').getBoundingClientRect(),header=visible('.director-editor-header').getBoundingClientRect();check(document.querySelector('.app-shell .sidebar')&&document.querySelector('.app-shell .app-workspace > .workspace-content'),'Missing full AppShell');check(document.body.scrollWidth<=innerWidth+1,'Director widened AppShell');if(standard){check(viewport.height>=300,'Standard viewport below 400: '+viewport.height);check(timeline.height>=112&&timeline.height<=260,'Timeline budget: '+timeline.height);check(header.height<=50,'Scene toolbar is not one compact row: '+header.height)}check(Math.abs(engine.editorCamera.aspect-viewport.width/viewport.height)<.015,'Resize did not update editor projection');geometries.push({name,innerWidth,innerHeight,viewportHeight:viewport.height,viewportWidth:viewport.width,timelineHeight:timeline.height,headerHeight:header.height})};
 runRendererAudit(async()=>{
  await wait(()=>document.visibilityState==='visible','owned Director audit page activation');
  for(const language of ['zh','en']){
   checkpoint(language+' mount');settings={...settings,interfaceLanguage:language};flushSync(()=>root.render(h(App)));await wait(()=>visible('.app-shell .app-workspace > .workspace-content')&&!visible('.loading-pane'),'full app initialized');checkpoint(language+' workspace ready');await paint();checkpoint(language+' initial paint');await Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));checkpoint(language+' finite animations finished');
-  await click(button(language==='zh'?'导演台':'Director',visible('.sidebar')));checkpoint(language+' Director navigation');await wait(()=>visible('.director-scene-open'),'scene catalog');await click(visible('.director-scene-open'));await ready();checkpoint(language+' scene WebGL ready');
+  await click(button(language==='zh'?'工具箱':'Toolbox',visible('.sidebar')));await click(await wait(()=>visible('[data-return="dir:director"]'),'Director directory'));checkpoint(language+' Director navigation');await wait(()=>visible('.director-scene-open'),'scene catalog');await click(visible('.director-scene-open'));await ready();checkpoint(language+' scene WebGL ready');
   for(const [width,height] of [[1264,781],[1329,781],[1600,900]]){await auditBridge().viewport({width,height,zoom:1});zoomFactor=1;await paint();await paint();measure(language+'-'+width,true);await auditBridge().capture('director-fullapp-'+language+'-'+width)}
   await click(button(language==='zh'?'放大拍摄预览':'Enlarge camera preview'));check(visible('.director-viewport').dataset.view==='camera','Preview did not enlarge actual shooting view');await click(button(language==='zh'?'观察场景':'Observe scene'));check(visible('.director-composition-frame')&&engine.state.preview===true,'Fixed inset preview did not return');
   await click(button(scene.content.objects[2].name,visible('.director-object-list')));const checkbox=visible('.director-checkbox input');const box=checkbox.getBoundingClientRect();check(box.width<=18&&box.height<=18,'Locked checkbox still text sized');await click(checkbox);await workspaceLeaveBarrier.prepare('navigation');check(scene.content.objects[2].locked,'Actual lock checkbox did not persist');await click(checkbox);await workspaceLeaveBarrier.prepare('navigation');
@@ -102,22 +108,22 @@ runRendererAudit(async()=>{
    const trigger=visible(selector+' > button'),panel=await menu(trigger),actual=[...panel.querySelectorAll('[role=menuitem]')].map(item=>item.textContent.trim());check(JSON.stringify(actual)===JSON.stringify(expected),'Topbar menu labels or order changed: '+JSON.stringify(actual));menuOrders.push({language,selector,actual});await auditBridge().capture('director-'+language+(selector.includes('export')?'-export-menu':'-more-menu'));
    await auditBridge().input({type:'keyDown',keyCode:'Escape'});await auditBridge().input({type:'keyUp',keyCode:'Escape'});await paint();check(trigger.getAttribute('aria-expanded')==='false'&&document.activeElement===trigger,'Menu Escape did not restore its trigger');
   }
-  await click(button(language==='zh'?'保存':'Save',visible('.director-header-tools')));await workspaceLeaveBarrier.prepare('navigation');check(!document.querySelector('.notification-card'),'Saving produced an unwanted success notice');await click(button(language==='zh'?'返回场景列表':'Back to scenes'));await wait(()=>visible('.director-scene-open'),'saved scene catalog');await click(visible('.director-scene-open'));await ready();check(engine.state.content.title===scene.content.title,'Save/reopen changed scene');
+  await click(button(language==='zh'?'保存':'Save',visible('.director-header-tools')));await workspaceLeaveBarrier.prepare('navigation');check(!document.querySelector('.notification-card'),'Saving produced an unwanted success notice');await click(visible('.director-editor-header .director-back'));await wait(()=>visible('.director-scene-open'),'saved scene catalog');await click(visible('.director-scene-open'));await ready();check(engine.state.content.title===scene.content.title,'Save/reopen changed scene');
   await setValue(visible('input[aria-label="'+(language==='zh'?'时间轴帧':'Timeline frame')+'"]'),'37');await wait(()=>engine.state.frame===37,'selected export frame');
   for(const [index,label] of labels(language).entries()){
    const trigger=visible('.director-export-menu > button'),before=exportRequests.length,keyBefore=keyframeRequests.length,view=engine.captureView();
-   await command(trigger,label);
+   await command(trigger,label);check(exportRequests.length===before && keyframeRequests.length===keyBefore,'Export before confirmation');await click(button(language==='zh'?'确认导出':'Confirm export',visible('.director-export-confirm')));
    if(index===2){
     await wait(()=>keyframeRequests.length===keyBefore+1,'all keyframe export request');const request=keyframeRequests.at(-1);check(request.kind==='image'&&!('trajectory' in request)&&!('imageFrame' in request),'All-keyframes request changed protocol');
-    await wait(()=>visible('.notification-card[role=status]')?.textContent.includes(language==='zh'?'关键帧 PNG 已导出':'Keyframe PNGs exported'),'visible keyframe ZIP success receipt');
-    check(visible('.notification-card').closest('.notification-host').dataset.notificationSource==='workspace','ZIP receipt lost captured scene owner');await auditBridge().capture('director-'+language+'-keyframes-receipt');
+    await wait(()=>visible('.director-zip-result[role=status]')?.textContent.includes(language==='zh'?'关键帧 PNG 已导出':'Keyframe PNGs exported'),'visible keyframe ZIP success receipt');
+    check(visible('.director-zip-result').closest('.director-editor').dataset.sceneId===scene.id,'ZIP receipt lost captured scene owner');await auditBridge().capture('director-'+language+'-keyframes-receipt');
    }else{
     await wait(()=>visible('.director-jobs-dialog')&&exportRequests.length===before+1,'captured export request');check(!visible('.notification-host'),'Scene notification entered unrelated jobs modal');const request=exportRequests.at(-1);
     check(request.kind===(index===0?'video':'image'),'Export kind changed');check(index===0?!('imageFrame' in request):request.imageFrame===37,'Export lost selected frame');check(index<3?!('trajectory' in request):request.trajectory?.kind===['side','top','editor'][index-3],'Trajectory request mapping changed');
     if(index===5)check(JSON.stringify(request.trajectory)===JSON.stringify({kind:'editor',position:view.position,target:view.target}),'Current-view trajectory lost observed camera pose');
-    await closeDialog(language,'.director-jobs-dialog');await wait(()=>visible('.notification-card')?.textContent.includes(language==='zh'?'导出任务已接受':'Export accepted'),'visible export acceptance receipt');
+    await wait(()=>visible('.director-job-card[data-export-id="export-fixture-'+exportCalls+'"]'),'accepted job with matching identity');await closeDialog(language,'.director-jobs-dialog');
    }
-   await click(button(language==='zh'?'关闭通知':'Dismiss notification',visible('.notification-card')));check(!visible('.notification-card'),'Export receipt did not dismiss');
+   if(visible('.director-zip-result'))await click(visible('.director-zip-result button'));if(visible('.notification-card'))await click(button(language==='zh'?'关闭通知':'Dismiss notification',visible('.notification-card')));check(!visible('.notification-card'),'Export receipt did not dismiss');
   }
   flushSync(()=>root.render(null));await paint();await paint();
  }
@@ -129,17 +135,14 @@ runRendererAudit(async()=>{
 `
 describe('compact director inside the complete AppShell', () => {
   it('meets standard viewport budgets and retains reachable controls under narrow windows and scale', async () => {
-    const { result, directory } = await runElectronRendererAudit<{
+    const { result } = await runElectronRendererAudit<{
       exportRequests: Record<string, unknown>[]
       keyframeRequests: Record<string, unknown>[]
     }>({
       // Native WARP audits may start inactive/hidden on the desktop. Page
       // activation is test-owned; geometry, real RAF and input assertions stay.
-      label: 'director-compact-fullapp', module, width: 1264, height: 781, graphics: 'warp', focusIsolation: true, evidenceDirectory: 'borderless', timeoutMs: 240_000,
+      label: 'director-compact-fullapp', module, width: 1264, height: 781, graphics: 'warp', focusIsolation: true, evidenceDirectory: 'ux-20261216/C', timeoutMs: 240_000,
     })
-    const evidence = resolve('../../output/settings-director-polish-2026-10-16')
-    await mkdir(evidence, { recursive: true })
-    await cp(resolve('../..', directory), resolve(evidence, basename(directory)), { recursive: true })
     expect(result).toMatchObject({ fullApp: true, realMouse: true, previewExpanded: true, lockPersisted: true, saveReopen: true, exportCalls: 10, providerCalls: 0 })
     expect(result.exportRequests).toHaveLength(10)
     expect(result.keyframeRequests).toHaveLength(2)

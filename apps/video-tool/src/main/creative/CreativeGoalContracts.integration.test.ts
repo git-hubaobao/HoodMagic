@@ -69,7 +69,7 @@ class FixtureReader implements GoalNativeReader {
 const existing = (id: string, ref: GoalNativeRef): GoalSlot => ({ id, kind: ref.kind, source: 'existing', ref })
 const native = (slots: readonly GoalSlot[], requirements: readonly GoalRequirement[]): GoalProposal => ({ purpose: 'goal_proposal', intent: 'native', slots, requirements })
 const discussion: GoalProposal = { purpose: 'goal_proposal', intent: 'discussion', slots: [], requirements: [] }
-async function setup(text = '请制作准确内容并采用到指定目标。') {
+async function setup(text = '请制作准确内容并采用到指定目标。', toolTarget?: GoalNativeRef) {
   const parent = resolve('../../tmp/native-goal-contracts/profiles'); await mkdir(parent, { recursive: true })
   const directory = await mkdtemp(join(parent, 'profile-')), database = join(directory, 'generation.sqlite'), repository = new SqliteGenerationRepository(database); repositories.push(repository)
   const data = new VideoToolDataStore(join(directory, 'data.json')), projects = new CreativeProjectService(repository, data)
@@ -78,7 +78,7 @@ async function setup(text = '请制作准确内容并采用到指定目标。') 
   // Exactly the admitted Main input and original user message; NEVER seed an
   // approved/confirmed goal or answeredBy marker in a fixture.
   await projects.commit('admit-original-user-turn', { text }, [
-    { kind: 'operation', id: rootTurnId, projectId: created.projectId, expectedRevision: 0, value: { phase: 'running', sessionId: created.sessionId, text, inputId: 'native-input-one', frozenInput: { settings: { modelId: 'fixture-model' }, nativeGoalTurnId: rootTurnId, nativeGoalText: text, nativeGoalMessageId: 'user-message-one' }, toolOperationIds: [] } },
+    { kind: 'operation', id: rootTurnId, projectId: created.projectId, expectedRevision: 0, value: { phase: 'running', sessionId: created.sessionId, text, inputId: 'native-input-one', frozenInput: { ...(toolTarget ? { toolTarget } : {}), settings: { modelId: 'fixture-model' }, nativeGoalTurnId: rootTurnId, nativeGoalText: text, nativeGoalMessageId: 'user-message-one' }, toolOperationIds: [] } },
     { kind: 'session', id: session.id, projectId: created.projectId, expectedRevision: session.revision, value: { ...session.value, messages: [{ id: 'user-message-one', role: 'user', turnId: rootTurnId, text, createdAt: new Date().toISOString() }] } },
   ], null)
   const reader = new FixtureReader(), service = new CreativeGoalContracts(projects, reader), scope = { ...created, operationId: 'propose-goal' }
@@ -121,6 +121,30 @@ function canvasFixture(f: Awaited<ReturnType<typeof setup>>) {
 }
 
 describe('Main-owned complete goal contracts (deterministic reader + real SQLite)', () => {
+  it('checks a new Type layer against the frozen image without requiring a document CREATE', async () => {
+    const ref = { kind: 'photocraft' as const, id: 'open-image', revision: 1 }
+    const f = await setup('在当前图片增加深蓝色可编辑文字，保留背景。', ref)
+    const title = { id: 3, kind: 'Type', name: '雨夜站台', text: '雨夜站台', size: 64, visible: true, opacity: 1, color: '#14285a' }
+    const background = { id: 2, kind: 'Pixel', name: 'Background', visible: true, opacity: 1 }
+    const saved = { ...ref, revision: 2 }
+    const value = { ...saved, title: '站台', width: 480, height: 320, layers: [title, background] }
+    f.reader.add(ref, { kind: 'photocraft', ref: saved, token: 'saved', action: 'text', value })
+    const proposal = native([{ id: 'doc', kind: 'photocraft', source: 'created' }], [
+      { id: 'type', kind: 'photocraft_structure', targetSlot: 'doc', width: 480, height: 320, lastEdit: 'text',
+        layers: [{ kind: 'Type', text: title.text, size: 64, color: '#14285A' }, { id: 2 }] },
+    ])
+    for (const other of [{ ...ref, id: 'foreign' }, saved]) {
+      await expect(f.service.propose(f.scope, f.rootTurnId, native([existing('doc', other)], proposal.requirements)))
+        .rejects.toMatchObject({ code: 'creative_goal_existing_identity_changed' })
+    }
+    const { c } = await confirm(f, proposal)
+    expect(c.proposal.slots).toEqual([existing('doc', ref)])
+    expect(c.bindings.doc).toEqual({ ref })
+    expect((await f.service.evaluateRoot(f.created.projectId, f.rootTurnId, true)).complete).toBe(true)
+    title.color = '#000000'
+    expect((await f.service.evaluateRoot(f.created.projectId, f.rootTurnId, true)).complete).toBe(false)
+  })
+
   it('keeps no-tool missed work unresolved, while explicit confirmed discussion creates no native object', async () => {
     const f = await setup('先讨论图生图的创作方向。')
     expect(await f.service.evaluateRoot(f.created.projectId, f.rootTurnId, true)).toMatchObject({ goal: 'unresolved', status: 'Blocked', complete: false })

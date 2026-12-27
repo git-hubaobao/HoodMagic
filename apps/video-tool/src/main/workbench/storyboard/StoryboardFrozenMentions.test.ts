@@ -13,7 +13,7 @@ function fixture(dialect: PromptMaterialMentionDialect = 'seedance_at_material')
       globalContext: '', createdAt: 'now', updatedAt: 'now' },
     rows: [{ rowId: 'row', bookId: 'book', orderKey: 0, shotNumber: '1', title: 'Shot', revision: 1 }],
     columns: [
-      { columnId: 'text', bookId: 'book', title: 'Prompt', kind: 'text', binding: { kind: 'prompt', role: 'visual', semanticOrder: 0 }, revision: 1, options: [], generationDefaults: draft },
+      { columnId: 'text', bookId: 'book', title: 'Prompt', kind: 'text', binding: { kind: 'prompt', role: 'storyboard_video', semanticOrder: 0 }, revision: 1, options: [], generationDefaults: draft },
       ...['one', 'two'].map((id, i) => ({ columnId: id, bookId: 'book', title: 'Image ' + id, kind: 'image' as const, binding: { kind: 'reference' as const, role: 'reference_image' as const, semanticOrder: 10 + i }, revision: 1, options: [], generationDefaults: draft })),
     ],
     cells: [

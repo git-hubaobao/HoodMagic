@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream, type Stats } from 'node:fs'
-import { lstat, mkdir, open, realpath, rename, rm, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, open, realpath, rename, rm, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import * as yazl from 'yazl'
+import { retryAtomicJsonRename } from '../../persistence/atomicJson'
 import { WorkbenchInputError } from '../../../shared/workbench/libraryValidation'
 import { pathInside, ProjectContainerPathIndex, projectContainerLimits, requireArchiveSize, type ProjectContainerOptions } from './ProjectContainerPaths'
 
@@ -15,6 +16,9 @@ export type ProjectWriteEntry = Readonly<{
 export type ProjectContainerWriteRequest = Readonly<{
   destination: string; format: 'folder' | 'zip'; entries: readonly ProjectWriteEntry[]
   protectedDataDirectory: string; forceZip64?: boolean
+  /** Main checkpoint guard, after fsync but before replacing the last good file. */
+  beforePublish?(staging: string): Promise<void>
+  createOnly?: boolean
 }> & ProjectContainerOptions
 const signature = (info: Stats | undefined): string => info ? `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}` : 'absent'
 const absent = (error: unknown): boolean => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
@@ -29,6 +33,7 @@ export async function writeProjectContainer(request: ProjectContainerWriteReques
   const protectedRoot = await realpath(request.protectedDataDirectory).catch((error) => { if (absent(error)) return resolve(request.protectedDataDirectory); throw error })
   if (pathInside(protectedRoot, destination)) throw new WorkbenchInputError('unsafe_export_target', 'Save project exports outside the application data directory.')
   const previous = await optionalStat(destination)
+  if (request.createOnly && (previous || request.format !== 'zip')) throw new WorkbenchInputError('project_destination_exists', 'Choose a new project file.')
   if (previous && (request.format === 'folder' || !previous.isFile() || previous.isSymbolicLink())) throw new WorkbenchInputError('project_destination_exists', 'Choose a new project folder or a regular archive file.')
   const index = new ProjectContainerPathIndex(limits)
   let totalBytes = 0
@@ -115,8 +120,15 @@ export async function writeProjectContainer(request: ProjectContainerWriteReques
     }
     signal?.throwIfAborted()
     if (completed !== entries.length || copied !== totalBytes) throw new WorkbenchInputError('project_export_incomplete', 'Not all accepted project files were exported.')
-    if (signature(previous) !== signature(await optionalStat(destination))) throw new WorkbenchInputError('export_target_changed', 'The destination changed during export and was not replaced.')
-    await rename(staging, destination); owned = false
+    await request.beforePublish?.(staging)
+    // A scanner may hold a newly flushed directory on Windows. Re-check the
+    // destination on *every* retry: a competing writer may have won meanwhile.
+    await retryAtomicJsonRename(staging, destination, { renameOperation: async (part, target) => {
+      signal?.throwIfAborted()
+      if (signature(previous) !== signature(await optionalStat(target))) throw new WorkbenchInputError('export_target_changed', 'The destination changed during export and was not replaced.')
+      if (request.createOnly) await link(part, target)
+      else { await rename(part, target); owned = false }
+    } })
     return { entries: completed, bytes: copied }
   } finally {
     for (const stream of activeStreams) stream.destroy()

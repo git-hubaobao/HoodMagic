@@ -122,6 +122,7 @@ it.each(['original-canvas', 'legacy-original-owner'])('recovers a pre-migration 
     modelConfigId: 'model',
     providerProfileId: 'profile',
     providerConnectionId: 'fixture-account',
+    providerDefinitionId: 'volcengine',
     adapterId: 'volcengine.seedance',
     contractVersion: 1,
     mediaKind: 'video',
@@ -252,7 +253,7 @@ it.each(['original-canvas', 'legacy-original-owner'])('recovers a pre-migration 
       modelId: model,
       modelConfigId: 'model',
       outputMediaKind: 'video',
-      acceptedInputMediaKinds: ['video', 'image'],
+      acceptedInputMediaKinds: ['video', 'image'], videoOperations: { reference: 'ready', edit: 'ready' },
       annotationEditing: true,
     }),
   })

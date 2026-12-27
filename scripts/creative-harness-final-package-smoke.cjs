@@ -39,20 +39,20 @@ async function runCreativeHarnessFinalPackageSmoke({ s, packageReport, case4Repo
       const identity = await s.app.evaluate(({ app, BrowserWindow }) => ({
         packaged: app.isPackaged, executable: process.execPath, asar: app.getAppPath(), profile: app.getPath('userData'),
         mainWindows: BrowserWindow.getAllWindows().filter(window => window.webContents.getURL().includes('/renderer/index.html')).length,
-        runtimeOverridePresent: Boolean(process.env.HOODMAGIC_OPENCODE_EXE),
       }))
       assert(identity.packaged); assert.equal(identity.mainWindows, 1)
       assert.equal(path.resolve(identity.executable).toLowerCase(), path.join(root, 'apps/video-tool/release/win-unpacked/HoodMagic.exe').toLowerCase())
       assert.equal(path.resolve(identity.profile).toLowerCase(), path.resolve(s.profile).toLowerCase())
       assert(path.resolve(identity.profile).startsWith(path.join(root, 'tmp') + path.sep))
       assert.equal(hash(identity.executable), expectedPackage.executableSha256); assert.equal(hash(identity.asar), expectedPackage.asarSha256)
-      assert.equal(identity.runtimeOverridePresent, false, 'Use the existing private installation in the final original profile.')
+      const built = require('./lib/native-engines.cjs').verifyNativeBuild(root, { resources:path.dirname(identity.asar) })
       const installation = (await read({ type: 'runtimeCheck' })).result
-      assert.equal(installation.installed, true); assert.equal(installation.version, '1.19.5')
-      assert.equal(installation.sha256, 'd7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa')
-      assert(path.resolve(installation.executablePath).startsWith(path.resolve(s.profile) + path.sep))
+      assert.equal(installation.state,'ready')
+      assert.equal(installation.source,'bundled')
+      assert.equal(installation.version,built.version)
+      assert.equal(installation.executablePath,undefined)
       requestsBefore = await s.modelRequestCount(); postsBefore = lostPosts(media); assert.equal(postsBefore.length, 1)
-      report.packageIdentity = { ...identity, executableSha256: hash(identity.executable), asarSha256: hash(identity.asar), privateInstallation: installation }
+      report.packageIdentity = { ...identity, executableSha256: hash(identity.executable), asarSha256: hash(identity.asar), embeddedAgent: installation }
       return report.packageIdentity
     })
     await step('original-parent-sessions-tasks-deliveries-and-human-version', async () => {

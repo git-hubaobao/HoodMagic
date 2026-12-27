@@ -115,11 +115,11 @@ export class NativeMediaObservation {
       }
     }
     if (media.reduce((total, item) => total + item.data.length, 0) > 24 * 1024 * 1024) return reject('$.frameTimesSeconds', 'The observed media exceeds the bounded transport budget.')
-    return { observation: { ...source, sourceSizeBytes: original.sizeBytes, method: input.method, ...(input.artifactId ? { artifactId: input.artifactId } : {}), limitations: original.mediaKind === 'video' ? ['Only the listed frames were observed; video motion and audio were not observed.'] : original.mediaKind === 'audio' ? ['Audio bytes are available to compatible MCP clients. The current OpenCode text/image adapter does not listen to audio.'] : [] }, media }
+    return { observation: { ...source, sourceSizeBytes: original.sizeBytes, method: input.method, ...(input.artifactId ? { artifactId: input.artifactId } : {}), limitations: original.mediaKind === 'video' ? ['Only the listed frames were observed; video motion and audio were not observed.'] : original.mediaKind === 'audio' ? ['Audio bytes are available to compatible MCP clients. The current assistant text/image adapter does not listen to audio.'] : [] }, media }
   }
 }
 
-/** Converts only Main-authored verified image results to the existing OpenCode attachment contract. */
+/** Converts only Main-authored verified image results to the existing embedded agent attachment contract. */
 export function nativeObservationRuntimeFiles(result: NativeObservationResult, supportsImages: boolean): Readonly<{ files: readonly RuntimeFilePart[]; limitations: readonly string[] }> {
   const files: RuntimeFilePart[] = [], limitations = [...result.observation.limitations]
   for (const media of result.media) {

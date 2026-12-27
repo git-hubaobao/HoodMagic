@@ -285,6 +285,7 @@ export type VideoToolAssetListRequest = AssetListRequest & {
 export type VideoToolApi = import('./ipc/arkPortraits').ArkPortraitApi & import('./ipc/arkAssetDrafts').ArkAssetDraftApi & import('./ipc/googleImageVideoInputs').GoogleImageVideoApi & import('./ipc/klingEditSession').KlingEditSessionApi & import('./ipc/miniMaxContext').H3ContextApi & import('./ipc/miniMaxRegeneration').H3RegenerationApi & import('./ipc/googleGroundedImages').GoogleGroundedImageApi & import('./ipc/openAiConversations').OpenAiConversationResourceApi & import('./ipc/animateAnyoneResources').AnimateAnyoneResourceApi & import('./ipc/klingElements').KlingElementApi & import('./workbench/storyboardContracts').StoryboardApi & import('./ipc/associatedAudioVideo').AssociatedAudioVideoApi & import('./ipc/chatResultCanvasTransfer').ChatResultCanvasTransferApi & import('./workbench/director').DirectorApi & import('./workbench/chatAudio').ChatAudioApi & import('./workbench/templates').WorkbenchTemplatesApi & import('./workbench/portableProject').PortableProjectApi & import('./workbench/importedResults').ImportedResultsApi & import('./workbench/libraryContracts').WorkbenchLibraryApi & import('./usage/canonicalUsageTypes').CanonicalUsageApi & import('./ipc/canvasRecovery').CanvasRecoveryApi & import('./ipc/windowLifecycle').WindowLifecycleApi & import('./ipc/videoAnnotation').VideoAnnotationApi & import('./ipc/voiceResources').VoiceResourceApi & AssetPromotionIpcApi &
   GenerationIpcApi &
   ApplicationRuntimeIpcApi & ChatMediaWindowMainApi & CanvasMediaWindowMainApi & NetworkConfigurationIpcApi & CreativeApi & ChatTextRecordsApi & import('./ipc/editProjects').EditProjectIpcApi & {
+    photoEditor: import('./photo-editor').PhotoApi
     animation: AnimationApi
     generateCanvasText: (request: CanvasTextGenerationRequest) => Promise<CanvasTextGenerationResult>
     getSettings: () => Promise<VideoToolSettings>
@@ -422,3 +423,16 @@ export type VideoToolApi = import('./ipc/arkPortraits').ArkPortraitApi & import(
     onVideoTaskEvent: (callback: VideoTaskEventCallback) => () => void
     onWorkflowEvent: (callback: WorkflowEventCallback) => () => void
   }
+
+/** The installed desktop bridge has no legacy conversation, composer or direct
+ * generation entry points. Older adapters carry the historical DTOs separately. */
+export type DesktopVideoToolApi = Omit<VideoToolApi,
+  | keyof ChatTextRecordsApi | keyof ChatMediaWindowMainApi
+  | keyof import('./workbench/chatAudio').ChatAudioApi
+  | keyof import('./ipc/chatResultCanvasTransfer').ChatResultCanvasTransferApi
+  | 'setChatVideoDraft' | 'setChatGenerationMode' | 'createConversation' | 'setActiveConversation'
+  | 'setActiveProject' | 'createProject' | 'deleteProject' | 'deleteConversation' | 'renameConversation'
+  | 'moveConversation' | 'createVideoTask' | 'createImageTask' | 'regenerateImageTask' | 'regenerateVideoTask'
+  | 'getImageTaskRecipe' | 'getVideoTaskRecipe'
+  | 'miniMaxRegeneration' | 'klingEditSession' | 'miniMaxContext'
+>

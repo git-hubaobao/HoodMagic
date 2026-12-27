@@ -1,3 +1,5 @@
+import { matchesCanvasRun } from './StoryboardCanvasOwnership'
+import type { StoryboardGenerationRecord } from './StoryboardStoreContracts'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, writeFile, unlink } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -13,9 +15,11 @@ import { inspectVideoDisplayFacts, type VideoDisplayFacts } from '../../videos/v
 
 export class StoryboardResultMaterializer {
   constructor(private readonly d: { library: WorkbenchLibraryService; host: GenerationRuntimeHost; audio: AudioArtifactStore; readImage(artifact: GenerationArtifact): Promise<Uint8Array>; readVideo?(artifact: GenerationArtifact): Promise<import('../../features/generation/video/VideoArtifactMaterializer').MaterializedVideoArtifactFile | undefined> }) {}
-  async materialize(run: GenerationRun, artifact: GenerationArtifact): Promise<StoryboardCellVersion> {
-    if (run.owner?.kind !== 'storyboard' || run.nodeId !== run.owner.cellId || artifact.runId !== run.id || artifact.workflowId !== run.workflowId || artifact.nodeId !== run.nodeId || !run.artifactIds.includes(artifact.id) || artifact.availability !== 'available' || artifact.mediaKind !== run.mediaKind) throw new StoryboardInputError('storyboard_result_unavailable', 'The original output is not available for this cell.')
-    const common = { versionId: 'sbv-' + createHash('sha256').update(run.id + ':' + artifact.id).digest('hex'), cellId: run.owner.cellId, origin: 'generation' as const, createdAt: run.updatedAt, sourceRunId: run.id, sourceArtifactId: artifact.id, frozenInputId: run.commandId }
+  async materialize(run: GenerationRun, artifact: GenerationArtifact, record?: StoryboardGenerationRecord): Promise<StoryboardCellVersion> {
+    const cellId = record && matchesCanvasRun(record, run) ? record.view.target.cellId :
+      run.owner?.kind === 'storyboard' && run.nodeId === run.owner.cellId ? run.owner.cellId : undefined
+    if (!cellId || artifact.runId !== run.id || artifact.workflowId !== run.workflowId || artifact.nodeId !== run.nodeId || !run.artifactIds.includes(artifact.id) || artifact.availability !== 'available' || artifact.mediaKind !== run.mediaKind) throw new StoryboardInputError('storyboard_result_unavailable', 'The original output is not available for this cell.')
+    const common = { versionId: 'sbv-' + createHash('sha256').update(run.id + ':' + artifact.id).digest('hex'), cellId, origin: 'generation' as const, createdAt: run.updatedAt, sourceRunId: run.id, sourceArtifactId: artifact.id, frozenInputId: run.commandId }
     if (artifact.mediaKind === 'text') {
       const text = artifact.locator.kind === 'inline_text' ? artifact.locator.text : await this.d.host.resolveTextArtifact(artifact)
       if (text === undefined) throw new StoryboardInputError('storyboard_result_save_pending', 'The text original is not yet available.')

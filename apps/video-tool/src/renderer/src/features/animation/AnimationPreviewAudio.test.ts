@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAnimationContent } from '../../../../shared/animation/model'
 import type { AnimationAudioRead, AnimationContent, AnimationDocument } from '../../../../shared/animation/contracts'
-import { AnimationPreviewAudio, animationPlaybackPosition } from './AnimationWorkspace'
+import { AnimationPreviewAudio, animationPlaybackPosition } from './AnimationPreviewAudio'
 
 const content = (): AnimationContent => ({ ...createAnimationContent('Soundtrack', 'title', (id) => id), frameCount: 180, assets: [{ id: 'sound', contentId: `${'a'.repeat(64)}.wav`, sha256: 'a'.repeat(64), mimeType: 'audio/wav', name: 'Original.wav' }], audio: [
   { id: 'active', assetId: 'sound', startFrame: 30, trimStartSeconds: 0.25, durationFrames: 90, volume: 2.4 },
@@ -10,13 +10,40 @@ const content = (): AnimationContent => ({ ...createAnimationContent('Soundtrack
 ] })
 const document = (): AnimationDocument => ({ id: 'animation-audio', revision: 7, content: content(), createdAt: '2026-11-07T00:00:00.000Z', updatedAt: '2026-11-07T00:00:00.000Z' })
 function fixture(decode = async () => ({ duration: 4 } as AudioBuffer)) {
-  const sources: Array<{ buffer?: AudioBuffer; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = []
+  const sources: Array<{ buffer?: AudioBuffer; playbackRate: { value: number }; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = []
   const gains: Array<{ gain: { value: number }; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = []
-  const context = { state: 'running', currentTime: 5, destination: {}, resume: vi.fn(async () => {}), close: vi.fn(async () => {}), decodeAudioData: vi.fn(decode), createBufferSource: vi.fn(() => { const value = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }; sources.push(value); return value }), createGain: vi.fn(() => { const value = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }; gains.push(value); return value }) }
+  const context = { state: 'running', currentTime: 5, destination: {}, resume: vi.fn(async () => {}), close: vi.fn(async () => {}), decodeAudioData: vi.fn(decode), createBufferSource: vi.fn(() => { const value = { playbackRate: { value: 1 }, start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }; sources.push(value); return value }), createGain: vi.fn(() => { const value = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }; gains.push(value); return value }) }
   const read = vi.fn(async (input: AnimationAudioRead) => ({ animationId: input.animationId, revision: input.expectedRevision, assetId: input.assetId, contentId: `${'a'.repeat(64)}.wav`, mimeType: 'audio/wav', bytes: new Uint8Array(8) })), preview = new AnimationPreviewAudio({ createContext: () => context as unknown as AudioContext, read, now: () => 1000 })
   return { context, read, sources, gains, preview }
 }
 describe('animation shared preview clock and soundtrack', () => {
+  it.each([0.5, 2])('synchronizes delayed and trimmed audio with the %sx preview clock', async rate => {
+    const f = fixture()
+    const startedAt = (await f.preview.play(document(), 60, rate))!
+    const clock = { startedAt, startFrame: 60, fps: 30, frameCount: 180, rate }
+    expect(f.sources.map(source => source.playbackRate.value)).toEqual([rate, rate])
+    expect(f.sources[0]!.start).toHaveBeenCalledWith(5.04, 1.25, 2)
+    expect(f.sources[1]!.start).toHaveBeenCalledWith(expect.closeTo(5.04 + 1 / rate), 0.5, 3)
+    expect(animationPlaybackPosition(clock, startedAt + 1000 / rate)).toEqual({ frame: 90, ended: false })
+    expect(animationPlaybackPosition(clock, startedAt + 4000 / rate)).toEqual({ frame: 179, ended: true })
+    f.preview.dispose()
+  })
+  it('applies preview volume live without altering track gains and exposes only matching decoded assets', async () => {
+    const f = fixture(), first = document()
+    f.preview.setVolume(0.5)
+    expect(f.preview.getAudioBuffer(first, 'sound')).toBeUndefined()
+    await f.preview.play(first, 60)
+    expect(f.preview.getAudioBuffer(first, 'sound')).toBe(f.sources[0]!.buffer)
+    expect(f.preview.getAudioBuffer({ ...first, revision: 8 }, 'sound')).toBeUndefined()
+    expect(f.gains.map(gain => gain.gain.value)).toEqual([1.2, 0.25])
+    f.preview.setVolume(0)
+    expect(f.gains.map(gain => gain.gain.value)).toEqual([0, 0])
+    f.preview.setVolume(1)
+    expect(f.gains.map(gain => gain.gain.value)).toEqual([2.4, 0.5])
+    expect(first.content.audio).toEqual(content().audio)
+    f.preview.dispose()
+    expect(f.preview.getAudioBuffer(first, 'sound')).toBeUndefined()
+  })
   it('schedules exact active offsets, delayed starts, finite duration and gain above one', async () => {
     const f = fixture()
     const startedAt = await f.preview.play(document(), 60)

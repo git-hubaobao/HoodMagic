@@ -2,7 +2,18 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { sanitizeVideoToolData } from '@hoodmagic/storage'
 import type { VideoTask } from '@hoodmagic/video-core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// Reproduce the old SD1.5 enrollment environment only for these migration/codec tests.
+// The public admission matrix separately rejects this exact preset with real product policy.
+vi.mock('./registry/VideoProductPolicy', async importOriginal => {
+  const policy = await importOriginal<typeof import('./registry/VideoProductPolicy')>()
+  return { ...policy, reviewedVideoProduct: (identity: import('./registry/VideoProductPolicy').VideoProductIdentity) =>
+    identity.providerDefinitionId === 'volcengine' && identity.adapterId === 'volcengine.seedance' &&
+    identity.upstreamModel === 'doubao-seedance-1-5-Pro-251215' && identity.contractVersion === 1
+      ? { ...identity, promptOnly: true, sourceEdit: false, annotationEdit: false }
+      : policy.reviewedVideoProduct(identity) }
+})
 import { createPublicAdmissionFixture } from './ProviderPublicAdmissionFixture'
 import { seedHistoricalSeedanceStore, seedanceRevisionTwoFixtures } from './testFixtures/seedanceRevisionTwo'
 import { createBuiltInModelSupportDescriptors } from './discovery/ModelSupportRegistry'
@@ -202,7 +213,7 @@ describe('historical revision-two Seedance Store -> Facade -> Resolver admission
           const runtime = await fixture.configuration.listRuntimeCatalog()
           expect(runtime.mediaModelConfigs.find(item => item.id === seeded.modelId)).toMatchObject({
             enabled: true, runtimeReadiness: { state: 'ready' },
-            surfaceAvailability: { chat: { state: 'ready' }, canvas: { state: 'ready' } },
+            surfaceAvailability: { chat: { state: 'not_applicable' }, canvas: { state: 'ready' } },
           })
           const binding = await fixture.configuration.resolveRuntimeBinding(seeded.modelId, 'video')
           expect(binding).toMatchObject({
@@ -248,7 +259,7 @@ describe('historical revision-two Seedance Store -> Facade -> Resolver admission
     }
   }, 30_000)
 
-  it.each(seedanceRevisionTwoFixtures)('does not invent a missing default when $upstreamModel becomes ready', async historical => {
+  it.each(seedanceRevisionTwoFixtures)('auto-selects $upstreamModel once ready without writing a new user preference', async historical => {
     const directory = await createDirectory()
     const seeded = await seedHistoricalSeedanceStore(directory, historical, { patchCatalog: catalog => {
       const { defaultVideoModelId: _default, ...defaults } = catalog.defaults
@@ -257,7 +268,7 @@ describe('historical revision-two Seedance Store -> Facade -> Resolver admission
     const fixture = await createPublicAdmissionFixture(directory, [])
     try {
       expect((await fixture.facade.listManagedModels()).find(item => item.id === seeded.modelId))
-        .toMatchObject({ runtimeReadiness: 'ready', isDefault: false })
+        .toMatchObject({ runtimeReadiness: 'ready', isDefault: true })
       expect((await fixture.dataStore.read()).providerConfigurationV5!.defaults).not.toHaveProperty('defaultVideoModelId')
       expectNoRequests(fixture)
     } finally { await fixture.close() }

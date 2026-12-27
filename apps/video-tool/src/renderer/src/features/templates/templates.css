@@ -14,7 +14,7 @@
   background: var(--surface-app);
 }
 .workbench-templates[data-template-mode="page"] .templates-body {
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr);
   gap: 0;
   padding: 0;
 }
@@ -33,7 +33,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 12px 12px;
+  padding: 16px 8px 0 12px;
   flex-shrink: 0;
 }
 .templates-navigation .templates-heading {
@@ -41,20 +41,10 @@
   min-height: 26px;
   flex-shrink: 0;
 }
-.workbench-templates[data-template-mode="page"] .templates-navigation .templates-tabs {
-  padding: 0;
-  background: transparent;
-}
-.templates-navigation .templates-tabs button {
-  flex: 1;
-  min-width: 0;
-  min-height: 32px;
-  padding: 6px 8px;
-}
 .workbench-templates[data-template-mode="page"] .templates-sidebar {
   flex: 1;
   min-height: 0;
-  padding: 0 8px 8px;
+  padding: 0 8px 8px 12px;
   background: var(--surface-navigation-panel);
   border-radius: 0;
 }
@@ -156,27 +146,6 @@
   align-items: center;
   flex-wrap: wrap;
 }
-.templates-tabs {
-  margin: 0;
-  min-width: 0;
-  display: flex;
-  gap: 4px;
-  padding: 4px;border:0;
-  border-radius: 9px;
-  background: var(--surface-app);
-}
-.templates-tabs button {border:0;
-  background: none;
-  color: var(--text-secondary);
-  padding: 7px 15px;
-  border-radius: 6px;
-  font-size:13px;
-}
-.templates-tabs button[aria-pressed="true"] {
-
-
-
-background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:none;}
 .templates-body {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr);
@@ -773,9 +742,6 @@ background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:non
   max-width: 16px;
   padding: 0;
   margin: 0;
-  box-shadow: none;
-  border-radius: 3px;
-  accent-color: var(--brand-accent);
 }
 .template-checkbox span {
   min-width: 0;
@@ -825,6 +791,10 @@ background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:non
   border: 0;
   outline: 0;
   box-shadow: none;
+}
+.template-editor-form :is(input:not([type="checkbox"]), textarea):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .template-options-form .template-action-form {
   flex: 1;
@@ -921,21 +891,16 @@ background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:non
     font-size:13px;
   }
 }
-@container template-library (max-width: 980px) {
+@container template-library (max-width: 760px) {
   .workbench-templates[data-template-mode="page"] .templates-body {
-    grid-template-columns: 176px minmax(0, 1fr);
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+  .templates-navigation-heading,
+  .workbench-templates[data-template-mode="page"] .templates-sidebar {
+    padding-right: 4px;
   }
 }
 @container template-library (max-width: 720px) {
-  .workbench-templates[data-template-mode="page"] .templates-body {
-    grid-template-columns: 152px minmax(0, 1fr);
-  }
-  .templates-navigation .templates-tabs {
-    flex-wrap: wrap;
-  }
-  .templates-navigation .templates-tabs button {
-    flex-basis: 100%;
-  }
   .workbench-templates[data-template-mode="page"] .templates-header {
     padding-inline: 12px;
   }
@@ -955,9 +920,6 @@ background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:non
   }
   .templates-header {
     gap: 9px;
-  }
-  .templates-tabs button {
-    padding: 6px 9px;
   }
   .templates-selection .templates-actions {
     margin-left: 0;
@@ -1090,3 +1052,19 @@ background:var(--selection-bg);color:var(--selection-fg);border:0;box-shadow:non
 
 
 .template-version-field > .form-select { flex: 1; min-width: 0; }
+
+.workbench-templates .templates-filter-bar :is(.templates-search, .template-tag-filter):focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.template-card:has(.template-card-content:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.template-card .template-card-tools button[aria-pressed="true"] { color: var(--accent-pink); }
+@container template-library (max-width: 640px) {
+  .workbench-templates .templates-main { overflow-y: auto; }
+  .workbench-templates .template-list { flex: 1 0 170px; }
+  .workbench-templates .templates-navigation { overflow-y: auto; }
+  .workbench-templates .templates-actions { flex-wrap: wrap; }
+}

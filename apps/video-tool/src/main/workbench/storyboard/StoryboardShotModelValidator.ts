@@ -14,7 +14,24 @@ export function createStoryboardShotModelValidator(catalog: () => Promise<Provid
     const diagnostics: { code: string; message: string; severity: 'error' }[] = []
     const add = (code: string, message: string) => diagnostics.push({ code, message, severity: 'error' })
     if (!model || !capability) { add('storyboard_model_unavailable', 'Choose an executable video model.'); return { capabilityVersion: 'unavailable', diagnostics } }
-    const values = model.capabilityValues, mode = String(c.mode ?? 'text_only')
+    const requested = String(c.mode ?? 'reference')
+    const mode = requested === 'reference' && !references.length && capability.videoInputRules?.promptOnly === true ? 'text_only' : requested
+    const values = model.capabilityValues
+    if (capability.videoProductPolicy) {
+      if (requested !== 'reference' || capability.videoOperations?.reference !== 'ready')
+        add('storyboard_mode_unsupported', '分镜输入只支持全能参考；视频编辑请在画板指定源视频。')
+      if (references.some(ref => ref.role !== `reference_${ref.original.mediaKind}` &&
+        !(ref.original.mediaKind === 'image' && (ref.role === 'subject' || ref.role === 'scene'))))
+        add('storyboard_reference_unsupported', '旧首尾帧约束不能自动转换为一般参考。')
+      const visual = references.filter(ref => ref.original.mediaKind !== 'audio')
+      if (capability.videoProductPolicy.visualMax && visual.length > capability.videoProductPolicy.visualMax)
+        add('storyboard_reference_unsupported', '参考图片和视频合计不能超过 5 个。')
+      if (capability.videoProductPolicy.providerDefinitionId === 'bailian') {
+        if (visual.some(ref => ref.original.mediaKind === 'video') && Number(c.durationSeconds) > 10)
+          add('storyboard_parameter_invalid', '含视频参考时输出不能超过 10 秒。')
+        if (visual.length !== references.length) add('storyboard_reference_unsupported', '请在画板中将参考音频绑定到视觉素材。')
+      }
+    }
     const providerDefinitionId = models.providerProfiles?.find(profile => profile.id === connection?.providerProfileId)?.providerDefinitionId
     // Match the runtime catalog's exact route; same-named third-party models do
     // not inherit official parameter restrictions or capabilities.

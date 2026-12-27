@@ -16,7 +16,6 @@ import { creativeScenarioReplies } from '../../../../../scripts/creative-harness
 // @ts-expect-error Reusable local model fixtures live outside the application TS project.
 import { createRuntimeDiscoveryFixture } from '../../../../../scripts/creative-runtime-discovery-fixture.mjs'
 
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const turnId = 'native-conversation-order'
 const tool = 'project_document'
 const textA = 'A: preparing the document.'
@@ -121,7 +120,7 @@ function openMain(root: string, transport: AgentModelTransport) {
       expect(settings.modelId).toBe('fixture-agent')
       return { binding: { providerId: 'local-order-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport }
     },
-    runtimeExecutable: async () => executable!,
+
     runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
   })
   let closed: Promise<void> | undefined
@@ -136,7 +135,7 @@ function evidenceEvent(event: CreativeConversationEvent | undefined) {
   return { sequence, type, partId, messageId, ordered, final, state, tool }
 }
 
-describe.skipIf(!executable)('production Main conversation order with official OpenCode', () => {
+describe('production Main conversation order with embedded agent', () => {
   it('keeps streamed text A, the actual tool and streamed text B in order after a cold reopen', async () => {
     const fixture = scriptModel()
     const parent = path.resolve('../../tmp/creative-conversation-order-native')
@@ -146,7 +145,7 @@ describe.skipIf(!executable)('production Main conversation order with official O
     await mkdir(output, { recursive: true })
     const main = openMain(root, fixture.transport)
     cleanup.push(async () => fixture.releaseB())
-    const proof: Record<string, unknown> = { status: 'Failed', runtime: 'OpenCode 1.19.5', model: 'deterministic local Chat Completions transport', stages: [] }
+    const proof: Record<string, unknown> = { status: 'Failed', runtime: 'embedded agent', model: 'deterministic local Chat Completions transport', stages: [] }
     try {
       await main.service.initialize()
       const { projectId, sessionId } = await main.projects.createProject({ operationId: 'create-project', title: 'Conversation order fixture', creationMode: 'mixed' }) as { projectId: string; sessionId: string }

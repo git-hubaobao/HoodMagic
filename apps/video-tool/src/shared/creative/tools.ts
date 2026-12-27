@@ -1,4 +1,4 @@
-export type CreativeObjectKind = 'task' | 'workflow' | 'canvas_node' | 'chat_message' | 'storyboard' | 'director_scene' | 'director_export' | 'library_entry' | 'library_folder' | 'asset' | 'template' | 'generation_run' | 'image_task' | 'video_task' | 'animation' | 'edit_project'
+export type CreativeObjectKind = 'task' | 'workflow' | 'canvas_node' | 'chat_message' | 'storyboard' | 'director_scene' | 'director_export' | 'library_entry' | 'library_folder' | 'asset' | 'template' | 'generation_run' | 'image_task' | 'video_task' | 'animation' | 'edit_project' | 'photocraft'
 export type CreativeObjectRef = Readonly<{ kind: CreativeObjectKind; id: string; revision?: number; parentId?: string }>
 /** Supplied by Main after resolving the runtime invocation, never from model arguments. */
 export type CreativeToolScope = Readonly<{ projectId: string; sessionId: string; workItemId?: string; operationId: string }>

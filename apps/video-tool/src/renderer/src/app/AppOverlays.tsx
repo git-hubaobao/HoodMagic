@@ -10,8 +10,6 @@ import {
   NewTaskDialog,
   SettingsView,
 } from './AppViewSurfaces'
-import { AddChatResultToCanvasDialog } from '../features/canvasTransfer/AddChatResultToCanvasDialog'
-import { ChatResultCanvasTransferNotice } from '../features/canvasTransfer/ChatResultCanvasTransferNotice'
 import { NotificationCard, NotificationHost } from './NotificationHost'
 import { MediaWorkspaceDialog } from '../features/mediaWorkspace/MediaWorkspaceDialog'
 import { notificationSourceKey } from './NotificationOwnership'
@@ -29,8 +27,6 @@ export function AppOverlays({
     newTaskDialogOpen,
     newTaskDialogTriggerRef,
     closeNewTaskDialog,
-    chatResultCanvasTransfer,
-    openChatResultCanvas,
     promptTemplateRequest,
     setPromptTemplateRequest,
     settingsInitialFocusRef,
@@ -75,6 +71,7 @@ export function AppOverlays({
     <>
       <MediaWorkspaceDialog />
       <NewTaskDialog
+        boardOnly={!!api?.projectFileWindow}
         {...(activeItem ? { activeItem } : {})}
         folders={session.folders}
         language={language}
@@ -83,13 +80,6 @@ export function AppOverlays({
         open={newTaskDialogOpen}
         openerRef={newTaskDialogTriggerRef}
       />
-
-      <AddChatResultToCanvasDialog
-        controller={chatResultCanvasTransfer.controller}
-        language={language}
-        openerRef={chatResultCanvasTransfer.openerRef}
-      />
-      <ChatResultCanvasTransferNotice controller={chatResultCanvasTransfer.controller} language={language} onOpenCanvas={openChatResultCanvas} />
 
       {promptTemplateRequest ? (
         <WorkbenchTemplatesView

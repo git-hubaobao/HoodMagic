@@ -12,6 +12,7 @@ import {
   useCanvasGraphChangeActions,
 } from './canvasWorkbenchActionHooks'
 import { useCanvasStoryboardCreation } from '../storyboard/useCanvasStoryboardCreation'
+import { useCanvasSourceCreation } from './useCanvasSourceCreation'
 import { useCanvasCommandDispatcher } from './canvasWorkbenchInteractionHooks'
 import { useCanvasRunSelectionAction } from './useCanvasRunSelectionAction'
 import type { CanvasSurfaceAssetActions } from './useCanvasSurfaceAssetActions'
@@ -165,8 +166,12 @@ export const useCanvasSurfaceGraphActions = (options: CanvasSurfaceGraphActionsO
     [executeCanvasClipboardCommandRaw, onError, onToast, t],
   )
   const addStoryboard = useCanvasStoryboardCreation(options.props, foundation)
+  const addDirector = useCanvasSourceCreation('director', options.props, foundation, commitDocument)
+  const addPhotoEditor = useCanvasSourceCreation('photocraft', options.props, foundation, commitDocument)
   const executeCanvasCommand = useCanvasCommandDispatcher({
     addStoryboard,
+    addDirector,
+    addPhotoEditor,
     addSequence: position => {
       const workflow = historyRef.current.present
       const node = {

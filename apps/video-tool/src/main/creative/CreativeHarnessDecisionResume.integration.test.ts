@@ -33,7 +33,7 @@ async function setup(origin = 'http://127.0.0.1:1') {
       requireFixtureAgentModel(settings.modelId)
       return { binding: { providerId: 'local-protocol-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: ({ body, signal }) => fetch(`${origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) }
     },
-    runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state:'ready', version:'1.19.5' }),
+    runtimeCheck: async () => ({ installed: true, state:'ready', version:'1.19.5' }),
   })
   cleanup.push(() => service.close()); await service.initialize(); await selectFixtureAgentModel(service)
   return { root, repository, projects, created, other, service }
@@ -270,7 +270,7 @@ const nativeDecisionFixtureEnvelope = (userText: string): NativeContextEnvelopeV
   return envelope
 }
 const poll = async (read: () => Promise<boolean>) => { const end = Date.now() + 90000; while (!await read()) { if (Date.now() > end) throw new Error('native_decision_continuation_timeout'); await new Promise(resolve => setTimeout(resolve, 30)) } }
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('actual OpenCode + production Main worker decisions', () => {
+describe('embedded agent + production Main worker decisions', () => {
   it('waits without resubmission, accepts a human answer, reads that decision in a new native input and delivers a real editable document', async () => {
     const observed: { tool: string; result: Record<string, unknown> }[] = [], contexts: string[] = []
     const fixture = await startCreativeHarnessFixture({ delayMs: 25, scenario: { selectCalls: async (c: FixtureContext) => {
@@ -333,7 +333,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('actual OpenCode + producti
     expect(fixture.evidence).toHaveLength(requestsBeforeRevision)
     expect((await f.projects.get('work',work.id))!.value).toMatchObject({state:'succeeded',reviewRequired:false,contextRevision:2,latestHumanDecision:{decisionId:decision.id,answer:'detail'}})
     const output = path.resolve(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT ? path.join(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT, 'native-decision-resume') : '../../output/creative-harness'); await mkdir(output, { recursive: true })
-    await writeFile(path.join(output, 'native-worker-decision-resume-proof.json'), JSON.stringify({ status: 'Passed', evidenceClass: 'Actual OpenCode v1.19.5 + official SDK + local model fixture + production Main/SQLite; not packaged UI or a paid model', projectId: f.created.projectId, workItemId: work.id, runtimeSessionId, inputIds: [inputId, resumed.value.inputId], decision: { id: decision.id, answer: 'scene', revision: 2 }, revisedDecision:revised,revisionCreatesNoModelRequest:true,reviewResolutionCreatesNoModelRequest:true,restartPreservesRevisedContextWithoutModelRequest:true, document: { id: document.id, revision: document.revision }, observed, fixtureEvidence: fixture.evidence, paidRequests: 0 }, null, 2))
+    await writeFile(path.join(output, 'native-worker-decision-resume-proof.json'), JSON.stringify({ status: 'Passed', evidenceClass: 'Actual embedded agent + local model fixture + production Main/SQLite; not packaged UI or a paid model', projectId: f.created.projectId, workItemId: work.id, runtimeSessionId, inputIds: [inputId, resumed.value.inputId], decision: { id: decision.id, answer: 'scene', revision: 2 }, revisedDecision:revised,revisionCreatesNoModelRequest:true,reviewResolutionCreatesNoModelRequest:true,restartPreservesRevisedContextWithoutModelRequest:true, document: { id: document.id, revision: document.revision }, observed, fixtureEvidence: fixture.evidence, paidRequests: 0 }, null, 2))
   }, 120000)
 })
 

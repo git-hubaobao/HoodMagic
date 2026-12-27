@@ -1,6 +1,7 @@
 import { Background, BackgroundVariant, Controls, ReactFlow, type ReactFlowProps, ViewportPortal } from '@xyflow/react'
 import { type KeyboardEventHandler, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 
+import { CanvasMotionContext, createCanvasMotion } from '../../../components/workflow/MovingNodePreview'
 import { PopoverBoundaryProvider } from '../../../components/PopoverBoundaryContext'
 import { NodeInternalsBatcherProvider } from '../../../components/workflow/nodeInternalsBatcher'
 import type { WorkflowFlowEdge, WorkflowFlowNode } from '../../../workflow/workflowAdapter'
@@ -23,6 +24,7 @@ export const CanvasFlowStage = ({
   stageRef,
   ...reactFlowProps
 }: CanvasFlowStageProps) => {
+  const [motion] = useState(createCanvasMotion)
   const zoom = useRef(reactFlowProps.defaultViewport?.zoom ?? 1)
   const frame = useRef<number | undefined>(undefined)
   const pending = useRef<Readonly<{ moving: WorkflowFlowNode[]; nodes: WorkflowFlowNode[] }> | undefined>(undefined)
@@ -76,12 +78,18 @@ export const CanvasFlowStage = ({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: See comment above.
       tabIndex={0}
     >
+      <CanvasMotionContext.Provider value={motion}>
       <NodeInternalsBatcherProvider>
         <ReactFlow<WorkflowFlowNode, WorkflowFlowEdge>
           {...reactFlowProps}
           onMove={(event, viewport) => {
+            motion.moving(viewport.zoom)
             zoom.current = viewport.zoom
             reactFlowProps.onMove?.(event, viewport)
+          }}
+          onMoveEnd={(event, viewport) => {
+            motion.settle()
+            reactFlowProps.onMoveEnd?.(event, viewport)
           }}
           onNodeDrag={(event, node, moving) => {
             reactFlowProps.onNodeDrag?.(event, node, moving)
@@ -122,6 +130,7 @@ export const CanvasFlowStage = ({
           </ViewportPortal> : null}
         </ReactFlow>
       </NodeInternalsBatcherProvider>
+      </CanvasMotionContext.Provider>
     </div>
   </PopoverBoundaryProvider>
 }

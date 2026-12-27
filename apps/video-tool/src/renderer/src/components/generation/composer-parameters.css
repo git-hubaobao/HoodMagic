@@ -85,9 +85,8 @@
   box-shadow: none;
 }
 :is(.media-composer, .audio-compact-control-surface, .canvas-node-composer, .image-mask-editor) button:not(.primary-button, .primary, [data-appearance="primary"], .media-composer__send, .image-mask-editor__generate, .video-composer-control--primary):not([aria-pressed="true"]):not([aria-selected="true"]):focus-visible {
-  outline: 0;
-
-
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
   background: var(--focus-bg);
   color: var(--focus-fg);
 }

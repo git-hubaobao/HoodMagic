@@ -5,6 +5,7 @@ import { WINDOW_LIFECYCLE_CHANNELS } from '../../shared/ipc/windowLifecycle'
 type Entry = {
   window: BrowserWindow
   approved: boolean
+  releasing?: boolean
   decisionDepth: number
   nativePrepare?: () => Promise<boolean>
   ownerId?: number
@@ -54,7 +55,7 @@ function request(entry: Entry): Promise<boolean> {
     timer = setTimeout(() => {
       if (entry.pending?.id !== id) return
       entry.pending?.settle(false)
-      if (!entry.window.isDestroyed())
+      if (!entry.window.isDestroyed() && !entry.releasing)
         void dialog.showMessageBox(entry.window, {
           type: 'warning',
           title: 'HoodMagic',
@@ -116,6 +117,7 @@ export function installWindowCloseBarrier(
         !('requestId' in value) || !('pending' in value) || typeof value.pending !== 'boolean' ||
         typeof value.requestId !== 'string' || entry.pending?.id !== value.requestId) return
       if (value.pending) {
+        if (entry.releasing) { entry.pending.settle(false); return }
         entry.rendererDecisionRequestId = value.requestId
         entry.pending.pause()
       } else {
@@ -198,4 +200,27 @@ export async function prepareAllWindowsForClose(): Promise<boolean> {
     entry.approved = true
   })
   return true
+}
+
+/** A hidden project must never bypass the regular draft and native editor checks.
+ * If another editor owns state or the user returns early, keep the original UI. */
+export async function releaseHiddenWindow(window: BrowserWindow, signal: AbortSignal): Promise<void> {
+  if (signal.aborted || window.isDestroyed() || window.isVisible() || entries.size !== 1) return
+  const entry = entries.get(window.webContents.id)
+  if (!entry || entry.pending || entry.approved || entry.decisionDepth || ownerGuards.get(window.webContents.id)?.size) return
+  const abort = () => entry.pending?.settle(false)
+  signal.addEventListener('abort', abort, { once: true })
+  entry.releasing = true
+  try {
+    if (!await request(entry) || window.isDestroyed()) return
+    if (signal.aborted || window.isVisible() || entries.size !== 1 || ownerGuards.get(window.webContents.id)?.size) {
+      resume(entry)
+      return
+    }
+    entry.approved = true
+    window.close()
+  } finally {
+    delete entry.releasing
+    signal.removeEventListener('abort', abort)
+  }
 }

@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 
 import type { ProviderRuntimeCatalogPublicDto } from '../../../../../shared/video'
 import { canvasAudioDefaults, canvasImageDefaults, canvasVideoDefaults } from '../../../../../shared/nativeTools/canvasDefaults'
+import type { ImageCreationPreferences } from '../../../../../shared/imageCreationPreferences'
 import { rendererErrorMessage } from '../../../i18n'
 import { type CanvasPoint, nodePositionForAnchor } from '../../../workflow/canvasCommandModel'
 import { addAudioGenerationNode, addImageGenerationNode, addVideoGenerationNode } from '../../../workflow/canvasModel'
@@ -17,6 +18,7 @@ type UseCanvasGeneratorCreationActionsOptions = Readonly<{
   historyRef: RefObject<WorkflowHistory>
   languageRef: RefObject<'en' | 'zh'>
   providerRuntimeCatalog: ProviderRuntimeCatalogPublicDto
+  imagePreferences?: ImageCreationPreferences | undefined
   onError: (message: string) => void
   selectCanvasNodes: (nodeIds: readonly string[], primaryNodeId?: string) => void
   selectedEdgeIdsRef: RefObject<Set<string>>
@@ -30,6 +32,7 @@ export const useCanvasGeneratorCreationActions = ({
   historyRef,
   languageRef,
   providerRuntimeCatalog,
+  imagePreferences,
   onError,
   selectCanvasNodes,
   selectedEdgeIdsRef,
@@ -81,7 +84,7 @@ export const useCanvasGeneratorCreationActions = ({
         const next = addImageGenerationNode(
           current,
           nodePositionForAnchor('image', anchor),
-          canvasImageDefaults(providerRuntimeCatalog),
+          canvasImageDefaults(providerRuntimeCatalog, undefined, 'canvas', imagePreferences),
           historicalRunNodeIds,
         )
         const addedNodes = appendedCanvasNodes(current, next)
@@ -90,7 +93,7 @@ export const useCanvasGeneratorCreationActions = ({
         onError(rendererErrorMessage(error, languageRef.current, 'canvas.operation'))
       }
     },
-    [commitDocument, historicalRunNodeIds, historyRef, languageRef, onError, providerRuntimeCatalog, selectCreatedNode],
+    [commitDocument, historicalRunNodeIds, historyRef, imagePreferences, languageRef, onError, providerRuntimeCatalog, selectCreatedNode],
   )
 
   const addAudio = useCallback(

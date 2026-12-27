@@ -15,7 +15,7 @@
 
 只让已选镜头慢慢推进时，用 `director_read` 读取原场景的最新 `activeShotId`（已保存的选择，不是编辑器未保存的选择）和 revision。通过 `director_edit` 单独提交 `{type:"slow_push_in",shotId}`，不提交完整场景。这个操作只移动该镜头独占、未绑定的静态相机终点，保留最新布景与其他镜头；目标相机、镜头或时间参数有冲突时先重读并确认，不以整景保存绕过。随后按同一 sceneId 和 shotId 读回原镜头轨道；在原编辑器的镜头列表与时间轴接手。只修改镜头不要求渲染或导出。
 
-配置合法相机与镜头后，按当前 revision 分别发起 PNG 图片和 MP4 视频导出。受理回执只说明任务进入原生导出流程；还要读取终态、检查受管原件和确切帧/时长，必要时实际观察。选择导出后，通过 `director_attach` 采用到确切 Canvas 或 Chat 目标；分镜单元格通过 `storyboard_attach_director` 采用，并校验目标当前版本。已采用的冻结原件不会随当前 scene 的人工编辑改变。
+配置合法相机与镜头后，按当前 revision 分别发起 PNG 图片和 MP4 视频导出。受理回执只说明任务进入原生导出流程；还要读取终态、检查受管原件和确切帧/时长，必要时实际观察。选择导出后，通过 `director_attach` 采用到确切 Canvas 目标；分镜单元格通过 `storyboard_attach_director` 采用，并校验目标当前版本。已采用的冻结原件不会随当前 scene 的人工编辑改变。
 
 `director_export_source` 定位当前原场景；它不把当前场景还原成导出时的内容。要编辑历史导出源码，使用 `director_copy_export_source` 创建 Main 重映射身份的独立场景，随后按新 revision 修改。未知导出沿原 exportId 核对，取消请求不证明导出从未发生。场景导入后链接、通知或回执失败不能归为无副作用参数拒绝。
 

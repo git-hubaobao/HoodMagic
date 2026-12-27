@@ -351,8 +351,8 @@ describe('CanvasContextMenu', () => {
   })
 
   it.each([
-    ['en' as const, ['Text node', 'Image node', 'Video node', 'Audio node', 'Storyboard node', 'Timeline node', 'Add from assets', 'Fit Canvas']],
-    ['zh' as const, ['文本节点', '图片节点', '视频节点', '音频节点', '分镜节点', '时间轴节点', '从素材添加', '适应画布']],
+    ['en' as const, ['Text node', 'Image node', 'Video node', 'Audio node', 'Storyboard node', '3D Director node', 'Image editor node', 'Timeline node', 'Add from assets', 'Fit Canvas']],
+    ['zh' as const, ['文本节点', '图片节点', '视频节点', '音频节点', '分镜节点', '3D 导演台节点', '图片编辑 节点', '时间轴节点', '从素材添加', '适应画布']],
   ])('renders the fixed generation-node pane menu in %s order', (language, labels) => {
     const markup = renderMenu(state({ kind: 'pane' }), { language })
     const buttons = markup.match(/<button[\s\S]*?<\/button>/gu) ?? []
@@ -370,6 +370,8 @@ describe('CanvasContextMenu', () => {
       { type: 'create-video', position: { x: 500, y: 400 } },
       { type: 'create-audio', position: { x: 500, y: 400 } },
       { type: 'create-storyboard', position: { x: 500, y: 400 } },
+      { type: 'create-director', position: { x: 500, y: 400 } },
+      { type: 'create-photocraft', position: { x: 500, y: 400 } },
       { type: 'create-sequence', position: { x: 500, y: 400 } },
       { type: 'open-assets', position: { x: 500, y: 400 } },
       { type: 'fit-view' },
@@ -493,7 +495,7 @@ describe('CanvasContextMenu', () => {
   it('uses Lucide SVG icons without emoji or text-symbol icons', () => {
     const markup = renderMenu(state({ kind: 'pane' }))
 
-    expect(markup.match(/<svg/gu)).toHaveLength(8)
+    expect(markup.match(/<svg/gu)).toHaveLength(canvasMenuItems(state({ kind: 'pane' }), 'en').length)
     expect(markup).not.toMatch(/[➕▶⎘🗑✕＋]/u)
   })
 

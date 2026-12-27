@@ -1,3 +1,5 @@
+import { defaultDeskProject, readDeskProject, deskFormat } from '../../../shared/workbench/agenticProject'
+import { DIRECTOR_STAGE, DEFAULT_ACTOR } from '../../../shared/workbench/director'
 import type { DirectorRecoveryChoice, DirectorRecoverySave, DirectorScene, DirectorSceneContent, DirectorSceneCreate, DirectorSceneQuery, DirectorSceneSave } from '../../../shared/workbench/director'
 import { createDirectorSceneContent } from '../../../shared/workbench/directorDefaults'
 import { DirectorInputError, directorIdentity, directorName, directorOperationId, directorRecord, directorRevision, parseDirectorSceneContent, parseDirectorScenePreview } from '../../../shared/workbench/directorValidation'
@@ -22,9 +24,23 @@ export class DirectorSceneService {
     return scene
   }
   async create(input: DirectorSceneCreate): Promise<DirectorScene> {
-    const { operationId, title } = nativeDomainPreflight('director', () => { directorRecord(input, ['operationId', 'title']); return { operationId: directorOperationId(input.operationId), title: directorName(input.title) } }), prefix = workbenchFingerprint(['create-director-scene', operationId]).slice(0, 32)
+    const { operationId, title } = nativeDomainPreflight('director', () => { directorRecord(input, ['operationId', 'title', 'copy', 'editor', 'project']); return { operationId: directorOperationId(input.operationId), title: directorName(input.title) } }), prefix = workbenchFingerprint(['create-director-scene', operationId]).slice(0, 32)
+    if (input.editor !== undefined && (input.editor !== 'agentic' || input.copy) || input.project && !input.editor) throw new DirectorInputError('director_model_invalid','Invalid editor.')
     let sequence = 0
-    const scene = await this.store.workbench({ type: 'createDirectorScene', input: { operationId, sceneId: `scene-${prefix}`, content: createDirectorSceneContent(title, () => `${prefix}-${++sequence}`) } })
+    if (input.copy) {
+      directorRecord(input.copy, ['sceneId', 'expectedRevision'])
+      const source = await this.get(input.copy.sceneId)
+      if (source.revision !== directorRevision(input.copy.expectedRevision)) throw new DirectorInputError('director_revision_conflict', 'The source changed.')
+      const content = parseDirectorSceneContent({ ...source.content, title, stage: DIRECTOR_STAGE,
+        objects: source.content.objects.map(o => o.kind === 'person' && !o.actor ? { ...o, actor: DEFAULT_ACTOR } : o) })
+      const scene = await this.store.workbench({ type: 'createDirectorScene', input: { operationId, sceneId: `scene-${prefix}`, content } })
+      notifyAfterLocalPublication(() => this.changed(scene.id))
+      return scene
+    }
+    const scene = await this.store.workbench({ type: 'createDirectorScene', input: { operationId, sceneId: `scene-${prefix}`, content: {
+      ...createDirectorSceneContent(title, () => prefix + '-' + (++sequence)),
+      ...(input.editor === 'agentic' ? {desk:{format:deskFormat, project:input.project ? readDeskProject(input.project) : defaultDeskProject()}} : {})
+    } } })
     notifyAfterLocalPublication(() => this.changed(scene.id)); return scene
   }
   async save(request: DirectorSceneSave): Promise<DirectorScene> {
@@ -65,6 +81,8 @@ export function copyDirectorSceneIdentities(scene: DirectorSceneContent, namespa
   const map = (kind: string, id: string): string => `${kind}-${workbenchFingerprint([namespace, kind, id]).slice(0, 32)}`
   return {
     ...scene,
+    ...(scene.panoramaId ? { panoramaId: map('texture', scene.panoramaId) } : {}),
+    ...(scene.pendingCameraPose ? { pendingCameraPose: { ...scene.pendingCameraPose, cameraId: map('camera', scene.pendingCameraPose.cameraId) } } : {}),
     objects: scene.objects.map((object) => ({ ...object, id: map('object', object.id), ...(object.textureAssetId ? { textureAssetId: map('texture', object.textureAssetId) } : {}) })),
     cameras: scene.cameras.map((camera) => ({ ...camera, id: map('camera', camera.id), ...(camera.targetObjectId ? { targetObjectId: map('object', camera.targetObjectId) } : {}), keyframes: camera.keyframes.map((key) => ({ ...key, position: [...key.position], target: [...key.target], quaternion: [...key.quaternion] })) })),
     shots: scene.shots.map((shot) => ({ ...shot, id: map('shot', shot.id), cameraId: map('camera', shot.cameraId) })),

@@ -11,7 +11,7 @@ if (!/^[a-z0-9-]+$/u.test(label)) throw new Error('Use a plain evidence label.')
 const git = (...args) => execFileSync('git', args, { cwd: root, maxBuffer: 32 * 1024 * 1024 })
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const files = (...args) => git('ls-files', '-z', ...args).toString('utf8').split('\0').filter(Boolean)
-const describe = async path => { const bytes = await readFile(resolve(root, path)); return { path, bytes: bytes.length, sha256: sha(bytes) } }
+const describe = async path => { try { const bytes = await readFile(resolve(root, path)); return { path, bytes: bytes.length, sha256: sha(bytes) } } catch(error) { if (error.code==='ENOENT') return {path, exists:false}; throw error } }
 const changed = [...new Set([...files('-m'), ...files('--others', '--exclude-standard')])].sort()
 const modifiedAndUntrackedFiles = await Promise.all(changed.map(describe))
 const owned = [...new Set([...files(), ...files('--others', '--exclude-standard')])].filter(path =>
@@ -20,10 +20,10 @@ const owned = [...new Set([...files(), ...files('--others', '--exclude-standard'
 ).sort()
 const runtimeFiles = await Promise.all(owned.map(describe))
 const diff = git('diff', '--binary', '--no-ext-diff')
-const binaryPaths = ['apps/video-tool/release/win-unpacked/HoodMagic.exe', 'apps/video-tool/release/win-unpacked/resources/app.asar', 'apps/video-tool/release/win-unpacked/resources/creative-runtime/opencode-windows-x64.zip']
+const binaryPaths = ['apps/video-tool/release/win-unpacked/HoodMagic.exe', 'apps/video-tool/release/win-unpacked/resources/app.asar']
 const binaries = await Promise.all(binaryPaths.map(describe))
 const versions = {}
-for (const [name, path] of Object.entries({ app: 'apps/video-tool/package.json', electron: 'apps/video-tool/node_modules/electron/package.json', mcpSdk: 'apps/video-tool/node_modules/@modelcontextprotocol/sdk/package.json', openCodeSdk: 'apps/video-tool/node_modules/@opencode-ai/sdk/package.json', openCodePlugin: 'apps/video-tool/node_modules/@opencode-ai/plugin/package.json' })) {
+for (const [name, path] of Object.entries({ app: 'apps/video-tool/package.json', electron: 'apps/video-tool/node_modules/electron/package.json', mcpSdk: 'apps/video-tool/node_modules/@modelcontextprotocol/sdk/package.json' })) {
   versions[name] = JSON.parse(await readFile(resolve(root, path), 'utf8')).version
 }
 await mkdir(output, { recursive: true })

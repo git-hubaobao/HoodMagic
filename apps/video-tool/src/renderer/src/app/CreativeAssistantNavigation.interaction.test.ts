@@ -44,7 +44,7 @@ const host=document.createElement('div');host.id='root';document.body.append(hos
 runRendererAudit(async()=>{
  const input=await wait(()=>{const editor=visible('.creative-composer textarea');return editor?.value==='原来草稿'?editor:null;},'Original conversation draft hydrated');
  await value(input,'离开应用页面之前的草稿');
- await click(button('工作台'));await wait(()=>visible('.new-task-button'),'Workbench open');
+ await click(button('画板'));await wait(()=>visible('.workbench-task-panel .new-task-button'),'Canvas open');
  check(!visible('.creative-workspace')&&input.isConnected,'Assistant is hidden without remounting');
  events.push({projectId:'p',sessionId:'s',turnId:'background-turn',sequence:1,type:'assistant_text',messageId:'background-answer',text:'Background response '.repeat(30),final:true});notifyConversation?.({sessionId:'s'});
  await wait(()=>document.querySelector('[data-message-id="background-answer"]'),'The hidden conversation receives its own background response');
@@ -54,13 +54,13 @@ runRendererAudit(async()=>{
  const scroller=visible('.creative-messages');await wait(()=>scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<2,'Bottom following resumes after hidden streaming');
  scroller.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-500}));scroller.scrollTop=600;scroller.dispatchEvent(new Event('scroll',{bubbles:true}));await paint();
  const box=scroller.getBoundingClientRect(),anchor=Array.from(scroller.querySelectorAll('.creative-message')).find(row=>row.getBoundingClientRect().bottom>box.top+1),offset=anchor.getBoundingClientRect().top-box.top;
- await click(button('工作台'));await wait(()=>visible('.new-task-button'),'Workbench hides the retained reading position');
+ await click(button('画板'));await wait(()=>visible('.workbench-task-panel .new-task-button'),'Canvas hides the retained reading position');
  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));session.value.messages[0].text+=' Older saved details.'.repeat(90);
  await click(button('创作助手'));await wait(()=>visible('.creative-composer textarea')===input&&scroller.querySelector('[data-message-id="answer-0"]').textContent.includes('Older saved details'),'Updated saved history is visible');await paint();await paint();
  check(Math.abs(anchor.getBoundingClientRect().top-scroller.getBoundingClientRect().top-offset)<1.5,'Navigation preserves the original message and pixel offset after hidden history growth');
  await click(button('加载更早消息'));await wait(()=>resolveEarlier,'Earlier message request is in flight');
  const pageBounds=scroller.getBoundingClientRect(),pageAnchor=Array.from(scroller.querySelectorAll('.creative-message')).find(row=>row.getBoundingClientRect().bottom>pageBounds.top+1),pageOffset=pageAnchor.getBoundingClientRect().top-pageBounds.top;
- await click(button('工作台'));await wait(()=>visible('.new-task-button'),'Workbench opens before the page responds');
+ await click(button('画板'));await wait(()=>visible('.workbench-task-panel .new-task-button'),'Canvas opens before the page responds');
  resolveEarlier({result:{items:earlier}});await paint();await paint();
  await click(button('创作助手'));await wait(()=>visible('.creative-composer textarea')===input,'Conversation is visible after the background page response');await paint();await paint();
  check(scroller.querySelector('[data-message-id="paged-answer-0"]')&&earlierReads===1,'A history page received while hidden is retained without refetching');

@@ -1,3 +1,4 @@
+import { createCanvasStoryboardPurgeGuard } from '../features/generation/canvas/CanvasStoryboardPurgeGuard'
 import { EditProjectService } from '../editProjects/EditProjectService'
 import { getArkPortraitService as createArkPortraitService } from '../media/portrait/ArkPortraitRuntime'
 import type { ArkPortraitService } from '../media/portrait/ArkPortraitService'
@@ -12,11 +13,8 @@ import { DirectorRuntime } from '../workbench/director/DirectorRuntime'
 import { DirectorReferenceService } from '../workbench/director/DirectorReferenceService'
 import { WorkbenchLibraryService } from '../workbench/library/WorkbenchLibraryService'
 import { WorkbenchTemplateService } from '../workbench/templates/WorkbenchTemplateService'
-import { ChatAudioService } from '../workbench/chatAudio/ChatAudioService'
+import { LegacyChatAudioReader } from '../workbench/chatAudio/LegacyChatAudioReader'
 import { createUsageSourceAvailability } from './UsageSourceAvailability'
-import { ChatAudioInvocationFactory } from '../workbench/chatAudio/ChatAudioInvocationFactory'
-import { ChatAudioAuxiliaryService } from '../workbench/chatAudio/ChatAudioAuxiliaryService'
-import { ChatAudioOutputService } from '../workbench/chatAudio/ChatAudioOutputService'
 import { AudioAssociatedVideoStore } from '../features/generation/audio/AudioAssociatedVideoStore'
 import { AudioAssociatedVideoOutputService } from '../features/generation/audio/AudioAssociatedVideoOutputService'
 import { createCanvasGenerationOwnerResolver } from '../features/generation/canvas/CanvasGenerationOwnerResolver'
@@ -208,9 +206,7 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
   let storyboardRuntime: StoryboardRuntime | undefined
   let directorRuntime: DirectorRuntime | undefined
   let directorReferences: DirectorReferenceService | undefined
-  let chatAudioService: ChatAudioService | undefined
-  let chatAudioAuxiliaryService: ChatAudioAuxiliaryService | undefined
-  let chatAudioOutputService: ChatAudioOutputService | undefined
+  let chatAudioService: LegacyChatAudioReader | undefined
   let associatedAudioVideoOutputService: AudioAssociatedVideoOutputService | undefined
   let mediaConfigurationV5Service: MediaConfigurationV5Service | undefined
   let localAssetUploadService: LocalAssetUploadService | undefined
@@ -317,58 +313,14 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
     })
     return workbenchTemplateService
   }
-  const getChatAudioService = (): ChatAudioService => {
-    const runtime = getGenerationStorageRuntime()
-    if (!runtime.writable || !runtime.workbenchStore) throw new WorkbenchInputError('chat_audio_storage_unavailable', 'Chat audio requires writable storage. Existing drafts and accepted history were not changed.')
-    if (!chatAudioService) {
-      const shared = audioGenerationComposition.getSharedExecutionServices()
-      const factory = new ChatAudioInvocationFactory({
-        getLibrary: getWorkbenchLibraryService,
-        resolveBinding: async (modelId) => {
-          const binding = await shared.resolveRuntimeBinding(modelId)
-          providerRuntimeServices.providerGenerationAdapterRegistry.assertRuntimeBinding(binding, 'chat')
-          return binding
-        },
-        validateReferences: shared.resolveReferences,
-      })
-      chatAudioService = new ChatAudioService({
-        store: runtime.workbenchStore, host: dependencies.getGenerationRuntimeHost(), factory,
-        chatExists: async (workspaceItemId) => (await getVideoToolDataStore().readStrict()).workspaceItems.some((item) => item.kind === 'chat' && item.id === workspaceItemId),
-        legacyTimeline: async (workspaceItemId) => {
-          const data = await getVideoToolDataStore().readStrict()
-          return [
-            ...data.tasks.filter(task => task.origin?.kind !== 'workflow' && (task.conversationId === workspaceItemId || task.origin?.kind === 'quick_generate' && task.origin.conversationId === workspaceItemId || data.workspaceItems.some(item => item.kind === 'chat' && item.id === workspaceItemId && item.taskIds.includes(task.id)))).map(task => ({ kind: 'video' as const, id: task.id, createdAt: task.createdAt })),
-            ...data.imageTasks.filter(task => task.request.origin.kind === 'chat' && task.request.origin.workspaceItemId === workspaceItemId).map(task => ({ kind: 'image' as const, id: task.id, createdAt: task.createdAt })),
-          ]
-        },
-        listModelIdentities: async () => ((await getVideoToolDataStore().readStrict()).providerConfigurationV5?.mediaModelConfigs ?? []).filter((model) => model.enabled && model.mediaKind === 'audio').map((model) => ({ id: model.id, name: model.label || model.upstreamModel })),
-        enabled: () => process.env.HOODMAGIC_GENERATION_AUDIO_V2 !== '0',
-        beforeSubmit: (command) => getChatAudioAuxiliaryService().bindForSubmission(command),
-        beforeRetry: (run) => getChatAudioAuxiliaryService().bindForRetry(run),
-        beforeRecovery: async () => { await getChatAudioAuxiliaryService().initialize(); await getChatAudioOutputService().recover() },
-        watchWorkspace: (changed) => subscribeVideoToolDataCommitted((path) => { if (path === getVideoToolDataPath()) changed() }),
-        reportFailure: (code) => { console.warn(`[chat audio] ${code}`) },
-      })
-    }
-    return chatAudioService
-  }
-  const getChatAudioAuxiliaryService = (): ChatAudioAuxiliaryService => {
-    const audio = getChatAudioService()
-    chatAudioAuxiliaryService ??= new ChatAudioAuxiliaryService({ audio, store: getGenerationStorageRuntime().workbenchStore!, shared: audioGenerationComposition.getSharedExecutionServices(), reportFailure: (code) => { console.warn(`[chat audio] ${code}`) } })
-    return chatAudioAuxiliaryService
-  }
-  const getChatAudioOutputService = (): ChatAudioOutputService => {
-    const audio = getChatAudioService()
-    chatAudioOutputService ??= new ChatAudioOutputService({
-      audio, dataDirectory: getVideoToolDataDir(), store: getGenerationStorageRuntime().workbenchStore!, artifacts: audioGenerationComposition.getSharedExecutionServices().artifactStore,
-      library: getWorkbenchLibraryService, readData: () => getVideoToolDataStore().readStrict(), transactData: (update) => getVideoToolDataStore().transact(update),
-      // The target is a real Canvas selected by the user. Reading its well-known ID
-      // does not provision a hidden graph or change the originating Chat.
-      getCanvas: async (workspaceItemId) => dependencies.getWorkflowRepository().getWorkflow(createPrimaryWorkflow(await getVideoToolDataStore().getCanvasWorkflowOwner(workspaceItemId)).id),
-      applyCommand: (command) => dependencies.getWorkflowRepository().applyCanvasCommand(command), dialog,
-      reportFailure: (code) => { console.warn(`[chat audio output] ${code}`) },
+  const getChatAudioService = (): LegacyChatAudioReader => {
+    const store = getGenerationStorageRuntime().workbenchStore
+    if (!store) throw new WorkbenchInputError('chat_audio_storage_unavailable', 'The legacy audio history store is unavailable.')
+    chatAudioService ??= new LegacyChatAudioReader({
+      store, host: dependencies.getGenerationRuntimeHost(),
+      chatExists: async id => (await getVideoToolDataStore().readStrict()).workspaceItems.some(item => item.kind === 'chat' && item.id === id),
     })
-    return chatAudioOutputService
+    return chatAudioService
   }
   const getAssociatedAudioVideoOutputService = (): AudioAssociatedVideoOutputService => {
     const runtime = getGenerationStorageRuntime()
@@ -414,10 +366,12 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
       })
       const references = directorReferences
       directorRuntime = new DirectorRuntime({
+        guardPurge: createCanvasStoryboardPurgeGuard({readData: () => getVideoToolDataStore().readStrict(), workflows: dependencies.getWorkflowRepository()}, 'director'),
         dataDirectory: getVideoToolDataDir(), mainModuleDirectory: dependencies.mainModuleDirectory,
         ...(process.env.ELECTRON_RENDERER_URL ? { developmentRendererUrl: process.env.ELECTRON_RENDERER_URL } : {}),
         store: runtime.workbenchStore, library,
         attach: (request) => references.attach(request), recoverReferences: () => references.recover(),
+        stageOutput: request => references.stageOutput(request),
         prepareCanvasAsset: (id) => references.prepareCanvasAsset(id),
         libraryChanged: () => library.notifyContentPublished(), reportFailure: (code) => { console.warn(`[director] ${code}`) },
       })
@@ -473,18 +427,7 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
     taskEventBus,
   })
   const { getVideoResultStore } = videoTaskRuntime
-  const getVideoTaskCoordinator = () => {
-    const coordinator = videoTaskRuntime.getVideoTaskCoordinator()
-    for (const adapterId of ['volcengine.seedance', 'minimax.h3', 'bailian.wan', 'google.video', 'kling.video', ] as const) {
-      const registration = providerRuntimeServices.providerGenerationAdapterRegistry.get(adapterId, 1)
-      if (!registration) throw new Error(`Missing video runtime registration: ${adapterId}`)
-      providerRuntimeServices.providerGenerationAdapterRegistry.activateRuntime(registration.runtimeRegistrationKey, {
-        surface: 'chat',
-        runtime: coordinator,
-      })
-    }
-    return coordinator
-  }
+  const { getVideoTaskCoordinator } = videoTaskRuntime
   const imageExecutionTimeoutMs = resolveB15PackagedFixtureImageTimeout()
   const imageRuntimeComposition = createMainCoreImageRuntimeComposition({
     onImageTaskEvent: (event) => {
@@ -687,6 +630,7 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
     },
   })
   const assetPromotionLifecycle = createAssetPromotionAppLifecycle({
+    privateProject: !!dependencies.projectLifetime,
     enabled: () => process.env.HOODMAGIC_ASSET_PROMOTION_V2 !== '0',
     getHost: dependencies.getGenerationRuntimeHost,
     objectStorageService,
@@ -790,7 +734,7 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
       {
         rootDirectory: getGeneratedImageResultsDir(),
         additionalRootDirectories: [getLegacyImageArtifactResultsDir(), getLocalAssetResultsDir()],
-        handle: (_scheme, handler) => protocol.handle('hoodmagic-image', withMediaSessionResourceGuard(withManagedPreview(handler))),
+        handle: (_scheme, handler) => protocol.handle('hoodmagic-image', withMediaSessionResourceGuard(withManagedPreview(handler), dependencies.projectLifetime)),
       },
       lookupImageArtifact,
       {
@@ -808,9 +752,9 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
       ],
       resolveVideoArtifact: (artifactId) => videoGenerationComposition.resolveArtifact(artifactId),
       resolveFallbackArtifact: (artifactId) => audioGenerationComposition.resolveArtifact(artifactId),
-      handle: (_scheme, handler) => protocol.handle('hoodmagic-media', withMediaSessionResourceGuard(withManagedPreview(handler))),
+      handle: (_scheme, handler) => protocol.handle('hoodmagic-media', withMediaSessionResourceGuard(withManagedPreview(handler), dependencies.projectLifetime)),
     })
-    protocol.handle('hoodmagic-workbench', withMediaSessionResourceGuard(managedContentHandler))
+    protocol.handle('hoodmagic-workbench', withMediaSessionResourceGuard(managedContentHandler, dependencies.projectLifetime))
     artifactProtocolsRegistered = true
   }
   const getObservabilityComposition = () => {
@@ -861,9 +805,6 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
     ensureDataDir,
     getAudioGenerationRuntime: () => {
       const runtime = audioGenerationComposition.getRuntime()
-      // Register the real Chat owner boundary before startup recovery closes host
-      // registration. A legacy/read-only profile never advertises writable Chat audio.
-      const chat = generationStorageRuntime?.writable && generationStorageRuntime.workbenchStore ? getChatAudioService() : undefined
       if (generationStorageRuntime?.writable && generationStorageRuntime.workbenchStore) getStoryboardRuntime()
       if (process.env.HOODMAGIC_GENERATION_AUDIO_V2 !== '0') {
         for (const adapterId of [
@@ -873,7 +814,6 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
           const key = providerRuntimeServices.providerGenerationAdapterRegistry.get(adapterId, 1)?.runtimeRegistrationKey
           if (!key) throw new TypeError(`Implemented audio adapter ${adapterId} is not registered.`)
           providerRuntimeServices.providerGenerationAdapterRegistry.activateRuntime(key, { surface: 'canvas', runtime })
-          if (chat) providerRuntimeServices.providerGenerationAdapterRegistry.activateRuntime(key, { surface: 'chat', runtime: chat })
         }
       }
       return runtime
@@ -894,11 +834,9 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
     getStoryboardRuntime,
     disposeDirector,
     getChatAudioService,
-    getChatAudioAuxiliaryService,
-    getChatAudioOutputService,
     getAssociatedAudioVideoOutputService,
     getAudioSharedExecutionServices: () => audioGenerationComposition.getSharedExecutionServices(),
-    disposeChatAudio: async () => { await associatedAudioVideoOutputService?.dispose(); await chatAudioOutputService?.dispose(); await chatAudioAuxiliaryService?.dispose(); await chatAudioService?.dispose() },
+    disposeAssociatedAudioVideo: async () => { await associatedAudioVideoOutputService?.dispose() },
     getCanvasExecutionWorkflow,
     mediaProviderAdmission,
     getGeneratedVideoResultsDir,
@@ -976,7 +914,7 @@ export const createMainCoreRuntime = (dependencies: MainCoreRuntimeDependencies)
       videoGenerationComposition.registerRuntime()
       getVideoTaskCoordinator()
       if (process.env.HOODMAGIC_GENERATION_VIDEO_V2 !== '0') {
-        for (const adapterId of ['volcengine.seedance', 'minimax.h3', 'bailian.wan', 'google.video', 'kling.video', ] as const) {
+        for (const adapterId of ['volcengine.seedance', 'bailian.wan'] as const) {
           const registration = providerRuntimeServices.providerGenerationAdapterRegistry.get(adapterId, 1)
           if (!registration) throw new Error(`Missing video runtime registration: ${adapterId}`)
           providerRuntimeServices.providerGenerationAdapterRegistry.activateRuntime(registration.runtimeRegistrationKey, {

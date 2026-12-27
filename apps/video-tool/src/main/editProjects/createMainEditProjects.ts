@@ -9,9 +9,14 @@ import type { WorkflowRepository } from '../workflows/workflowRepository'
 import { EditProjectAssets } from './EditProjectAssets'
 import { EditProjectMedia } from './EditProjectMedia'
 import { EditProjectService } from './EditProjectService'
+import { workbenchFingerprint } from '../workbench/SqliteWorkbenchRecords'
+import { creationDimensions } from '../creationPreferences'
+import { exportDestination } from '../exportDestination'
 
 export function createMainEditProjects(core: MainCoreRuntime, workflows: WorkflowRepository) {
   const directory = core.getVideoToolDataDir()
+  const saveDialog = exportDestination(directory, async () =>
+    (await core.readVideoToolData()).settings.desktopPreferences?.exportLocation === 'last', options => dialog.showSaveDialog(options))
   const libraryForAssets = async () => {
     const library = core.getWorkbenchLibraryService()
     await library.initialize()
@@ -35,8 +40,22 @@ export function createMainEditProjects(core: MainCoreRuntime, workflows: Workflo
     const library = core.getWorkbenchLibraryService()
     await library.initialize()
     const source = await verifyNativeSequenceLibraryAsset(asset, nodeId, { managed: library.managed })
-    const managed = parseManagedContentLocator(asset.assetUrl) ?? (asset.url ? parseManagedContentLocator(asset.url) : undefined)
+    let managed = parseManagedContentLocator(asset.assetUrl) ?? (asset.url ? parseManagedContentLocator(asset.url) : undefined)
     const controlled = `${asset.assetType === 'Image' ? 'hoodmagic-image' : 'hoodmagic-media'}://artifact/${asset.id}`
+    // Director publishes a flat Canvas copy. Only retain its exact, verified workbench original.
+    if (!managed && asset.directorExportId && asset.assetUrl === controlled && asset.contentHash === source.contentHash) {
+      const exportId = asset.directorExportId
+      const output = await core.getGenerationStorageRuntime().workbenchStore?.workbench({ type: 'getDirectorOutput', input: { exportId } })
+      const kind = asset.assetType === 'Image' ? 'image' : 'video'
+      const contentId = source.contentHash + (kind === 'video' ? '.mp4' : '.png')
+      const fingerprint = workbenchFingerprint({ purpose: 'canvas-body', exportId, contentId })
+      const expected = kind === 'image' ? 'artifact-' + fingerprint.slice(0, 32) : 'director-asset-' + fingerprint.slice(0, 40)
+      if (asset.id === expected && output?.contentId === contentId && output.snapshot.kind === kind) {
+        const { content } = await library.managed.resolve(contentId)
+        if (content.contentKind === kind && content.sha256 === source.contentHash)
+          managed = parseManagedContentLocator(managedContentPreviewUrl(contentId))
+      }
+    }
     const url = managed?.id.startsWith(`${source.contentHash}.`) ? managedContentPreviewUrl(managed.id)
       : /^[A-Za-z0-9_-]{1,128}$/u.test(asset.id) && (asset.assetUrl === controlled || asset.url === controlled) ? controlled : undefined
     return { asset, source, managed, url }
@@ -50,7 +69,7 @@ export function createMainEditProjects(core: MainCoreRuntime, workflows: Workflo
     if (!store) throw new Error('edit_project_asset_store_unavailable')
     await store.workbench({ type: 'retainContentRoot', input: { ...retainedRoot(source), contentId: managed.id } })
     return { kind: asset.assetType === 'Image' ? 'image' : asset.assetType === 'Video' ? 'video' : 'audio', source }
-  }, assets)
+  }, assets, async () => creationDimensions((await core.readVideoToolData()).settings.desktopPreferences))
   const media = new EditProjectMedia(projects, join(directory, 'edit-projects', 'render'), async (_project, source: EditSequenceSource) => {
     if (source.output) {
       const library = core.getWorkbenchLibraryService()
@@ -74,7 +93,7 @@ export function createMainEditProjects(core: MainCoreRuntime, workflows: Workflo
     return content.sha256 === source.contentHash ? { filePath, url: managedContentPreviewUrl(content.id) } : undefined
   }, async name => {
     const safeName = name.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '_').replace(/[. ]+$/u, '').slice(0, 100)
-    const answer = await dialog.showSaveDialog({ defaultPath: `${safeName || 'video'}.mp4`, filters: [{ name: 'MP4', extensions: ['mp4'] }] })
+    const answer = await saveDialog({ defaultPath: `${safeName || 'video'}.mp4`, filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     return answer.canceled ? undefined : answer.filePath
   })
   return { projects, media, assets }

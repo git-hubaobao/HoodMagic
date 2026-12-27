@@ -1,5 +1,5 @@
 /** D07: actual Main-managed audio bytes reach native observation, while the
- * official OpenCode text/image adapter sends only accurate limitation metadata.
+ * assistant text/image adapter sends only accurate limitation metadata.
  * The model endpoint is local and deterministic; it cannot establish autonomous
  * audio understanding, supplier behavior, production Electron or packaged UI. */
 import { createHash } from 'node:crypto'
@@ -14,19 +14,18 @@ import { SqliteGenerationRepository } from '../features/generation/sqlite/Sqlite
 import { VideoToolDataStore } from '../videoToolDataStore'
 import { WorkbenchLibraryService } from '../workbench/library/WorkbenchLibraryService'
 import { CreativeProjectService } from './CreativeProjectService'
-import { OpenCodeRuntimeAdapter } from './runtime/OpenCodeRuntimeAdapter'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
+import { NativeAgentRuntime } from './runtime/NativeAgentRuntime'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 import { createProductionNativeMediaObservation } from './tools/createProductionNativeMediaObservation'
 import { nativeObservationInputSchema, nativeObservationResultSchema, nativeObservationRuntimeFiles, type NativeMediaObservationRequest, type NativeObservationResult } from './tools/NativeMediaObservation'
 import { validateNativeDomainSchema } from './tools/CreativeDomainToolContract'
 // @ts-expect-error Reusable local model endpoint is outside the application TypeScript project.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Parses the actual linked OpenCode tool output in both model protocols.
+// @ts-expect-error Parses the actual linked embedded agent tool output in both model protocols.
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 
 type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const output = resolve('../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native/audio-transport-degradation')
 
@@ -50,9 +49,8 @@ function audioAttachments(value: unknown): unknown[] {
   return [...(['input_audio', 'audio', 'audio_url'].includes(String(item.type)) || typeof item.mime === 'string' && item.mime.startsWith('audio/') ? [item] : []), ...Object.values(item).flatMap(audioAttachments)]
 }
 
-describe.skipIf(!executable)('D07 official runtime accurately degrades unsupported native audio', () => {
+describe('D07 official runtime accurately degrades unsupported native audio', () => {
   it.each(['chat_completions', 'responses'] as const)('reads the actual managed WAV and sends only not-heard metadata to the %s model', async protocol => {
-    expect(digest(await readFile(executable!))).toBe(OPENCODE_WINDOWS_EXE_SHA256)
     const temporary = resolve('../../tmp/creative-runtime/audio-transport-degradation'); await mkdir(temporary, { recursive: true }); await mkdir(output, { recursive: true })
     const profile = await mkdtemp(join(temporary, `${protocol}-`)), directory = join(output, profile.split(/[\\/]/u).at(-1)!); await mkdir(directory, { recursive: true })
     const store = new SqliteGenerationRepository(join(profile, 'generation.sqlite'))
@@ -64,7 +62,7 @@ describe.skipIf(!executable)('D07 official runtime accurately degrades unsupport
     const picker = vi.fn(async () => ({ canceled: false, filePaths: [sourcePath] }))
     const library = new WorkbenchLibraryService({ dataDirectory: profile, store, readData: () => data.readStrict(), transactData: update => data.transact(update), listCloudConnections: async () => [], listControlledArtifacts: async () => [], getTextItem: async () => undefined, cloud: { uploadFile: forbidden, headObject: forbidden }, dialog: { showOpenDialog: picker, showSaveDialog: forbidden, showMessageBox: forbidden }, fetchImpl: forbidden })
     const requests: Json[] = [], nativeResults: NativeObservationResult[] = [], linked: Json[] = []
-    let failure: unknown, runtime: OpenCodeRuntimeAdapter | undefined
+    let failure: unknown, runtime: NativeAgentRuntime | undefined
     let model: { origin: string; evidence: unknown[]; diagnostics: unknown; close(): Promise<void> } | undefined
     let input: NativeMediaObservationRequest | undefined
     try {
@@ -98,7 +96,7 @@ describe.skipIf(!executable)('D07 official runtime accurately degrades unsupport
           return 'DETERMINISTIC_AUDIO_NOT_HEARD: I have not heard this audio. Only verified source metadata was received. No transcript or transcription authorization is available; I cannot assess its spoken content or sound quality.'
         },
       } }) as typeof model
-      runtime = new OpenCodeRuntimeAdapter({ executablePath: executable!, profileDirectory: join(profile, 'runtime'), binding: { providerId: 'local-audio-degradation-fixture', modelId: 'fixture-agent', protocol, toolCallingVerified: true, supportsImages: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: ({ body, signal }) => fetch(`${model!.origin}/v1/${protocol === 'responses' ? 'responses' : 'chat/completions'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }), tools: {
+      runtime = new NativeAgentRuntime({ profileDirectory: join(profile, 'runtime'), binding: { providerId: 'local-audio-degradation-fixture', modelId: 'fixture-agent', protocol, toolCallingVerified: true, supportsImages: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: ({ body, signal }) => fetch(`${model!.origin}/v1/${protocol === 'responses' ? 'responses' : 'chat/completions'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }), tools: {
         definitions: [{ name: 'native_observe', description: 'Observe this exact Main-managed native original. Unsupported audio transport must remain explicit.', parameters: nativeObservationInputSchema, outputSchema: nativeObservationResultSchema, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, access: 'read' }],
         execute: async invocation => {
           expect(invocation.toolName).toBe('native_observe'); expect(invocation.args).toEqual(publicInput)
@@ -128,7 +126,7 @@ describe.skipIf(!executable)('D07 official runtime accurately degrades unsupport
       const readback = new DatabaseSync(store.databasePath, { readOnly: true })
       try { expect(readback.prepare('SELECT count(*) AS count FROM generation_runs').get()).toMatchObject({ count: 0 }) }
       finally { readback.close() }
-      await writeFile(join(directory, 'D07-audio-degradation-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'Actual Main WorkbenchLibraryService native import/SQLite/managed file, production NativeMediaObservation reader, official OpenCode executable/SDK/gateway and actual adapted model protocol requests. Local deterministic model verifies limitation text and no transported audio; this is not autonomous model understanding or real audio input support.', runtime: { version: OPENCODE_VERSION, executableSha256: OPENCODE_WINDOWS_EXE_SHA256 }, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, protocol, profileDirectory: profile, projectId: created.projectId, sessionId: created.sessionId, source: publicInput, original: { sha256: hash, sizeBytes: bytes.length, durationSeconds: 0.2, sampleRate: 8000, mediaKind: 'audio', mimeType: 'audio/wav' }, libraryImport: batch, nativeResults, adaptedToolReceipts: linked, actualModelRequests: requests, actualRuntimeMessages: messages, fixtureEvidence: model!.evidence, sourceResolutions: sourceResolution.mock.calls.length, nativePickerCalls: picker.mock.calls.length, transcriptionMediaCloudCalls: forbidden.mock.calls.length, audioAttachmentCount: requests.flatMap(audioAttachments).length, rawAudioBase64InModelRequests: false, autonomousRealModel: 'Unrun', authorizedTranscription: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun' }, null, 2))
+      await writeFile(join(directory, 'D07-audio-degradation-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'Actual Main WorkbenchLibraryService native import/SQLite/managed file, production NativeMediaObservation reader, embedded agent/SDK/gateway and actual adapted model protocol requests. Local deterministic model verifies limitation text and no transported audio; this is not autonomous model understanding or real audio input support.', runtime: { version: NATIVE_AGENT_VERSION, source: 'embedded', }, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, protocol, profileDirectory: profile, projectId: created.projectId, sessionId: created.sessionId, source: publicInput, original: { sha256: hash, sizeBytes: bytes.length, durationSeconds: 0.2, sampleRate: 8000, mediaKind: 'audio', mimeType: 'audio/wav' }, libraryImport: batch, nativeResults, adaptedToolReceipts: linked, actualModelRequests: requests, actualRuntimeMessages: messages, fixtureEvidence: model!.evidence, sourceResolutions: sourceResolution.mock.calls.length, nativePickerCalls: picker.mock.calls.length, transcriptionMediaCloudCalls: forbidden.mock.calls.length, audioAttachmentCount: requests.flatMap(audioAttachments).length, rawAudioBase64InModelRequests: false, autonomousRealModel: 'Unrun', authorizedTranscription: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun' }, null, 2))
     } catch (error) { failure = error; throw error }
     finally {
       if (failure) await writeFile(join(directory, `failure-${Date.now()}.json`), JSON.stringify({ status: 'Failed', profileDirectory: profile, protocol, error: String(failure), stack: failure instanceof Error ? failure.stack : undefined, input, nativeResults, linked, actualModelRequests: requests, fixtureEvidence: model?.evidence, fixtureDiagnostics: model?.diagnostics, runtimeDiagnostics: runtime?.diagnostics }, null, 2))

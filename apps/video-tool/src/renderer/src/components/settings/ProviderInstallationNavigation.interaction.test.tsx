@@ -89,9 +89,13 @@ runRendererAudit(async()=>{
  await render();check(JSON.stringify(labels())===JSON.stringify(['火山引擎','阿里云百炼','MiniMax','DeepSeek','OpenAI','Gemini','Future B','Future A']),'Official catalog order or future-vendor stability changed');
  check(JSON.stringify(thirds())===JSON.stringify(['Third first','Third second']),'Third-party order changed');
  nameOnly();check(host.querySelector('.settings-provider-detail .settings-field-help'),'Configuration guidance was removed with navigation subtitles');
+ const nav=host.querySelector('.settings-provider-sidebar nav')
+ const add=host.querySelector('.settings-provider-sidebar > button')
+ check(add.getBoundingClientRect().top - nav.lastElementChild.getBoundingClientRect().bottom <= 16, 'Add provider detached from list')
  const themeColors=[];
  for(const theme of ['dark','light']){
   document.documentElement.dataset.theme=theme;await paint();
+  await Promise.all(host.getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));await paint();
   const known=groups().slice(0,6);check(known.every(button=>button.querySelectorAll('.official-provider-logo').length===1),'Known official vendor must have one logo');
   check(groups().slice(6).every(button=>!button.querySelector('.official-provider-logo')),'Unknown vendor must not inherit another brand logo');
   check(!host.querySelector('.settings-provider-sidebar nav > .settings-provider-sort-row > button:not(.settings-provider-order-handle) .official-provider-logo'),'Third-party connection inherited an official logo');

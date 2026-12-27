@@ -7,7 +7,7 @@ import type { WindowAppearanceTheme } from '../../shared/windowAppearance'
 export function registerUserPreferenceIpc(
   registrar: { handle(channel: string, handler: (event: unknown, ...args: unknown[]) => unknown): void },
   store: Pick<VideoToolDataStore, 'transact'>,
-  onAppearanceThemeSaved?: (theme: WindowAppearanceTheme) => void,
+  onAppearanceThemeSaved?: (theme: WindowAppearanceTheme, desktop?: import('@hoodmagic/storage').DesktopPreferences) => void,
 ): void {
   registrar.handle('video-tool:patch-user-preferences', async (_event, ...args) => {
     if (args.length !== 1) throw new TypeError('Expected one preference operation.')
@@ -21,7 +21,7 @@ export function registerUserPreferenceIpc(
       }
       return applyUserPreferencesPatch(current, request)
     })
-    if (request.patch.appearanceTheme !== undefined) onAppearanceThemeSaved?.(data.settings.appearanceTheme ?? 'dark')
+    if (request.patch.appearanceTheme !== undefined || request.patch.desktopPreferences) onAppearanceThemeSaved?.(data.settings.appearanceTheme ?? 'dark', data.settings.desktopPreferences)
     return userPreferenceReceipt(data, request.operationId)
   })
 }

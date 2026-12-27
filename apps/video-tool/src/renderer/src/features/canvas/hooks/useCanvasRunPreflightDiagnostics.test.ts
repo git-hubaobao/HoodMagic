@@ -1,7 +1,9 @@
+import { createPrimaryWorkflow, type WorkflowEdge } from '@hoodmagic/video-core'
 import { describe, expect, it } from 'vitest'
 import { runElectronRendererAudit } from '../../../../../test-support/runElectronRendererAudit'
 
 import {
+  backgroundPreflightNodes,
   projectCanvasPreflightDiagnostic,
   shouldProjectCanvasPreflightDiagnostics,
 } from './useCanvasRunPreflightDiagnostics'
@@ -11,6 +13,7 @@ type PreflightDiagnosticsAudit = Readonly<{
   afterMismatchedMainRevision: readonly (readonly [string, string | null])[]
   afterRevisionChange: readonly (readonly [string, string | null])[]
   afterStalePreflight: readonly (readonly [string, string | null])[]
+  audioLanguageSwitch: Readonly<{ chinese: string; english: string; requestCount: number }>
   queue: Readonly<{
     allTargetsChecked: number
     coalescedEventRequests: number
@@ -61,8 +64,8 @@ const successfulPreflight = (request) => ({
   workflowId: request.workflowId,
   workflowRevision: request.expectedWorkflowRevision,
 });
-const failedPreflight = (request, message) => ({
-  diagnostics: [{ code: "missing_input", message, nodeId: request.nodeId, portId: "prompt", retryable: true }],
+const failedPreflight = (request, message, code = "missing_input", portId = "prompt") => ({
+  diagnostics: [{ code, message, nodeId: request.nodeId, portId, retryable: true }],
   nodeId: request.nodeId,
   ok: false,
   workflowId: request.workflowId,
@@ -103,16 +106,18 @@ const createAuditHarness = () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const Harness = ({ currentWorkflow }) => {
+  const Harness = ({ currentWorkflow, language }) => {
     const result = useCanvasRunPreflightDiagnostics({
       api,
+      language,
       persistence: { status: "idle", acknowledgedRevision: currentWorkflow.revision },
       workflow: currentWorkflow,
     });
     report.renders.push({ workflowId: currentWorkflow.id, diagnostics: diagnostics(result.diagnostics) });
     return null;
   };
-  const render = (currentWorkflow) => flushSync(() => root.render(createElement(Harness, { currentWorkflow })));
+  const render = (currentWorkflow, language = "en") =>
+    flushSync(() => root.render(createElement(Harness, { currentWorkflow, language })));
   const latestDiagnostics = (workflowId) => {
     const renders = report.renders.filter((render) => render.workflowId === workflowId);
     return renders[renders.length - 1]?.diagnostics ?? [];
@@ -128,6 +133,31 @@ const createAuditHarness = () => {
   };
   let disposed = false;
   return { latestDiagnostics, render, report, requestFor, emit: (event) => listeners.forEach((listener) => listener(event)), dispose: () => { if (disposed) return; disposed = true; root.unmount(); host.remove(); } };
+};
+
+const runAudioLanguageSwitchAudit = async () => {
+  const harness = createAuditHarness();
+  try {
+    const graph = {
+      ...workflow("audio-language", 1, []),
+      nodes: [{ ...generationNode("audio"), type: "audio_generation" }],
+    };
+    harness.render(graph, "zh");
+    await waitFor(() => harness.report.requests.length === 1, "the audio preflight");
+    const request = harness.requestFor(graph.id, "audio");
+    request.resolve({
+      ...failedPreflight(request, "The selected Canvas model is not configured or available.", "model_unconfigured", "model"),
+      mediaKind: "audio",
+    });
+    await waitFor(() => harness.latestDiagnostics(graph.id).length === 1, "the audio diagnostic");
+    const chinese = harness.latestDiagnostics(graph.id)[0][1];
+    harness.render(graph, "en");
+    await settle();
+    const english = harness.latestDiagnostics(graph.id)[0]?.[1];
+    return { chinese, english, requestCount: harness.report.requests.length };
+  } finally {
+    harness.dispose();
+  }
 };
 
 window.__runCanvasPreflightDiagnosticsAudit = async () => {
@@ -327,6 +357,7 @@ const runQueueAudit = async () => {
 import { runRendererAudit } from '/src/test-support/rendererAuditClient.ts';
 runRendererAudit(async () => ({
   ...await window.__runCanvasPreflightDiagnosticsAudit(),
+  audioLanguageSwitch: await runAudioLanguageSwitchAudit(),
   queue: await runQueueAudit(),
 }));
 `
@@ -341,6 +372,25 @@ const runPreflightDiagnosticsAudit = async (): Promise<PreflightDiagnosticsAudit
 }
 
 describe('projectCanvasPreflightDiagnostic', () => {
+  it('keeps the Main message for other media kinds or diagnostic codes in Chinese', () => {
+    const message = 'The selected Canvas model is not configured or available.'
+    const response = {
+      diagnostics: [{ code: 'model_unconfigured', message, nodeId: 'node-1', portId: 'model' }],
+      nodeId: 'node-1',
+      ok: false,
+      workflowId: 'workflow-1',
+      workflowRevision: 7,
+    }
+    expect(projectCanvasPreflightDiagnostic({ ...response, mediaKind: 'image' }, 'zh').diagnostic).toBe(message)
+    expect(
+      projectCanvasPreflightDiagnostic({
+        ...response,
+        mediaKind: 'audio',
+        diagnostics: [{ code: 'missing_input', message: 'An input is required.', nodeId: 'node-1', portId: 'prompt' }],
+      }, 'zh').diagnostic,
+    ).toBe('An input is required.')
+  })
+
   it('keeps Main canonical revisions so a stale conflict cannot disable the current Canvas revision', () => {
     const result = projectCanvasPreflightDiagnostic({
       diagnostics: [
@@ -377,6 +427,47 @@ describe('projectCanvasPreflightDiagnostic', () => {
   })
 })
 
+describe('backgroundPreflightNodes', () => {
+  const base = createPrimaryWorkflow('preflight', '2026-08-10T00:00:00.000Z')
+  const [prompt, video] = base.nodes
+  const [edge] = base.edges
+  if (!prompt || !video || !edge) throw new Error('Missing primary workflow fixtures')
+  const videos = Array.from({ length: 300 }, (_, i) => ({ ...video, id: `video-${i}` }))
+
+  it('keeps all generation nodes through 64 nodes, then only unique shot targets in node order', () => {
+    const nodes = [prompt, ...videos.slice(0, 63)]
+    expect(backgroundPreflightNodes(nodes, [])).toEqual(videos.slice(0, 63))
+    const shot = (targetNodeId: string, id: string): WorkflowEdge => ({
+      ...edge,
+      id,
+      targetNodeId,
+      targetHandle: 'shotInput',
+    })
+    expect(
+      backgroundPreflightNodes(
+        [prompt, ...videos.slice(0, 64)],
+        [shot('video-3', 'a'), shot('video-2', 'b'), shot('video-3', 'c'), shot(prompt.id, 'd'), edge],
+      ),
+    ).toEqual([videos[2], videos[3]])
+  })
+
+  it('visits ordinary edges at most once on a 500-node board with 300 generation nodes', () => {
+    const nodes = [...videos, ...Array.from({ length: 200 }, (_, i) => ({ ...prompt, id: `prompt-${i}` }))]
+    let reads = 0
+    const edges = new Proxy(
+      Array.from({ length: 400 }, (_, i) => ({ ...edge, id: `edge-${i}` })),
+      {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+          return Reflect.get(target, key, receiver)
+        },
+      },
+    )
+    expect(backgroundPreflightNodes(nodes, edges)).toEqual([])
+    expect(reads).toBeLessThanOrEqual(edges.length)
+  })
+})
+
 describe('shouldProjectCanvasPreflightDiagnostics', () => {
   it('avoids scheduling an empty background projection for a large Canvas', () => {
     expect(shouldProjectCanvasPreflightDiagnostics(true, 0)).toBe(false)
@@ -392,12 +483,17 @@ describe('shouldProjectCanvasPreflightDiagnostics', () => {
 })
 
 describe('useCanvasRunPreflightDiagnostics lifecycle', () => {
-  it('publishes independently settled Main diagnostics and rejects stale or mismatched revisions', async () => {
+  it('localizes settled diagnostics without refetching and preserves revision and queue behavior', async () => {
     await expect(runPreflightDiagnosticsAudit()).resolves.toEqual({
       afterCurrentPreflight: [['shared-image', null]],
       afterMismatchedMainRevision: [],
       afterRevisionChange: [],
       afterStalePreflight: [],
+      audioLanguageSwitch: {
+        chinese: '请先在设置中配置并启用可用模型。',
+        english: 'The selected Canvas model is not configured or available.',
+        requestCount: 1,
+      },
       queue: {
         allTargetsChecked: 100,
         coalescedEventRequests: 2,

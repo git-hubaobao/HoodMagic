@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from 'lucide-react'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { PopoverBoundaryRef } from './PopoverBoundaryContext'
 import { PopoverSurface } from './PopoverSurface'
 
@@ -51,7 +51,7 @@ export function SelectMenu({
   placement = 'auto',
   testId,
   title,
-  searchLabel,
+  searchLabel: suppliedSearchLabel,
   displayValue,
   open: controlledOpen,
   onOpenChange,
@@ -70,9 +70,14 @@ export function SelectMenu({
   const open = controlledOpen ?? internalOpen
   const setOpen = (next: boolean) => {
     if (controlledOpen === undefined) setInternalOpen(next)
-    if (!next) setQuery('')
+    if (!next) {
+      setQuery('')
+      typeAhead.current = { text: '', at: 0 }
+    }
     onOpenChange?.(next)
   }
+  const chinese = /[\u3400-\u9fff]/u.test(ariaLabel ?? options[0]?.label ?? '')
+  const searchLabel = suppliedSearchLabel ?? (options.length > 10 ? (chinese ? '搜索选项' : 'Search options') : undefined)
   const selected = options.find((option) => option.value === value)
   const filtered = options.filter(
     (option) =>
@@ -81,23 +86,20 @@ export function SelectMenu({
         .toLocaleLowerCase()
         .includes(query.toLocaleLowerCase()),
   )
-  useEffect(() => {
-    if (!open) return
-    const frame = requestAnimationFrame(() => {
-      const buttons = Array.from(
-        panelRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? [],
-      )
-      const target =
-        initialIndex.current === 'first'
-          ? buttons[0]
-          : initialIndex.current === 'last'
-            ? buttons.at(-1)
-            : (buttons.find((button) => button.getAttribute('aria-selected') === 'true') ?? buttons[0])
-      ;(searchLabel ? searchRef.current : target)?.focus({ preventScroll: true })
-      target?.scrollIntoView({ block: 'nearest' })
-      initialIndex.current = 'selected'
-    })
-    return () => cancelAnimationFrame(frame)
+  useLayoutEffect(() => {
+    if (!open) { setQuery(''); return }
+    const buttons = Array.from(
+      panelRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? [],
+    )
+    const target =
+      initialIndex.current === 'first'
+        ? buttons[0]
+        : initialIndex.current === 'last'
+          ? buttons.at(-1)
+          : (buttons.find((button) => button.getAttribute('aria-selected') === 'true') ?? buttons[0])
+    ;((searchLabel ? searchRef.current : target) ?? panelRef.current)?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest' })
+    initialIndex.current = 'selected'
   }, [open, searchLabel])
   // biome-ignore lint/correctness/useExhaustiveDependencies: Close only on the disabled/open transition, preserving controlled state ownership.
   useEffect(() => {
@@ -168,9 +170,16 @@ export function SelectMenu({
                 closeAndFocus()
                 return
               }
+              if (event.target === searchRef.current && event.key === 'Enter') {
+                event.stopPropagation()
+                event.preventDefault()
+                if (!event.repeat) panelRef.current?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')?.click()
+                return
+              }
               if (event.target === searchRef.current && ['Home', 'End'].includes(event.key)) return
               if (
                 event.target !== searchRef.current &&
+                event.key !== ' ' &&
                 event.key.length === 1 &&
                 !event.ctrlKey &&
                 !event.metaKey &&
@@ -232,7 +241,13 @@ export function SelectMenu({
             <div className="select-menu-options" role="listbox" aria-label={ariaLabel}>
               {filtered.length === 0 ? (
                 <output className="select-menu-empty">
-                  {/[\u3400-\u9fff]/u.test(ariaLabel ?? '') ? '没有匹配选项' : 'No matching options'}
+                  {chinese ? '没有匹配选项' : 'No matching options'}
+                  {query ? (
+                    <button className="link-button" type="button" onClick={() => {
+                      setQuery('')
+                      searchRef.current?.focus()
+                    }}>{chinese ? '清空搜索' : 'Clear search'}</button>
+                  ) : null}
                 </output>
               ) : null}
               {filtered.map((option, index) => (
@@ -257,11 +272,16 @@ export function SelectMenu({
                     title={option.disabledReason ?? option.menuLabel ?? option.label}
                     onClick={() => {
                       if (option.disabled) return
+                      closeAndFocus()
                       onChange(option.value)
-                      // Selection is persistent: keep the list open and focus on this option.
                     }}
                   >
-                    <span>{option.menuLabel ?? option.label}</span>
+                    <span>
+                      {option.menuLabel ?? option.label}
+                      {option.disabled && option.disabledReason ? (
+                        <small className="select-menu-option__reason">{option.disabledReason}</small>
+                      ) : null}
+                    </span>
                     {option.value === value ? <Check aria-hidden="true" size={14} /> : null}
                   </button>
                 </div>

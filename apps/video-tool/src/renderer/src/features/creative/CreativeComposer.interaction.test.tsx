@@ -54,6 +54,13 @@ runRendererAudit(async()=>{
  await click(button('Chat model',form()));check(document.querySelector('input[aria-label="Search models and providers"]'),'Model chooser retains provider search');const unavailable=document.querySelector('[role=option][data-value=unavailable]');check(unavailable.disabled,'Unavailable model cannot become the next input model');await click(document.querySelector('[role=option][data-value=second-model]'));check(models.at(-1)==='second-model','Model action uses the real configuration ID');
  check(!form().querySelector('[aria-label="Model and assistant settings"]')&&settings===0,'Composer does not add a duplicate settings entry');
  await value(input(),'Long editable request\\n'.repeat(25));check(input().clientHeight===160&&input().scrollHeight>input().clientHeight,'Shared prompt grows to its cap and keeps long drafts scrollable');
+ readiness={...ready,model:{state:'untested'},controls:{canStart:true,canQueue:false,canResume:false,canStop:false}}
+ render();await value(input(),'我需要一张猫猫头像图')
+ const beforeSend=sends.length
+ check(!send().disabled,'An untested model must allow sending')
+ await key({key:'Enter'})
+ check(sends.length===beforeSend+1&&sends.at(-1).draft==='我需要一张猫猫头像图','Enter submits natural-language media requests')
+ readiness=ready;render()
  await value(input(),'Final complete input');const beforeIme=sends.length;flushSync(()=>input().dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true})));await key({key:'Enter'});check(sends.length===beforeIme,'Composition must not send');
  flushSync(()=>input().dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'入'})));await key({key:'Enter',keyCode:229});await key({key:'Enter',shiftKey:true});await key({key:'Enter',ctrlKey:true,shiftKey:true});check(sends.length===beforeIme,'IME 229, Shift+Enter and Ctrl+Shift+Enter must not send');
  await key({key:'Enter',ctrlKey:true});check(sends.length===beforeIme+1&&sends.at(-1).context[0].id===original.id&&sends.at(-1).context[0].revision===8&&sends.at(-1).context[0].placementRevision===4,'Ctrl+Enter preserves complete text and exact reference identity');check(compositions[0].active&&compositions.at(-1).active===false&&compositions.at(-1).text===draft,'Composition callbacks preserve the final DOM value');

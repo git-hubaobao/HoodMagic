@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createPrimaryWorkflow } from '@hoodmagic/video-core'
+import { publicPhoto, type NativePhotoEditor } from './tools/NativePhotoEditor'
 import type { AnimationApi } from '../../shared/animation/contracts'
 import type { CreativeRecord } from '../../shared/creative/contracts'
 import type { CreativeToolReceipt, CreativeToolScope } from '../../shared/creative/tools'
@@ -22,6 +23,7 @@ import type { GoalAdoptionSnapshot, GoalDeliverySnapshot, GoalNativeRef, GoalObs
 
 export type ProductionCreativeGoalReaderDependencies = Readonly<{
   projects: CreativeProjectService; ports: CreativeBusinessPorts; animation: AnimationApi
+  photoEditor?: NativePhotoEditor
   verifier: CreativeDeliveryVerifierPort
   /** Main-only actual original-byte reader. A metadata registry cannot replace
    * this callback; template reads fail closed when it is unavailable. */
@@ -29,7 +31,7 @@ export type ProductionCreativeGoalReaderDependencies = Readonly<{
   authorizeRead(context: GoalReadContext, ref: GoalNativeRef): Promise<void>
   /** Checks the existing saved focus/lease context. It cannot flush a Renderer
    * IME draft or manufacture evidence of a UI save barrier. */
-  saveBarrier(context: GoalReadContext, ref: GoalNativeRef): Promise<void>
+  saveBarrier(context: GoalReadContext, ref: GoalNativeRef, verifyPhotoEdits: (id: string, from: number, to: number) => Promise<boolean>): Promise<void>
 }>
 const refIdentity = (ref: GoalNativeRef) => JSON.stringify([ref.kind, ref.parentId ?? null, ref.id])
 const sameRef = (a: GoalNativeRef, b: GoalNativeRef) => refIdentity(a) === refIdentity(b)
@@ -64,14 +66,14 @@ export function createProductionCreativeGoalReader(d: ProductionCreativeGoalRead
       || (animation ? result.animationId !== proof.ownerId || result.sourceRevision !== proof.sourceRevision : result.sceneId !== proof.ownerId || result.sceneRevision !== proof.sourceRevision)) throw new Error('native_goal_render_source_identity_changed')
     return { kind, id: result.id, parentId: proof.ownerId, revision: proof.sourceRevision }
   }
-  const belongsToRoot = async (context: GoalReadContext, saved: Source) => {
+  const belongsToRoot = async (context: GoalReadContext, saved: Source, knownOperations?: readonly CreativeRecord[]) => {
     const root = await d.projects.get('operation', context.rootTurnId), goal = record(root?.value.nativeGoal)
     if (!root || root.projectId !== context.projectId || root.value.sessionId !== context.sessionId || goal.rootTurnId !== context.rootTurnId || goal.projectId !== context.projectId || goal.sessionId !== context.sessionId || goal.hash !== context.hash || goal.status !== 'confirmed' || !Number.isSafeInteger(goal.generation) || Number(goal.generation) < 1) return false
     const sameGoal = (value: unknown) => {
       const scope = record(value)
       return scope.rootTurnId === context.rootTurnId && scope.hash === context.hash && scope.generation === goal.generation
     }
-    const operations = await d.projects.list('operation', context.projectId)
+    const operations = knownOperations ?? await d.projects.list('operation', context.projectId)
     for (const input of operations) {
       if (!input.value.inputId || !Array.isArray(input.value.toolOperationIds) || !input.value.toolOperationIds.includes(saved.operation.id) || input.value.sessionId !== saved.scope.sessionId || input.value.workItemId !== saved.scope.workItemId) continue
       const frozen = record(input.value.frozenInput)
@@ -112,7 +114,7 @@ export function createProductionCreativeGoalReader(d: ProductionCreativeGoalRead
     if (ref.kind === 'generation_run') value = record(await required(d.ports, 'getGenerationRun')({ runId: ref.id, scope: saved.scope }))
     else if (ref.kind === 'image_task' || ref.kind === 'video_task') {
       if (!ref.parentId) throw new Error('native_goal_chat_owner_missing')
-      const view = record(await required(d.ports, ref.kind === 'image_task' ? 'getChatImageTask' : 'getChatVideoTask')({ workspaceItemId: ref.parentId, taskId: ref.id }))
+      const view = record(await required(d.ports, ref.kind === 'image_task' ? 'getChatImageTask' : 'getChatVideoTask')({ workspaceItemId: ref.parentId, taskId: ref.id, scope: saved.scope }))
       if (view.taskId !== ref.id || view.workspaceItemId !== ref.parentId) throw new Error('native_goal_task_identity_changed')
       value = { ...record(view.task), status: view.state }
     } else if (ref.kind === 'director_export') value = record(await required(d.ports, 'getDirectorExport')(ref.id))
@@ -129,6 +131,8 @@ export function createProductionCreativeGoalReader(d: ProductionCreativeGoalRead
     const state = /unknown/u.test(code) || ['unknown', 'submission_unknown', 'cancel_unknown', 'interrupted'].includes(status) ? 'outcome_unknown'
       : ['succeeded', 'completed'].includes(status) ? 'succeeded' : ['failed', 'expired'].includes(status) ? 'failed'
         : status === 'cancelled' ? 'cancelled' : status === 'queued' ? 'queued'
+          // A Canvas run may advance while Main binds its accepted receipt.
+          : ref.kind === 'generation_run' && ['prepared', 'submitting', 'finalizing'].includes(status) ? 'running'
           : ['running', 'accepted', 'preparing', 'compiling', 'rendering', 'encoding', 'verifying', 'publishing'].includes(status) ? 'running' : undefined
     if (!state) throw new Error('native_goal_terminal_state_unsupported')
     return { ref, state }
@@ -164,12 +168,37 @@ export function createProductionCreativeGoalReader(d: ProductionCreativeGoalRead
       || originals.filter(original => creativeFingerprint(original) === creativeFingerprint(proof.sourceOriginal)).length !== 1) throw new Error('native_goal_chat_canvas_original_bytes_unavailable')
     return { ...proof, originalSource, originalDelivery }
   }
+  // A focused input freezes the pre-edit revision. A later revision is proof
+  // only if every intervening step is the same goal's completed native write.
+  const verifyPhotoEdits = async (context: GoalReadContext, id: string, from: number, to: number) => {
+    if (from >= to) return false
+    const proven = new Set<number>()
+    const operations = await d.projects.list('operation', context.projectId)
+    for (const operation of operations) {
+      if (operation.value.phase !== 'completed' || !['photocraft_edit', 'photocraft_import'].includes(String(operation.value.tool))) continue
+      const { id: artifactId, revision } = record(record(operation.value.receipt).result)
+      if (artifactId !== id || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision <= from || revision > to) continue
+      const saved = await source(context, operation.id)
+      const matches = (ref: GoalNativeRef, expected: number) => ref.kind === 'photocraft' && ref.id === id && ref.revision === expected
+      if (saved.receipt.targets.some(target => matches(target, revision - 1)) &&
+        saved.receipt.artifacts.some(target => matches(target, revision)) && await belongsToRoot(context, saved, operations)) proven.add(revision)
+    }
+    return proven.size === to - from
+  }
   const ports: CreativeGoalReaderPorts = {
-    authorizeRead: d.authorizeRead, saveBarrier: d.saveBarrier,
+    authorizeRead: d.authorizeRead, saveBarrier: (context, ref) => d.saveBarrier(context, ref, (id, from, to) => verifyPhotoEdits(context, id, from, to)),
     workflow: id => required(d.ports, 'getWorkflow')(id),
     storyboard: id => required(d.ports, 'getStoryboardBook')(id),
     director: id => required(d.ports, 'getDirectorScene')(id),
     animation: id => d.animation.get(id),
+    photocraft: async (context, id) => {
+      if (!d.photoEditor) throw new Error('native_photocraft_unavailable')
+      d.photoEditor.assertProject(context.projectId)
+      const value = publicPhoto(await d.photoEditor.get(id))
+      const latest = (await d.photoEditor.versions(id))[0]
+      if (!latest || latest.revision !== value.revision || await d.photoEditor.checkout(id)) throw new Error('native_photocraft_changed')
+      return { value, action: latest.action }
+    },
     text: async (context, ref) => {
       if (!ref.parentId) throw new Error('native_goal_text_parent_required')
       if (ref.kind === 'chat_message') {
@@ -287,6 +316,13 @@ export function createProductionCreativeGoalReader(d: ProductionCreativeGoalRead
         if (!d.verifyTemplateOriginals) throw new Error('native_goal_template_original_verifier_unavailable')
         await d.verifyTemplateOriginals(original.id, 1)
         refs.push({ kind: 'template', id: original.id, revision: 1 })
+      } else if (saved.receipt.tool === 'photocraft_create') {
+        const candidate = saved.receipt.artifacts.find(ref => ref.kind === 'photocraft')
+        if (!candidate || candidate.revision !== 1 || candidate.id !== record(saved.receipt.result).id) throw new Error('native_goal_native_create_receipt_missing')
+        await d.authorizeRead(context, candidate)
+        const document = await ports.photocraft!(context, candidate.id)
+        if (document.value.id !== candidate.id) throw new Error('native_goal_created_native_object_missing')
+        refs.push(candidate)
       } else if (['storyboard_create', 'director_create', 'animation_create'].includes(saved.receipt.tool)) {
         const kind = saved.receipt.tool === 'storyboard_create' ? 'storyboard' : saved.receipt.tool === 'director_create' ? 'director_scene' : 'animation'
         const candidate = saved.receipt.artifacts.find(candidate => candidate.kind === kind)
@@ -333,7 +369,7 @@ export function createProductionCreativeGoalReader(d: ProductionCreativeGoalRead
           return { targetRef: ref, selections, token: creativeFingerprint({ native, selections }) }
         }
         if (message.deletedAt) throw new Error('native_goal_adoption_target_missing')
-        for (const view of await required(d.ports, 'listChatTextGenerations')({ workspaceItemId: ref.parentId })) {
+        for (const view of await required(d.ports, 'listChatTextGenerations')({ workspaceItemId: ref.parentId, scope: { projectId: context.projectId, sessionId: context.sessionId, operationId: context.rootTurnId } })) {
           if (view.messageId !== ref.id) continue
           const saved = await originalForRef(context, { kind: 'generation_run', id: view.run.id }), proofs = (await delivery(context, { ref: { kind: 'generation_run', id: view.run.id }, sourceOperationId: saved.operation.id })).proofs
           native.push(view)

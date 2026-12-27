@@ -11,14 +11,14 @@ const snapshot = (slots: readonly StoryboardMediaSlot[]): StoryboardCellVersion 
 const base = { kind: 'adoptCellVersion', cellId: 'cell', versionId: 'candidate' }
 
 describe('Storyboard history adoption without a visible material-slot selector', () => {
-  it('reuses the sole compatible current slot', () => {
-    expect(storyboardVersionAdoptionOperation(cell([slot('current-slot', 'old')]), candidate(), [])).toEqual({ ...base, slotId: 'current-slot' })
+  it('appends beside the sole compatible current slot', () => {
+    expect(storyboardVersionAdoptionOperation(cell([slot('current-slot', 'old')]), candidate(), [])).toEqual(base)
   })
-  it('finds the original stable slot from an unchanged historical value snapshot', () => {
+  it('appends beside a newer adoption even if a historical slot can be found', () => {
     const current = cell([slot('unrelated-slot', 'other', 20), slot('original-slot', 'newer', 10)])
     const original = snapshot([slot('original-slot', 'candidate'), slot('unrelated-slot', 'other')]), versions = [candidate(), original]
     const before = structuredClone({ current, versions })
-    expect(storyboardVersionAdoptionOperation(current, versions[0]!, versions)).toEqual({ ...base, slotId: 'original-slot' })
+    expect(storyboardVersionAdoptionOperation(current, versions[0]!, versions)).toEqual(base)
     expect({ current, versions }).toEqual(before)
   })
   it('preserves multiple current originals when the candidate has no unique original slot', () => {

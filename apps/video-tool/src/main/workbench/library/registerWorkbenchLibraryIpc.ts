@@ -6,7 +6,7 @@ import type { WorkbenchLibraryService } from './WorkbenchLibraryService'
 type Sender = Readonly<{ id: number; mainFrame?: unknown; send?: (channel: string) => void; isDestroyed?: () => boolean }>
 type Event = Readonly<{ sender: Sender; senderFrame?: unknown }>
 export type WorkbenchLibraryIpcRegistrar = Readonly<{ handle(channel: string, listener: (event: Event, ...args: unknown[]) => Promise<unknown>): void; removeHandler?(channel: string): void }>
-type Service = Pick<WorkbenchLibraryService, 'status' | 'list' | 'classifyAsset' | 'prepareAsset' | 'mutate' | 'folderImpact' | 'preview' | 'exportOriginal' | 'copy' | 'createText' | 'importNative' | 'importGranted' | 'imports' | 'cancelImport' | 'retryImport' | 'upload' | 'subscribe'>
+type Service = Pick<WorkbenchLibraryService, 'usage' | 'changeOriginal' | 'status' | 'list' | 'classifyAsset' | 'prepareAsset' | 'mutate' | 'folderImpact' | 'preview' | 'exportOriginal' | 'copy' | 'createText' | 'importNative' | 'importGranted' | 'imports' | 'cancelImport' | 'retryImport' | 'upload' | 'subscribe'>
 
 export function registerWorkbenchLibraryIpc(registrar: WorkbenchLibraryIpcRegistrar, getService: () => Service, trusted: WorkflowRuntimeSenderTrustPolicy): Readonly<{ dispose(): void }> {
   const senders = new Map<number, Sender>(), channels: string[] = []
@@ -47,6 +47,8 @@ export function registerWorkbenchLibraryIpc(registrar: WorkbenchLibraryIpcRegist
   register(WORKBENCH_LIBRARY_IPC.prepareAsset, (service, value) => service.prepareAsset(value as Parameters<Service['prepareAsset']>[0]))
   register(WORKBENCH_LIBRARY_IPC.mutate, (service, value) => service.mutate(value as Parameters<Service['mutate']>[0]))
   register(WORKBENCH_LIBRARY_IPC.folderImpact, (service, value) => service.folderImpact(libraryIdentity(value)))
+  register(WORKBENCH_LIBRARY_IPC.usage,(service,value)=>service.usage(selection(value)))
+  register(WORKBENCH_LIBRARY_IPC.changeOriginal,(service,value)=>service.changeOriginal(value as Parameters<Service['changeOriginal']>[0]))
   register(WORKBENCH_LIBRARY_IPC.preview, (service, value) => { const ids = selection(value); return service.preview(ids.entryId, ids.placementId) })
   register(WORKBENCH_LIBRARY_IPC.copy, (service, value) => { const ids = selection(value); return service.copy(ids.entryId, ids.placementId) })
   register(WORKBENCH_LIBRARY_IPC.exportOriginal, (service, value) => { const ids = selection(value); return service.exportOriginal(ids.entryId, ids.placementId) })

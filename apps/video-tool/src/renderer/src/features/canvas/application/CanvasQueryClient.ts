@@ -71,6 +71,81 @@ const readyOutcome = <T>(value: T): CanvasQueryOutcome<T> => Object.freeze({ sta
 
 const distinctIds = (ids: readonly string[]): readonly string[] => [...new Set(ids)]
 
+// A remount can replace the client while Main is still processing earlier IPCs.
+// Share slots across canvas audio snapshots, including their event and availability reads.
+const audioReadLimit = 4
+let freeAudioSlots = audioReadLimit
+const waitingAudioReads = new Set<() => void>()
+
+const acquireAudioSlot = async (signal: AbortSignal): Promise<void> => {
+  signal.throwIfAborted()
+  if (freeAudioSlots > 0) {
+    freeAudioSlots--
+    return
+  }
+  await new Promise<void>((resolve, reject) => {
+    const admit = () => {
+      signal.removeEventListener('abort', cancel)
+      resolve()
+    }
+    const cancel = () => {
+      waitingAudioReads.delete(admit)
+      reject(signal.reason)
+    }
+    waitingAudioReads.add(admit)
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+}
+
+const releaseAudioSlot = (): void => {
+  const next = waitingAudioReads.values().next().value
+  if (!next) {
+    freeAudioSlots++
+    return
+  }
+  waitingAudioReads.delete(next)
+  next()
+}
+
+const readAudioSnapshot = async (
+  api: CanvasQueryApi,
+  { workflowId, nodeIds, afterSequence, limit }: CanvasAudioRuntimeQuery,
+  cancellation: AbortSignal,
+): Promise<CanvasAudioRuntimeQuerySnapshot> => {
+  const failure = new AbortController()
+  const signal = AbortSignal.any([cancellation, failure.signal])
+  const read = async <T>(invoke: () => Promise<T>): Promise<T> => {
+    await acquireAudioSlot(signal)
+    try {
+      signal.throwIfAborted()
+      return await invoke()
+    } catch (error) {
+      failure.abort(error)
+      throw error
+    } finally {
+      // An issued IPC keeps its slot until it actually settles, even after cancellation.
+      releaseAudioSlot()
+    }
+  }
+
+  const ids = distinctIds(nodeIds)
+  const views: Array<CanvasAudioRuntimeQuerySnapshot['views'][number]> = []
+  // Workers pull from one iterator, so a large board doesn't queue one promise per node.
+  const pending = ids.entries()
+  const loadViews = async () => {
+    for (const [index, nodeId] of pending) {
+      const view = await read(() => api.getAudioGenerationNodeView({ workflowId, nodeId }))
+      views[index] = [nodeId, view]
+    }
+  }
+  const [availability, events] = await Promise.all([
+    read(() => api.getAudioGenerationAvailability()),
+    read(() => api.readAudioGenerationEvents({ workflowId, afterSequence, limit })),
+    ...Array.from({ length: Math.min(audioReadLimit, ids.length) }, loadViews),
+  ])
+  return Object.freeze({ availability, views, events })
+}
+
 /**
  * Owns Canvas read requests at the renderer application boundary.
  *
@@ -139,27 +214,7 @@ export class CanvasQueryClient {
   ): Promise<CanvasQueryOutcome<CanvasAudioRuntimeQuerySnapshot>> =>
     this.runLatest(
       `audio-runtime:${request.workflowId}`,
-      async () => {
-        const nodeIds = distinctIds(request.nodeIds)
-        const [availability, views, events] = await Promise.all([
-          this.api.getAudioGenerationAvailability(),
-          Promise.all(
-            nodeIds.map(
-              async (nodeId) =>
-                [
-                  nodeId,
-                  await this.api.getAudioGenerationNodeView({ workflowId: request.workflowId, nodeId }),
-                ] as const,
-            ),
-          ),
-          this.api.readAudioGenerationEvents({
-            workflowId: request.workflowId,
-            afterSequence: request.afterSequence,
-            limit: request.limit,
-          }),
-        ])
-        return Object.freeze({ availability, views, events })
-      },
+      (signal) => readAudioSnapshot(this.api, request, signal),
       options,
     )
 
@@ -200,7 +255,7 @@ export class CanvasQueryClient {
 
   private async runLatest<T>(
     scope: string,
-    read: () => Promise<T>,
+    read: (signal: AbortSignal) => Promise<T>,
     options?: CanvasQueryOptions,
   ): Promise<CanvasQueryOutcome<T>> {
     if (options?.signal?.aborted) return cancelledOutcome
@@ -216,7 +271,9 @@ export class CanvasQueryClient {
     const cancellation = new Promise<typeof cancelledOutcome>((resolve) => {
       controller.signal.addEventListener('abort', () => resolve(cancelledOutcome), { once: true })
     })
-    const readOutcome = Promise.resolve().then(read).then(readyOutcome)
+    const readOutcome = Promise.resolve()
+      .then(() => read(controller.signal))
+      .then(readyOutcome)
 
     try {
       const outcome = await Promise.race([readOutcome, cancellation])

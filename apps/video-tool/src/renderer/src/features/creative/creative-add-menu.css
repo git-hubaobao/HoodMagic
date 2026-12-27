@@ -1,4 +1,4 @@
-.creative-add-menu { flex: none; }
+.creative-add-menu { flex: none; display: inline-flex; }
 .creative-add-menu .creative-add-menu__trigger { border-radius: 50%; }
 .creative-add-menu__panel {
   display: flex;
@@ -15,3 +15,14 @@
 .creative-add-menu__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .creative-add-menu__text > small { display: block; color: var(--text-secondary); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .creative-add-menu__error { margin: 0; padding: 8px; color: var(--status-danger); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+
+.creative-add-menu__panel[data-add-category="mention"] .creative-add-menu__text {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.creative-add-menu__panel[data-add-category="mention"] .creative-add-menu__text > small {
+  flex-shrink: 0;
+  max-width: 50%;
+}

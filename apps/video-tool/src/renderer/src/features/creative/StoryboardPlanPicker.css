@@ -1,0 +1,55 @@
+.storyboard-plan-picker {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.storyboard-plan-picker summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+  font-weight: 600;
+}
+.storyboard-plan-body,
+.storyboard-plan-field,
+.storyboard-plan-picker fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-2);
+}
+.storyboard-plan-picker small,
+.storyboard-plan-shot summary {
+  color: var(--text-secondary);
+  font: var(--type-meta) / var(--line-meta) var(--font-ui);
+}
+.storyboard-plan-picker [role="alert"] {
+  color: var(--status-danger);
+}
+.storyboard-plan-field {
+  gap: var(--space-1);
+}
+.storyboard-plan-shot {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+}
+.storyboard-plan-picker fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  gap: var(--space-1);
+}
+.storyboard-plan-picker label {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height-compact);
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.storyboard-plan-picker input[type="checkbox"] {
+  flex: none;
+  accent-color: var(--brand-solid);
+}
+.storyboard-plan-picker summary:focus-visible,
+.storyboard-plan-picker input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}

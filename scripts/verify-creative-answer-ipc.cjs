@@ -1,6 +1,5 @@
 'use strict'
-// Run after a local build, with HOODMAGIC_OPENCODE_EXE explicitly pointing to
-// the verified runtime in this repository. No runtime download is performed.
+// Run after a local build. Only the production Main entry is used.
 // node scripts/verify-creative-answer-ipc.cjs [--canvas-node-draft]
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -9,7 +8,7 @@ const { createHash, randomUUID } = require('node:crypto')
 const { spawnSync } = require('node:child_process')
 const { createRequire } = require('node:module')
 const { pathToFileURL } = require('node:url')
-const { readRuntimeContract } = require('./lib/opencode-runtime-bundle.cjs')
+const { verifyNativeBuild } = require('./lib/native-engines.cjs')
 const root = path.resolve(__dirname, '..')
 const applicationRoot = path.join(root, 'apps/video-tool')
 const mainEntry = path.join(applicationRoot, 'out/main/index.js')
@@ -50,20 +49,11 @@ function prepareDraftAuditBundle(temporary) {
   fs.writeFileSync(file, source)
   return file
 }
-// External reference inputs must be explicit: tmp/ may be cleaned between runs.
-// Reuse the current application contract rather than a second pinned checksum.
-async function resolveAuditRuntime(repositoryRoot = root, reference = process.env.HOODMAGIC_OPENCODE_EXE) {
-  assert(typeof reference === 'string' && reference.trim(), 'Set HOODMAGIC_OPENCODE_EXE to an explicitly supplied, project-pinned runtime inside this repository.')
-  const executable = fs.realpathSync(path.resolve(repositoryRoot, reference))
-  assert(within(repositoryRoot, executable), 'The audit runtime must stay inside this repository.')
-  assert(fs.statSync(executable).isFile(), 'The audit runtime must be a file.')
-  const contract = await readRuntimeContract(repositoryRoot)
-  assert.equal(sha(executable), contract.executableSha256, 'Use only the project-pinned local runtime')
-  return executable
-}
+const resolveAuditRuntime = verifyNativeBuild
+
 async function launch() {
   assert.equal(process.platform, 'win32')
-  const executable = await resolveAuditRuntime()
+  resolveAuditRuntime()
   const electron = createRequire(path.join(applicationRoot, 'package.json'))('electron')
   const temporary = scratch('tmp'), output = scratch('output'), profile = path.join(temporary, 'profile')
   fs.mkdirSync(profile)
@@ -72,7 +62,7 @@ async function launch() {
   const childEntry = path.join(temporary, 'child-entry.mjs')
   fs.writeFileSync(childEntry, `import { app } from 'electron'\nimport audit from ${JSON.stringify(pathToFileURL(__filename).href)}\ntry { await audit.runChild() } catch (error) { console.error(error); app.exit(1) }\n`)
   console.log(output)
-  const env = { ...process.env, HOODMAGIC_OPENCODE_EXE: executable }
+  const env = { ...process.env }
   for (const name of ['ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'HOODMAGIC_CREATIVE_FIXTURE_URL', 'HOODMAGIC_PROVIDER_CHAIN_FIXTURE']) delete env[name]
   const mode = process.argv[2]
   const phases = ['--canvas-attachment','--canvas-node-attachment','--canvas-node-draft-read','--canvas-node-draft','--canvas-node-draft-with-original','--canvas-node-draft-raw-denial'].includes(mode) ? [mode.slice(2)] : ['answer', 'reopen']
@@ -336,7 +326,7 @@ async function runChild() {
   })
   process.env.HOODMAGIC_CREATIVE_FIXTURE_URL = fixture.origin
   require('node:diagnostics_channel').channel('undici:request:create').subscribe(({ request }) => {
-    // The local OpenCode control and gateway ports are dynamic but loopback-only.
+    // Only loopback fixtures are permitted.
     let url
     try { url = new URL(request.origin) } catch { deny(); return }
     if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(url.hostname)) deny()
@@ -592,7 +582,7 @@ async function runChild() {
       await ipc({ type: 'saveSettings', operationId: randomUUID(), expectedRevision: current.revision, settings: { ...current.settings, modelId: 'fixture-agent' } })
       const created = (await ipc({ type: 'createProject', operationId: randomUUID(), title: 'Isolated reply IPC audit', creationMode: 'mixed' })).result
       const { projectId, sessionId } = created
-      await wait(() => ipc({ type: 'readiness', sessionId }), read => read.result?.canSubmit, 'pinned local runtime and model readiness')
+      await wait(() => ipc({ type: 'readiness', sessionId }), read => read.result?.canSubmit, 'native agent and model readiness')
       const sourceTurnId = randomUUID()
       await ipc({ type: 'send', operationId: sourceTurnId, sessionId, text: 'Write a short reply only.' })
       const sourceRows = await wait(() => messages(sessionId), rows => rows.some(row => row.role === 'assistant' && row.turnId === sourceTurnId && row.status === 'completed'), 'first reply')

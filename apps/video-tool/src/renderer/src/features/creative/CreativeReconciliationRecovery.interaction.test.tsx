@@ -12,7 +12,7 @@ import '/src/renderer/src/styles/renderer.css';
 const at='2026-11-12T00:00:00Z',base={revision:1,createdAt:at,updatedAt:at},facts=[];
 const same=(left,right)=>{const normalize=value=>JSON.stringify(Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b))));return normalize(left)===normalize(right);};
 const writeIdentity=request=>({...request,type:'resolveEffectGate'});
-const allowed=new Set(['snapshot','readiness','effectGates','toolApprovals','conversationEvents','nativeContinuations','reviewLocations','resolveEffectGate','readEffectGateRelease']);
+const allowed=new Set(['recentProjectFolders','inspectCanvasOriginal','snapshot','readiness','effectGates','toolApprovals','conversationEvents','nativeContinuations','reviewLocations','resolveEffectGate','readEffectGateRelease']);
 async function scenario(mode){
  const P='P-'+mode,A='A-'+mode,B='B-'+mode,makeSession=id=>({...base,id,kind:'session',projectId:P,value:{title:'Conversation '+id,workspaceId:'workspace-'+id,role:'primary',draft:'Keep this '+id+' draft',messages:[{id:id+'-input',role:'user',text:'Continue the original editable canvas',turnId:id+'-turn',createdAt:at}]}});
  const state={projects:[{...base,id:P,kind:'project',value:{title:'Release recovery '+mode,brief:'',lifecycle:'active',creationMode:'mixed'}}],sessions:[makeSession(A),makeSession(B)],tasks:[],documents:[],work:[],links:[],events:[],lastSequence:0};
@@ -20,7 +20,8 @@ async function scenario(mode){
  const gates=[makeGate(A),makeGate(B)],gateA=gates[0],calls=[],writes=[],reads=[],ledger=new Map(),errors=[];let mutations=0,first=true,host,root,allowReads=false;
  const api={onCreativeConversation:()=>()=>{},creative:async request=>{
   calls.push(structuredClone(request));
-  if(request.type==='snapshot')return{snapshot:structuredClone(state)};
+  if(request.type==='recentProjectFolders'||request.type==='inspectCanvasOriginal')return{result:[]};
+ if(request.type==='snapshot')return{snapshot:structuredClone(state)};
   if(request.type==='conversationEvents')return{result:{events:[],lastSequence:0}};
   if(request.type==='nativeContinuations'){check(request.projectId===P&&[A,B].includes(request.sessionId),'Read-only follow-up projection remains in the displayed project and conversation');return{result:[]};}
   if(request.type==='reviewLocations')return{result:{items:gates.filter(gate=>gate.value.sessionId===request.sessionId).map(gate=>({id:gate.id,kind:'gate',turnId:gate.value.sessionId+'-turn',pending:gate.value.active}))}};
@@ -64,7 +65,7 @@ async function scenario(mode){
   const retainedStorage=Array.from({length:localStorage.length},(_,index)=>[localStorage.key(index),localStorage.getItem(localStorage.key(index))]);check(retainedStorage.some(([,value])=>value?.includes(original.operationId)),'The original release attempt is durably recoverable from the product storage');
   dispose();mount();await wait(()=>composer()?.dataset.sessionId===A&&readButton(),'new root restores pending release from unchanged localStorage');check(!confirm()&&mutations===1,'Remount preserves uncertainty rather than assuming an empty gate list is an acknowledgement');noReplay();
   const beforePoll=pollCount();await wait(()=>pollCount()>beforePoll,'background gate poll after remount',5000);await paint();check(readButton()&&!confirm(),'Polling cannot silently retire an unconfirmed attempt');noReplay();
-  check(reads.length>=1,'Background recovery attempted exact read while receipt was unavailable');allowReads=true;await wait(()=>!card()&&composer()?.dataset.runState==='completed','automatic original-operation read observes applied receipt',5000);check(reads.length>=1&&reads.every(read=>same(writeIdentity(read),original))&&writes.length===1&&mutations===1,'Receipt recovery performs original reads and no second write');const settledReads=reads.length;
+  await wait(()=>reads.length>=1,'Background recovery attempted exact read while receipt was unavailable',5000);allowReads=true;await wait(()=>!card()&&composer()?.dataset.runState==='completed','automatic original-operation read observes applied receipt',5000);check(reads.length>=1&&reads.every(read=>same(writeIdentity(read),original))&&writes.length===1&&mutations===1,'Receipt recovery performs original reads and no second write');const settledReads=reads.length;
   dispose();mount();await wait(()=>composer()?.dataset.sessionId===A,'mount after confirmed receipt');const afterMountPoll=pollCount();await wait(()=>pollCount()>afterMountPoll,'confirmed receipt mount reads Main gates',5000);check(!card()&&!host.querySelector('[data-testid="creative-reconciliation-readback"]'),'Applied read removes the old persisted pending attempt');check(writes.length===1&&reads.length===settledReads,'Confirmed attempt does not revive, reread or replay');
  }else{
   check(mutations===0&&gateA.value.active,'The first release did not mutate Main');

@@ -8,7 +8,6 @@ import {
   NewTaskDialog,
   createDefaultNewTaskDraft,
   createNewTaskRequest,
-  nextNewTaskKindForKey,
   submitNewTaskDraft,
 } from './NewTaskDialog'
 
@@ -42,18 +41,18 @@ describe('NewTaskDialog', () => {
   })
   it("creates locale-specific default titles and defaults to the active item's valid folder", () => {
     expect(createDefaultNewTaskDraft('en', activeChat(), [folder('folder-a')])).toEqual({
-      kind: 'chat',
-      title: 'New task',
+      kind: 'canvas',
+      title: 'New board',
       folderId: 'folder-a',
     })
     expect(createDefaultNewTaskDraft('zh', activeChat(), [folder('folder-a')])).toEqual({
-      kind: 'chat',
-      title: '新任务',
+      kind: 'canvas',
+      title: '新画板',
       folderId: 'folder-a',
     })
     expect(createDefaultNewTaskDraft('en', activeChat('orphan'), [folder('folder-a')])).toEqual({
-      kind: 'chat',
-      title: 'New task',
+      kind: 'canvas',
+      title: 'New board',
     })
   })
 
@@ -66,7 +65,7 @@ describe('NewTaskDialog', () => {
     })
     expect(Object.keys(request).sort()).toEqual(['folderId', 'kind', 'title'])
     expect(request).not.toHaveProperty('workflowOwnerId')
-    expect(createNewTaskRequest({ kind: 'chat', title: '   ' }, 'zh')).toEqual({ kind: 'chat', title: '新任务' })
+    expect(createNewTaskRequest({ kind: 'canvas', title: '   ' }, 'zh')).toEqual({ kind: 'canvas', title: '新画板' })
   })
 
   it('submits the explicit request and closes only after successful creation', async () => {
@@ -84,23 +83,13 @@ describe('NewTaskDialog', () => {
     const failedClose = vi.fn()
     await expect(
       submitNewTaskDraft(
-        { kind: 'chat', title: 'Chat' },
+        { kind: 'canvas', title: 'Chat' },
         'en',
         async () => Promise.reject(new Error('IPC failed')),
         failedClose,
       ),
     ).rejects.toThrow('IPC failed')
     expect(failedClose).not.toHaveBeenCalled()
-  })
-
-  it('supports arrow, Home, and End keyboard selection for Chat and Canvas', () => {
-    expect(nextNewTaskKindForKey('chat', 'ArrowRight')).toBe('canvas')
-    expect(nextNewTaskKindForKey('canvas', 'ArrowLeft')).toBe('chat')
-    expect(nextNewTaskKindForKey('chat', 'ArrowDown')).toBe('canvas')
-    expect(nextNewTaskKindForKey('canvas', 'ArrowUp')).toBe('chat')
-    expect(nextNewTaskKindForKey('canvas', 'Home')).toBe('chat')
-    expect(nextNewTaskKindForKey('chat', 'End')).toBe('canvas')
-    expect(nextNewTaskKindForKey('chat', 'Enter')).toBe('chat')
   })
 
   it('renders a compact semantic task chooser without redundant guidance', () => {
@@ -122,16 +111,11 @@ describe('NewTaskDialog', () => {
     expect(markup).not.toContain('new-task-dialog-description')
     expect(markup).not.toContain('aria-describedby')
     expect(markup).not.toContain('Selected')
-    expect(markup).toContain('Task name')
-    expect(markup).toContain('New task')
-    expect(markup).toMatch(/<fieldset[^>]*class="workspace-kind-fieldset"[^>]*><legend>Task type<\/legend>/u)
-    expect(markup).toMatch(
-      /<input(?=[^>]*aria-labelledby="new-task-kind-chat-title")(?=[^>]*checked="")(?=[^>]*name="workspace-task-kind")(?=[^>]*type="radio")(?=[^>]*value="chat")[^>]*>/u,
-    )
-    expect(markup).toMatch(
-      /<input(?=[^>]*aria-labelledby="new-task-kind-canvas-title")(?=[^>]*name="workspace-task-kind")(?=[^>]*type="radio")(?=[^>]*value="canvas")[^>]*>/u,
-    )
-    for (const icon of ['x', 'message-square', 'canvas-task', 'folder', 'arrow-right']) {
+    expect(markup).toContain('Board name')
+    expect(markup).toContain('New board')
+    expect(markup).not.toContain('type="radio"')
+    expect(markup).not.toContain('Chat')
+    for (const icon of ['x', 'folder', 'arrow-right']) {
       expect(markup).toMatch(
         new RegExp(`<svg(?=[^>]*class="lucide lucide-${icon}(?: [^"]*)?")(?=[^>]*aria-hidden="true")[^>]*>`, 'u'),
       )

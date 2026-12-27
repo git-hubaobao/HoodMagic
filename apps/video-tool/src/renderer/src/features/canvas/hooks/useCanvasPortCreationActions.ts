@@ -20,6 +20,7 @@ import {
   type CommitCanvasDocument,
 } from '../application/canvasSemanticOperations'
 import { createCanvasPortNode } from '../application/createCanvasPortNode'
+import type { ImageCreationPreferences } from '../../../../../shared/imageCreationPreferences'
 
 type CanvasPortCreateState = Readonly<{
   originNodeId: string
@@ -39,6 +40,7 @@ type UseCanvasPortCreationActionsOptions = Readonly<{
   historyRef: RefObject<WorkflowHistory>
   languageRef: RefObject<'en' | 'zh'>
   providerRuntimeCatalog: ProviderRuntimeCatalogPublicDto
+  imagePreferences?: ImageCreationPreferences | undefined
   onError: (message: string) => void
   persistenceRef: RefObject<WorkflowAutosaveSnapshot>
   portCreateMenu: CanvasPortCreateState | undefined
@@ -60,6 +62,7 @@ export const useCanvasPortCreationActions = ({
   historyRef,
   languageRef,
   providerRuntimeCatalog,
+  imagePreferences,
   onError,
   persistenceRef,
   portCreateMenu,
@@ -112,6 +115,7 @@ export const useCanvasPortCreationActions = ({
           kind,
           language: languageRef.current,
           providerRuntimeCatalog,
+          imagePreferences,
           videoDefaults,
           workflow: current,
         })
@@ -145,6 +149,7 @@ export const useCanvasPortCreationActions = ({
       historyRef,
       languageRef,
       providerRuntimeCatalog,
+      imagePreferences,
       onError,
       persistenceRef,
       portCreateMenu,

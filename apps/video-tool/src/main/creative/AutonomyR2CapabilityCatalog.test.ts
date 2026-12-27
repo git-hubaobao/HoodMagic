@@ -94,8 +94,9 @@ describe('Autonomy R2 bounded unified capability discovery', () => {
     proofs.push({ id: 'pinned-installation-version-and-schema-change-catalog-identity', baseline })
   })
   it('honors exact known native module mappings and leaves unknown host capabilities discoverable', () => {
-    const items = creativeCapabilityCatalog(['chat_read', 'storyboard_read', 'director_read', 'animation_read', 'library_list', 'template_list', 'project_canvas_list', 'project_publish_canvas', 'future_main_tool'].map(name => definition(name)), nativeToolModule)
-    expect(Object.fromEntries(items.map(item => [item.name, item.module]))).toEqual({ animation_read: 'animation', chat_read: 'chat', director_read: 'director', future_main_tool: 'host', library_list: 'assets', project_canvas_list: 'assets', project_publish_canvas: 'assets', storyboard_read: 'storyboard', template_list: 'assets' })
+    const items = creativeCapabilityCatalog(['chat_read', 'photocraft_read', 'storyboard_read', 'director_read', 'animation_read', 'library_list', 'template_list', 'project_canvas_list', 'project_publish_canvas', 'future_main_tool'].map(name => definition(name)), nativeToolModule)
+    expect(Object.fromEntries(items.map(item => [item.name, item.module]))).toEqual({ animation_read: 'animation', chat_read: 'host', photocraft_read: 'photocraft', director_read: 'director', future_main_tool: 'host', library_list: 'assets', project_canvas_list: 'assets', project_publish_canvas: 'assets', storyboard_read: 'storyboard', template_list: 'assets' })
+    expect(nativeToolModule('chat_read')).toBeUndefined()
     expect(nativeToolModule('unrecognized_canvas_suffix')).toBeUndefined()
     proofs.push({ id: 'explicit-module-mapping-with-discoverable-host-fallback', items })
   })

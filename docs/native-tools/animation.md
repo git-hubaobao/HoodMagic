@@ -13,7 +13,7 @@
 
 从真实模板创建后，读取 Main 返回的完整 content 和 revision，再修改源码/参数/图层/关键帧或受管音轨。编译后按准确行列修正诊断，重新读取人工修改再合并。预览某帧不等于完整运动或声音已经观察；没有音频观察适配时不能宣称听过声音。
 
-分别渲染 PNG 和 MP4，沿原 renderId 检查终态、完整原件与冻结源码版本。选择确切 render 后采用到 Canvas、Chat 或 Storyboard，检查目标 CAS 和原件保留。人工在原宿主续改后，助手读取新 revision；不能把旧 render 的源码版本写成当前动画版本。
+分别渲染 PNG 和 MP4，沿原 renderId 检查终态、完整原件与冻结源码版本。选择确切 render 后采用到 Canvas 或 Storyboard，检查目标 CAS 和原件保留。人工在原宿主续改后，助手读取新 revision；不能把旧 render 的源码版本写成当前动画版本。
 
 `animation_restore` 恢复源码历史，`animation_restore_trashed` 恢复回收站对象，二者不会互相替代。内置助手和本机 MCP 可调用 `animation_purge`，输入仅为 Main 回读的 `animationId`、`expectedRevision` 和 `impactFingerprint`。即使采用自动审核策略，也必须等待所属会话的实际批准控件；模型不能提供确认 ID 或代替人工批准。Main 在执行前重新校验原对象版本、准确删除影响、权限、lease、活动渲染及未知 gate；等待期间恢复或修改会使旧请求拒绝。删除可编辑源与版本历史时保留已采用导出及共享原件。已脱离项目的历史动画只保留受限生命周期授权，不恢复一般读取或保存权限。
 

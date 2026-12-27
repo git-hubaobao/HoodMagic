@@ -27,9 +27,10 @@ export function ProviderModelPreviewDialog({
   onClose,
   captureNotificationOperation,
   language = 'en',
+  initialKind = '',
   onConfigureSeedAudio,
   onOpenNetworkSettings,
-}: Props & { language?: 'en' | 'zh'; onConfigureSeedAudio?(): void; onOpenNetworkSettings?(): void }) {
+}: Props & { initialKind?: string; language?: 'en' | 'zh'; onConfigureSeedAudio?(): void; onOpenNetworkSettings?(): void }) {
   const titleId = useId()
   const [preview, setPreview] = useState<ProviderModelPreviewPublicDto>()
   const [loading, setLoading] = useState(true)
@@ -37,9 +38,9 @@ export function ProviderModelPreviewDialog({
   const [failedCode, setFailedCode] = useState<string>()
   const [readAttempt, setReadAttempt] = useState(0)
   const [search, setSearch] = useState('')
-  const [kind, setKind] = useState('')
-  const [onlyAddable, setOnlyAddable] = useState(false)
-  const [templates, setTemplates] = useState<Readonly<Record<string, string>>>({})
+  const [kind, setKind] = useState(initialKind)
+  const [protocol, setProtocol] = useState('')
+  const [onlyAddable, setOnlyAddable] = useState(true)
   const definition = settings.definitions.find(
     (item) =>
       item.id === settings.installations.find((provider) => provider.id === installationId)?.providerDefinitionId,
@@ -54,7 +55,7 @@ export function ProviderModelPreviewDialog({
     setFailedCode(undefined)
     setPreview(undefined)
     setSelected(new Set())
-    setTemplates({})
+    setProtocol('')
     void publicApi.previewProviderModels({ installationId }).then(
       (result) => {
         if (active) {
@@ -77,16 +78,21 @@ export function ProviderModelPreviewDialog({
   }, [publicApi, installationId, copy, readAttempt])
   const recoveryReason = failedCode || preview?.reasonCodes.find(isNetworkSettingsError)
   const hasReadFailure = Boolean(failed || preview?.state === 'failed' || preview?.state === 'partial')
-  const addable = (item: NonNullable<typeof preview>['items'][number]) =>
-    (item.supportState === 'supported' ||
-      Boolean(templates[item.id] && item.allowedTemplates?.includes(templates[item.id] ?? ''))) &&
-    !item.alreadyAdded
-  const items = (preview?.items ?? []).filter(
-    (item) =>
-      (!kind || item.mediaKind === kind) &&
-      (!onlyAddable || addable(item)) &&
-      `${item.displayName} ${item.upstreamModel}`.toLowerCase().includes(search.trim().toLowerCase()),
-  )
+  type Row = ProviderModelPreviewPublicDto['items'][number]
+  const templateId = 'openai-compatible-text-v1'
+  const manualText = (item: Row) => item.supportState !== 'supported' && item.allowedTemplates?.includes(templateId)
+  const addable = (item: Row) => !item.alreadyAdded && (item.supportState === 'supported' || manualText(item))
+  const candidates = (preview?.items ?? []).filter(item =>
+    (!kind || item.mediaKind === kind || (kind === 'text' && manualText(item))) &&
+    (!onlyAddable || addable(item)))
+  const protocols = [...new Set(candidates.flatMap(item => item.protocolLabel ? [item.protocolLabel] : []))].sort()
+  const items = candidates.filter(item =>
+    (!protocol || item.protocolLabel === protocol) &&
+    `${item.displayName} ${item.upstreamModel}`.toLowerCase().includes(search.trim().toLowerCase()))
+  // A bare ID needs an explicit per-model choice. Bulk selection never infers its modality.
+  const batch = items.filter(item => addable(item) && !manualText(item))
+  const templates = Object.fromEntries((preview?.items ?? [])
+    .filter(item => selected.has(item.id) && manualText(item)).map(item => [item.id, templateId]))
   const close = () => {
     if (!submitting.current) onClose()
   }
@@ -100,7 +106,7 @@ export function ProviderModelPreviewDialog({
           providerInstallationId: installationId,
           previewToken: preview.previewToken,
           selectedModelIds: [...selected],
-          selectedTemplates: Object.fromEntries(Object.entries(templates).filter(([id]) => selected.has(id))),
+          selectedTemplates: templates,
         }),
       copy.addSelected,
       operationNotifications ? { onError: operationNotifications.showError } : undefined,
@@ -114,7 +120,7 @@ export function ProviderModelPreviewDialog({
       open
       labelledBy={titleId}
       backdropClassName="settings-dialog-backdrop"
-      surfaceClassName="settings-dialog settings-model-dialog"
+      surfaceClassName="settings-dialog settings-model-dialog settings-preview-dialog"
       onClose={close}
     >
       <header className="settings-dialog-header">
@@ -132,14 +138,6 @@ export function ProviderModelPreviewDialog({
         </button>
       </header>
       <div className="settings-dialog-body">
-        <p className="settings-field-help">{copy.previewHint}</p>
-        {definition?.id === 'volcengine' ? (
-          <p className="settings-field-help">
-            {language === 'zh'
-              ? '内置目录仅表示已适配的模型；尚未验证服务账号的开通权限或真实生成。'
-              : 'The built-in catalog lists integrated models. Account access and real generation have not been verified.'}
-          </p>
-        ) : null}
         {preview?.state === 'partial' ? (
           <output role="alert">{providerSettingsErrorMessage(new Error(preview.reasonCodes[0]), copy)}</output>
         ) : null}
@@ -151,10 +149,6 @@ export function ProviderModelPreviewDialog({
           </output>
         ) : (
           <>
-            <output>
-              {[...new Set(preview?.items.map((item) => copy.modelSources[item.catalogSource]))].join(' / ')} ·{' '}
-              {preview?.items.length ?? 0}
-            </output>
             <div className="settings-model-toolbar">
               <input
                 aria-label={copy.searchModels}
@@ -166,31 +160,38 @@ export function ProviderModelPreviewDialog({
               <SelectMenu
                 ariaLabel={copy.mediaType}
                 value={kind}
-                onChange={setKind}
+                onChange={value => { setKind(value); setProtocol('') }}
                 options={[
                   { label: copy.allMediaTypes, value: '' },
                   ...Object.entries(copy.mediaKinds).map(([value, label]) => ({ value, label })),
                 ]}
               />
-            </div>
-            <div className="settings-model-toolbar">
+              {protocols.length > 0 && <SelectMenu
+                ariaLabel={copy.manualTemplate} value={protocol} onChange={setProtocol}
+                options={[{ value: '', label: language === 'zh' ? '全部协议' : 'All protocols' },
+                  ...protocols.map(value => ({ value, label: value }))]}
+              />}
               <label>
                 <input
                   type="checkbox"
                   checked={onlyAddable}
-                  onChange={(event) => setOnlyAddable(event.target.checked)}
+                  onChange={(event) => { setOnlyAddable(event.target.checked); setProtocol('') }}
                 />{' '}
                 {copy.onlyAddable}
               </label>
               <button
                 type="button"
                 className="secondary-button"
-                disabled={settings.busy}
-                onClick={() => setSelected(new Set([...selected, ...items.filter(addable).map((item) => item.id)]))}
+                disabled={settings.busy || !batch.length}
+                onClick={() => setSelected(new Set([...selected, ...batch.map((item) => item.id)]))}
               >
-                {copy.selectFiltered}
+                {batch.length === items.length ? copy.selectFiltered : language === 'zh' ? `选择已匹配项（${batch.length}）` : `Select matched models (${batch.length})`}
               </button>
             </div>
+            <output className="settings-field-help">
+              {[...new Set(preview?.items.map(item => copy.modelSources[item.catalogSource]))].join(' / ')} · {items.length} / {preview?.items.length ?? 0}
+              {language === 'zh' ? ' · 仅预览，未验证账号权限或生成效果' : ' · Preview only. Access and generation are unverified.'}
+            </output>
             <div className="settings-preview-list">
               {items.length === 0 ? (
                 <output>
@@ -207,101 +208,43 @@ export function ProviderModelPreviewDialog({
                         </button>
                       ) : null}
                     </>
-                  ) : !kind && !search.trim() && !onlyAddable && preview?.items.length === 0 ? (
+                  ) : !kind && !search.trim() && preview?.items.length === 0 ? (
                     providerSettingsErrorMessage('provider_model_catalog_empty', copy)
                   ) : (
-                    copy.noModels
+                    onlyAddable && !search.trim()
+                      ? language === 'zh' ? '当前没有可添加的模型。取消「只看可添加项」可查看已添加项和不匹配的原因。'
+                        : 'No models to add. Clear “Only addable models” to see existing models and incompatibilities.'
+                      : copy.noModels
                   )}
                 </output>
               ) : (
-                items.map((item) => (
-                  <div className="settings-preview-row" key={item.id}>
-                    <input
-                      aria-label={`${copy.selectModels}: ${item.displayName}`}
-                      type="checkbox"
-                      checked={selected.has(item.id)}
-                      disabled={!addable(item) || settings.busy}
-                      onChange={(event) => {
-                        const next = new Set(selected)
-                        if (event.target.checked) next.add(item.id)
-                        else next.delete(item.id)
-                        setSelected(next)
-                      }}
-                    />
-                    <span>
-                      <strong>{item.displayName}</strong>
-                      <small>{item.upstreamModel}</small>
-                      <small>
-                        {item.mediaKind === 'unclassified'
-                          ? copy.unclassifiedMediaKind
-                          : copy.mediaKinds[item.mediaKind]}{' '}
-                        ·{' '}
-                        {item.alreadyAdded
-                          ? copy.alreadyAdded
-                          : item.textCompatibility || templates[item.id]
-                            ? copy.compatibleTextUnverified
-                            : copy.modelSupportStates[item.supportState]}
-                        {' · '}
-                        {copy.modelSources[item.catalogSource]}
-                        {' · '}
-                        {language === 'zh' ? '生成未验证' : 'Generation unverified'}
-                      </small>
-                      {item.directory ? (
-                        <small>
-                          {language === 'zh' ? '目录分类' : 'Directory'}:{' '}
-                          {item.directory.mediaKind === 'unclassified'
-                            ? copy.unclassifiedMediaKind
-                            : copy.mediaKinds[item.directory.mediaKind]}
-                          {item.directory.audioCategory
-                            ? ` · ${
-                                item.directory.audioCategory === 'audio_understanding'
-                                  ? language === 'zh'
-                                    ? '语音理解/识别（非生成）'
-                                    : 'Audio understanding/ASR (not generation)'
-                                  : item.directory.audioCategory === 'speech'
-                                    ? (language === 'zh' ? '语音合成' : 'Speech synthesis')
-                                    : (language === 'zh' ? '音频输出' : 'Audio output')
-                              }`
-                            : ''}
-                          {item.directory.capabilities.length ? ` · ${item.directory.capabilities.join(', ')}` : ''}
-                          {item.directory.requestModalities.length || item.directory.responseModalities.length
-                            ? ` · ${item.directory.requestModalities.join('+') || '?'} → ${item.directory.responseModalities.join('+') || '?'}`
-                            : ''}
-                        </small>
-                      ) : null}
-                      {item.supportState !== 'supported' && !item.allowedTemplates?.length ? (
-                        <small>
-                          {item.reasonCode
-                            ? providerSettingsErrorMessage(item.reasonCode, copy)
-                            : copy.candidateActivationUnavailable}
-                        </small>
-                      ) : null}
-                      {item.allowedTemplates?.includes('openai-compatible-text-v1') &&
-                      item.supportState !== 'supported' &&
-                      !item.alreadyAdded ? (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={Boolean(templates[item.id])}
-                            disabled={settings.busy}
-                            onChange={(event) => {
-                              const next = { ...templates }
-                              if (event.target.checked) next[item.id] = 'openai-compatible-text-v1'
-                              else {
-                                delete next[item.id]
-                                const remaining = new Set(selected)
-                                remaining.delete(item.id)
-                                setSelected(remaining)
-                              }
-                              setTemplates(next)
-                            }}
-                          />{' '}
-                          {copy.compatibleText}
-                        </label>
-                      ) : null}
-                    </span>
-                  </div>
-                ))
+                items.map(item => {
+                  const suffix = item.protocolLabel && ' · ' + item.protocolLabel
+                  const name = suffix && item.displayName.endsWith(suffix) ? item.displayName.slice(0, -suffix.length) : item.displayName
+                  const reason = item.alreadyAdded ? copy.alreadyAdded : !addable(item)
+                    ? item.reasonCode ? providerSettingsErrorMessage(item.reasonCode, copy) : copy.candidateActivationUnavailable
+                    : undefined
+                  const title = [...new Set([name, item.upstreamModel, item.protocolLabel, reason].filter(Boolean))].join(' · ')
+                  return (
+                    <label className="settings-preview-row" key={item.id} title={title}>
+                      <input
+                        aria-label={`${manualText(item) ? copy.compatibleText : copy.selectModels}: ${name}`}
+                        aria-description={title}
+                        type="checkbox"
+                        checked={selected.has(item.id)}
+                        disabled={!addable(item) || settings.busy}
+                        onChange={(event) => {
+                          const next = new Set(selected)
+                          if (event.target.checked) next.add(item.id)
+                          else next.delete(item.id)
+                          setSelected(next)
+                        }}
+                      />
+                      <strong>{name}</strong>
+                      {manualText(item) && !reason && <small>{language === 'zh' ? '按文本模型添加' : 'Add as text'}</small>}
+                    </label>
+                  )
+                })
               )}
             </div>
           </>
@@ -334,6 +277,8 @@ export function ProviderModelPreviewDialog({
       </div>
       <footer className="settings-dialog-footer">
         <span>{copy.selectedModels(selected.size)}</span>
+        {selected.size > 0 && <button className="secondary-button" type="button" disabled={settings.busy}
+          onClick={() => setSelected(new Set())}>{language === 'zh' ? '清空选择' : 'Clear selection'}</button>}
         <button className="secondary-button" disabled={settings.busy} onClick={close} type="button">
           {copy.cancelEdit}
         </button>

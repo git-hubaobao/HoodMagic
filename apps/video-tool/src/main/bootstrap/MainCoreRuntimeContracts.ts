@@ -2,6 +2,7 @@ import type { GenerationRuntimeHost, TextGenerationRuntime, WorkflowRepository }
 
 export type MainCoreRuntimeDependencies = {
   mainModuleDirectory: string
+  projectLifetime?: AbortSignal
   getGenerationRuntimeHost(): GenerationRuntimeHost
   getCanvasLocalMedia?(): import('../workflows/CanvasLocalMediaService').CanvasLocalMediaService
   getWorkflowRepository(): WorkflowRepository

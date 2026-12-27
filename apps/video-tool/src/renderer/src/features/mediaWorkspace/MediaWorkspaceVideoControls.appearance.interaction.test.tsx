@@ -27,8 +27,8 @@ import {InlineChatVideoPlayer} from '/src/renderer/src/components/generation/Inl
 import {MediaViewerContent} from '/src/renderer/src/components/generation/MediaViewerContent.tsx';
 import {MediaWorkspaceAppVideoControls} from '/src/renderer/src/features/mediaWorkspace/MediaWorkspaceVideoControls.tsx';
 import {auditBridge,assertAudit as check,nextPaint as paint,waitForAudit as wait,runRendererAudit} from '/src/test-support/rendererAuditClient.ts';
-const src='hoodmagic-media://artifact/transport-appearance',states=[],functions={},notices=[];let previews=0;
-window.videoTool={notifyChatMediaPlayback:async request=>notices.push(request),onChatMediaPlayback:()=>()=>{}};
+const src='hoodmagic-media://artifact/transport-appearance',states=[],functions={};let previews=0;
+window.videoTool={};
 const root=createRoot(document.body.appendChild(document.createElement('main')));
 flushSync(()=>root.render(h('div',{style:{display:'flex',gap:24,padding:20}},
  h('section',{id:'inline',className:'generation-message-entry', 'data-compact-message':true,style:{width:450}},h('h2',null,'Inline video'),h(InlineChatVideoPlayer,{taskId:'appearance-inline',src,language:'en',dimensions:{width:320,height:180},availableWidth:420,onOpenPreview:()=>{previews++}})),
@@ -44,8 +44,12 @@ runRendererAudit(async()=>{
  for(const theme of ['dark','light']){document.documentElement.dataset.theme=theme;await paint();for(const entry of ['inline','complete']){const buttons=[...document.querySelectorAll('#'+entry+' .chat-inline-video__controls .chat-inline-video__button')];check(buttons.length===3,entry+' retains all three transport buttons');for(const [index,button]of buttons.entries())await appearance(button,theme,entry,index)}await auditBridge().capture(theme+'-shared-transport');}
  for(const entry of ['inline','complete']){const container=document.getElementById(entry),v=container.querySelector('video'),play=container.querySelector('.chat-inline-video__controls .chat-inline-video__button');await click(play);await wait(()=>!v.paused&&v.currentTime>.05,entry+' native play advances decoded frames');await click(play);await wait(()=>v.paused,entry+' native pause');const range=container.querySelector('.chat-inline-video__progress');range.focus();await key('Home');await key('Right');check(v.paused&&v.currentTime>0&&v.currentTime<1,entry+' keyboard seek keeps decoder paused');functions[entry+'PlaybackAndSeek']=true;}
  const complete=document.getElementById('complete'),completeVideo=complete.querySelector('video'),mute=complete.querySelectorAll('.chat-inline-video__controls .chat-inline-video__button')[2],before=completeVideo.muted;await click(mute);check(completeVideo.muted!==before,'complete preview native mute changes actual decoder');await click(mute);check(completeVideo.muted===before,'complete preview mute restores');functions.completeMute=true;
+ const level=complete.querySelector('[aria-label="Video volume"],[aria-label="视频音量"]')
+ check(level,'full preview volume slider')
+ level.focus();await key('Home');await key('Right');await wait(()=>Math.abs(completeVideo.volume-.01)<.001,'keyboard volume reaches decoder')
+ await key('Home');await click(mute);check(!completeVideo.muted&&Math.abs(completeVideo.volume-.01)<.001,'unmute restores previous nonzero volume')
  const inline=document.getElementById('inline'),volume=inline.querySelectorAll('.chat-inline-video__controls .chat-inline-video__button')[2];await click(volume);await wait(()=>document.querySelector('.chat-inline-video__volume'),'inline volume popover');const volumeMute=document.querySelector('.chat-inline-video__volume button'),inlineVideo=inline.querySelector('video'),inlineBefore=inlineVideo.muted;await click(volumeMute);check(inlineVideo.muted!==inlineBefore,'inline volume popover changes actual mute');await click(volumeMute);check(inlineVideo.muted===inlineBefore,'inline mute restores');await key('Escape');functions.inlineVolume=true;await click(inline.querySelector('.chat-inline-video__preview'));check(previews===1,'inline preview retains independent action');functions.inlinePreview=true;
- root.unmount();return{states,functions,notices,classification:'Production components in real Electron with native mouse/key input and real local MP4; synthetic playback bridge, no supplier'};
+ root.unmount();return{states,functions,classification:'Production components in real Electron with native mouse/key input, local MP4 and no provider calls'};
 });`,
   })
   expect(audit.result.states).toHaveLength(48)

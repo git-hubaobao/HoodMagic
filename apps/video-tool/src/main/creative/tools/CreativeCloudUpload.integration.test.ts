@@ -38,7 +38,7 @@ afterAll(async () => {
   await writeFile(join(output, 'cloud-upload-production-proof.json'), JSON.stringify({
     status: proofs.length === 7 ? 'Passed' : 'Failed',
     evidenceClass: 'Actual CreativeHarnessService authorization/journal + production business ports + native library batches/managed originals + SQLite + real ObjectStorageService and official ali-oss SDK + signed HTTP to a loopback-only object-store fixture.',
-    boundary: 'Only the injected Main transport maps the exact synthetic HTTPS storage identity to 127.0.0.1. No Electron, OpenCode/model, real cloud supplier, global configuration or paid request. Public-destination consent is recorded through the native SQLite consent operation; project cloud permission uses the production Main settings shape.',
+    boundary: 'Only the injected Main transport maps the exact synthetic HTTPS storage identity to 127.0.0.1. No Electron, embedded agent/model, real cloud supplier, global configuration or paid request. Public-destination consent is recorded through the native SQLite consent operation; project cloud permission uses the production Main settings shape.',
     paidRequests: 0, proofs,
   }, null, 2))
 })
@@ -191,10 +191,8 @@ describe('T06 production library_upload with real signed loopback HTTP and trust
     const otherText = await a.execute(a.other, 'library_text', { title: 'Own entry foreign target', content: 'The source is authorized; the destination is not.', format: 'plain', folderId: null }, 'other-target-source')
     const otherOriginal = await a.library.sources.requireEntry((otherText.result as { id: string }).id), otherPlacement = otherOriginal.placements[0]!
     await expect(a.execute(a.other, 'library_mutate', { type: 'move_placements', placementIds: [otherPlacement.id], expectedRevisions: [otherPlacement.revision], folderId }, 'own-entry-foreign-destination')).rejects.toThrow('outside the granted project')
-    const chat = await a.execute(a.other, 'project_create_task', { kind: 'chat', title: 'Foreign-folder guard native Chat' }, 'folder-chat')
-    const workspaceItemId = (chat.result as { workspaceItemId: string }).workspaceItemId
-    const message = await a.execute(a.other, 'chat_text_write', { workspaceItemId, expectedRevision: 0, text: 'Actual native text remains in its own Chat.' }, 'folder-chat-text')
-    await expect(a.execute(a.other, 'chat_text_to_library', { workspaceItemId, messageId: (message.result as { id: string }).id, expectedMessageRevision: 1, title: 'No foreign publication', folderId }, 'foreign-folder-chat-publication')).rejects.toThrow('outside the granted project')
+    await expect(a.execute(a.other, 'project_create_task', { kind: 'chat', title: 'Retired Chat' }, 'folder-chat')).rejects.toMatchObject({ outcome: 'not_executed' })
+    await expect(a.execute(a.other, 'chat_text_to_library', { workspaceItemId: 'retired', messageId: 'retired', expectedMessageRevision: 1, title: 'No foreign publication', folderId }, 'foreign-folder-chat-publication')).rejects.toThrow(/no registered production implementation/)
     const cloud = await a.execute(a.owner, 'library_mutate', { type: 'create_folder', scope: { kind: 'cloud', connectionId: a.config.connectionId! }, parentId: null, name: 'Owned cloud destination' }, 'owned-cloud-folder')
     await a.grantCloud(a.other)
     await expect(a.execute(a.other, 'library_upload', { entryIds: [otherOriginal.entry.id], connectionId: a.config.connectionId!, folderId: (cloud.result as { folderId: string }).folderId }, 'own-entry-foreign-cloud-folder')).rejects.toThrow('outside the granted project')

@@ -1,0 +1,13 @@
+.creative-conversation:has(.project-home) { grid-template-rows: auto minmax(0,1fr); overflow-y: auto }
+.project-home { width: min(620px, 100%); padding: 24px; margin: auto; min-width: 0; max-height:100%; overflow:auto; color:var(--text-primary) }
+.project-home h1 { font-weight:600; line-height:32px; font-size:24px; margin: 0 0 24px }
+.project-home h2 { font-size:14px; margin: 32px 0 8px }
+.project-home p, .recent-project span { color:var(--text-secondary); font-size:14px }
+.project-home p[role=alert] { color:var(--status-danger) }
+.project-home-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center }
+.project-home .recent-project { display:grid; grid-template-columns:18px minmax(0,1fr) minmax(0,1.5fr); gap:12px; align-items:center; width:100%; padding:12px 8px; background:none; color:inherit; border:none; text-align:left; border-radius:8px }
+.project-home .recent-project:hover { background:var(--surface-hover) }
+.recent-project :is(strong,span) { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.recent-project span { direction:rtl; text-align:right }
+.project-home-legacy { margin-top:24px; color:var(--text-secondary); font-size:13px }
+.project-home-legacy > summary { cursor:pointer; width:fit-content; padding:6px 0 }

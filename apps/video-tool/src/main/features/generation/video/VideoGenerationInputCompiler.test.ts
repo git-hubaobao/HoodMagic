@@ -449,3 +449,26 @@ describe('official prompt-free service freezing', () => {
     expect(createMainAuthoredVideoGenerationCommand(input, graph, capability)!.command.inputSnapshot.prompt).toBe(originalPrompt)
   })
 })
+
+describe('product reference draft compilation', () => {
+  const input = {commandId:'product',workflowId:'workflow-video-v2',nodeId:'video-node-v2',expectedNodeRevision:7}
+  const selected = {...capability,videoOperations:{reference:'ready',text_only:'ready'} as const}
+  it('freezes prompt-only internally without changing the authored reference draft', () => {
+    const graph = snapshot([], 'reference')
+    const frozen = createMainAuthoredVideoGenerationCommand(input,graph,selected)!
+    expect(frozen.command.configurationSnapshot.generationMode).toBe('text_only')
+    expect(graph.configuration.generationMode).toBe('reference')
+    expect(videoGenerationCommandMatchesGraphSnapshot(frozen.command,frozen.snapshot)).toBe(true)
+    expect(createMainAuthoredVideoGenerationCommand(input,snapshot([], 'text_only'),selected)).toBeUndefined()
+  })
+  it('does not synthesize a first frame or downgrade audio or visual-only bindings', () => {
+    expect(createMainAuthoredVideoGenerationCommand(input,snapshot([], 'reference'),{
+      ...selected,videoOperations:{reference:'ready',text_only:'unsupported'},
+    })).toBeUndefined()
+    expect(createMainAuthoredVideoGenerationCommand(input,snapshot([reference('audio',0,'song')], 'reference'),selected)).toBeUndefined()
+    const graph = snapshot([reference('image',0,'still')], 'reference')
+    const frozen = createMainAuthoredVideoGenerationCommand(input,graph,selected)!
+    expect(frozen.command.configurationSnapshot.generationMode).toBe('reference')
+    expect(frozen.snapshot.references[0]?.role).toBe('reference_image')
+  })
+})

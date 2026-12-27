@@ -66,7 +66,10 @@ export const createMainCoreTaskPolling = (pollTasks: () => Promise<void>) => {
 }
 
 export const createMainCoreRuntimePaths = () => {
-  const getVideoToolDataDir = (): string => join(app.getPath('userData'), 'video-tool')
+  // Never open the former shared video-tool store through startup recovery.
+  // Existing file domains keep their own storage and descriptor unchanged.
+  const getVideoToolDataDir = (): string => join(app.getPath('userData'),
+    app.commandLine?.hasSwitch('hoodmagic-project') ? 'video-tool' : 'creative-home')
   const getGeneratedResultsDir = (): string => join(getVideoToolDataDir(), 'generated-results')
   const getGeneratedImageResultsDir = (): string => join(getGeneratedResultsDir(), 'images')
   const getLegacyImageArtifactResultsDir = (): string => join(getVideoToolDataDir(), 'image-artifacts')

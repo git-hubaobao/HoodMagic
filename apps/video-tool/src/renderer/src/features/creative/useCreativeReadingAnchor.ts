@@ -57,9 +57,12 @@ export function useCreativeReadingAnchor(scroll: RefObject<HTMLDivElement | null
     // Only rows up to the retained message can move it. Do not keep observers
     // for the rest of a long transcript or a conversation that is no longer read.
     const preceding = new Set<Element>([element])
-    for (const child of element.children) {
-      preceding.add(child)
-      if (child === anchor || child.contains(anchor)) break
+    // The transcript uses display: contents and has no box for ResizeObserver.
+    // Include preceding siblings at each level down to the actual message.
+    for (let row: Element | null = anchor; row && row !== element; row = row.parentElement) {
+      for (let sibling: Element | null = row; sibling; sibling = sibling.previousElementSibling) {
+        preceding.add(sibling)
+      }
     }
     for (const child of current.observed) if (!preceding.has(child)) current.observer?.unobserve(child)
     for (const child of preceding) if (!current.observed.has(child)) current.observer?.observe(child)

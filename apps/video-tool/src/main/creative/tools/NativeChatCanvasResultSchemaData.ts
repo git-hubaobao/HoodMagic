@@ -1,1314 +1,144 @@
 // Generated from NativeChatCanvasOutputTypes.ts. Run node scripts/generate-native-output-schemas.mjs.
 export const nativeChatCanvasSchemaData = {
   "schemas": {
-    "chat_text_draft": {
-      "$ref": "#/$defs/n0_Readonly"
-    },
-    "chat_text_save_draft": {
-      "$ref": "#/$defs/n0_Readonly"
-    },
-    "chat_text_list": {
-      "$ref": "#/$defs/n2_Readonly"
-    },
-    "chat_text_read": {
-      "$ref": "#/$defs/n7_object"
-    },
-    "chat_text_write": {
-      "$ref": "#/$defs/n4_Readonly"
-    },
-    "chat_text_versions": {
-      "$ref": "#/$defs/n8_Array"
-    },
-    "chat_text_restore": {
-      "$ref": "#/$defs/n4_Readonly"
-    },
-    "chat_text_generate": {
-      "$ref": "#/$defs/n10_TextGeneration"
-    },
-    "chat_text_generation_read": {
-      "$ref": "#/$defs/n10_TextGeneration"
-    },
-    "chat_text_generations": {
-      "$ref": "#/$defs/n46_Array"
-    },
-    "chat_text_cancel": {
-      "$ref": "#/$defs/n10_TextGeneration"
-    },
-    "chat_text_recover": {
-      "$ref": "#/$defs/n10_TextGeneration"
-    },
-    "chat_text_to_canvas": {
-      "$ref": "#/$defs/n47_object"
-    },
-    "chat_text_to_library": {
-      "$ref": "#/$defs/n339___type"
-    },
-    "chat_audio_draft": {
-      "$ref": "#/$defs/n356_Readonly"
-    },
-    "chat_audio_save_draft": {
-      "$ref": "#/$defs/n356_Readonly"
-    },
-    "chat_audio_generate": {
-      "$ref": "#/$defs/n366_AudioAccepted"
-    },
-    "chat_audio_list": {
-      "$ref": "#/$defs/n367___type"
-    },
-    "chat_audio_read": {
-      "$ref": "#/$defs/n369_AudioMessageView"
-    },
-    "chat_audio_cancel": {
-      "$ref": "#/$defs/n11_NativeRunOutput"
-    },
-    "chat_audio_recover": {
-      "$ref": "#/$defs/n366_AudioAccepted"
-    },
-    "chat_audio_pin": {
-      "$ref": "#/$defs/n373_Readonly"
-    },
-    "chat_audio_to_library": {
-      "$ref": "#/$defs/n376___type"
-    },
-    "chat_media_draft": {
-      "$ref": "#/$defs/n377___type"
-    },
-    "chat_media_save_draft": {
-      "$ref": "#/$defs/n391___type"
-    },
-    "chat_image_generate": {
-      "$ref": "#/$defs/n392_TaskOutput"
-    },
-    "chat_image_read": {
-      "$ref": "#/$defs/n392_TaskOutput"
-    },
-    "chat_image_cancel": {
-      "$ref": "#/$defs/n408_TaskCancel"
-    },
-    "chat_video_generate": {
-      "$ref": "#/$defs/n409_TaskOutput"
-    },
-    "chat_video_read": {
-      "$ref": "#/$defs/n409_TaskOutput"
-    },
-    "chat_video_cancel": {
-      "$ref": "#/$defs/n418_TaskCancel"
-    },
-    "chat_video_recover": {
-      "$ref": "#/$defs/n419_object"
-    },
-    "chat_result_to_canvas": {
-      "$ref": "#/$defs/n422_Readonly"
-    },
     "canvas_read": {
-      "$ref": "#/$defs/n50_WorkflowOutput"
+      "$ref": "#/$defs/n0_WorkflowOutput"
     },
     "canvas_create_nodes": {
-      "$ref": "#/$defs/n423_CanvasResult"
+      "$ref": "#/$defs/n304_CanvasResult"
     },
     "canvas_prepare_mask_edit": {
-      "$ref": "#/$defs/n423_CanvasResult"
+      "$ref": "#/$defs/n304_CanvasResult"
     },
     "canvas_apply": {
-      "$ref": "#/$defs/n423_CanvasResult"
+      "$ref": "#/$defs/n304_CanvasResult"
     },
     "canvas_undo": {
-      "$ref": "#/$defs/n423_CanvasResult"
+      "$ref": "#/$defs/n304_CanvasResult"
     },
     "canvas_redo": {
-      "$ref": "#/$defs/n423_CanvasResult"
+      "$ref": "#/$defs/n304_CanvasResult"
     },
     "canvas_sequence_create": {
-      "$ref": "#/$defs/n423_CanvasResult"
+      "$ref": "#/$defs/n304_CanvasResult"
     },
     "canvas_sequence_patch": {
-      "$ref": "#/$defs/n423_CanvasResult"
+      "$ref": "#/$defs/n304_CanvasResult"
     },
     "canvas_render_sequence": {
-      "$ref": "#/$defs/n424_NativeCanvasRenderReceipt"
+      "$ref": "#/$defs/n307_NativeCanvasRenderReceipt"
     },
     "canvas_render_sequence_read": {
-      "$ref": "#/$defs/n428_object"
+      "$ref": "#/$defs/n311_object"
     },
     "canvas_run_local_media_recipe": {
-      "$ref": "#/$defs/n429_Readonly"
+      "$ref": "#/$defs/n312_Readonly"
     },
     "canvas_run_local_media_recipe_read": {
-      "$ref": "#/$defs/n438_object"
+      "$ref": "#/$defs/n321_object"
     },
     "canvas_preflight": {
-      "$ref": "#/$defs/n439_Readonly"
+      "$ref": "#/$defs/n322_Readonly"
     },
     "canvas_generate": {
-      "$ref": "#/$defs/n11_NativeRunOutput"
+      "$ref": "#/$defs/n325_NativeRunOutput"
     },
     "canvas_bind_asset": {
-      "$ref": "#/$defs/n442_NativeCanvasAssetBindingResult"
+      "$ref": "#/$defs/n346_NativeCanvasAssetBindingResult"
     },
     "canvas_detach_asset": {
-      "$ref": "#/$defs/n447_DetachCanvasAssetResult"
+      "$ref": "#/$defs/n351_DetachCanvasAssetResult"
     },
     "generation_read": {
-      "$ref": "#/$defs/n11_NativeRunOutput"
+      "$ref": "#/$defs/n325_NativeRunOutput"
     },
     "generation_cancel": {
-      "$ref": "#/$defs/n11_NativeRunOutput"
+      "$ref": "#/$defs/n325_NativeRunOutput"
     },
     "project_create_task": {
-      "$ref": "#/$defs/n451___type"
+      "$ref": "#/$defs/n355___type"
     },
     "project_list_tasks": {
-      "$ref": "#/$defs/n452_Array"
+      "$ref": "#/$defs/n356_Array"
     },
     "library_search": {
-      "$ref": "#/$defs/n458_LibraryPageOutput"
+      "$ref": "#/$defs/n363_LibraryPageOutput"
     },
     "library_import": {
-      "$ref": "#/$defs/n468_Readonly"
+      "$ref": "#/$defs/n389_Readonly"
     },
     "library_text": {
-      "$ref": "#/$defs/n466_LibraryEntryOutput"
+      "$ref": "#/$defs/n372_LibraryEntryOutput"
     },
     "library_preview": {
-      "$ref": "#/$defs/n474_LibraryPreviewOutput"
+      "$ref": "#/$defs/n395_LibraryPreviewOutput"
     },
     "library_export": {
-      "$ref": "#/$defs/n478___type"
+      "$ref": "#/$defs/n399___type"
     },
     "library_prepare_asset": {
-      "$ref": "#/$defs/n479_LibraryAssetOutput"
+      "$ref": "#/$defs/n400_LibraryAssetOutput"
     },
     "library_mutate": {
-      "$ref": "#/$defs/n487_Readonly"
+      "$ref": "#/$defs/n408_Readonly"
     },
     "library_upload": {
-      "$ref": "#/$defs/n468_Readonly"
+      "$ref": "#/$defs/n389_Readonly"
     },
     "library_imports": {
-      "$ref": "#/$defs/n488_Array"
+      "$ref": "#/$defs/n409_Array"
     },
     "library_import_cancel": {
-      "$ref": "#/$defs/n468_Readonly"
+      "$ref": "#/$defs/n389_Readonly"
     },
     "template_search": {
-      "$ref": "#/$defs/n489_TemplatePageOutput"
+      "$ref": "#/$defs/n410_TemplatePageOutput"
     },
     "template_read": {
-      "$ref": "#/$defs/n495_TemplateDetailOutput"
+      "$ref": "#/$defs/n416_TemplateDetailOutput"
     },
     "template_apply": {
-      "$ref": "#/$defs/n530_Readonly"
+      "$ref": "#/$defs/n451_Readonly"
     },
     "template_save_prepare": {
-      "$ref": "#/$defs/n537_TemplateSaveOutput"
+      "$ref": "#/$defs/n458_TemplateSaveOutput"
     },
     "template_save_commit": {
-      "$ref": "#/$defs/n493_TemplateSummaryOutput"
+      "$ref": "#/$defs/n414_TemplateSummaryOutput"
     },
     "project_publish_canvas": {
-      "$ref": "#/$defs/n550___type"
+      "$ref": "#/$defs/n471___type"
     },
     "project_canvas_export_prepare": {
-      "$ref": "#/$defs/n551_Readonly"
+      "$ref": "#/$defs/n472_Readonly"
     },
     "project_canvas_export": {
-      "$ref": "#/$defs/n556___type"
+      "$ref": "#/$defs/n477___type"
     },
     "project_canvas_import_inspect": {
-      "$ref": "#/$defs/n557_object"
+      "$ref": "#/$defs/n478_object"
     },
     "project_canvas_import_read": {
-      "$ref": "#/$defs/n530_Readonly"
+      "$ref": "#/$defs/n451_Readonly"
     },
     "models_available": {
-      "$ref": "#/$defs/n558_Readonly"
+      "$ref": "#/$defs/n479_Readonly"
+    },
+    "canvas_edit_project_read": {
+      "$ref": "#/$defs/n584_Readonly"
+    },
+    "canvas_edit_project_patch": {
+      "$ref": "#/$defs/n589_Readonly"
+    },
+    "canvas_edit_project_operation": {
+      "$ref": "#/$defs/n591_object"
     }
   },
   "definitions": {
-    "n0_Readonly": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "text": {
-          "type": "string"
-        },
-        "modelConfigId": {
-          "$ref": "#/$defs/n1_object"
-        },
-        "updatedAt": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "revision",
-        "text",
-        "modelConfigId",
-        "updatedAt"
-      ],
-      "additionalProperties": false
-    },
-    "n1_object": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "string"
-        }
-      ]
-    },
-    "n2_Readonly": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "items": {
-          "$ref": "#/$defs/n3_ReadonlyArray"
-        },
-        "total": {
-          "type": "number"
-        },
-        "nextCursor": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "items",
-        "total"
-      ],
-      "additionalProperties": false
-    },
-    "n4_Readonly": {
+    "n0_WorkflowOutput": {
       "type": "object",
       "properties": {
         "id": {
-          "type": "string"
-        },
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "role": {
-          "$ref": "#/$defs/n5_object"
-        },
-        "text": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
-        "deletedAt": {
-          "type": "string"
-        },
-        "provenance": {
-          "$ref": "#/$defs/n6_Readonly"
-        }
-      },
-      "required": [
-        "id",
-        "workspaceItemId",
-        "revision",
-        "role",
-        "text",
-        "createdAt",
-        "updatedAt"
-      ],
-      "additionalProperties": false
-    },
-    "n5_object": {
-      "anyOf": [
-        {
-          "const": "user"
-        },
-        {
-          "const": "assistant"
-        }
-      ]
-    },
-    "n6_Readonly": {
-      "type": "object",
-      "properties": {
-        "sessionId": {
-          "type": "string"
-        },
-        "workItemId": {
-          "type": "string"
-        },
-        "operationId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "sessionId",
-        "operationId"
-      ],
-      "additionalProperties": false
-    },
-    "n3_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n4_Readonly"
-      }
-    },
-    "n7_object": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "$ref": "#/$defs/n4_Readonly"
-        }
-      ]
-    },
-    "n9_Readonly": {
-      "type": "object",
-      "properties": {
-        "messageId": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "text": {
-          "type": "string"
-        },
-        "savedAt": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "messageId",
-        "revision",
-        "text",
-        "savedAt"
-      ],
-      "additionalProperties": false
-    },
-    "n8_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n9_Readonly"
-      }
-    },
-    "n10_TextGeneration": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "messageId": {
-          "type": "string"
-        },
-        "run": {
-          "$ref": "#/$defs/n11_NativeRunOutput"
-        },
-        "artifacts": {
-          "$ref": "#/$defs/n33_Array"
-        },
-        "outputs": {
-          "$ref": "#/$defs/n43_Array"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "messageId",
-        "run",
-        "artifacts",
-        "outputs"
-      ],
-      "additionalProperties": false
-    },
-    "n11_NativeRunOutput": {
-      "type": "object",
-      "properties": {
-        "revision": {
-          "type": "number"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "commandId": {
-          "type": "string"
-        },
-        "workflowId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        },
-        "mediaKind": {
-          "$ref": "#/$defs/n12_MediaKind"
-        },
-        "owner": {
-          "$ref": "#/$defs/n13_GenerationOwner"
-        },
-        "purpose": {
-          "$ref": "#/$defs/n17_GenerationRunPurpose"
-        },
-        "status": {
-          "$ref": "#/$defs/n18_GenerationRunStatus"
-        },
-        "submissionSequence": {
-          "type": "number"
-        },
-        "retryMode": {
-          "$ref": "#/$defs/n19_object"
-        },
-        "retrySourceRunId": {
-          "type": "string"
-        },
-        "submittedBy": {
-          "$ref": "#/$defs/n20_SubmittedBy"
-        },
-        "expectedNodeRevision": {
-          "type": "number"
-        },
-        "artifactIds": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
-        },
-        "progress": {
-          "$ref": "#/$defs/n22_Readonly"
-        },
-        "execution": {
-          "$ref": "#/$defs/n25_Readonly"
-        },
-        "textAdoption": {
-          "$ref": "#/$defs/n26_GenerationTextAdoptionOutcome"
-        },
-        "cancellationReason": {
-          "$ref": "#/$defs/n27_object"
-        },
-        "interruptionReason": {
-          "type": "string"
-        },
-        "acceptedAt": {
-          "type": "string"
-        },
-        "completedAt": {
-          "type": "string"
-        },
-        "error": {
-          "$ref": "#/$defs/n28_Pick"
-        },
-        "outputSummary": {
-          "$ref": "#/$defs/n32___type"
-        }
-      },
-      "required": [
-        "revision",
-        "updatedAt",
-        "id",
-        "commandId",
-        "workflowId",
-        "nodeId",
-        "mediaKind",
-        "status",
-        "submissionSequence",
-        "submittedBy",
-        "expectedNodeRevision",
-        "artifactIds",
-        "acceptedAt"
-      ],
-      "additionalProperties": false
-    },
-    "n12_MediaKind": {
-      "anyOf": [
-        {
-          "const": "text"
-        },
-        {
-          "const": "audio"
-        },
-        {
-          "const": "image"
-        },
-        {
-          "const": "video"
-        }
-      ]
-    },
-    "n14_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "canvas"
-        },
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "workflowId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "workspaceItemId",
-        "workflowId",
-        "nodeId"
-      ],
-      "additionalProperties": false
-    },
-    "n15_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "chat"
-        },
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "messageId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "workspaceItemId",
-        "messageId"
-      ],
-      "additionalProperties": false
-    },
-    "n16_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "storyboard"
-        },
-        "bookId": {
-          "type": "string"
-        },
-        "rowId": {
-          "type": "string"
-        },
-        "columnId": {
-          "type": "string"
-        },
-        "cellId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "bookId",
-        "rowId",
-        "columnId",
-        "cellId"
-      ],
-      "additionalProperties": false
-    },
-    "n13_GenerationOwner": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/n14_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n15_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n16_Readonly"
-        }
-      ]
-    },
-    "n17_GenerationRunPurpose": {
-      "anyOf": [
-        {
-          "const": "generation"
-        },
-        {
-          "const": "asset_adoption"
-        },
-        {
-          "const": "result_transfer"
-        }
-      ]
-    },
-    "n18_GenerationRunStatus": {
-      "anyOf": [
-        {
-          "const": "accepted"
-        },
-        {
-          "const": "preparing"
-        },
-        {
-          "const": "prepared"
-        },
-        {
-          "const": "submitting"
-        },
-        {
-          "const": "submission_unknown"
-        },
-        {
-          "const": "queued"
-        },
-        {
-          "const": "running"
-        },
-        {
-          "const": "finalizing"
-        },
-        {
-          "const": "succeeded"
-        },
-        {
-          "const": "failed"
-        },
-        {
-          "const": "cancelled"
-        },
-        {
-          "const": "interrupted"
-        }
-      ]
-    },
-    "n19_object": {
-      "anyOf": [
-        {
-          "const": "current_node_configuration"
-        },
-        {
-          "const": "same_snapshot"
-        }
-      ]
-    },
-    "n20_SubmittedBy": {
-      "anyOf": [
-        {
-          "const": "user"
-        },
-        {
-          "const": "recovery"
-        },
-        {
-          "const": "retry"
-        }
-      ]
-    },
-    "n21_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "n22_Readonly": {
-      "type": "object",
-      "properties": {
-        "percent": {
-          "type": "number"
-        },
-        "source": {
-          "$ref": "#/$defs/n23_object"
-        },
-        "phase": {
-          "$ref": "#/$defs/n24_GenerationRunProgressPhase"
-        },
-        "providerPercent": {
-          "type": "number"
-        },
-        "updatedAt": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "percent",
-        "source",
-        "phase",
-        "updatedAt"
-      ],
-      "additionalProperties": false
-    },
-    "n23_object": {
-      "anyOf": [
-        {
-          "const": "lifecycle"
-        },
-        {
-          "const": "provider"
-        }
-      ]
-    },
-    "n24_GenerationRunProgressPhase": {
-      "anyOf": [
-        {
-          "const": "accepted"
-        },
-        {
-          "const": "preparing"
-        },
-        {
-          "const": "submitting"
-        },
-        {
-          "const": "queued"
-        },
-        {
-          "const": "running"
-        },
-        {
-          "const": "finalizing"
-        },
-        {
-          "const": "completed"
-        }
-      ]
-    },
-    "n25_Readonly": {
-      "type": "object",
-      "properties": {
-        "localActive": {
-          "type": "boolean"
-        },
-        "canCancel": {
-          "type": "boolean"
-        },
-        "canRecoverLocal": {
-          "type": "boolean"
-        },
-        "canQueryProvider": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "localActive",
-        "canCancel",
-        "canRecoverLocal",
-        "canQueryProvider"
-      ],
-      "additionalProperties": false
-    },
-    "n26_GenerationTextAdoptionOutcome": {
-      "anyOf": [
-        {
-          "const": "applied"
-        },
-        {
-          "const": "user_edited"
-        },
-        {
-          "const": "superseded"
-        },
-        {
-          "const": "target_deleted"
-        },
-        {
-          "const": "storage_pending"
-        }
-      ]
-    },
-    "n27_object": {
-      "anyOf": [
-        {
-          "const": "user"
-        },
-        {
-          "const": "superseded"
-        },
-        {
-          "const": "shutdown"
-        }
-      ]
-    },
-    "n28_Pick": {
-      "type": "object",
-      "properties": {
-        "code": {
-          "type": "string"
-        },
-        "message": {
-          "type": "string"
-        },
-        "retryable": {
-          "type": "boolean"
-        },
-        "recoveryAvailable": {
-          "type": "boolean"
-        },
-        "providerFailureCategory": {
-          "$ref": "#/$defs/n29_object"
-        },
-        "providerDiagnosticCategory": {
-          "$ref": "#/$defs/n30_object"
-        },
-        "contractPath": {
-          "type": "string"
-        },
-        "contractExpected": {
-          "type": "string"
-        },
-        "outputSize": {
-          "$ref": "#/$defs/n31_Readonly"
-        }
-      },
-      "required": [
-        "code",
-        "message",
-        "retryable"
-      ],
-      "additionalProperties": false
-    },
-    "n29_object": {
-      "anyOf": [
-        {
-          "const": "authorization"
-        },
-        {
-          "const": "quota"
-        },
-        {
-          "const": "network"
-        },
-        {
-          "const": "request_rejected"
-        }
-      ]
-    },
-    "n30_object": {
-      "anyOf": [
-        {
-          "const": "authorization"
-        },
-        {
-          "const": "quota"
-        },
-        {
-          "const": "network"
-        },
-        {
-          "const": "request_rejected"
-        },
-        {
-          "const": "provider_input_rejected"
-        },
-        {
-          "const": "provider_protocol"
-        },
-        {
-          "const": "model_unavailable"
-        }
-      ]
-    },
-    "n31_Readonly": {
-      "type": "object",
-      "properties": {
-        "expectedWidth": {
-          "type": "number"
-        },
-        "expectedHeight": {
-          "type": "number"
-        },
-        "actualWidth": {
-          "type": "number"
-        },
-        "actualHeight": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "expectedWidth",
-        "expectedHeight",
-        "actualWidth",
-        "actualHeight"
-      ],
-      "additionalProperties": false
-    },
-    "n32___type": {
-      "type": "object",
-      "properties": {
-        "failedOutputCount": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "failedOutputCount"
-      ],
-      "additionalProperties": false
-    },
-    "n34_NativeArtifactOutput": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "role": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "string"
-        },
-        "workflowId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        },
-        "mediaKind": {
-          "$ref": "#/$defs/n12_MediaKind"
-        },
-        "runId": {
-          "type": "string"
-        },
-        "origin": {
-          "$ref": "#/$defs/n35_GenerationArtifactOrigin"
-        },
-        "outputIndex": {
-          "type": "number"
-        },
-        "isPrimary": {
-          "type": "boolean"
-        },
-        "availability": {
-          "$ref": "#/$defs/n36_ArtifactAvailability"
-        },
-        "contentIdentity": {
-          "type": "string"
-        },
-        "legacyProjection": {
-          "type": "boolean"
-        },
-        "locator": {
-          "$ref": "#/$defs/n37_ArtifactLocator"
-        },
-        "metadata": {
-          "$ref": "#/$defs/n42___type"
-        }
-      },
-      "required": [
-        "id",
-        "role",
-        "createdAt",
-        "workflowId",
-        "nodeId",
-        "mediaKind",
-        "runId",
-        "outputIndex",
-        "isPrimary",
-        "availability",
-        "contentIdentity",
-        "locator",
-        "metadata"
-      ],
-      "additionalProperties": false
-    },
-    "n35_GenerationArtifactOrigin": {
-      "anyOf": [
-        {
-          "const": "provider_generation"
-        },
-        {
-          "const": "uploaded_asset"
-        },
-        {
-          "const": "transferred_generation"
-        }
-      ]
-    },
-    "n36_ArtifactAvailability": {
-      "anyOf": [
-        {
-          "const": "available"
-        },
-        {
-          "const": "missing"
-        },
-        {
-          "const": "quarantined"
-        }
-      ]
-    },
-    "n38_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "controlled_local"
-        },
-        "url": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "url"
-      ],
-      "additionalProperties": false
-    },
-    "n39_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "inline_text"
-        },
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "text"
-      ],
-      "additionalProperties": false
-    },
-    "n40_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "provider_asset"
-        },
-        "assetId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "assetId"
-      ],
-      "additionalProperties": false
-    },
-    "n41_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "remote_reference"
-        },
-        "url": {
-          "type": "string"
-        },
-        "expiresAt": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "url"
-      ],
-      "additionalProperties": false
-    },
-    "n37_ArtifactLocator": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/n38_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n39_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n40_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n41_Readonly"
-        }
-      ]
-    },
-    "n42___type": {
-      "type": "object",
-      "properties": {
-        "mimeType": {
-          "type": "string"
-        },
-        "width": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        },
-        "durationSeconds": {
-          "type": "number"
-        },
-        "durationMs": {
-          "type": "number"
-        },
-        "sizeBytes": {
-          "type": "number"
-        },
-        "text": {
-          "type": "string"
-        },
-        "lyrics": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "n33_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n34_NativeArtifactOutput"
-      }
-    },
-    "n44_Readonly": {
-      "type": "object",
-      "properties": {
-        "runId": {
-          "type": "string"
-        },
-        "artifactId": {
-          "type": "string"
-        },
-        "messageId": {
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "outcome": {
-          "$ref": "#/$defs/n45_object"
-        },
-        "adoptedRevision": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "runId",
-        "artifactId",
-        "messageId",
-        "text",
-        "outcome"
-      ],
-      "additionalProperties": false
-    },
-    "n45_object": {
-      "anyOf": [
-        {
-          "const": "applied"
-        },
-        {
-          "const": "user_edited"
-        },
-        {
-          "const": "target_deleted"
-        }
-      ]
-    },
-    "n43_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n44_Readonly"
-      }
-    },
-    "n46_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n10_TextGeneration"
-      }
-    },
-    "n47_object": {
-      "type": "object",
-      "properties": {
-        "commandId": {
-          "type": "string"
-        },
-        "graphRevision": {
-          "type": "number"
-        },
-        "changedNodeIds": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
-        },
-        "changedEdgeIds": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
-        },
-        "nodeIdentityAssignments": {
-          "$ref": "#/$defs/n48_ReadonlyArray"
-        },
-        "duplicate": {
-          "type": "boolean"
-        },
-        "workflow": {
-          "$ref": "#/$defs/n50_WorkflowOutput"
-        },
-        "sourceWorkspaceItemId": {
-          "type": "string"
-        },
-        "sourceMessageId": {
-          "type": "string"
-        },
-        "sourceMessageRevision": {
-          "type": "number"
-        },
-        "targetWorkspaceItemId": {
-          "type": "string"
-        },
-        "targetNodeId": {
-          "type": "string"
-        },
-        "targetNodeState": {
-          "$ref": "#/$defs/n338_object"
-        }
-      },
-      "required": [
-        "commandId",
-        "graphRevision",
-        "changedNodeIds",
-        "changedEdgeIds",
-        "nodeIdentityAssignments",
-        "duplicate",
-        "workflow",
-        "sourceWorkspaceItemId",
-        "sourceMessageId",
-        "sourceMessageRevision",
-        "targetWorkspaceItemId",
-        "targetNodeId",
-        "targetNodeState"
-      ],
-      "additionalProperties": false
-    },
-    "n49_Readonly": {
-      "type": "object",
-      "properties": {
-        "draftNodeId": {
-          "type": "string"
-        },
-        "permanentNodeId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "draftNodeId",
-        "permanentNodeId"
-      ],
-      "additionalProperties": false
-    },
-    "n48_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n49_Readonly"
-      }
-    },
-    "n50_WorkflowOutput": {
-      "type": "object",
-      "properties": {
-        "revision": {
-          "type": "number"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "createdAt": {
           "type": "string"
         },
         "projectId": {
@@ -1320,37 +150,46 @@ export const nativeChatCanvasSchemaData = {
         "version": {
           "const": 1
         },
+        "revision": {
+          "type": "number"
+        },
         "viewport": {
-          "$ref": "#/$defs/n51_WorkflowViewport"
+          "$ref": "#/$defs/n1_WorkflowViewport"
         },
         "nodes": {
-          "$ref": "#/$defs/n52_Array"
+          "$ref": "#/$defs/n2_Array"
         },
         "edges": {
-          "$ref": "#/$defs/n334_Array"
+          "$ref": "#/$defs/n300_Array"
         },
         "archivedEdges": {
-          "$ref": "#/$defs/n334_Array"
+          "$ref": "#/$defs/n300_Array"
         },
         "groups": {
-          "$ref": "#/$defs/n335_Array"
+          "$ref": "#/$defs/n301_Array"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
         }
       },
       "required": [
-        "revision",
-        "updatedAt",
         "id",
-        "createdAt",
         "projectId",
         "name",
         "version",
+        "revision",
         "viewport",
         "nodes",
-        "edges"
+        "edges",
+        "createdAt",
+        "updatedAt"
       ],
       "additionalProperties": false
     },
-    "n51_WorkflowViewport": {
+    "n1_WorkflowViewport": {
       "type": "object",
       "properties": {
         "x": {
@@ -1370,26 +209,26 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n54_WorkflowLocalMediaRecipeNode": {
+    "n4_WorkflowDirectorSceneNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
-          "const": "local_media_recipe"
+          "const": "director_scene"
         },
         "data": {
-          "$ref": "#/$defs/n58___type"
+          "$ref": "#/$defs/n8_WorkflowDocumentSourceData"
         }
       },
       "required": [
@@ -1400,7 +239,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n55_WorkflowPosition": {
+    "n5_WorkflowPosition": {
       "type": "object",
       "properties": {
         "x": {
@@ -1416,7 +255,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n56_WorkflowImportedSelection": {
+    "n6_WorkflowImportedSelection": {
       "type": "object",
       "properties": {
         "snapshotId": {
@@ -1426,7 +265,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mode": {
-          "$ref": "#/$defs/n57_object"
+          "$ref": "#/$defs/n7_object"
         }
       },
       "required": [
@@ -1436,7 +275,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n57_object": {
+    "n7_object": {
       "anyOf": [
         {
           "const": "fallback"
@@ -1446,14 +285,154 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n58___type": {
+    "n8_WorkflowDocumentSourceData": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "sourceRevision": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "documentId",
+        "label",
+        "sourceRevision"
+      ],
+      "additionalProperties": false
+    },
+    "n9_WorkflowDirectorStageNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/n5_WorkflowPosition"
+        },
+        "groupId": {
+          "type": "string"
+        },
+        "importedSelection": {
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
+        },
+        "type": {
+          "const": "director_stage"
+        },
+        "data": {
+          "$ref": "#/$defs/n8_WorkflowDocumentSourceData"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "n10_WorkflowAnimationSourceNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/n5_WorkflowPosition"
+        },
+        "groupId": {
+          "type": "string"
+        },
+        "importedSelection": {
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
+        },
+        "type": {
+          "const": "animation_source"
+        },
+        "data": {
+          "$ref": "#/$defs/n8_WorkflowDocumentSourceData"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "n11_WorkflowPhotoEditorSourceNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/n5_WorkflowPosition"
+        },
+        "groupId": {
+          "type": "string"
+        },
+        "importedSelection": {
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
+        },
+        "type": {
+          "const": "photocraft_source"
+        },
+        "data": {
+          "$ref": "#/$defs/n8_WorkflowDocumentSourceData"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "n12_WorkflowLocalMediaRecipeNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/n5_WorkflowPosition"
+        },
+        "groupId": {
+          "type": "string"
+        },
+        "importedSelection": {
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
+        },
+        "type": {
+          "const": "local_media_recipe"
+        },
+        "data": {
+          "$ref": "#/$defs/n13___type"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "n13___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "recipe": {
-          "$ref": "#/$defs/n59_LocalMediaRecipe"
+          "$ref": "#/$defs/n14_LocalMediaRecipe"
         }
       },
       "required": [
@@ -1462,14 +441,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n60_object": {
+    "n15_object": {
       "type": "object",
       "properties": {
         "kind": {
           "const": "render_sequence"
         },
         "frameRate": {
-          "$ref": "#/$defs/n61___type"
+          "$ref": "#/$defs/n16___type"
         },
         "width": {
           "type": "number"
@@ -1486,7 +465,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n61___type": {
+    "n16___type": {
       "type": "object",
       "properties": {
         "numerator": {
@@ -1502,14 +481,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n62___type": {
+    "n17___type": {
       "type": "object",
       "properties": {
         "kind": {
           "const": "extract_frame"
         },
         "frame": {
-          "$ref": "#/$defs/n63_object"
+          "$ref": "#/$defs/n18_object"
         }
       },
       "required": [
@@ -1518,11 +497,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n64___type": {
+    "n19___type": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/n65_object"
+          "$ref": "#/$defs/n20_object"
         }
       },
       "required": [
@@ -1530,7 +509,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n65_object": {
+    "n20_object": {
       "anyOf": [
         {
           "const": "first"
@@ -1540,7 +519,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n66___type": {
+    "n21___type": {
       "type": "object",
       "properties": {
         "mode": {
@@ -1556,17 +535,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n63_object": {
+    "n18_object": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n64___type"
+          "$ref": "#/$defs/n19___type"
         },
         {
-          "$ref": "#/$defs/n66___type"
+          "$ref": "#/$defs/n21___type"
         }
       ]
     },
-    "n67___type": {
+    "n22___type": {
       "type": "object",
       "properties": {
         "kind": {
@@ -1581,14 +560,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n68_object": {
+    "n23_object": {
       "type": "object",
       "properties": {
         "kind": {
           "const": "crop_resize"
         },
         "crop": {
-          "$ref": "#/$defs/n69_object"
+          "$ref": "#/$defs/n24_object"
         },
         "width": {
           "type": "number"
@@ -1604,7 +583,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n69_object": {
+    "n24_object": {
       "type": "object",
       "properties": {
         "width": {
@@ -1628,42 +607,42 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n59_LocalMediaRecipe": {
+    "n14_LocalMediaRecipe": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n60_object"
+          "$ref": "#/$defs/n15_object"
         },
         {
-          "$ref": "#/$defs/n62___type"
+          "$ref": "#/$defs/n17___type"
         },
         {
-          "$ref": "#/$defs/n67___type"
+          "$ref": "#/$defs/n22___type"
         },
         {
-          "$ref": "#/$defs/n68_object"
+          "$ref": "#/$defs/n23_object"
         }
       ]
     },
-    "n70_WorkflowEditSequenceNode": {
+    "n25_WorkflowEditSequenceNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "edit_sequence"
         },
         "data": {
-          "$ref": "#/$defs/n71___type"
+          "$ref": "#/$defs/n26___type"
         }
       },
       "required": [
@@ -1674,14 +653,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n71___type": {
+    "n26___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "sequence": {
-          "$ref": "#/$defs/n72_Readonly"
+          "$ref": "#/$defs/n27_Readonly"
+        },
+        "editProjectId": {
+          "type": "string"
         }
       },
       "required": [
@@ -1690,7 +672,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n72_Readonly": {
+    "n27_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -1700,7 +682,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "tracks": {
-          "$ref": "#/$defs/n73_ReadonlyArray"
+          "$ref": "#/$defs/n28_ReadonlyArray"
+        },
+        "version": {
+          "const": 2
+        },
+        "settings": {
+          "$ref": "#/$defs/n43_Readonly"
         }
       },
       "required": [
@@ -1710,20 +698,29 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n74_Readonly": {
+    "n29_Readonly": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/n75_object"
+          "$ref": "#/$defs/n30_object"
         },
         "clips": {
-          "$ref": "#/$defs/n76_ReadonlyArray"
+          "$ref": "#/$defs/n31_ReadonlyArray"
         },
         "cues": {
-          "$ref": "#/$defs/n82_ReadonlyArray"
+          "$ref": "#/$defs/n39_ReadonlyArray"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "muted": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1733,27 +730,27 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n75_object": {
+    "n30_object": {
       "anyOf": [
         {
-          "const": "audio"
+          "const": "video"
         },
         {
-          "const": "video"
+          "const": "audio"
         },
         {
           "const": "subtitle"
         }
       ]
     },
-    "n77_Readonly": {
+    "n32_Readonly": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "source": {
-          "$ref": "#/$defs/n78_Readonly"
+          "$ref": "#/$defs/n33_Readonly"
         },
         "startMs": {
           "type": "number"
@@ -1766,6 +763,24 @@ export const nativeChatCanvasSchemaData = {
         },
         "muted": {
           "type": "boolean"
+        },
+        "transform": {
+          "$ref": "#/$defs/n37_Readonly"
+        },
+        "gain": {
+          "type": "number"
+        },
+        "fadeInMs": {
+          "type": "number"
+        },
+        "fadeOutMs": {
+          "type": "number"
+        },
+        "linkId": {
+          "type": "string"
+        },
+        "audioOnly": {
+          "const": true
         }
       },
       "required": [
@@ -1778,7 +793,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n78_Readonly": {
+    "n33_Readonly": {
       "type": "object",
       "properties": {
         "nodeId": {
@@ -1794,10 +809,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "output": {
-          "$ref": "#/$defs/n79_Readonly"
+          "$ref": "#/$defs/n34_Readonly"
         },
         "archive": {
-          "$ref": "#/$defs/n81_Readonly"
+          "$ref": "#/$defs/n36_Readonly"
         }
       },
       "required": [
@@ -1808,11 +823,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n79_Readonly": {
+    "n34_Readonly": {
       "type": "object",
       "properties": {
         "port": {
-          "$ref": "#/$defs/n80_EditSequenceOutputPort"
+          "$ref": "#/$defs/n35_EditSequenceOutputPort"
         },
         "operationId": {
           "type": "string"
@@ -1824,7 +839,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n80_EditSequenceOutputPort": {
+    "n35_EditSequenceOutputPort": {
       "anyOf": [
         {
           "const": "silentVideo"
@@ -1834,7 +849,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n81_Readonly": {
+    "n36_Readonly": {
       "type": "object",
       "properties": {
         "packageId": {
@@ -1858,13 +873,69 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n76_ReadonlyArray": {
+    "n37_Readonly": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "crop": {
+          "$ref": "#/$defs/n38_Readonly"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "scale",
+        "rotation",
+        "opacity",
+        "crop"
+      ],
+      "additionalProperties": false
+    },
+    "n38_Readonly": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "type": "number"
+        },
+        "top": {
+          "type": "number"
+        },
+        "right": {
+          "type": "number"
+        },
+        "bottom": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "left",
+        "top",
+        "right",
+        "bottom"
+      ],
+      "additionalProperties": false
+    },
+    "n31_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n77_Readonly"
+        "$ref": "#/$defs/n32_Readonly"
       }
     },
-    "n83_Readonly": {
+    "n40_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -1878,6 +949,9 @@ export const nativeChatCanvasSchemaData = {
         },
         "text": {
           "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/n41_Readonly"
         }
       },
       "required": [
@@ -1888,38 +962,107 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n82_ReadonlyArray": {
+    "n41_Readonly": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "number"
+        },
+        "color": {
+          "type": "string"
+        },
+        "align": {
+          "$ref": "#/$defs/n42_object"
+        }
+      },
+      "required": [
+        "size",
+        "color",
+        "align"
+      ],
+      "additionalProperties": false
+    },
+    "n42_object": {
+      "anyOf": [
+        {
+          "const": "left"
+        },
+        {
+          "const": "right"
+        },
+        {
+          "const": "center"
+        }
+      ]
+    },
+    "n39_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n83_Readonly"
+        "$ref": "#/$defs/n40_Readonly"
       }
     },
-    "n73_ReadonlyArray": {
+    "n28_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n74_Readonly"
+        "$ref": "#/$defs/n29_Readonly"
       }
     },
-    "n84_WorkflowStoryboardSourceNode": {
+    "n43_Readonly": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "frameRate": {
+          "$ref": "#/$defs/n44_Readonly"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "frameRate"
+      ],
+      "additionalProperties": false
+    },
+    "n44_Readonly": {
+      "type": "object",
+      "properties": {
+        "numerator": {
+          "type": "number"
+        },
+        "denominator": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator"
+      ],
+      "additionalProperties": false
+    },
+    "n45_WorkflowStoryboardSourceNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "storyboard_source"
         },
         "data": {
-          "$ref": "#/$defs/n85___type"
+          "$ref": "#/$defs/n46___type"
         }
       },
       "required": [
@@ -1930,7 +1073,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n85___type": {
+    "n46___type": {
       "type": "object",
       "properties": {
         "bookId": {
@@ -1940,7 +1083,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "rowScope": {
-          "$ref": "#/$defs/n86_object"
+          "$ref": "#/$defs/n47_object"
         }
       },
       "required": [
@@ -1949,7 +1092,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n87___type": {
+    "n48___type": {
       "type": "object",
       "properties": {
         "kind": {
@@ -1961,14 +1104,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n88___type": {
+    "n49___type": {
       "type": "object",
       "properties": {
         "kind": {
           "const": "selected"
         },
         "rowIds": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         }
       },
       "required": [
@@ -1977,36 +1120,42 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n86_object": {
+    "n50_ReadonlyArray": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "n47_object": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n87___type"
+          "$ref": "#/$defs/n48___type"
         },
         {
-          "$ref": "#/$defs/n88___type"
+          "$ref": "#/$defs/n49___type"
         }
       ]
     },
-    "n89_WorkflowCompatibilityNode": {
+    "n51_WorkflowCompatibilityNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "compatibility"
         },
         "data": {
-          "$ref": "#/$defs/n90___type"
+          "$ref": "#/$defs/n52___type"
         }
       },
       "required": [
@@ -2017,17 +1166,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n90___type": {
+    "n52___type": {
       "type": "object",
       "properties": {
         "label": {
           "type": "string"
         },
         "archive": {
-          "$ref": "#/$defs/n91___type"
+          "$ref": "#/$defs/n53___type"
         },
         "reason": {
-          "$ref": "#/$defs/n104_object"
+          "$ref": "#/$defs/n66_object"
         }
       },
       "required": [
@@ -2037,7 +1186,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n91___type": {
+    "n53___type": {
       "type": "object",
       "properties": {
         "schema": {
@@ -2050,22 +1199,22 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "nodeVersion": {
-          "$ref": "#/$defs/n92_object"
+          "$ref": "#/$defs/n54_object"
         },
         "namespace": {
           "type": "string"
         },
         "payload": {
-          "$ref": "#/$defs/n93___type"
+          "$ref": "#/$defs/n55___type"
         },
         "identityMap": {
-          "$ref": "#/$defs/n97_Readonly"
+          "$ref": "#/$defs/n59_Readonly"
         },
         "attachments": {
-          "$ref": "#/$defs/n99_ReadonlyArray"
+          "$ref": "#/$defs/n61_ReadonlyArray"
         },
         "files": {
-          "$ref": "#/$defs/n102_ReadonlyArray"
+          "$ref": "#/$defs/n64_ReadonlyArray"
         }
       },
       "required": [
@@ -2080,7 +1229,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n92_object": {
+    "n54_object": {
       "anyOf": [
         {
           "type": "string"
@@ -2090,29 +1239,29 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n93___type": {
+    "n55___type": {
       "type": "object",
       "properties": {},
       "required": [],
       "additionalProperties": {
-        "$ref": "#/$defs/n94_WorkflowArchiveJson"
+        "$ref": "#/$defs/n56_WorkflowArchiveJson"
       }
     },
-    "n95_Array": {
+    "n57_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n94_WorkflowArchiveJson"
+        "$ref": "#/$defs/n56_WorkflowArchiveJson"
       }
     },
-    "n96___type": {
+    "n58___type": {
       "type": "object",
       "properties": {},
       "required": [],
       "additionalProperties": {
-        "$ref": "#/$defs/n94_WorkflowArchiveJson"
+        "$ref": "#/$defs/n56_WorkflowArchiveJson"
       }
     },
-    "n94_WorkflowArchiveJson": {
+    "n56_WorkflowArchiveJson": {
       "anyOf": [
         {
           "type": "null"
@@ -2130,22 +1279,22 @@ export const nativeChatCanvasSchemaData = {
           "const": true
         },
         {
-          "$ref": "#/$defs/n95_Array"
+          "$ref": "#/$defs/n57_Array"
         },
         {
-          "$ref": "#/$defs/n96___type"
+          "$ref": "#/$defs/n58___type"
         }
       ]
     },
-    "n97_Readonly": {
+    "n59_Readonly": {
       "type": "object",
       "properties": {},
       "required": [],
       "additionalProperties": {
-        "$ref": "#/$defs/n98_Readonly"
+        "$ref": "#/$defs/n60_Readonly"
       }
     },
-    "n98_Readonly": {
+    "n60_Readonly": {
       "type": "object",
       "properties": {},
       "required": [],
@@ -2153,11 +1302,11 @@ export const nativeChatCanvasSchemaData = {
         "type": "string"
       }
     },
-    "n100___type": {
+    "n62___type": {
       "type": "object",
       "properties": {
         "kind": {
-          "$ref": "#/$defs/n101_object"
+          "$ref": "#/$defs/n63_object"
         },
         "id": {
           "type": "string"
@@ -2169,7 +1318,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n101_object": {
+    "n63_object": {
       "anyOf": [
         {
           "const": "material"
@@ -2182,13 +1331,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n99_ReadonlyArray": {
+    "n61_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n100___type"
+        "$ref": "#/$defs/n62___type"
       }
     },
-    "n103___type": {
+    "n65___type": {
       "type": "object",
       "properties": {
         "contentId": {
@@ -2219,13 +1368,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n102_ReadonlyArray": {
+    "n64_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n103___type"
+        "$ref": "#/$defs/n65___type"
       }
     },
-    "n104_object": {
+    "n66_object": {
       "anyOf": [
         {
           "const": "unsupported_node"
@@ -2235,7 +1384,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n105_WorkflowImportedResultNode": {
+    "n67_WorkflowImportedResultNode": {
       "type": "object",
       "properties": {
         "id": {
@@ -2245,13 +1394,13 @@ export const nativeChatCanvasSchemaData = {
           "const": "imported_result"
         },
         "position": {
-          "$ref": "#/$defs/n106___type"
+          "$ref": "#/$defs/n68___type"
         },
         "groupId": {
           "type": "string"
         },
         "data": {
-          "$ref": "#/$defs/n107___type"
+          "$ref": "#/$defs/n69___type"
         }
       },
       "required": [
@@ -2262,7 +1411,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n106___type": {
+    "n68___type": {
       "type": "object",
       "properties": {
         "x": {
@@ -2278,17 +1427,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n107___type": {
+    "n69___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n108_object"
+          "$ref": "#/$defs/n70_object"
         },
         "reference": {
-          "$ref": "#/$defs/n109_Readonly"
+          "$ref": "#/$defs/n71_Readonly"
         }
       },
       "required": [
@@ -2298,23 +1447,23 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n108_object": {
+    "n70_object": {
       "anyOf": [
         {
-          "const": "text"
+          "const": "video"
         },
         {
           "const": "audio"
         },
         {
-          "const": "image"
+          "const": "text"
         },
         {
-          "const": "video"
+          "const": "image"
         }
       ]
     },
-    "n109_Readonly": {
+    "n71_Readonly": {
       "type": "object",
       "properties": {
         "snapshotId": {
@@ -2330,29 +1479,29 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n110_WorkflowImageAssetNode": {
+    "n72_WorkflowImageAssetNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "image_asset"
         },
         "data": {
-          "$ref": "#/$defs/n111_WorkflowAssetNodeData"
+          "$ref": "#/$defs/n73_WorkflowAssetNodeData"
         },
         "materialOrigin": {
-          "$ref": "#/$defs/n114_Readonly"
+          "$ref": "#/$defs/n76_Readonly"
         }
       },
       "required": [
@@ -2363,7 +1512,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n111_WorkflowAssetNodeData": {
+    "n73_WorkflowAssetNodeData": {
       "type": "object",
       "properties": {
         "assetId": {
@@ -2382,10 +1531,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "status": {
-          "$ref": "#/$defs/n112_AssetStatus"
+          "$ref": "#/$defs/n74_AssetStatus"
         },
         "namespace": {
-          "$ref": "#/$defs/n113_object"
+          "$ref": "#/$defs/n75_object"
         },
         "width": {
           "type": "number"
@@ -2406,7 +1555,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n112_AssetStatus": {
+    "n74_AssetStatus": {
       "anyOf": [
         {
           "const": "Processing"
@@ -2422,7 +1571,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n113_object": {
+    "n75_object": {
       "anyOf": [
         {
           "const": "hoodmagic"
@@ -2432,14 +1581,14 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n114_Readonly": {
+    "n76_Readonly": {
       "type": "object",
       "properties": {
         "node": {
-          "$ref": "#/$defs/n115_object"
+          "$ref": "#/$defs/n77_object"
         },
         "incomingEdges": {
-          "$ref": "#/$defs/n275_ReadonlyArray"
+          "$ref": "#/$defs/n237_ReadonlyArray"
         }
       },
       "required": [
@@ -2448,26 +1597,26 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n116_WorkflowAudioGenerationNode": {
+    "n78_WorkflowAudioGenerationNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "audio_generation"
         },
         "data": {
-          "$ref": "#/$defs/n117_object"
+          "$ref": "#/$defs/n79_object"
         }
       },
       "required": [
@@ -2478,29 +1627,29 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n117_object": {
+    "n79_object": {
       "type": "object",
       "properties": {
         "label": {
           "type": "string"
         },
         "labelMode": {
-          "$ref": "#/$defs/n118_WorkflowGenerationNodeLabelMode"
+          "$ref": "#/$defs/n80_WorkflowGenerationNodeLabelMode"
         },
         "transferRecipe": {
-          "$ref": "#/$defs/n119_Readonly"
+          "$ref": "#/$defs/n81_Readonly"
         },
         "prompt": {
           "type": "string"
         },
         "audioModeDrafts": {
-          "$ref": "#/$defs/n124_Partial"
+          "$ref": "#/$defs/n86_Partial"
         },
         "audioIntent": {
-          "$ref": "#/$defs/n134_object"
+          "$ref": "#/$defs/n96_object"
         },
         "audioContent": {
-          "$ref": "#/$defs/n135___type"
+          "$ref": "#/$defs/n97___type"
         },
         "modelConfigId": {
           "type": "string"
@@ -2512,22 +1661,22 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "parameterState": {
-          "$ref": "#/$defs/n126_Readonly"
+          "$ref": "#/$defs/n88_Readonly"
         },
         "voice": {
           "type": "string"
         },
         "responseFormat": {
-          "$ref": "#/$defs/n129_object"
+          "$ref": "#/$defs/n91_object"
         },
         "speed": {
           "type": "number"
         },
         "audioReferenceAssets": {
-          "$ref": "#/$defs/n130_ReadonlyArray"
+          "$ref": "#/$defs/n92_ReadonlyArray"
         },
         "sourceAsset": {
-          "$ref": "#/$defs/n138_WorkflowEmbeddedAsset"
+          "$ref": "#/$defs/n100_WorkflowEmbeddedAsset"
         },
         "outputAssetId": {
           "type": "string"
@@ -2544,7 +1693,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n118_WorkflowGenerationNodeLabelMode": {
+    "n80_WorkflowGenerationNodeLabelMode": {
       "anyOf": [
         {
           "const": "default"
@@ -2554,7 +1703,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n119_Readonly": {
+    "n81_Readonly": {
       "type": "object",
       "properties": {
         "version": {
@@ -2564,10 +1713,10 @@ export const nativeChatCanvasSchemaData = {
           "const": "chat_result"
         },
         "missingFields": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         },
         "inputs": {
-          "$ref": "#/$defs/n120_ReadonlyArray"
+          "$ref": "#/$defs/n82_ReadonlyArray"
         }
       },
       "required": [
@@ -2578,14 +1727,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n121_Readonly": {
+    "n83_Readonly": {
       "type": "object",
       "properties": {
         "key": {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n122_object"
+          "$ref": "#/$defs/n84_object"
         },
         "role": {
           "type": "string"
@@ -2594,7 +1743,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "state": {
-          "$ref": "#/$defs/n123_object"
+          "$ref": "#/$defs/n85_object"
         },
         "contentId": {
           "type": "string"
@@ -2615,8 +1764,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n122_object": {
+    "n84_object": {
       "anyOf": [
+        {
+          "const": "video"
+        },
         {
           "const": "audio"
         },
@@ -2624,52 +1776,49 @@ export const nativeChatCanvasSchemaData = {
           "const": "image"
         },
         {
-          "const": "video"
-        },
-        {
           "const": "document"
         }
       ]
     },
-    "n123_object": {
+    "n85_object": {
       "anyOf": [
-        {
-          "const": "missing"
-        },
         {
           "const": "unretained"
         },
         {
           "const": "retained"
+        },
+        {
+          "const": "missing"
         }
       ]
     },
-    "n120_ReadonlyArray": {
+    "n82_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n121_Readonly"
+        "$ref": "#/$defs/n83_Readonly"
       }
     },
-    "n124_Partial": {
+    "n86_Partial": {
       "type": "object",
       "properties": {
         "speech": {
-          "$ref": "#/$defs/n125_Readonly"
+          "$ref": "#/$defs/n87_Readonly"
         },
         "music": {
-          "$ref": "#/$defs/n125_Readonly"
+          "$ref": "#/$defs/n87_Readonly"
         },
         "video_to_sound": {
-          "$ref": "#/$defs/n125_Readonly"
+          "$ref": "#/$defs/n87_Readonly"
         },
         "text_to_sound": {
-          "$ref": "#/$defs/n125_Readonly"
+          "$ref": "#/$defs/n87_Readonly"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n125_Readonly": {
+    "n87_Readonly": {
       "type": "object",
       "properties": {
         "prompt": {
@@ -2685,19 +1834,19 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "parameterState": {
-          "$ref": "#/$defs/n126_Readonly"
+          "$ref": "#/$defs/n88_Readonly"
         },
         "voice": {
           "type": "string"
         },
         "responseFormat": {
-          "$ref": "#/$defs/n129_object"
+          "$ref": "#/$defs/n91_object"
         },
         "speed": {
           "type": "number"
         },
         "audioReferenceAssets": {
-          "$ref": "#/$defs/n130_ReadonlyArray"
+          "$ref": "#/$defs/n92_ReadonlyArray"
         }
       },
       "required": [
@@ -2707,14 +1856,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n126_Readonly": {
+    "n88_Readonly": {
       "type": "object",
       "properties": {
         "schemaId": {
           "type": "string"
         },
         "values": {
-          "$ref": "#/$defs/n127_Readonly"
+          "$ref": "#/$defs/n89_Readonly"
         }
       },
       "required": [
@@ -2723,15 +1872,15 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n127_Readonly": {
+    "n89_Readonly": {
       "type": "object",
       "properties": {},
       "required": [],
       "additionalProperties": {
-        "$ref": "#/$defs/n128_WorkflowAudioParameterPrimitive"
+        "$ref": "#/$defs/n90_WorkflowAudioParameterPrimitive"
       }
     },
-    "n128_WorkflowAudioParameterPrimitive": {
+    "n90_WorkflowAudioParameterPrimitive": {
       "anyOf": [
         {
           "type": "string"
@@ -2747,7 +1896,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n129_object": {
+    "n91_object": {
       "anyOf": [
         {
           "const": "mp3"
@@ -2769,15 +1918,9 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n131_WorkflowRecipeReferenceAsset": {
+    "n93_WorkflowRecipeReferenceAsset": {
       "type": "object",
       "properties": {
-        "status": {
-          "$ref": "#/$defs/n112_AssetStatus"
-        },
-        "assetId": {
-          "type": "string"
-        },
         "name": {
           "type": "string"
         },
@@ -2786,6 +1929,9 @@ export const nativeChatCanvasSchemaData = {
         },
         "height": {
           "type": "number"
+        },
+        "assetId": {
+          "type": "string"
         },
         "assetUrl": {
           "type": "string"
@@ -2796,30 +1942,33 @@ export const nativeChatCanvasSchemaData = {
         "previewUrl": {
           "type": "string"
         },
+        "status": {
+          "$ref": "#/$defs/n74_AssetStatus"
+        },
         "namespace": {
-          "$ref": "#/$defs/n113_object"
+          "$ref": "#/$defs/n75_object"
         },
         "mediaType": {
-          "$ref": "#/$defs/n132_object"
+          "$ref": "#/$defs/n94_object"
         },
         "role": {
-          "$ref": "#/$defs/n133_VideoContentRole"
+          "$ref": "#/$defs/n95_VideoContentRole"
         },
         "order": {
           "type": "number"
         }
       },
       "required": [
-        "status",
-        "assetId",
         "name",
+        "assetId",
         "assetUrl",
+        "status",
         "namespace",
         "mediaType"
       ],
       "additionalProperties": false
     },
-    "n132_object": {
+    "n94_object": {
       "anyOf": [
         {
           "const": "Image"
@@ -2832,7 +1981,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n133_VideoContentRole": {
+    "n95_VideoContentRole": {
       "anyOf": [
         {
           "const": "first_frame"
@@ -2851,13 +2000,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n130_ReadonlyArray": {
+    "n92_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n131_WorkflowRecipeReferenceAsset"
+        "$ref": "#/$defs/n93_WorkflowRecipeReferenceAsset"
       }
     },
-    "n134_object": {
+    "n96_object": {
       "anyOf": [
         {
           "const": "speech"
@@ -2876,7 +2025,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n135___type": {
+    "n97___type": {
       "type": "object",
       "properties": {
         "lyrics": {
@@ -2886,10 +2035,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "musicInputMode": {
-          "$ref": "#/$defs/n136_object"
+          "$ref": "#/$defs/n98_object"
         },
         "modePrompts": {
-          "$ref": "#/$defs/n137_Partial"
+          "$ref": "#/$defs/n99_Partial"
         },
         "speechInstruction": {
           "type": "string"
@@ -2902,7 +2051,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n136_object": {
+    "n98_object": {
       "anyOf": [
         {
           "const": "description"
@@ -2915,7 +2064,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n137_Partial": {
+    "n99_Partial": {
       "type": "object",
       "properties": {
         "speech": {
@@ -2940,15 +2089,9 @@ export const nativeChatCanvasSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "n138_WorkflowEmbeddedAsset": {
+    "n100_WorkflowEmbeddedAsset": {
       "type": "object",
       "properties": {
-        "status": {
-          "$ref": "#/$defs/n112_AssetStatus"
-        },
-        "assetId": {
-          "type": "string"
-        },
         "name": {
           "type": "string"
         },
@@ -2957,6 +2100,9 @@ export const nativeChatCanvasSchemaData = {
         },
         "height": {
           "type": "number"
+        },
+        "assetId": {
+          "type": "string"
         },
         "assetUrl": {
           "type": "string"
@@ -2967,39 +2113,42 @@ export const nativeChatCanvasSchemaData = {
         "previewUrl": {
           "type": "string"
         },
+        "status": {
+          "$ref": "#/$defs/n74_AssetStatus"
+        },
         "namespace": {
-          "$ref": "#/$defs/n113_object"
+          "$ref": "#/$defs/n75_object"
         }
       },
       "required": [
-        "status",
-        "assetId",
         "name",
+        "assetId",
         "assetUrl",
+        "status",
         "namespace"
       ],
       "additionalProperties": false
     },
-    "n139_WorkflowVideoGenerationNode": {
+    "n101_WorkflowVideoGenerationNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "video_generation"
         },
         "data": {
-          "$ref": "#/$defs/n140_object"
+          "$ref": "#/$defs/n102_object"
         }
       },
       "required": [
@@ -3010,68 +2159,68 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n140_object": {
+    "n102_object": {
       "type": "object",
       "properties": {
         "label": {
           "type": "string"
         },
         "labelMode": {
-          "$ref": "#/$defs/n118_WorkflowGenerationNodeLabelMode"
+          "$ref": "#/$defs/n80_WorkflowGenerationNodeLabelMode"
         },
         "transferRecipe": {
-          "$ref": "#/$defs/n119_Readonly"
+          "$ref": "#/$defs/n81_Readonly"
         },
         "officialRegistrations": {
-          "$ref": "#/$defs/n141_ReadonlyArray"
+          "$ref": "#/$defs/n103_ReadonlyArray"
         },
         "minimax": {
-          "$ref": "#/$defs/n145_Readonly"
+          "$ref": "#/$defs/n107_Readonly"
         },
         "kling": {
-          "$ref": "#/$defs/n148_Readonly"
+          "$ref": "#/$defs/n110_Readonly"
         },
         "providerResources": {
-          "$ref": "#/$defs/n155_ReadonlyArray"
+          "$ref": "#/$defs/n117_ReadonlyArray"
         },
         "bailian": {
-          "$ref": "#/$defs/n157_Readonly"
+          "$ref": "#/$defs/n119_Readonly"
         },
         "draft": {
           "type": "boolean"
         },
         "avatar": {
-          "$ref": "#/$defs/n186_Readonly"
+          "$ref": "#/$defs/n148_Readonly"
         },
         "lipSync": {
-          "$ref": "#/$defs/n187_Readonly"
+          "$ref": "#/$defs/n149_Readonly"
         },
         "motionControl": {
-          "$ref": "#/$defs/n188_Readonly"
+          "$ref": "#/$defs/n150_Readonly"
         },
         "annotationPrompt": {
-          "$ref": "#/$defs/n189_Readonly"
+          "$ref": "#/$defs/n151_Readonly"
         },
         "annotationDocument": {
-          "$ref": "#/$defs/n192_Readonly"
+          "$ref": "#/$defs/n154_Readonly"
         },
         "attachments": {
-          "$ref": "#/$defs/n193_ReadonlyArray"
+          "$ref": "#/$defs/n155_ReadonlyArray"
         },
         "outputFormat": {
-          "$ref": "#/$defs/n197_object"
+          "$ref": "#/$defs/n159_object"
         },
         "primarySource": {
-          "$ref": "#/$defs/n198_VideoPrimarySourceIdentity"
+          "$ref": "#/$defs/n160_VideoPrimarySourceIdentity"
         },
         "extendDirection": {
-          "$ref": "#/$defs/n202_object"
+          "$ref": "#/$defs/n164_object"
         },
         "editRange": {
-          "$ref": "#/$defs/n203_Readonly"
+          "$ref": "#/$defs/n165_Readonly"
         },
         "storyboardInput": {
-          "$ref": "#/$defs/n204_Readonly"
+          "$ref": "#/$defs/n166_Readonly"
         },
         "prompt": {
           "type": "string"
@@ -3080,7 +2229,7 @@ export const nativeChatCanvasSchemaData = {
           "const": "text-to-video"
         },
         "provider": {
-          "$ref": "#/$defs/n215_VideoProviderType"
+          "$ref": "#/$defs/n179_VideoProviderType"
         },
         "model": {
           "type": "string"
@@ -3089,10 +2238,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "resolution": {
-          "$ref": "#/$defs/n216_VideoResolution"
+          "$ref": "#/$defs/n177_VideoResolution"
         },
         "ratio": {
-          "$ref": "#/$defs/n218_VideoRatio"
+          "$ref": "#/$defs/n180_VideoRatio"
         },
         "duration": {
           "type": "number"
@@ -3110,37 +2259,37 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "seed": {
-          "$ref": "#/$defs/n217_object"
+          "$ref": "#/$defs/n178_object"
         },
         "generationMode": {
-          "$ref": "#/$defs/n219_VideoGenerationMode"
+          "$ref": "#/$defs/n181_VideoGenerationMode"
         },
         "frameInputs": {
-          "$ref": "#/$defs/n220_Readonly"
+          "$ref": "#/$defs/n182_Readonly"
         },
         "primarySourceNodeId": {
           "type": "string"
         },
         "operationReferenceAssets": {
-          "$ref": "#/$defs/n130_ReadonlyArray"
+          "$ref": "#/$defs/n92_ReadonlyArray"
         },
         "videoOperationDrafts": {
-          "$ref": "#/$defs/n228_Partial"
+          "$ref": "#/$defs/n190_Partial"
         },
         "videoOperationSourceDrafts": {
-          "$ref": "#/$defs/n230_Record"
+          "$ref": "#/$defs/n192_Record"
         },
         "functionMode": {
-          "$ref": "#/$defs/n233_object"
+          "$ref": "#/$defs/n195_object"
         },
         "sourceAsset": {
-          "$ref": "#/$defs/n138_WorkflowEmbeddedAsset"
+          "$ref": "#/$defs/n100_WorkflowEmbeddedAsset"
         },
         "selectedRunId": {
           "type": "string"
         },
         "selection": {
-          "$ref": "#/$defs/n234_Readonly"
+          "$ref": "#/$defs/n196_Readonly"
         },
         "stale": {
           "type": "boolean"
@@ -3158,7 +2307,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n142_Readonly": {
+    "n104_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -3168,10 +2317,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n143_object"
+          "$ref": "#/$defs/n105_object"
         },
         "role": {
-          "$ref": "#/$defs/n144_object"
+          "$ref": "#/$defs/n106_object"
         }
       },
       "required": [
@@ -3182,20 +2331,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n143_object": {
+    "n105_object": {
       "anyOf": [
+        {
+          "const": "video"
+        },
         {
           "const": "audio"
         },
         {
           "const": "image"
-        },
-        {
-          "const": "video"
         }
       ]
     },
-    "n144_object": {
+    "n106_object": {
       "anyOf": [
         {
           "const": "reference_image"
@@ -3208,26 +2357,26 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n141_ReadonlyArray": {
+    "n103_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n142_Readonly"
+        "$ref": "#/$defs/n104_Readonly"
       }
     },
-    "n145_Readonly": {
+    "n107_Readonly": {
       "type": "object",
       "properties": {
         "promptExpansionMode": {
-          "$ref": "#/$defs/n146_object"
+          "$ref": "#/$defs/n108_object"
         },
         "videoAgent": {
-          "$ref": "#/$defs/n147_Readonly"
+          "$ref": "#/$defs/n109_Readonly"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n146_object": {
+    "n108_object": {
       "anyOf": [
         {
           "const": "disabled"
@@ -3240,7 +2389,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n147_Readonly": {
+    "n109_Readonly": {
       "type": "object",
       "properties": {
         "templateId": {
@@ -3252,26 +2401,26 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n148_Readonly": {
+    "n110_Readonly": {
       "type": "object",
       "properties": {
         "editSession": {
-          "$ref": "#/$defs/n149_Readonly"
+          "$ref": "#/$defs/n111_Readonly"
         },
         "multiShot": {
           "type": "boolean"
         },
         "audio": {
-          "$ref": "#/$defs/n152_object"
+          "$ref": "#/$defs/n114_object"
         },
         "elements": {
-          "$ref": "#/$defs/n153_ReadonlyArray"
+          "$ref": "#/$defs/n115_ReadonlyArray"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n149_Readonly": {
+    "n111_Readonly": {
       "type": "object",
       "properties": {
         "receiptId": {
@@ -3281,10 +2430,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "editMode": {
-          "$ref": "#/$defs/n150_object"
+          "$ref": "#/$defs/n112_object"
         },
         "quality": {
-          "$ref": "#/$defs/n151_object"
+          "$ref": "#/$defs/n113_object"
         },
         "negativePrompt": {
           "type": "string"
@@ -3298,7 +2447,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n150_object": {
+    "n112_object": {
       "anyOf": [
         {
           "const": "addition"
@@ -3311,7 +2460,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n151_object": {
+    "n113_object": {
       "anyOf": [
         {
           "const": "std"
@@ -3321,7 +2470,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n152_object": {
+    "n114_object": {
       "anyOf": [
         {
           "const": "native"
@@ -3334,7 +2483,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n154_Readonly": {
+    "n116_Readonly": {
       "type": "object",
       "properties": {
         "receiptId": {
@@ -3350,13 +2499,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n153_ReadonlyArray": {
+    "n115_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n154_Readonly"
+        "$ref": "#/$defs/n116_Readonly"
       }
     },
-    "n156_Readonly": {
+    "n118_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -3372,7 +2521,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n143_object"
+          "$ref": "#/$defs/n105_object"
         }
       },
       "required": [
@@ -3384,26 +2533,26 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n155_ReadonlyArray": {
+    "n117_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n156_Readonly"
+        "$ref": "#/$defs/n118_Readonly"
       }
     },
-    "n157_Readonly": {
+    "n119_Readonly": {
       "type": "object",
       "properties": {
         "animateAnyone": {
-          "$ref": "#/$defs/n158_Readonly"
+          "$ref": "#/$defs/n120_Readonly"
         },
         "emojiPreset": {
           "type": "string"
         },
         "emo": {
-          "$ref": "#/$defs/n160_Readonly"
+          "$ref": "#/$defs/n122_Readonly"
         },
         "livePortrait": {
-          "$ref": "#/$defs/n162_Readonly"
+          "$ref": "#/$defs/n124_Readonly"
         },
         "promptExtend": {
           "type": "boolean"
@@ -3412,28 +2561,28 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "shotType": {
-          "$ref": "#/$defs/n163_object"
+          "$ref": "#/$defs/n125_object"
         },
         "audioSetting": {
-          "$ref": "#/$defs/n164_object"
+          "$ref": "#/$defs/n126_object"
         },
         "style": {
-          "$ref": "#/$defs/n165_Readonly"
+          "$ref": "#/$defs/n127_Readonly"
         },
         "reference": {
-          "$ref": "#/$defs/n166_Readonly"
+          "$ref": "#/$defs/n128_Readonly"
         },
         "vace": {
-          "$ref": "#/$defs/n170_Readonly"
+          "$ref": "#/$defs/n132_Readonly"
         },
         "retalk": {
-          "$ref": "#/$defs/n185_Readonly"
+          "$ref": "#/$defs/n147_Readonly"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n158_Readonly": {
+    "n120_Readonly": {
       "type": "object",
       "properties": {
         "templateReceiptId": {
@@ -3443,7 +2592,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "videoRatio": {
-          "$ref": "#/$defs/n159_object"
+          "$ref": "#/$defs/n121_object"
         }
       },
       "required": [
@@ -3451,7 +2600,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n159_object": {
+    "n121_object": {
       "anyOf": [
         {
           "const": "9:16"
@@ -3461,17 +2610,17 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n160_Readonly": {
+    "n122_Readonly": {
       "type": "object",
       "properties": {
         "styleLevel": {
-          "$ref": "#/$defs/n161_object"
+          "$ref": "#/$defs/n123_object"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n161_object": {
+    "n123_object": {
       "anyOf": [
         {
           "const": "normal"
@@ -3484,11 +2633,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n162_Readonly": {
+    "n124_Readonly": {
       "type": "object",
       "properties": {
         "template": {
-          "$ref": "#/$defs/n161_object"
+          "$ref": "#/$defs/n123_object"
         },
         "eyeMoveFrequency": {
           "type": "number"
@@ -3509,7 +2658,7 @@ export const nativeChatCanvasSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "n163_object": {
+    "n125_object": {
       "anyOf": [
         {
           "const": "single"
@@ -3519,17 +2668,17 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n164_object": {
+    "n126_object": {
       "anyOf": [
         {
-          "const": "origin"
+          "const": "auto"
         },
         {
-          "const": "auto"
+          "const": "origin"
         }
       ]
     },
-    "n165_Readonly": {
+    "n127_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -3550,24 +2699,24 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n166_Readonly": {
+    "n128_Readonly": {
       "type": "object",
       "properties": {
         "firstFrameImageIndex": {
           "type": "number"
         },
         "voices": {
-          "$ref": "#/$defs/n167_ReadonlyArray"
+          "$ref": "#/$defs/n129_ReadonlyArray"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n168_Readonly": {
+    "n130_Readonly": {
       "type": "object",
       "properties": {
         "mediaKind": {
-          "$ref": "#/$defs/n169_object"
+          "$ref": "#/$defs/n131_object"
         },
         "referenceIndex": {
           "type": "number"
@@ -3583,57 +2732,57 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n169_object": {
+    "n131_object": {
       "anyOf": [
         {
-          "const": "image"
+          "const": "video"
         },
         {
-          "const": "video"
+          "const": "image"
         }
       ]
     },
-    "n167_ReadonlyArray": {
+    "n129_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n168_Readonly"
+        "$ref": "#/$defs/n130_Readonly"
       }
     },
-    "n170_Readonly": {
+    "n132_Readonly": {
       "type": "object",
       "properties": {
         "function": {
-          "$ref": "#/$defs/n171_object"
+          "$ref": "#/$defs/n133_object"
         },
         "imageRoles": {
-          "$ref": "#/$defs/n172_ReadonlyArray"
+          "$ref": "#/$defs/n134_ReadonlyArray"
         },
         "controlCondition": {
-          "$ref": "#/$defs/n174_object"
+          "$ref": "#/$defs/n136_object"
         },
         "strength": {
           "type": "number"
         },
         "mask": {
-          "$ref": "#/$defs/n175_Readonly"
+          "$ref": "#/$defs/n137_Readonly"
         },
         "maskType": {
-          "$ref": "#/$defs/n176_object"
+          "$ref": "#/$defs/n138_object"
         },
         "expandRatio": {
           "type": "number"
         },
         "expandMode": {
-          "$ref": "#/$defs/n177_object"
+          "$ref": "#/$defs/n139_object"
         },
         "outpaint": {
-          "$ref": "#/$defs/n178_Readonly"
+          "$ref": "#/$defs/n140_Readonly"
         },
         "extensionFrames": {
-          "$ref": "#/$defs/n179_ReadonlyArray"
+          "$ref": "#/$defs/n141_ReadonlyArray"
         },
         "extensionMedia": {
-          "$ref": "#/$defs/n182_ReadonlyArray"
+          "$ref": "#/$defs/n144_ReadonlyArray"
         }
       },
       "required": [
@@ -3641,7 +2790,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n171_object": {
+    "n133_object": {
       "anyOf": [
         {
           "const": "image_reference"
@@ -3660,7 +2809,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n173_object": {
+    "n135_object": {
       "anyOf": [
         {
           "const": "obj"
@@ -3670,13 +2819,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n172_ReadonlyArray": {
+    "n134_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n173_object"
+        "$ref": "#/$defs/n135_object"
       }
     },
-    "n174_object": {
+    "n136_object": {
       "anyOf": [
         {
           "const": "posebodyface"
@@ -3692,11 +2841,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n175_Readonly": {
+    "n137_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
-          "$ref": "#/$defs/n169_object"
+          "$ref": "#/$defs/n131_object"
         },
         "referenceIndex": {
           "type": "number"
@@ -3711,7 +2860,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n176_object": {
+    "n138_object": {
       "anyOf": [
         {
           "const": "tracking"
@@ -3721,7 +2870,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n177_object": {
+    "n139_object": {
       "anyOf": [
         {
           "const": "original"
@@ -3734,7 +2883,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n178_Readonly": {
+    "n140_Readonly": {
       "type": "object",
       "properties": {
         "top": {
@@ -3753,11 +2902,11 @@ export const nativeChatCanvasSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "n180_Readonly": {
+    "n142_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
-          "$ref": "#/$defs/n181_object"
+          "$ref": "#/$defs/n143_object"
         },
         "referenceIndex": {
           "type": "number"
@@ -3769,7 +2918,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n181_object": {
+    "n143_object": {
       "anyOf": [
         {
           "const": "first_frame"
@@ -3779,17 +2928,17 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n179_ReadonlyArray": {
+    "n141_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n180_Readonly"
+        "$ref": "#/$defs/n142_Readonly"
       }
     },
-    "n183_Readonly": {
+    "n145_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
-          "$ref": "#/$defs/n184_object"
+          "$ref": "#/$defs/n146_object"
         },
         "referenceIndex": {
           "type": "number"
@@ -3801,7 +2950,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n184_object": {
+    "n146_object": {
       "anyOf": [
         {
           "const": "first_clip"
@@ -3814,13 +2963,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n182_ReadonlyArray": {
+    "n144_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n183_Readonly"
+        "$ref": "#/$defs/n145_Readonly"
       }
     },
-    "n185_Readonly": {
+    "n147_Readonly": {
       "type": "object",
       "properties": {
         "extendVideo": {
@@ -3833,17 +2982,17 @@ export const nativeChatCanvasSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "n186_Readonly": {
+    "n148_Readonly": {
       "type": "object",
       "properties": {
         "quality": {
-          "$ref": "#/$defs/n151_object"
+          "$ref": "#/$defs/n113_object"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n187_Readonly": {
+    "n149_Readonly": {
       "type": "object",
       "properties": {
         "detectionId": {
@@ -3871,30 +3020,30 @@ export const nativeChatCanvasSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "n188_Readonly": {
+    "n150_Readonly": {
       "type": "object",
       "properties": {
         "orientation": {
-          "$ref": "#/$defs/n169_object"
+          "$ref": "#/$defs/n131_object"
         },
         "keepOriginalSound": {
           "type": "boolean"
         },
         "quality": {
-          "$ref": "#/$defs/n151_object"
+          "$ref": "#/$defs/n113_object"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n189_Readonly": {
+    "n151_Readonly": {
       "type": "object",
       "properties": {
         "schemaVersion": {
           "const": 1
         },
         "bindings": {
-          "$ref": "#/$defs/n190_ReadonlyArray"
+          "$ref": "#/$defs/n152_ReadonlyArray"
         }
       },
       "required": [
@@ -3903,7 +3052,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n191_Readonly": {
+    "n153_Readonly": {
       "type": "object",
       "properties": {
         "bindingId": {
@@ -3931,13 +3080,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n190_ReadonlyArray": {
+    "n152_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n191_Readonly"
+        "$ref": "#/$defs/n153_Readonly"
       }
     },
-    "n192_Readonly": {
+    "n154_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -3957,7 +3106,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n195_Readonly": {
+    "n157_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -3973,7 +3122,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n196_Readonly": {
+    "n158_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -3989,23 +3138,23 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n194_VideoOperationAttachment": {
+    "n156_VideoOperationAttachment": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n195_Readonly"
+          "$ref": "#/$defs/n157_Readonly"
         },
         {
-          "$ref": "#/$defs/n196_Readonly"
+          "$ref": "#/$defs/n158_Readonly"
         }
       ]
     },
-    "n193_ReadonlyArray": {
+    "n155_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n194_VideoOperationAttachment"
+        "$ref": "#/$defs/n156_VideoOperationAttachment"
       }
     },
-    "n197_object": {
+    "n159_object": {
       "anyOf": [
         {
           "const": "mp4"
@@ -4015,7 +3164,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n199_Readonly": {
+    "n161_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -4031,7 +3180,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n200_Readonly": {
+    "n162_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -4047,7 +3196,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n201_Readonly": {
+    "n163_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -4067,20 +3216,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n198_VideoPrimarySourceIdentity": {
+    "n160_VideoPrimarySourceIdentity": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n199_Readonly"
+          "$ref": "#/$defs/n161_Readonly"
         },
         {
-          "$ref": "#/$defs/n200_Readonly"
+          "$ref": "#/$defs/n162_Readonly"
         },
         {
-          "$ref": "#/$defs/n201_Readonly"
+          "$ref": "#/$defs/n163_Readonly"
         }
       ]
     },
-    "n202_object": {
+    "n164_object": {
       "anyOf": [
         {
           "const": "forward"
@@ -4090,7 +3239,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n203_Readonly": {
+    "n165_Readonly": {
       "type": "object",
       "properties": {
         "startSeconds": {
@@ -4106,20 +3255,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n204_Readonly": {
+    "n166_Readonly": {
       "type": "object",
       "properties": {
         "overrides": {
-          "$ref": "#/$defs/n205_Readonly"
+          "$ref": "#/$defs/n167_Readonly"
         },
         "bindingPolicyVersion": {
           "const": 1
         },
         "source": {
-          "$ref": "#/$defs/n213_Readonly"
+          "$ref": "#/$defs/n175_Readonly"
         },
         "localDraft": {
-          "$ref": "#/$defs/n214_Omit"
+          "$ref": "#/$defs/n176_Omit"
         },
         "retainedSnapshotId": {
           "type": "string"
@@ -4130,51 +3279,51 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n205_Readonly": {
+    "n167_Readonly": {
       "type": "object",
       "properties": {
         "configuration": {
-          "$ref": "#/$defs/n206_Readonly"
+          "$ref": "#/$defs/n168_Readonly"
         },
         "disabledParameters": {
-          "$ref": "#/$defs/n208_ReadonlyArray"
+          "$ref": "#/$defs/n170_ReadonlyArray"
         },
         "prompt": {
-          "$ref": "#/$defs/n210_Readonly"
+          "$ref": "#/$defs/n172_Readonly"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n206_Readonly": {
+    "n168_Readonly": {
       "type": "object",
       "properties": {
-        "modelConfigId": {
-          "$ref": "#/$defs/n207_object"
-        },
         "mode": {
-          "$ref": "#/$defs/n207_object"
+          "$ref": "#/$defs/n169_object"
+        },
+        "modelConfigId": {
+          "$ref": "#/$defs/n169_object"
         },
         "aspectRatio": {
-          "$ref": "#/$defs/n207_object"
+          "$ref": "#/$defs/n169_object"
         },
         "resolution": {
-          "$ref": "#/$defs/n207_object"
+          "$ref": "#/$defs/n169_object"
         },
         "durationSeconds": {
-          "$ref": "#/$defs/n207_object"
+          "$ref": "#/$defs/n169_object"
         },
         "generateAudio": {
-          "$ref": "#/$defs/n207_object"
+          "$ref": "#/$defs/n169_object"
         },
         "seed": {
-          "$ref": "#/$defs/n207_object"
+          "$ref": "#/$defs/n169_object"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n207_object": {
+    "n169_object": {
       "anyOf": [
         {
           "type": "null"
@@ -4193,13 +3342,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n209_object": {
+    "n171_object": {
       "anyOf": [
         {
-          "const": "modelConfigId"
+          "const": "mode"
         },
         {
-          "const": "mode"
+          "const": "modelConfigId"
         },
         {
           "const": "aspectRatio"
@@ -4218,23 +3367,23 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n208_ReadonlyArray": {
+    "n170_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n209_object"
+        "$ref": "#/$defs/n171_object"
       }
     },
-    "n210_Readonly": {
+    "n172_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/n211_object"
+          "$ref": "#/$defs/n173_object"
         },
         "text": {
           "type": "string"
         },
         "contextEdit": {
-          "$ref": "#/$defs/n212_Readonly"
+          "$ref": "#/$defs/n174_Readonly"
         }
       },
       "required": [
@@ -4243,7 +3392,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n211_object": {
+    "n173_object": {
       "anyOf": [
         {
           "const": "replace"
@@ -4253,7 +3402,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n212_Readonly": {
+    "n174_Readonly": {
       "type": "object",
       "properties": {
         "sourceText": {
@@ -4269,7 +3418,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n213_Readonly": {
+    "n175_Readonly": {
       "type": "object",
       "properties": {
         "bookId": {
@@ -4285,92 +3434,92 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n214_Omit": {
+    "n176_Omit": {
       "type": "object",
       "properties": {
-        "modelConfigId": {
-          "type": "string"
-        },
-        "provider": {
-          "$ref": "#/$defs/n215_VideoProviderType"
-        },
         "prompt": {
           "type": "string"
         },
         "model": {
           "type": "string"
         },
+        "modelConfigId": {
+          "type": "string"
+        },
         "resolution": {
-          "$ref": "#/$defs/n216_VideoResolution"
+          "$ref": "#/$defs/n177_VideoResolution"
         },
         "generateAudio": {
           "type": "boolean"
         },
         "seed": {
-          "$ref": "#/$defs/n217_object"
+          "$ref": "#/$defs/n178_object"
         },
         "label": {
           "type": "string"
         },
         "labelMode": {
-          "$ref": "#/$defs/n118_WorkflowGenerationNodeLabelMode"
+          "$ref": "#/$defs/n80_WorkflowGenerationNodeLabelMode"
         },
         "transferRecipe": {
-          "$ref": "#/$defs/n119_Readonly"
+          "$ref": "#/$defs/n81_Readonly"
         },
         "officialRegistrations": {
-          "$ref": "#/$defs/n141_ReadonlyArray"
+          "$ref": "#/$defs/n103_ReadonlyArray"
         },
         "minimax": {
-          "$ref": "#/$defs/n145_Readonly"
+          "$ref": "#/$defs/n107_Readonly"
         },
         "kling": {
-          "$ref": "#/$defs/n148_Readonly"
+          "$ref": "#/$defs/n110_Readonly"
         },
         "providerResources": {
-          "$ref": "#/$defs/n155_ReadonlyArray"
+          "$ref": "#/$defs/n117_ReadonlyArray"
         },
         "bailian": {
-          "$ref": "#/$defs/n157_Readonly"
+          "$ref": "#/$defs/n119_Readonly"
         },
         "draft": {
           "type": "boolean"
         },
         "avatar": {
-          "$ref": "#/$defs/n186_Readonly"
+          "$ref": "#/$defs/n148_Readonly"
         },
         "lipSync": {
-          "$ref": "#/$defs/n187_Readonly"
+          "$ref": "#/$defs/n149_Readonly"
         },
         "motionControl": {
-          "$ref": "#/$defs/n188_Readonly"
+          "$ref": "#/$defs/n150_Readonly"
         },
         "annotationPrompt": {
-          "$ref": "#/$defs/n189_Readonly"
+          "$ref": "#/$defs/n151_Readonly"
         },
         "annotationDocument": {
-          "$ref": "#/$defs/n192_Readonly"
+          "$ref": "#/$defs/n154_Readonly"
         },
         "attachments": {
-          "$ref": "#/$defs/n193_ReadonlyArray"
+          "$ref": "#/$defs/n155_ReadonlyArray"
         },
         "outputFormat": {
-          "$ref": "#/$defs/n197_object"
+          "$ref": "#/$defs/n159_object"
         },
         "primarySource": {
-          "$ref": "#/$defs/n198_VideoPrimarySourceIdentity"
+          "$ref": "#/$defs/n160_VideoPrimarySourceIdentity"
         },
         "extendDirection": {
-          "$ref": "#/$defs/n202_object"
+          "$ref": "#/$defs/n164_object"
         },
         "editRange": {
-          "$ref": "#/$defs/n203_Readonly"
+          "$ref": "#/$defs/n165_Readonly"
         },
         "requiredCapability": {
           "const": "text-to-video"
         },
+        "provider": {
+          "$ref": "#/$defs/n179_VideoProviderType"
+        },
         "ratio": {
-          "$ref": "#/$defs/n218_VideoRatio"
+          "$ref": "#/$defs/n180_VideoRatio"
         },
         "duration": {
           "type": "number"
@@ -4385,34 +3534,34 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "generationMode": {
-          "$ref": "#/$defs/n219_VideoGenerationMode"
+          "$ref": "#/$defs/n181_VideoGenerationMode"
         },
         "frameInputs": {
-          "$ref": "#/$defs/n220_Readonly"
+          "$ref": "#/$defs/n182_Readonly"
         },
         "primarySourceNodeId": {
           "type": "string"
         },
         "operationReferenceAssets": {
-          "$ref": "#/$defs/n130_ReadonlyArray"
+          "$ref": "#/$defs/n92_ReadonlyArray"
         },
         "videoOperationDrafts": {
-          "$ref": "#/$defs/n228_Partial"
+          "$ref": "#/$defs/n190_Partial"
         },
         "videoOperationSourceDrafts": {
-          "$ref": "#/$defs/n230_Record"
+          "$ref": "#/$defs/n192_Record"
         },
         "functionMode": {
-          "$ref": "#/$defs/n233_object"
+          "$ref": "#/$defs/n195_object"
         },
         "sourceAsset": {
-          "$ref": "#/$defs/n138_WorkflowEmbeddedAsset"
+          "$ref": "#/$defs/n100_WorkflowEmbeddedAsset"
         },
         "selectedRunId": {
           "type": "string"
         },
         "selection": {
-          "$ref": "#/$defs/n234_Readonly"
+          "$ref": "#/$defs/n196_Readonly"
         },
         "stale": {
           "type": "boolean"
@@ -4430,32 +3579,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n215_VideoProviderType": {
-      "anyOf": [
-        {
-          "const": "hoodmagic"
-        },
-        {
-          "const": "minimax"
-        },
-        {
-          "const": "kling"
-        },
-        {
-          "const": "bailian"
-        },
-        {
-          "const": "volcengine"
-        },
-        {
-          "const": "google"
-        },
-        {
-          "const": "moyu"
-        }
-      ]
-    },
-    "n216_VideoResolution": {
+    "n177_VideoResolution": {
       "anyOf": [
         {
           "const": "360p"
@@ -4486,10 +3610,35 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n217_object": {
+    "n178_object": {
       "type": "number"
     },
-    "n218_VideoRatio": {
+    "n179_VideoProviderType": {
+      "anyOf": [
+        {
+          "const": "hoodmagic"
+        },
+        {
+          "const": "minimax"
+        },
+        {
+          "const": "kling"
+        },
+        {
+          "const": "bailian"
+        },
+        {
+          "const": "volcengine"
+        },
+        {
+          "const": "google"
+        },
+        {
+          "const": "moyu"
+        }
+      ]
+    },
+    "n180_VideoRatio": {
       "anyOf": [
         {
           "const": "9:16"
@@ -4514,7 +3663,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n219_VideoGenerationMode": {
+    "n181_VideoGenerationMode": {
       "anyOf": [
         {
           "const": "first_frame"
@@ -4548,14 +3697,14 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n220_Readonly": {
+    "n182_Readonly": {
       "type": "object",
       "properties": {
         "version": {
           "const": 1
         },
         "slots": {
-          "$ref": "#/$defs/n221_ReadonlyArray"
+          "$ref": "#/$defs/n183_ReadonlyArray"
         }
       },
       "required": [
@@ -4564,11 +3713,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n222_Readonly": {
+    "n184_Readonly": {
       "type": "object",
       "properties": {
         "role": {
-          "$ref": "#/$defs/n223_WorkflowFrameRole"
+          "$ref": "#/$defs/n185_WorkflowFrameRole"
         },
         "edgeId": {
           "type": "string"
@@ -4577,7 +3726,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "source": {
-          "$ref": "#/$defs/n224_WorkflowFrameSource"
+          "$ref": "#/$defs/n186_WorkflowFrameSource"
         },
         "contentIdentity": {
           "type": "string"
@@ -4591,7 +3740,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n223_WorkflowFrameRole": {
+    "n185_WorkflowFrameRole": {
       "anyOf": [
         {
           "const": "first_frame"
@@ -4601,7 +3750,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n225_Readonly": {
+    "n187_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -4617,7 +3766,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n226_Readonly": {
+    "n188_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -4637,7 +3786,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n227_Readonly": {
+    "n189_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -4657,130 +3806,130 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n224_WorkflowFrameSource": {
+    "n186_WorkflowFrameSource": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n225_Readonly"
+          "$ref": "#/$defs/n187_Readonly"
         },
         {
-          "$ref": "#/$defs/n226_Readonly"
+          "$ref": "#/$defs/n188_Readonly"
         },
         {
-          "$ref": "#/$defs/n227_Readonly"
+          "$ref": "#/$defs/n189_Readonly"
         }
       ]
     },
-    "n221_ReadonlyArray": {
+    "n183_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n222_Readonly"
+        "$ref": "#/$defs/n184_Readonly"
       }
     },
-    "n228_Partial": {
+    "n190_Partial": {
       "type": "object",
       "properties": {
         "normal": {
-          "$ref": "#/$defs/n229_Omit"
+          "$ref": "#/$defs/n191_Omit"
         },
         "edit": {
-          "$ref": "#/$defs/n229_Omit"
+          "$ref": "#/$defs/n191_Omit"
         },
         "extend": {
-          "$ref": "#/$defs/n229_Omit"
+          "$ref": "#/$defs/n191_Omit"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n229_Omit": {
+    "n191_Omit": {
       "type": "object",
       "properties": {
-        "modelConfigId": {
-          "type": "string"
-        },
-        "provider": {
-          "$ref": "#/$defs/n215_VideoProviderType"
-        },
         "prompt": {
           "type": "string"
         },
         "model": {
           "type": "string"
         },
+        "modelConfigId": {
+          "type": "string"
+        },
         "resolution": {
-          "$ref": "#/$defs/n216_VideoResolution"
+          "$ref": "#/$defs/n177_VideoResolution"
         },
         "generateAudio": {
           "type": "boolean"
         },
         "seed": {
-          "$ref": "#/$defs/n217_object"
+          "$ref": "#/$defs/n178_object"
         },
         "storyboardInput": {
-          "$ref": "#/$defs/n204_Readonly"
+          "$ref": "#/$defs/n166_Readonly"
         },
         "label": {
           "type": "string"
         },
         "labelMode": {
-          "$ref": "#/$defs/n118_WorkflowGenerationNodeLabelMode"
+          "$ref": "#/$defs/n80_WorkflowGenerationNodeLabelMode"
         },
         "transferRecipe": {
-          "$ref": "#/$defs/n119_Readonly"
+          "$ref": "#/$defs/n81_Readonly"
         },
         "officialRegistrations": {
-          "$ref": "#/$defs/n141_ReadonlyArray"
+          "$ref": "#/$defs/n103_ReadonlyArray"
         },
         "minimax": {
-          "$ref": "#/$defs/n145_Readonly"
+          "$ref": "#/$defs/n107_Readonly"
         },
         "kling": {
-          "$ref": "#/$defs/n148_Readonly"
+          "$ref": "#/$defs/n110_Readonly"
         },
         "providerResources": {
-          "$ref": "#/$defs/n155_ReadonlyArray"
+          "$ref": "#/$defs/n117_ReadonlyArray"
         },
         "bailian": {
-          "$ref": "#/$defs/n157_Readonly"
+          "$ref": "#/$defs/n119_Readonly"
         },
         "draft": {
           "type": "boolean"
         },
         "avatar": {
-          "$ref": "#/$defs/n186_Readonly"
+          "$ref": "#/$defs/n148_Readonly"
         },
         "lipSync": {
-          "$ref": "#/$defs/n187_Readonly"
+          "$ref": "#/$defs/n149_Readonly"
         },
         "motionControl": {
-          "$ref": "#/$defs/n188_Readonly"
+          "$ref": "#/$defs/n150_Readonly"
         },
         "annotationPrompt": {
-          "$ref": "#/$defs/n189_Readonly"
+          "$ref": "#/$defs/n151_Readonly"
         },
         "annotationDocument": {
-          "$ref": "#/$defs/n192_Readonly"
+          "$ref": "#/$defs/n154_Readonly"
         },
         "attachments": {
-          "$ref": "#/$defs/n193_ReadonlyArray"
+          "$ref": "#/$defs/n155_ReadonlyArray"
         },
         "outputFormat": {
-          "$ref": "#/$defs/n197_object"
+          "$ref": "#/$defs/n159_object"
         },
         "primarySource": {
-          "$ref": "#/$defs/n198_VideoPrimarySourceIdentity"
+          "$ref": "#/$defs/n160_VideoPrimarySourceIdentity"
         },
         "extendDirection": {
-          "$ref": "#/$defs/n202_object"
+          "$ref": "#/$defs/n164_object"
         },
         "editRange": {
-          "$ref": "#/$defs/n203_Readonly"
+          "$ref": "#/$defs/n165_Readonly"
         },
         "requiredCapability": {
           "const": "text-to-video"
         },
+        "provider": {
+          "$ref": "#/$defs/n179_VideoProviderType"
+        },
         "ratio": {
-          "$ref": "#/$defs/n218_VideoRatio"
+          "$ref": "#/$defs/n180_VideoRatio"
         },
         "duration": {
           "type": "number"
@@ -4795,31 +3944,31 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "generationMode": {
-          "$ref": "#/$defs/n219_VideoGenerationMode"
+          "$ref": "#/$defs/n181_VideoGenerationMode"
         },
         "frameInputs": {
-          "$ref": "#/$defs/n220_Readonly"
+          "$ref": "#/$defs/n182_Readonly"
         },
         "primarySourceNodeId": {
           "type": "string"
         },
         "operationReferenceAssets": {
-          "$ref": "#/$defs/n130_ReadonlyArray"
+          "$ref": "#/$defs/n92_ReadonlyArray"
         },
         "videoOperationSourceDrafts": {
-          "$ref": "#/$defs/n230_Record"
+          "$ref": "#/$defs/n192_Record"
         },
         "functionMode": {
-          "$ref": "#/$defs/n233_object"
+          "$ref": "#/$defs/n195_object"
         },
         "sourceAsset": {
-          "$ref": "#/$defs/n138_WorkflowEmbeddedAsset"
+          "$ref": "#/$defs/n100_WorkflowEmbeddedAsset"
         },
         "selectedRunId": {
           "type": "string"
         },
         "selection": {
-          "$ref": "#/$defs/n234_Readonly"
+          "$ref": "#/$defs/n196_Readonly"
         },
         "stale": {
           "type": "boolean"
@@ -4837,31 +3986,31 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n230_Record": {
+    "n192_Record": {
       "type": "object",
       "properties": {},
       "required": [],
       "additionalProperties": {
-        "$ref": "#/$defs/n231_WorkflowVideoOperationSourcePromptDraft"
+        "$ref": "#/$defs/n193_WorkflowVideoOperationSourcePromptDraft"
       }
     },
-    "n231_WorkflowVideoOperationSourcePromptDraft": {
+    "n193_WorkflowVideoOperationSourcePromptDraft": {
       "type": "object",
       "properties": {
         "annotationPrompt": {
-          "$ref": "#/$defs/n189_Readonly"
+          "$ref": "#/$defs/n151_Readonly"
         },
         "annotationDocument": {
-          "$ref": "#/$defs/n192_Readonly"
+          "$ref": "#/$defs/n154_Readonly"
         },
         "primarySource": {
-          "$ref": "#/$defs/n198_VideoPrimarySourceIdentity"
+          "$ref": "#/$defs/n160_VideoPrimarySourceIdentity"
         },
         "editRange": {
-          "$ref": "#/$defs/n203_Readonly"
+          "$ref": "#/$defs/n165_Readonly"
         },
         "generationMode": {
-          "$ref": "#/$defs/n232_object"
+          "$ref": "#/$defs/n194_object"
         },
         "prompt": {
           "type": "string"
@@ -4872,7 +4021,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n232_object": {
+    "n194_object": {
       "anyOf": [
         {
           "const": "edit"
@@ -4882,7 +4031,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n233_object": {
+    "n195_object": {
       "anyOf": [
         {
           "const": "generate"
@@ -4895,11 +4044,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n234_Readonly": {
+    "n196_Readonly": {
       "type": "object",
       "properties": {
         "policy": {
-          "$ref": "#/$defs/n235_object"
+          "$ref": "#/$defs/n197_object"
         },
         "runId": {
           "type": "string"
@@ -4914,7 +4063,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "availability": {
-          "$ref": "#/$defs/n236_object"
+          "$ref": "#/$defs/n198_object"
         },
         "hasNewerVersion": {
           "type": "boolean"
@@ -4927,7 +4076,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n235_object": {
+    "n197_object": {
       "anyOf": [
         {
           "const": "pinned"
@@ -4937,39 +4086,39 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n236_object": {
+    "n198_object": {
       "anyOf": [
-        {
-          "const": "available"
-        },
         {
           "const": "missing"
         },
         {
           "const": "none"
+        },
+        {
+          "const": "available"
         }
       ]
     },
-    "n237_WorkflowImageGenerationNode": {
+    "n199_WorkflowImageGenerationNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "image_generation"
         },
         "data": {
-          "$ref": "#/$defs/n238_object"
+          "$ref": "#/$defs/n200_object"
         }
       },
       "required": [
@@ -4980,20 +4129,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n239_object": {
+    "n201_object": {
       "type": "object",
       "properties": {
         "label": {
           "type": "string"
         },
         "labelMode": {
-          "$ref": "#/$defs/n118_WorkflowGenerationNodeLabelMode"
+          "$ref": "#/$defs/n80_WorkflowGenerationNodeLabelMode"
         },
         "transferRecipe": {
-          "$ref": "#/$defs/n119_Readonly"
+          "$ref": "#/$defs/n81_Readonly"
         },
         "advancedOptions": {
-          "$ref": "#/$defs/n240_Readonly"
+          "$ref": "#/$defs/n202_Readonly"
         },
         "prompt": {
           "type": "string"
@@ -5005,43 +4154,43 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "aspectRatio": {
-          "$ref": "#/$defs/n260_object"
+          "$ref": "#/$defs/n222_object"
         },
         "resolutionTier": {
-          "$ref": "#/$defs/n261_object"
+          "$ref": "#/$defs/n223_object"
         },
         "size": {
           "type": "string"
         },
         "quality": {
-          "$ref": "#/$defs/n262_object"
+          "$ref": "#/$defs/n224_object"
         },
         "outputFormat": {
-          "$ref": "#/$defs/n263_object"
+          "$ref": "#/$defs/n225_object"
         },
         "count": {
           "type": "number"
         },
         "functionMode": {
-          "$ref": "#/$defs/n264_object"
+          "$ref": "#/$defs/n226_object"
         },
         "invocationInputs": {
-          "$ref": "#/$defs/n265_ReadonlyArray"
+          "$ref": "#/$defs/n227_ReadonlyArray"
         },
         "imageReferenceAssets": {
-          "$ref": "#/$defs/n130_ReadonlyArray"
+          "$ref": "#/$defs/n92_ReadonlyArray"
         },
         "imageEditorSource": {
-          "$ref": "#/$defs/n273_Readonly"
+          "$ref": "#/$defs/n235_Readonly"
         },
         "editSizeOverride": {
           "type": "string"
         },
         "sourceAsset": {
-          "$ref": "#/$defs/n138_WorkflowEmbeddedAsset"
+          "$ref": "#/$defs/n100_WorkflowEmbeddedAsset"
         },
         "selection": {
-          "$ref": "#/$defs/n234_Readonly"
+          "$ref": "#/$defs/n196_Readonly"
         },
         "stale": {
           "type": "boolean"
@@ -5060,7 +4209,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n240_Readonly": {
+    "n202_Readonly": {
       "type": "object",
       "properties": {
         "videoInputReceipt": {
@@ -5073,7 +4222,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "elements": {
-          "$ref": "#/$defs/n241_ReadonlyArray"
+          "$ref": "#/$defs/n203_ReadonlyArray"
         },
         "expansionUp": {
           "type": "number"
@@ -5091,16 +4240,16 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "layerResolution": {
-          "$ref": "#/$defs/n243_object"
+          "$ref": "#/$defs/n205_object"
         },
         "boundingBoxes": {
-          "$ref": "#/$defs/n244_ReadonlyArray"
+          "$ref": "#/$defs/n206_ReadonlyArray"
         },
         "colorPalette": {
-          "$ref": "#/$defs/n247_ReadonlyArray"
+          "$ref": "#/$defs/n209_ReadonlyArray"
         },
         "artStyle": {
-          "$ref": "#/$defs/n249_object"
+          "$ref": "#/$defs/n211_object"
         },
         "sketchWeight": {
           "type": "number"
@@ -5112,13 +4261,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "background": {
-          "$ref": "#/$defs/n250_object"
+          "$ref": "#/$defs/n212_object"
         },
         "inputFidelity": {
-          "$ref": "#/$defs/n251_object"
+          "$ref": "#/$defs/n213_object"
         },
         "moderation": {
-          "$ref": "#/$defs/n252_object"
+          "$ref": "#/$defs/n214_object"
         },
         "outputCompression": {
           "type": "number"
@@ -5133,13 +4282,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "styleType": {
-          "$ref": "#/$defs/n253_object"
+          "$ref": "#/$defs/n215_object"
         },
         "styleWeight": {
           "type": "number"
         },
         "promptOptimizeMode": {
-          "$ref": "#/$defs/n254_object"
+          "$ref": "#/$defs/n216_object"
         },
         "negativePrompt": {
           "type": "string"
@@ -5148,19 +4297,19 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "promptExtendMode": {
-          "$ref": "#/$defs/n255_object"
+          "$ref": "#/$defs/n217_object"
         },
         "thinking": {
           "type": "boolean"
         },
         "thinkingLevel": {
-          "$ref": "#/$defs/n256_object"
+          "$ref": "#/$defs/n218_object"
         },
         "sequential": {
           "type": "boolean"
         },
         "imageOperation": {
-          "$ref": "#/$defs/n257_object"
+          "$ref": "#/$defs/n219_object"
         },
         "sceneReferenceIndex": {
           "type": "number"
@@ -5169,7 +4318,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "imageReference": {
-          "$ref": "#/$defs/n258_object"
+          "$ref": "#/$defs/n220_object"
         },
         "imageFidelity": {
           "type": "number"
@@ -5178,13 +4327,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "resultType": {
-          "$ref": "#/$defs/n259_object"
+          "$ref": "#/$defs/n221_object"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n242_Readonly": {
+    "n204_Readonly": {
       "type": "object",
       "properties": {
         "receiptId": {
@@ -5200,13 +4349,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n241_ReadonlyArray": {
+    "n203_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n242_Readonly"
+        "$ref": "#/$defs/n204_Readonly"
       }
     },
-    "n243_object": {
+    "n205_object": {
       "anyOf": [
         {
           "const": "auto"
@@ -5222,25 +4371,25 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n246_object": {
+    "n208_object": {
       "type": "array",
       "items": {
         "type": "number"
       }
     },
-    "n245_ReadonlyArray": {
+    "n207_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n246_object"
+        "$ref": "#/$defs/n208_object"
       }
     },
-    "n244_ReadonlyArray": {
+    "n206_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n245_ReadonlyArray"
+        "$ref": "#/$defs/n207_ReadonlyArray"
       }
     },
-    "n248_Readonly": {
+    "n210_Readonly": {
       "type": "object",
       "properties": {
         "hex": {
@@ -5256,13 +4405,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n247_ReadonlyArray": {
+    "n209_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n248_Readonly"
+        "$ref": "#/$defs/n210_Readonly"
       }
     },
-    "n249_object": {
+    "n211_object": {
       "anyOf": [
         {
           "const": "auto"
@@ -5290,7 +4439,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n250_object": {
+    "n212_object": {
       "anyOf": [
         {
           "const": "auto"
@@ -5303,7 +4452,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n251_object": {
+    "n213_object": {
       "anyOf": [
         {
           "const": "high"
@@ -5313,7 +4462,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n252_object": {
+    "n214_object": {
       "anyOf": [
         {
           "const": "auto"
@@ -5323,7 +4472,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n253_object": {
+    "n215_object": {
       "anyOf": [
         {
           "const": "漫画"
@@ -5339,7 +4488,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n254_object": {
+    "n216_object": {
       "anyOf": [
         {
           "const": "standard"
@@ -5349,7 +4498,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n255_object": {
+    "n217_object": {
       "anyOf": [
         {
           "const": "direct"
@@ -5359,7 +4508,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n256_object": {
+    "n218_object": {
       "anyOf": [
         {
           "const": "high"
@@ -5369,7 +4518,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n257_object": {
+    "n219_object": {
       "anyOf": [
         {
           "const": "standard"
@@ -5379,7 +4528,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n258_object": {
+    "n220_object": {
       "anyOf": [
         {
           "const": "subject"
@@ -5389,7 +4538,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n259_object": {
+    "n221_object": {
       "anyOf": [
         {
           "const": "single"
@@ -5399,7 +4548,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n260_object": {
+    "n222_object": {
       "anyOf": [
         {
           "const": "9:16"
@@ -5448,7 +4597,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n261_object": {
+    "n223_object": {
       "anyOf": [
         {
           "const": "2k"
@@ -5464,7 +4613,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n262_object": {
+    "n224_object": {
       "anyOf": [
         {
           "const": "auto"
@@ -5486,7 +4635,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n263_object": {
+    "n225_object": {
       "anyOf": [
         {
           "const": "png"
@@ -5499,7 +4648,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n264_object": {
+    "n226_object": {
       "anyOf": [
         {
           "const": "generate"
@@ -5509,11 +4658,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n267_object": {
+    "n229_object": {
       "type": "object",
       "properties": {
         "role": {
-          "$ref": "#/$defs/n268_object"
+          "$ref": "#/$defs/n230_object"
         },
         "order": {
           "type": "number"
@@ -5537,7 +4686,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n268_object": {
+    "n230_object": {
       "anyOf": [
         {
           "const": "image"
@@ -5547,11 +4696,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n269_object": {
+    "n231_object": {
       "type": "object",
       "properties": {
         "role": {
-          "$ref": "#/$defs/n268_object"
+          "$ref": "#/$defs/n230_object"
         },
         "order": {
           "type": "number"
@@ -5583,11 +4732,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n270_object": {
+    "n232_object": {
       "type": "object",
       "properties": {
         "role": {
-          "$ref": "#/$defs/n268_object"
+          "$ref": "#/$defs/n230_object"
         },
         "order": {
           "type": "number"
@@ -5615,11 +4764,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n271_object": {
+    "n233_object": {
       "type": "object",
       "properties": {
         "role": {
-          "$ref": "#/$defs/n268_object"
+          "$ref": "#/$defs/n230_object"
         },
         "order": {
           "type": "number"
@@ -5637,7 +4786,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mimeType": {
-          "$ref": "#/$defs/n272_object"
+          "$ref": "#/$defs/n234_object"
         },
         "width": {
           "type": "number"
@@ -5663,7 +4812,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n272_object": {
+    "n234_object": {
       "anyOf": [
         {
           "const": "image/png"
@@ -5676,29 +4825,29 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n266_WorkflowImageInvocationInput": {
+    "n228_WorkflowImageInvocationInput": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n267_object"
+          "$ref": "#/$defs/n229_object"
         },
         {
-          "$ref": "#/$defs/n269_object"
+          "$ref": "#/$defs/n231_object"
         },
         {
-          "$ref": "#/$defs/n270_object"
+          "$ref": "#/$defs/n232_object"
         },
         {
-          "$ref": "#/$defs/n271_object"
+          "$ref": "#/$defs/n233_object"
         }
       ]
     },
-    "n265_ReadonlyArray": {
+    "n227_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n266_WorkflowImageInvocationInput"
+        "$ref": "#/$defs/n228_WorkflowImageInvocationInput"
       }
     },
-    "n273_Readonly": {
+    "n235_Readonly": {
       "type": "object",
       "properties": {
         "sourceNodeId": {
@@ -5722,20 +4871,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n274_object": {
+    "n236_object": {
       "type": "object",
       "properties": {
         "label": {
           "type": "string"
         },
         "labelMode": {
-          "$ref": "#/$defs/n118_WorkflowGenerationNodeLabelMode"
+          "$ref": "#/$defs/n80_WorkflowGenerationNodeLabelMode"
         },
         "transferRecipe": {
-          "$ref": "#/$defs/n119_Readonly"
+          "$ref": "#/$defs/n81_Readonly"
         },
         "advancedOptions": {
-          "$ref": "#/$defs/n240_Readonly"
+          "$ref": "#/$defs/n202_Readonly"
         },
         "prompt": {
           "type": "string"
@@ -5747,43 +4896,43 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "aspectRatio": {
-          "$ref": "#/$defs/n260_object"
+          "$ref": "#/$defs/n222_object"
         },
         "resolutionTier": {
-          "$ref": "#/$defs/n261_object"
+          "$ref": "#/$defs/n223_object"
         },
         "size": {
           "type": "string"
         },
         "quality": {
-          "$ref": "#/$defs/n262_object"
+          "$ref": "#/$defs/n224_object"
         },
         "outputFormat": {
-          "$ref": "#/$defs/n263_object"
+          "$ref": "#/$defs/n225_object"
         },
         "count": {
           "type": "number"
         },
         "functionMode": {
-          "$ref": "#/$defs/n264_object"
+          "$ref": "#/$defs/n226_object"
         },
         "invocationInputs": {
-          "$ref": "#/$defs/n265_ReadonlyArray"
+          "$ref": "#/$defs/n227_ReadonlyArray"
         },
         "imageReferenceAssets": {
-          "$ref": "#/$defs/n130_ReadonlyArray"
+          "$ref": "#/$defs/n92_ReadonlyArray"
         },
         "imageEditorSource": {
-          "$ref": "#/$defs/n273_Readonly"
+          "$ref": "#/$defs/n235_Readonly"
         },
         "editSizeOverride": {
           "type": "string"
         },
         "sourceAsset": {
-          "$ref": "#/$defs/n138_WorkflowEmbeddedAsset"
+          "$ref": "#/$defs/n100_WorkflowEmbeddedAsset"
         },
         "selection": {
-          "$ref": "#/$defs/n234_Readonly"
+          "$ref": "#/$defs/n196_Readonly"
         },
         "stale": {
           "type": "boolean"
@@ -5808,30 +4957,30 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n238_object": {
+    "n200_object": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n239_object"
+          "$ref": "#/$defs/n201_object"
         },
         {
-          "$ref": "#/$defs/n274_object"
+          "$ref": "#/$defs/n236_object"
         }
       ]
     },
-    "n115_object": {
+    "n77_object": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n116_WorkflowAudioGenerationNode"
+          "$ref": "#/$defs/n78_WorkflowAudioGenerationNode"
         },
         {
-          "$ref": "#/$defs/n139_WorkflowVideoGenerationNode"
+          "$ref": "#/$defs/n101_WorkflowVideoGenerationNode"
         },
         {
-          "$ref": "#/$defs/n237_WorkflowImageGenerationNode"
+          "$ref": "#/$defs/n199_WorkflowImageGenerationNode"
         }
       ]
     },
-    "n276_WorkflowEdge": {
+    "n238_WorkflowEdge": {
       "type": "object",
       "properties": {
         "id": {
@@ -5841,22 +4990,22 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "sourceHandle": {
-          "$ref": "#/$defs/n277_WorkflowSourceHandle"
+          "$ref": "#/$defs/n239_WorkflowSourceHandle"
         },
         "targetNodeId": {
           "type": "string"
         },
         "targetHandle": {
-          "$ref": "#/$defs/n278_WorkflowTargetHandle"
+          "$ref": "#/$defs/n240_WorkflowTargetHandle"
         },
         "order": {
           "type": "number"
         },
         "inputRole": {
-          "$ref": "#/$defs/n181_object"
+          "$ref": "#/$defs/n143_object"
         },
         "binding": {
-          "$ref": "#/$defs/n279_object"
+          "$ref": "#/$defs/n241_object"
         }
       },
       "required": [
@@ -5869,25 +5018,25 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n277_WorkflowSourceHandle": {
+    "n239_WorkflowSourceHandle": {
       "anyOf": [
         {
-          "const": "text"
+          "const": "video"
         },
         {
           "const": "audio"
-        },
-        {
-          "const": "image"
-        },
-        {
-          "const": "video"
         },
         {
           "const": "silentVideo"
         },
         {
           "const": "separatedAudio"
+        },
+        {
+          "const": "text"
+        },
+        {
+          "const": "image"
         },
         {
           "const": "sequence"
@@ -5897,7 +5046,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n278_WorkflowTargetHandle": {
+    "n240_WorkflowTargetHandle": {
       "anyOf": [
         {
           "const": "prompt"
@@ -5928,7 +5077,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n280___type": {
+    "n242___type": {
       "type": "object",
       "properties": {
         "mode": {
@@ -5956,7 +5105,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n281___type": {
+    "n243___type": {
       "type": "object",
       "properties": {
         "mode": {
@@ -5979,7 +5128,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n282___type": {
+    "n244___type": {
       "type": "object",
       "properties": {
         "mode": {
@@ -6006,7 +5155,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n283___type": {
+    "n245___type": {
       "type": "object",
       "properties": {
         "mode": {
@@ -6025,7 +5174,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n284___type": {
+    "n246___type": {
       "type": "object",
       "properties": {
         "mode": {
@@ -6055,54 +5204,54 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n279_object": {
+    "n241_object": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n280___type"
+          "$ref": "#/$defs/n242___type"
         },
         {
-          "$ref": "#/$defs/n281___type"
+          "$ref": "#/$defs/n243___type"
         },
         {
-          "$ref": "#/$defs/n282___type"
+          "$ref": "#/$defs/n244___type"
         },
         {
-          "$ref": "#/$defs/n283___type"
+          "$ref": "#/$defs/n245___type"
         },
         {
-          "$ref": "#/$defs/n284___type"
+          "$ref": "#/$defs/n246___type"
         }
       ]
     },
-    "n275_ReadonlyArray": {
+    "n237_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n276_WorkflowEdge"
+        "$ref": "#/$defs/n238_WorkflowEdge"
       }
     },
-    "n285_WorkflowVideoAssetNode": {
+    "n247_WorkflowVideoAssetNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "video_asset"
         },
         "data": {
-          "$ref": "#/$defs/n111_WorkflowAssetNodeData"
+          "$ref": "#/$defs/n73_WorkflowAssetNodeData"
         },
         "materialOrigin": {
-          "$ref": "#/$defs/n114_Readonly"
+          "$ref": "#/$defs/n76_Readonly"
         }
       },
       "required": [
@@ -6113,29 +5262,29 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n286_WorkflowAudioAssetNode": {
+    "n248_WorkflowAudioAssetNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "audio_asset"
         },
         "data": {
-          "$ref": "#/$defs/n111_WorkflowAssetNodeData"
+          "$ref": "#/$defs/n73_WorkflowAssetNodeData"
         },
         "materialOrigin": {
-          "$ref": "#/$defs/n114_Readonly"
+          "$ref": "#/$defs/n76_Readonly"
         }
       },
       "required": [
@@ -6146,26 +5295,26 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n287_WorkflowPromptNode": {
+    "n249_WorkflowPromptNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "prompt"
         },
         "data": {
-          "$ref": "#/$defs/n288___type"
+          "$ref": "#/$defs/n250___type"
         }
       },
       "required": [
@@ -6176,9 +5325,12 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n288___type": {
+    "n250___type": {
       "type": "object",
       "properties": {
+        "plugin": {
+          "$ref": "#/$defs/n251_WorkflowPluginData"
+        },
         "label": {
           "type": "string"
         },
@@ -6192,26 +5344,88 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n289_WorkflowTextGenerationNode": {
+    "n251_WorkflowPluginData": {
+      "type": "object",
+      "properties": {
+        "pluginId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "number"
+        },
+        "fields": {
+          "$ref": "#/$defs/n252_Record"
+        },
+        "assets": {
+          "$ref": "#/$defs/n253_Array"
+        }
+      },
+      "required": [
+        "pluginId",
+        "nodeId",
+        "version",
+        "fields",
+        "assets"
+      ],
+      "additionalProperties": false
+    },
+    "n252_Record": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "n254___type": {
+      "type": "object",
+      "properties": {
+        "contentId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "number"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "contentId",
+        "version",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "n253_Array": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/n254___type"
+      }
+    },
+    "n255_WorkflowTextGenerationNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n290___type"
+          "$ref": "#/$defs/n256___type"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "text_generation"
         },
         "data": {
-          "$ref": "#/$defs/n291_object"
+          "$ref": "#/$defs/n257_object"
         }
       },
       "required": [
@@ -6222,7 +5436,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n290___type": {
+    "n256___type": {
       "type": "object",
       "properties": {
         "x": {
@@ -6238,14 +5452,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n291_object": {
+    "n257_object": {
       "type": "object",
       "properties": {
         "label": {
           "type": "string"
         },
         "labelMode": {
-          "$ref": "#/$defs/n118_WorkflowGenerationNodeLabelMode"
+          "$ref": "#/$defs/n80_WorkflowGenerationNodeLabelMode"
         },
         "prompt": {
           "type": "string"
@@ -6254,7 +5468,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "documentGuard": {
-          "$ref": "#/$defs/n292_Readonly"
+          "$ref": "#/$defs/n258_Readonly"
         },
         "generationPrompt": {
           "type": "string"
@@ -6266,13 +5480,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "attachments": {
-          "$ref": "#/$defs/n294_ReadonlyArray"
+          "$ref": "#/$defs/n260_ReadonlyArray"
         },
         "videoContextProcessing": {
-          "$ref": "#/$defs/n303_Readonly"
+          "$ref": "#/$defs/n269_Readonly"
         },
         "audioContextProcessing": {
-          "$ref": "#/$defs/n306_Readonly"
+          "$ref": "#/$defs/n272_Readonly"
         },
         "modelConfigId": {
           "type": "string"
@@ -6303,7 +5517,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n292_Readonly": {
+    "n258_Readonly": {
       "type": "object",
       "properties": {
         "instanceId": {
@@ -6313,7 +5527,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "appliedGeneration": {
-          "$ref": "#/$defs/n293_Readonly"
+          "$ref": "#/$defs/n259_Readonly"
         }
       },
       "required": [
@@ -6322,7 +5536,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n293_Readonly": {
+    "n259_Readonly": {
       "type": "object",
       "properties": {
         "runId": {
@@ -6338,7 +5552,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n296_Readonly": {
+    "n262_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -6357,7 +5571,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mimeType": {
-          "$ref": "#/$defs/n272_object"
+          "$ref": "#/$defs/n234_object"
         },
         "width": {
           "type": "number"
@@ -6381,7 +5595,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n297_Readonly": {
+    "n263_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -6417,7 +5631,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n298_Readonly": {
+    "n264_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -6436,7 +5650,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "format": {
-          "$ref": "#/$defs/n299_object"
+          "$ref": "#/$defs/n265_object"
         },
         "mimeType": {
           "type": "string"
@@ -6448,7 +5662,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "processing": {
-          "$ref": "#/$defs/n300_object"
+          "$ref": "#/$defs/n266_object"
         },
         "pageCount": {
           "type": "number"
@@ -6468,7 +5682,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n299_object": {
+    "n265_object": {
       "anyOf": [
         {
           "const": "markdown"
@@ -6499,7 +5713,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n300_object": {
+    "n266_object": {
       "anyOf": [
         {
           "const": "text-extraction"
@@ -6509,7 +5723,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n301_Readonly": {
+    "n267_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -6528,7 +5742,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mimeType": {
-          "$ref": "#/$defs/n302_object"
+          "$ref": "#/$defs/n268_object"
         },
         "sizeBytes": {
           "type": "number"
@@ -6543,7 +5757,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "processing": {
-          "$ref": "#/$defs/n303_Readonly"
+          "$ref": "#/$defs/n269_Readonly"
         }
       },
       "required": [
@@ -6559,7 +5773,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n302_object": {
+    "n268_object": {
       "anyOf": [
         {
           "const": "video/mp4"
@@ -6572,11 +5786,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n303_Readonly": {
+    "n269_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/n304_object"
+          "$ref": "#/$defs/n270_object"
         },
         "startSeconds": {
           "type": "number"
@@ -6596,7 +5810,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n304_object": {
+    "n270_object": {
       "anyOf": [
         {
           "const": "native"
@@ -6606,7 +5820,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n305_Readonly": {
+    "n271_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -6634,7 +5848,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "processing": {
-          "$ref": "#/$defs/n306_Readonly"
+          "$ref": "#/$defs/n272_Readonly"
         }
       },
       "required": [
@@ -6649,11 +5863,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n306_Readonly": {
+    "n272_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/n307_object"
+          "$ref": "#/$defs/n273_object"
         },
         "transcriptionModelConfigId": {
           "type": "string"
@@ -6664,7 +5878,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n307_object": {
+    "n273_object": {
       "anyOf": [
         {
           "const": "native"
@@ -6674,51 +5888,51 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n295_WorkflowTextGenerationAttachment": {
+    "n261_WorkflowTextGenerationAttachment": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n296_Readonly"
+          "$ref": "#/$defs/n262_Readonly"
         },
         {
-          "$ref": "#/$defs/n297_Readonly"
+          "$ref": "#/$defs/n263_Readonly"
         },
         {
-          "$ref": "#/$defs/n298_Readonly"
+          "$ref": "#/$defs/n264_Readonly"
         },
         {
-          "$ref": "#/$defs/n301_Readonly"
+          "$ref": "#/$defs/n267_Readonly"
         },
         {
-          "$ref": "#/$defs/n305_Readonly"
+          "$ref": "#/$defs/n271_Readonly"
         }
       ]
     },
-    "n294_ReadonlyArray": {
+    "n260_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n295_WorkflowTextGenerationAttachment"
+        "$ref": "#/$defs/n261_WorkflowTextGenerationAttachment"
       }
     },
-    "n308_WorkflowAudioResultNode": {
+    "n274_WorkflowAudioResultNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "audio_result"
         },
         "data": {
-          "$ref": "#/$defs/n309___type"
+          "$ref": "#/$defs/n275___type"
         }
       },
       "required": [
@@ -6729,14 +5943,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n309___type": {
+    "n275___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "binding": {
-          "$ref": "#/$defs/n310_Readonly"
+          "$ref": "#/$defs/n276_Readonly"
         }
       },
       "required": [
@@ -6745,7 +5959,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n310_Readonly": {
+    "n276_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
@@ -6769,26 +5983,26 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n311_WorkflowVideoResultNode": {
+    "n277_WorkflowVideoResultNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "video_result"
         },
         "data": {
-          "$ref": "#/$defs/n312___type"
+          "$ref": "#/$defs/n278___type"
         }
       },
       "required": [
@@ -6799,17 +6013,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n312___type": {
+    "n278___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "source": {
-          "$ref": "#/$defs/n313_VideoArtifactSource"
+          "$ref": "#/$defs/n279_VideoArtifactSource"
         },
         "snapshot": {
-          "$ref": "#/$defs/n316_WorkflowRunOutput"
+          "$ref": "#/$defs/n282_WorkflowRunOutput"
         }
       },
       "required": [
@@ -6819,7 +6033,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n314___type": {
+    "n280___type": {
       "type": "object",
       "properties": {
         "kind": {
@@ -6839,7 +6053,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n315___type": {
+    "n281___type": {
       "type": "object",
       "properties": {
         "kind": {
@@ -6855,21 +6069,21 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n313_VideoArtifactSource": {
+    "n279_VideoArtifactSource": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n314___type"
+          "$ref": "#/$defs/n280___type"
         },
         {
-          "$ref": "#/$defs/n315___type"
+          "$ref": "#/$defs/n281___type"
         }
       ]
     },
-    "n316_WorkflowRunOutput": {
+    "n282_WorkflowRunOutput": {
       "type": "object",
       "properties": {
         "availability": {
-          "$ref": "#/$defs/n317_object"
+          "$ref": "#/$defs/n283_object"
         },
         "videoUrl": {
           "type": "string"
@@ -6878,7 +6092,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "usage": {
-          "$ref": "#/$defs/n318_VideoTaskUsage"
+          "$ref": "#/$defs/n284_VideoTaskUsage"
         },
         "createdAt": {
           "type": "string"
@@ -6890,20 +6104,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n317_object": {
+    "n283_object": {
       "anyOf": [
         {
-          "const": "available"
+          "const": "missing"
         },
         {
-          "const": "missing"
+          "const": "available"
         },
         {
           "const": "remote_expired"
         }
       ]
     },
-    "n318_VideoTaskUsage": {
+    "n284_VideoTaskUsage": {
       "type": "object",
       "properties": {
         "totalTokens": {
@@ -6913,13 +6127,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "toolUsage": {
-          "$ref": "#/$defs/n319___type"
+          "$ref": "#/$defs/n285___type"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n319___type": {
+    "n285___type": {
       "type": "object",
       "properties": {
         "webSearch": {
@@ -6929,26 +6143,26 @@ export const nativeChatCanvasSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "n320_WorkflowImageResultNode": {
+    "n286_WorkflowImageResultNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/n55_WorkflowPosition"
+          "$ref": "#/$defs/n5_WorkflowPosition"
         },
         "groupId": {
           "type": "string"
         },
         "importedSelection": {
-          "$ref": "#/$defs/n56_WorkflowImportedSelection"
+          "$ref": "#/$defs/n6_WorkflowImportedSelection"
         },
         "type": {
           "const": "image_result"
         },
         "data": {
-          "$ref": "#/$defs/n321_object"
+          "$ref": "#/$defs/n287_object"
         }
       },
       "required": [
@@ -6959,14 +6173,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n322___type": {
+    "n288___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "binding": {
-          "$ref": "#/$defs/n323_Readonly"
+          "$ref": "#/$defs/n289_Readonly"
         }
       },
       "required": [
@@ -6975,7 +6189,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n323_Readonly": {
+    "n289_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
@@ -6999,17 +6213,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n324___type": {
+    "n290___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "source": {
-          "$ref": "#/$defs/n325_WorkflowImageArtifactSource"
+          "$ref": "#/$defs/n291_WorkflowImageArtifactSource"
         },
         "snapshot": {
-          "$ref": "#/$defs/n328_Readonly"
+          "$ref": "#/$defs/n294_Readonly"
         }
       },
       "required": [
@@ -7019,7 +6233,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n326_Readonly": {
+    "n292_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -7047,7 +6261,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n327_Readonly": {
+    "n293_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -7063,17 +6277,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n325_WorkflowImageArtifactSource": {
+    "n291_WorkflowImageArtifactSource": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n326_Readonly"
+          "$ref": "#/$defs/n292_Readonly"
         },
         {
-          "$ref": "#/$defs/n327_Readonly"
+          "$ref": "#/$defs/n293_Readonly"
         }
       ]
     },
-    "n328_Readonly": {
+    "n294_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -7092,7 +6306,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mimeType": {
-          "$ref": "#/$defs/n272_object"
+          "$ref": "#/$defs/n234_object"
         },
         "width": {
           "type": "number"
@@ -7104,7 +6318,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "source": {
-          "$ref": "#/$defs/n329_object"
+          "$ref": "#/$defs/n295_object"
         },
         "contentHash": {
           "type": "string"
@@ -7116,7 +6330,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "promotions": {
-          "$ref": "#/$defs/n330_ReadonlyArray"
+          "$ref": "#/$defs/n296_ReadonlyArray"
         },
         "createdAt": {
           "type": "string"
@@ -7136,7 +6350,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n329_object": {
+    "n295_object": {
       "anyOf": [
         {
           "const": "provider_url"
@@ -7146,14 +6360,14 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n331_Readonly": {
+    "n297_Readonly": {
       "type": "object",
       "properties": {
         "targetKind": {
-          "$ref": "#/$defs/n332_object"
+          "$ref": "#/$defs/n298_object"
         },
         "status": {
-          "$ref": "#/$defs/n333_object"
+          "$ref": "#/$defs/n299_object"
         },
         "updatedAt": {
           "type": "string"
@@ -7169,7 +6383,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n332_object": {
+    "n298_object": {
       "anyOf": [
         {
           "const": "public_url"
@@ -7179,11 +6393,8 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n333_object": {
+    "n299_object": {
       "anyOf": [
-        {
-          "const": "failed"
-        },
         {
           "const": "processing"
         },
@@ -7195,90 +6406,105 @@ export const nativeChatCanvasSchemaData = {
         },
         {
           "const": "ready"
+        },
+        {
+          "const": "failed"
         }
       ]
     },
-    "n330_ReadonlyArray": {
+    "n296_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n331_Readonly"
+        "$ref": "#/$defs/n297_Readonly"
       }
     },
-    "n321_object": {
+    "n287_object": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n322___type"
+          "$ref": "#/$defs/n288___type"
         },
         {
-          "$ref": "#/$defs/n324___type"
+          "$ref": "#/$defs/n290___type"
         }
       ]
     },
-    "n53_WorkflowNode": {
+    "n3_WorkflowNode": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n54_WorkflowLocalMediaRecipeNode"
+          "$ref": "#/$defs/n4_WorkflowDirectorSceneNode"
         },
         {
-          "$ref": "#/$defs/n70_WorkflowEditSequenceNode"
+          "$ref": "#/$defs/n9_WorkflowDirectorStageNode"
         },
         {
-          "$ref": "#/$defs/n84_WorkflowStoryboardSourceNode"
+          "$ref": "#/$defs/n10_WorkflowAnimationSourceNode"
         },
         {
-          "$ref": "#/$defs/n89_WorkflowCompatibilityNode"
+          "$ref": "#/$defs/n11_WorkflowPhotoEditorSourceNode"
         },
         {
-          "$ref": "#/$defs/n105_WorkflowImportedResultNode"
+          "$ref": "#/$defs/n12_WorkflowLocalMediaRecipeNode"
         },
         {
-          "$ref": "#/$defs/n110_WorkflowImageAssetNode"
+          "$ref": "#/$defs/n25_WorkflowEditSequenceNode"
         },
         {
-          "$ref": "#/$defs/n285_WorkflowVideoAssetNode"
+          "$ref": "#/$defs/n45_WorkflowStoryboardSourceNode"
         },
         {
-          "$ref": "#/$defs/n286_WorkflowAudioAssetNode"
+          "$ref": "#/$defs/n51_WorkflowCompatibilityNode"
         },
         {
-          "$ref": "#/$defs/n287_WorkflowPromptNode"
+          "$ref": "#/$defs/n67_WorkflowImportedResultNode"
         },
         {
-          "$ref": "#/$defs/n289_WorkflowTextGenerationNode"
+          "$ref": "#/$defs/n72_WorkflowImageAssetNode"
         },
         {
-          "$ref": "#/$defs/n116_WorkflowAudioGenerationNode"
+          "$ref": "#/$defs/n247_WorkflowVideoAssetNode"
         },
         {
-          "$ref": "#/$defs/n308_WorkflowAudioResultNode"
+          "$ref": "#/$defs/n248_WorkflowAudioAssetNode"
         },
         {
-          "$ref": "#/$defs/n139_WorkflowVideoGenerationNode"
+          "$ref": "#/$defs/n249_WorkflowPromptNode"
         },
         {
-          "$ref": "#/$defs/n311_WorkflowVideoResultNode"
+          "$ref": "#/$defs/n255_WorkflowTextGenerationNode"
         },
         {
-          "$ref": "#/$defs/n237_WorkflowImageGenerationNode"
+          "$ref": "#/$defs/n78_WorkflowAudioGenerationNode"
         },
         {
-          "$ref": "#/$defs/n320_WorkflowImageResultNode"
+          "$ref": "#/$defs/n274_WorkflowAudioResultNode"
+        },
+        {
+          "$ref": "#/$defs/n101_WorkflowVideoGenerationNode"
+        },
+        {
+          "$ref": "#/$defs/n277_WorkflowVideoResultNode"
+        },
+        {
+          "$ref": "#/$defs/n199_WorkflowImageGenerationNode"
+        },
+        {
+          "$ref": "#/$defs/n286_WorkflowImageResultNode"
         }
       ]
     },
-    "n52_Array": {
+    "n2_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n53_WorkflowNode"
+        "$ref": "#/$defs/n3_WorkflowNode"
       }
     },
-    "n334_Array": {
+    "n300_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n276_WorkflowEdge"
+        "$ref": "#/$defs/n238_WorkflowEdge"
       }
     },
-    "n336_Readonly": {
+    "n302_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -7288,7 +6514,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "color": {
-          "$ref": "#/$defs/n337_WorkflowGroupColor"
+          "$ref": "#/$defs/n303_WorkflowGroupColor"
         }
       },
       "required": [
@@ -7297,7 +6523,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n337_WorkflowGroupColor": {
+    "n303_WorkflowGroupColor": {
       "anyOf": [
         {
           "const": "neutral"
@@ -7319,2079 +6545,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n335_Array": {
+    "n301_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n336_Readonly"
+        "$ref": "#/$defs/n302_Readonly"
       }
     },
-    "n338_object": {
-      "anyOf": [
-        {
-          "const": "present"
-        },
-        {
-          "const": "unavailable"
-        }
-      ]
-    },
-    "n339___type": {
-      "type": "object",
-      "properties": {
-        "entryId": {
-          "type": "string"
-        },
-        "entry": {
-          "$ref": "#/$defs/n340_Readonly"
-        },
-        "sourceWorkspaceItemId": {
-          "type": "string"
-        },
-        "sourceMessageId": {
-          "type": "string"
-        },
-        "sourceMessageRevision": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "entryId",
-        "entry",
-        "sourceWorkspaceItemId",
-        "sourceMessageId",
-        "sourceMessageRevision"
-      ],
-      "additionalProperties": false
-    },
-    "n340_Readonly": {
-      "type": "object",
-      "properties": {
-        "categories": {
-          "$ref": "#/$defs/n341_ReadonlyArray"
-        },
-        "legacyRegistrationUnavailable": {
-          "type": "boolean"
-        },
-        "id": {
-          "type": "string"
-        },
-        "contentKind": {
-          "$ref": "#/$defs/n342_object"
-        },
-        "source": {
-          "$ref": "#/$defs/n343_LibrarySourceRef"
-        },
-        "title": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "createdAt": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
-        "mimeType": {
-          "type": "string"
-        },
-        "sizeBytes": {
-          "type": "number"
-        },
-        "width": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        },
-        "durationMs": {
-          "type": "number"
-        },
-        "previewUrl": {
-          "type": "string"
-        },
-        "thumbnailUrl": {
-          "$ref": "#/$defs/n352_object"
-        },
-        "previewState": {
-          "$ref": "#/$defs/n353_LibraryPreviewStatus"
-        },
-        "originalFileExtension": {
-          "$ref": "#/$defs/n352_object"
-        },
-        "recordedOrigin": {
-          "$ref": "#/$defs/n354_object"
-        },
-        "availability": {
-          "$ref": "#/$defs/n355_object"
-        }
-      },
-      "required": [
-        "id",
-        "contentKind",
-        "source",
-        "title",
-        "revision",
-        "createdAt",
-        "updatedAt",
-        "availability"
-      ],
-      "additionalProperties": false
-    },
-    "n341_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "const": "portrait"
-      }
-    },
-    "n342_object": {
-      "anyOf": [
-        {
-          "const": "text"
-        },
-        {
-          "const": "audio"
-        },
-        {
-          "const": "image"
-        },
-        {
-          "const": "video"
-        },
-        {
-          "const": "file"
-        }
-      ]
-    },
-    "n344_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "legacy_asset"
-        },
-        "assetId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "assetId"
-      ],
-      "additionalProperties": false
-    },
-    "n345_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "text_item"
-        },
-        "textItemId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "textItemId"
-      ],
-      "additionalProperties": false
-    },
-    "n346_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "generation_artifact"
-        },
-        "artifactId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "artifactId"
-      ],
-      "additionalProperties": false
-    },
-    "n347_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "legacy_image_artifact"
-        },
-        "artifactId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "artifactId"
-      ],
-      "additionalProperties": false
-    },
-    "n348_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "legacy_video_task"
-        },
-        "taskId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "taskId"
-      ],
-      "additionalProperties": false
-    },
-    "n349_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "imported_result"
-        },
-        "snapshotId": {
-          "type": "string"
-        },
-        "outputId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "snapshotId",
-        "outputId"
-      ],
-      "additionalProperties": false
-    },
-    "n350_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "managed_file"
-        },
-        "fileId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "fileId"
-      ],
-      "additionalProperties": false
-    },
-    "n351_Readonly": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "director_export"
-        },
-        "exportId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "exportId"
-      ],
-      "additionalProperties": false
-    },
-    "n343_LibrarySourceRef": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/n344_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n345_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n346_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n347_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n348_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n349_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n350_Readonly"
-        },
-        {
-          "$ref": "#/$defs/n351_Readonly"
-        }
-      ]
-    },
-    "n352_object": {
-      "type": "string"
-    },
-    "n353_LibraryPreviewStatus": {
-      "anyOf": [
-        {
-          "const": "failed"
-        },
-        {
-          "const": "missing"
-        },
-        {
-          "const": "ready"
-        },
-        {
-          "const": "unsupported"
-        },
-        {
-          "const": "unverified"
-        },
-        {
-          "const": "unreadable"
-        },
-        {
-          "const": "remote"
-        },
-        {
-          "const": "remote-unavailable"
-        }
-      ]
-    },
-    "n354_object": {
-      "anyOf": [
-        {
-          "const": "local"
-        },
-        {
-          "const": "cloud"
-        }
-      ]
-    },
-    "n355_object": {
-      "anyOf": [
-        {
-          "const": "available"
-        },
-        {
-          "const": "missing"
-        },
-        {
-          "const": "remote"
-        },
-        {
-          "const": "unknown"
-        }
-      ]
-    },
-    "n356_Readonly": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
-        "draft": {
-          "$ref": "#/$defs/n357_Readonly"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "revision",
-        "updatedAt",
-        "draft"
-      ],
-      "additionalProperties": false
-    },
-    "n357_Readonly": {
-      "type": "object",
-      "properties": {
-        "version": {
-          "$ref": "#/$defs/n358_object"
-        },
-        "mode": {
-          "$ref": "#/$defs/n359_ChatAudioMode"
-        },
-        "speech": {
-          "$ref": "#/$defs/n360_Readonly"
-        },
-        "music": {
-          "$ref": "#/$defs/n360_Readonly"
-        },
-        "video_to_sound": {
-          "$ref": "#/$defs/n360_Readonly"
-        },
-        "text_to_sound": {
-          "$ref": "#/$defs/n360_Readonly"
-        }
-      },
-      "required": [
-        "version",
-        "mode",
-        "speech",
-        "music",
-        "video_to_sound",
-        "text_to_sound"
-      ],
-      "additionalProperties": false
-    },
-    "n358_object": {
-      "anyOf": [
-        {
-          "const": 1
-        },
-        {
-          "const": 2
-        }
-      ]
-    },
-    "n359_ChatAudioMode": {
-      "anyOf": [
-        {
-          "const": "speech"
-        },
-        {
-          "const": "music"
-        },
-        {
-          "const": "video_to_sound"
-        },
-        {
-          "const": "text_to_sound"
-        }
-      ]
-    },
-    "n360_Readonly": {
-      "type": "object",
-      "properties": {
-        "prompt": {
-          "type": "string"
-        },
-        "modelConfigId": {
-          "$ref": "#/$defs/n1_object"
-        },
-        "parameterState": {
-          "$ref": "#/$defs/n361_Readonly"
-        },
-        "references": {
-          "$ref": "#/$defs/n364_ReadonlyArray"
-        },
-        "lyrics": {
-          "type": "string"
-        },
-        "instrumental": {
-          "type": "boolean"
-        },
-        "musicInputMode": {
-          "$ref": "#/$defs/n136_object"
-        },
-        "speechInstruction": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "prompt",
-        "modelConfigId",
-        "references",
-        "lyrics",
-        "instrumental",
-        "musicInputMode",
-        "speechInstruction"
-      ],
-      "additionalProperties": false
-    },
-    "n361_Readonly": {
-      "type": "object",
-      "properties": {
-        "schemaId": {
-          "type": "string"
-        },
-        "values": {
-          "$ref": "#/$defs/n362_Readonly"
-        }
-      },
-      "required": [
-        "schemaId",
-        "values"
-      ],
-      "additionalProperties": false
-    },
-    "n362_Readonly": {
-      "type": "object",
-      "properties": {},
-      "required": [],
-      "additionalProperties": {
-        "$ref": "#/$defs/n363_object"
-      }
-    },
-    "n363_object": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "number"
-        },
-        {
-          "const": false
-        },
-        {
-          "const": true
-        }
-      ]
-    },
-    "n365_Readonly": {
-      "type": "object",
-      "properties": {
-        "entryId": {
-          "type": "string"
-        },
-        "placementId": {
-          "type": "string"
-        },
-        "expectedRevision": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "entryId",
-        "placementId",
-        "expectedRevision"
-      ],
-      "additionalProperties": false
-    },
-    "n364_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n365_Readonly"
-      }
-    },
-    "n366_AudioAccepted": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "messageId": {
-          "type": "string"
-        },
-        "acceptedDraftRevision": {
-          "type": "number"
-        },
-        "run": {
-          "$ref": "#/$defs/n11_NativeRunOutput"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "messageId",
-        "acceptedDraftRevision",
-        "run"
-      ],
-      "additionalProperties": false
-    },
-    "n367___type": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "items": {
-          "$ref": "#/$defs/n368_Array"
-        },
-        "total": {
-          "type": "number"
-        },
-        "nextCursor": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "items",
-        "total"
-      ],
-      "additionalProperties": false
-    },
-    "n369_AudioMessageView": {
-      "type": "object",
-      "properties": {
-        "message": {
-          "$ref": "#/$defs/n370_Readonly"
-        },
-        "generation": {
-          "$ref": "#/$defs/n371___type"
-        },
-        "nextAttemptCursor": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "message",
-        "generation"
-      ],
-      "additionalProperties": false
-    },
-    "n370_Readonly": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "executionScopeId": {
-          "type": "string"
-        },
-        "firstRunId": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "mode": {
-          "$ref": "#/$defs/n359_ChatAudioMode"
-        },
-        "prompt": {
-          "type": "string"
-        },
-        "lyrics": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
-        "deletedAt": {
-          "type": "string"
-        },
-        "attemptCount": {
-          "type": "number"
-        },
-        "latestRunId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "workspaceItemId",
-        "executionScopeId",
-        "firstRunId",
-        "revision",
-        "mode",
-        "prompt",
-        "lyrics",
-        "createdAt",
-        "updatedAt",
-        "attemptCount",
-        "latestRunId"
-      ],
-      "additionalProperties": false
-    },
-    "n371___type": {
-      "type": "object",
-      "properties": {
-        "runtimeV2Enabled": {
-          "type": "boolean"
-        },
-        "runs": {
-          "$ref": "#/$defs/n372_Array"
-        },
-        "artifacts": {
-          "$ref": "#/$defs/n33_Array"
-        },
-        "selection": {
-          "$ref": "#/$defs/n373_Readonly"
-        },
-        "activeArtifact": {
-          "$ref": "#/$defs/n34_NativeArtifactOutput"
-        },
-        "stale": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "runtimeV2Enabled",
-        "runs",
-        "artifacts"
-      ],
-      "additionalProperties": false
-    },
-    "n372_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n11_NativeRunOutput"
-      }
-    },
-    "n373_Readonly": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "workflowId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        },
-        "policy": {
-          "$ref": "#/$defs/n374_GenerationSelectionPolicy"
-        },
-        "availability": {
-          "$ref": "#/$defs/n375_GenerationSelectionAvailability"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "hasNewerVersion": {
-          "type": "boolean"
-        },
-        "runId": {
-          "type": "string"
-        },
-        "artifactId": {
-          "type": "string"
-        },
-        "submissionSequence": {
-          "type": "number"
-        },
-        "acceptedAt": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "workflowId",
-        "nodeId",
-        "policy",
-        "availability",
-        "revision",
-        "hasNewerVersion",
-        "updatedAt"
-      ],
-      "additionalProperties": false
-    },
-    "n374_GenerationSelectionPolicy": {
-      "anyOf": [
-        {
-          "const": "pinned"
-        },
-        {
-          "const": "auto_latest_success"
-        }
-      ]
-    },
-    "n375_GenerationSelectionAvailability": {
-      "anyOf": [
-        {
-          "const": "available"
-        },
-        {
-          "const": "missing"
-        },
-        {
-          "const": "none"
-        }
-      ]
-    },
-    "n368_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n369_AudioMessageView"
-      }
-    },
-    "n376___type": {
-      "type": "object",
-      "properties": {
-        "entryId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "entryId"
-      ],
-      "additionalProperties": false
-    },
-    "n377___type": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "draft": {
-          "$ref": "#/$defs/n378_object"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "revision",
-        "draft"
-      ],
-      "additionalProperties": false
-    },
-    "n379_ChatVideoDraft": {
-      "type": "object",
-      "properties": {
-        "officialRegistrations": {
-          "$ref": "#/$defs/n141_ReadonlyArray"
-        },
-        "minimax": {
-          "$ref": "#/$defs/n145_Readonly"
-        },
-        "kling": {
-          "$ref": "#/$defs/n148_Readonly"
-        },
-        "providerResources": {
-          "$ref": "#/$defs/n155_ReadonlyArray"
-        },
-        "bailian": {
-          "$ref": "#/$defs/n157_Readonly"
-        },
-        "draft": {
-          "type": "boolean"
-        },
-        "avatar": {
-          "$ref": "#/$defs/n186_Readonly"
-        },
-        "lipSync": {
-          "$ref": "#/$defs/n187_Readonly"
-        },
-        "motionControl": {
-          "$ref": "#/$defs/n188_Readonly"
-        },
-        "annotationPrompt": {
-          "$ref": "#/$defs/n189_Readonly"
-        },
-        "annotationDocument": {
-          "$ref": "#/$defs/n192_Readonly"
-        },
-        "attachments": {
-          "$ref": "#/$defs/n193_ReadonlyArray"
-        },
-        "outputFormat": {
-          "$ref": "#/$defs/n197_object"
-        },
-        "primarySource": {
-          "$ref": "#/$defs/n198_VideoPrimarySourceIdentity"
-        },
-        "extendDirection": {
-          "$ref": "#/$defs/n202_object"
-        },
-        "editRange": {
-          "$ref": "#/$defs/n203_Readonly"
-        },
-        "composer": {
-          "$ref": "#/$defs/n380_ChatComposerDraft"
-        },
-        "videoGenerationMode": {
-          "$ref": "#/$defs/n219_VideoGenerationMode"
-        },
-        "modelConfigId": {
-          "type": "string"
-        },
-        "resolution": {
-          "$ref": "#/$defs/n216_VideoResolution"
-        },
-        "ratio": {
-          "$ref": "#/$defs/n218_VideoRatio"
-        },
-        "duration": {
-          "type": "number"
-        },
-        "generateAudio": {
-          "type": "boolean"
-        },
-        "useWebSearch": {
-          "type": "boolean"
-        },
-        "returnLastFrame": {
-          "type": "boolean"
-        },
-        "watermark": {
-          "type": "boolean"
-        },
-        "seed": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "videoGenerationMode",
-        "modelConfigId",
-        "resolution",
-        "ratio",
-        "duration",
-        "generateAudio",
-        "useWebSearch",
-        "returnLastFrame",
-        "watermark",
-        "seed"
-      ],
-      "additionalProperties": false
-    },
-    "n380_ChatComposerDraft": {
-      "type": "object",
-      "properties": {
-        "videoPrompt": {
-          "type": "string"
-        },
-        "videoReferences": {
-          "$ref": "#/$defs/n381_Array"
-        },
-        "imagePrompt": {
-          "type": "string"
-        },
-        "image": {
-          "$ref": "#/$defs/n383___type"
-        }
-      },
-      "required": [
-        "videoPrompt",
-        "videoReferences",
-        "imagePrompt",
-        "image"
-      ],
-      "additionalProperties": false
-    },
-    "n382___type": {
-      "type": "object",
-      "properties": {
-        "assetId": {
-          "type": "string"
-        },
-        "selectionId": {
-          "type": "string"
-        },
-        "role": {
-          "$ref": "#/$defs/n133_VideoContentRole"
-        }
-      },
-      "required": [
-        "assetId",
-        "role"
-      ],
-      "additionalProperties": false
-    },
-    "n381_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n382___type"
-      }
-    },
-    "n383___type": {
-      "type": "object",
-      "properties": {
-        "advancedOptions": {
-          "$ref": "#/$defs/n384_Readonly"
-        },
-        "modelConfigId": {
-          "type": "string"
-        },
-        "providerProfileId": {
-          "type": "string"
-        },
-        "size": {
-          "type": "string"
-        },
-        "aspectRatio": {
-          "$ref": "#/$defs/n260_object"
-        },
-        "resolutionTier": {
-          "$ref": "#/$defs/n261_object"
-        },
-        "explicitPixels": {
-          "type": "boolean"
-        },
-        "quality": {
-          "$ref": "#/$defs/n262_object"
-        },
-        "outputFormat": {
-          "$ref": "#/$defs/n263_object"
-        },
-        "count": {
-          "type": "number"
-        },
-        "references": {
-          "$ref": "#/$defs/n389_Array"
-        }
-      },
-      "required": [
-        "modelConfigId",
-        "providerProfileId",
-        "size",
-        "aspectRatio",
-        "resolutionTier",
-        "explicitPixels",
-        "quality",
-        "outputFormat",
-        "count",
-        "references"
-      ],
-      "additionalProperties": false
-    },
-    "n384_Readonly": {
-      "type": "object",
-      "properties": {
-        "videoInputReceipt": {
-          "type": "string"
-        },
-        "stream": {
-          "type": "boolean"
-        },
-        "partialImages": {
-          "type": "number"
-        },
-        "elements": {
-          "$ref": "#/$defs/n385_ReadonlyArray"
-        },
-        "expansionUp": {
-          "type": "number"
-        },
-        "expansionDown": {
-          "type": "number"
-        },
-        "expansionLeft": {
-          "type": "number"
-        },
-        "expansionRight": {
-          "type": "number"
-        },
-        "layerDecomposition": {
-          "type": "boolean"
-        },
-        "layerResolution": {
-          "$ref": "#/$defs/n243_object"
-        },
-        "boundingBoxes": {
-          "$ref": "#/$defs/n244_ReadonlyArray"
-        },
-        "colorPalette": {
-          "$ref": "#/$defs/n387_ReadonlyArray"
-        },
-        "artStyle": {
-          "$ref": "#/$defs/n249_object"
-        },
-        "sketchWeight": {
-          "type": "number"
-        },
-        "sketchExtraction": {
-          "type": "boolean"
-        },
-        "sketchColors": {
-          "type": "string"
-        },
-        "background": {
-          "$ref": "#/$defs/n250_object"
-        },
-        "inputFidelity": {
-          "$ref": "#/$defs/n251_object"
-        },
-        "moderation": {
-          "$ref": "#/$defs/n252_object"
-        },
-        "outputCompression": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "number"
-        },
-        "watermark": {
-          "type": "boolean"
-        },
-        "promptOptimizer": {
-          "type": "boolean"
-        },
-        "styleType": {
-          "$ref": "#/$defs/n253_object"
-        },
-        "styleWeight": {
-          "type": "number"
-        },
-        "promptOptimizeMode": {
-          "$ref": "#/$defs/n254_object"
-        },
-        "negativePrompt": {
-          "type": "string"
-        },
-        "promptExtend": {
-          "type": "boolean"
-        },
-        "promptExtendMode": {
-          "$ref": "#/$defs/n255_object"
-        },
-        "thinking": {
-          "type": "boolean"
-        },
-        "thinkingLevel": {
-          "$ref": "#/$defs/n256_object"
-        },
-        "sequential": {
-          "type": "boolean"
-        },
-        "imageOperation": {
-          "$ref": "#/$defs/n257_object"
-        },
-        "sceneReferenceIndex": {
-          "type": "number"
-        },
-        "styleReferenceIndex": {
-          "type": "number"
-        },
-        "imageReference": {
-          "$ref": "#/$defs/n258_object"
-        },
-        "imageFidelity": {
-          "type": "number"
-        },
-        "humanFidelity": {
-          "type": "number"
-        },
-        "resultType": {
-          "$ref": "#/$defs/n259_object"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "n386_Readonly": {
-      "type": "object",
-      "properties": {
-        "receiptId": {
-          "type": "string"
-        },
-        "alias": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "receiptId",
-        "alias"
-      ],
-      "additionalProperties": false
-    },
-    "n385_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n386_Readonly"
-      }
-    },
-    "n388_Readonly": {
-      "type": "object",
-      "properties": {
-        "hex": {
-          "type": "string"
-        },
-        "ratio": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "hex",
-        "ratio"
-      ],
-      "additionalProperties": false
-    },
-    "n387_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n388_Readonly"
-      }
-    },
-    "n390_StagedImageReferencePublicDto": {
-      "type": "object",
-      "properties": {
-        "source": {
-          "const": "staged_file"
-        },
-        "referenceId": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "mimeType": {
-          "$ref": "#/$defs/n272_object"
-        },
-        "size": {
-          "type": "number"
-        },
-        "width": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        },
-        "previewUrl": {
-          "type": "string"
-        },
-        "retention": {
-          "const": "chat_draft"
-        },
-        "expiresAt": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "source",
-        "referenceId",
-        "name",
-        "mimeType",
-        "size",
-        "width",
-        "height",
-        "expiresAt"
-      ],
-      "additionalProperties": false
-    },
-    "n389_Array": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/n390_StagedImageReferencePublicDto"
-      }
-    },
-    "n378_object": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "$ref": "#/$defs/n379_ChatVideoDraft"
-        }
-      ]
-    },
-    "n391___type": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "draft": {
-          "$ref": "#/$defs/n378_object"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "revision",
-        "draft"
-      ],
-      "additionalProperties": false
-    },
-    "n392_TaskOutput": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "taskId": {
-          "type": "string"
-        },
-        "state": {
-          "$ref": "#/$defs/n393_ImageTaskStatus"
-        },
-        "task": {
-          "$ref": "#/$defs/n394_ImageOutput"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "taskId",
-        "state",
-        "task"
-      ],
-      "additionalProperties": false
-    },
-    "n393_ImageTaskStatus": {
-      "anyOf": [
-        {
-          "const": "submission_unknown"
-        },
-        {
-          "const": "queued"
-        },
-        {
-          "const": "running"
-        },
-        {
-          "const": "succeeded"
-        },
-        {
-          "const": "failed"
-        },
-        {
-          "const": "cancelled"
-        }
-      ]
-    },
-    "n394_ImageOutput": {
-      "type": "object",
-      "properties": {
-        "updatedAt": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "string"
-        },
-        "status": {
-          "$ref": "#/$defs/n393_ImageTaskStatus"
-        },
-        "type": {
-          "$ref": "#/$defs/n395_ImageTaskType"
-        },
-        "startedAt": {
-          "type": "string"
-        },
-        "finishedAt": {
-          "type": "string"
-        },
-        "request": {
-          "$ref": "#/$defs/n396_Pick"
-        },
-        "result": {
-          "$ref": "#/$defs/n405_Pick"
-        },
-        "error": {
-          "$ref": "#/$defs/n406___type"
-        }
-      },
-      "required": [
-        "updatedAt",
-        "id",
-        "createdAt",
-        "status",
-        "type",
-        "request"
-      ],
-      "additionalProperties": false
-    },
-    "n395_ImageTaskType": {
-      "anyOf": [
-        {
-          "const": "image_generation"
-        },
-        {
-          "const": "image_edit"
-        }
-      ]
-    },
-    "n396_Pick": {
-      "type": "object",
-      "properties": {
-        "modelConfigId": {
-          "type": "string"
-        },
-        "origin": {
-          "$ref": "#/$defs/n397_ImageTaskOrigin"
-        },
-        "prompt": {
-          "type": "string"
-        },
-        "quality": {
-          "$ref": "#/$defs/n262_object"
-        },
-        "editMode": {
-          "$ref": "#/$defs/n400_object"
-        },
-        "outputFormat": {
-          "$ref": "#/$defs/n263_object"
-        },
-        "size": {
-          "type": "string"
-        },
-        "providerProfileId": {
-          "type": "string"
-        },
-        "upstreamModelSnapshot": {
-          "type": "string"
-        },
-        "configurationFingerprint": {
-          "type": "string"
-        },
-        "count": {
-          "type": "number"
-        },
-        "editSizeOverride": {
-          "type": "string"
-        },
-        "referenceImageCount": {
-          "type": "number"
-        },
-        "referenceImageNames": {
-          "$ref": "#/$defs/n401_Array"
-        },
-        "referenceImageTotalBytes": {
-          "type": "number"
-        },
-        "parameterSelection": {
-          "$ref": "#/$defs/n402_ImageParameterSelection"
-        },
-        "advancedOptions": {
-          "$ref": "#/$defs/n384_Readonly"
-        }
-      },
-      "required": [
-        "modelConfigId",
-        "origin",
-        "prompt",
-        "quality",
-        "outputFormat",
-        "size",
-        "providerProfileId",
-        "upstreamModelSnapshot",
-        "configurationFingerprint",
-        "count"
-      ],
-      "additionalProperties": false
-    },
-    "n398___type": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "chat"
-        },
-        "workspaceItemId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "workspaceItemId"
-      ],
-      "additionalProperties": false
-    },
-    "n399___type": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "workflow"
-        },
-        "workflowId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        },
-        "runId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "workflowId",
-        "nodeId",
-        "runId"
-      ],
-      "additionalProperties": false
-    },
-    "n397_ImageTaskOrigin": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/n398___type"
-        },
-        {
-          "$ref": "#/$defs/n399___type"
-        }
-      ]
-    },
-    "n400_object": {
-      "anyOf": [
-        {
-          "const": "reference"
-        },
-        {
-          "const": "masked_edit"
-        }
-      ]
-    },
-    "n401_Array": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "n402_ImageParameterSelection": {
-      "type": "object",
-      "properties": {
-        "aspectRatio": {
-          "$ref": "#/$defs/n403_Image2AspectRatio"
-        },
-        "resolutionTier": {
-          "$ref": "#/$defs/n404_ImageResolutionTier"
-        }
-      },
-      "required": [
-        "aspectRatio",
-        "resolutionTier"
-      ],
-      "additionalProperties": false
-    },
-    "n403_Image2AspectRatio": {
-      "anyOf": [
-        {
-          "const": "9:16"
-        },
-        {
-          "const": "3:4"
-        },
-        {
-          "const": "16:9"
-        },
-        {
-          "const": "1:1"
-        },
-        {
-          "const": "4:3"
-        },
-        {
-          "const": "21:9"
-        },
-        {
-          "const": "smart"
-        },
-        {
-          "const": "3:2"
-        },
-        {
-          "const": "2:3"
-        },
-        {
-          "const": "1:4"
-        },
-        {
-          "const": "1:8"
-        },
-        {
-          "const": "4:1"
-        },
-        {
-          "const": "4:5"
-        },
-        {
-          "const": "5:4"
-        },
-        {
-          "const": "8:1"
-        }
-      ]
-    },
-    "n404_ImageResolutionTier": {
-      "anyOf": [
-        {
-          "const": "2k"
-        },
-        {
-          "const": "4k"
-        },
-        {
-          "const": "512px"
-        },
-        {
-          "const": "1k"
-        }
-      ]
-    },
-    "n405_Pick": {
-      "type": "object",
-      "properties": {
-        "artifactIds": {
-          "$ref": "#/$defs/n401_Array"
-        },
-        "outputCount": {
-          "type": "number"
-        },
-        "failedOutputCount": {
-          "type": "number"
-        },
-        "outputContractVersion": {
-          "const": 1
-        }
-      },
-      "required": [
-        "artifactIds"
-      ],
-      "additionalProperties": false
-    },
-    "n406___type": {
-      "type": "object",
-      "properties": {
-        "code": {
-          "type": "string"
-        },
-        "message": {
-          "type": "string"
-        },
-        "status": {
-          "type": "number"
-        },
-        "outputIndex": {
-          "type": "number"
-        },
-        "outputSize": {
-          "$ref": "#/$defs/n407___type"
-        }
-      },
-      "required": [
-        "message"
-      ],
-      "additionalProperties": false
-    },
-    "n407___type": {
-      "type": "object",
-      "properties": {
-        "expectedWidth": {
-          "type": "number"
-        },
-        "expectedHeight": {
-          "type": "number"
-        },
-        "actualWidth": {
-          "type": "number"
-        },
-        "actualHeight": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "expectedWidth",
-        "expectedHeight",
-        "actualWidth",
-        "actualHeight"
-      ],
-      "additionalProperties": false
-    },
-    "n408_TaskCancel": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "state": {
-          "$ref": "#/$defs/n393_ImageTaskStatus"
-        },
-        "taskId": {
-          "type": "string"
-        },
-        "task": {
-          "$ref": "#/$defs/n394_ImageOutput"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "state",
-        "taskId"
-      ],
-      "additionalProperties": false
-    },
-    "n409_TaskOutput": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "taskId": {
-          "type": "string"
-        },
-        "state": {
-          "$ref": "#/$defs/n410_VideoTaskStatus"
-        },
-        "task": {
-          "$ref": "#/$defs/n411_VideoOutput"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "taskId",
-        "state",
-        "task"
-      ],
-      "additionalProperties": false
-    },
-    "n410_VideoTaskStatus": {
-      "anyOf": [
-        {
-          "const": "queued"
-        },
-        {
-          "const": "running"
-        },
-        {
-          "const": "succeeded"
-        },
-        {
-          "const": "failed"
-        },
-        {
-          "const": "cancelled"
-        },
-        {
-          "const": "unknown"
-        },
-        {
-          "const": "expired"
-        }
-      ]
-    },
-    "n411_VideoOutput": {
-      "type": "object",
-      "properties": {
-        "modelConfigId": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "string"
-        },
-        "status": {
-          "$ref": "#/$defs/n410_VideoTaskStatus"
-        },
-        "progress": {
-          "type": "string"
-        },
-        "completedAt": {
-          "type": "string"
-        },
-        "error": {
-          "$ref": "#/$defs/n412_VideoTaskError"
-        },
-        "provider": {
-          "$ref": "#/$defs/n215_VideoProviderType"
-        },
-        "origin": {
-          "$ref": "#/$defs/n413_VideoTaskOrigin"
-        },
-        "mode": {
-          "$ref": "#/$defs/n219_VideoGenerationMode"
-        },
-        "prompt": {
-          "type": "string"
-        },
-        "model": {
-          "type": "string"
-        },
-        "conversationId": {
-          "type": "string"
-        },
-        "providerProfileId": {
-          "type": "string"
-        },
-        "providerConnectionId": {
-          "type": "string"
-        },
-        "adapterId": {
-          "$ref": "#/$defs/n416_VideoAdapterId"
-        },
-        "contractVersion": {
-          "const": 1
-        },
-        "upstreamModel": {
-          "type": "string"
-        },
-        "providerTaskId": {
-          "type": "string"
-        },
-        "rawStatus": {
-          "type": "string"
-        },
-        "usage": {
-          "$ref": "#/$defs/n318_VideoTaskUsage"
-        },
-        "outputDurationSeconds": {
-          "type": "number"
-        },
-        "localSaveStatus": {
-          "$ref": "#/$defs/n417_VideoLocalSaveStatus"
-        },
-        "localSaveError": {
-          "$ref": "#/$defs/n412_VideoTaskError"
-        }
-      },
-      "required": [
-        "updatedAt",
-        "id",
-        "createdAt",
-        "status",
-        "provider",
-        "model"
-      ],
-      "additionalProperties": false
-    },
-    "n412_VideoTaskError": {
-      "type": "object",
-      "properties": {
-        "code": {
-          "type": "string"
-        },
-        "message": {
-          "type": "string"
-        },
-        "type": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "message"
-      ],
-      "additionalProperties": false
-    },
-    "n414___type": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "quick_generate"
-        },
-        "conversationId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "additionalProperties": false
-    },
-    "n415___type": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "const": "workflow"
-        },
-        "projectId": {
-          "type": "string"
-        },
-        "workflowId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        },
-        "runId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "projectId",
-        "workflowId",
-        "nodeId",
-        "runId"
-      ],
-      "additionalProperties": false
-    },
-    "n413_VideoTaskOrigin": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/n414___type"
-        },
-        {
-          "$ref": "#/$defs/n415___type"
-        }
-      ]
-    },
-    "n416_VideoAdapterId": {
-      "anyOf": [
-        {
-          "const": "volcengine.seedance"
-        },
-        {
-          "const": "hoodmagic.seedance"
-        },
-        {
-          "const": "minimax.h3"
-        },
-        {
-          "const": "bailian.wan"
-        },
-        {
-          "const": "kling.video"
-        },
-        {
-          "const": "google.video"
-        },
-        {
-          "const": "moyu.video"
-        }
-      ]
-    },
-    "n417_VideoLocalSaveStatus": {
-      "anyOf": [
-        {
-          "const": "failed"
-        },
-        {
-          "const": "pending"
-        },
-        {
-          "const": "saved"
-        }
-      ]
-    },
-    "n418_TaskCancel": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "state": {
-          "$ref": "#/$defs/n410_VideoTaskStatus"
-        },
-        "taskId": {
-          "type": "string"
-        },
-        "task": {
-          "$ref": "#/$defs/n411_VideoOutput"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "state",
-        "taskId"
-      ],
-      "additionalProperties": false
-    },
-    "n419_object": {
-      "type": "object",
-      "properties": {
-        "workspaceItemId": {
-          "type": "string"
-        },
-        "taskId": {
-          "type": "string"
-        },
-        "state": {
-          "$ref": "#/$defs/n410_VideoTaskStatus"
-        },
-        "task": {
-          "$ref": "#/$defs/n411_VideoOutput"
-        },
-        "original": {
-          "$ref": "#/$defs/n420___type"
-        },
-        "media": {
-          "$ref": "#/$defs/n421___type"
-        }
-      },
-      "required": [
-        "workspaceItemId",
-        "taskId",
-        "state",
-        "task",
-        "original",
-        "media"
-      ],
-      "additionalProperties": false
-    },
-    "n420___type": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "sha256": {
-          "type": "string"
-        },
-        "sizeBytes": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "id",
-        "sha256",
-        "sizeBytes"
-      ],
-      "additionalProperties": false
-    },
-    "n421___type": {
-      "type": "object",
-      "properties": {
-        "mimeType": {
-          "const": "video/mp4"
-        },
-        "width": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        },
-        "durationSeconds": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "mimeType",
-        "width",
-        "height",
-        "durationSeconds"
-      ],
-      "additionalProperties": false
-    },
-    "n422_Readonly": {
-      "type": "object",
-      "properties": {
-        "operationId": {
-          "type": "string"
-        },
-        "state": {
-          "const": "published"
-        },
-        "targetWorkspaceItemId": {
-          "type": "string"
-        },
-        "targetTitle": {
-          "type": "string"
-        },
-        "workflowId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        },
-        "runId": {
-          "type": "string"
-        },
-        "artifactId": {
-          "type": "string"
-        },
-        "graphRevision": {
-          "type": "number"
-        },
-        "conversion": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "operationId",
-        "state",
-        "targetWorkspaceItemId",
-        "targetTitle",
-        "workflowId",
-        "nodeId",
-        "runId",
-        "artifactId",
-        "graphRevision"
-      ],
-      "additionalProperties": false
-    },
-    "n423_CanvasResult": {
+    "n304_CanvasResult": {
       "type": "object",
       "properties": {
         "commandId": {
@@ -9401,19 +6561,19 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "changedNodeIds": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         },
         "changedEdgeIds": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         },
         "nodeIdentityAssignments": {
-          "$ref": "#/$defs/n48_ReadonlyArray"
+          "$ref": "#/$defs/n305_ReadonlyArray"
         },
         "duplicate": {
           "type": "boolean"
         },
         "workflow": {
-          "$ref": "#/$defs/n50_WorkflowOutput"
+          "$ref": "#/$defs/n0_WorkflowOutput"
         }
       },
       "required": [
@@ -9427,23 +6587,45 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n424_NativeCanvasRenderReceipt": {
+    "n306_Readonly": {
       "type": "object",
       "properties": {
-        "operationId": {
+        "draftNodeId": {
           "type": "string"
         },
-        "workflowId": {
+        "permanentNodeId": {
           "type": "string"
-        },
+        }
+      },
+      "required": [
+        "draftNodeId",
+        "permanentNodeId"
+      ],
+      "additionalProperties": false
+    },
+    "n305_ReadonlyArray": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/n306_Readonly"
+      }
+    },
+    "n307_NativeCanvasRenderReceipt": {
+      "type": "object",
+      "properties": {
         "nodeId": {
           "type": "string"
         },
         "durationMs": {
           "type": "number"
         },
+        "operationId": {
+          "type": "string"
+        },
+        "workflowId": {
+          "type": "string"
+        },
         "state": {
-          "$ref": "#/$defs/n425_object"
+          "$ref": "#/$defs/n308_object"
         },
         "errorCode": {
           "type": "string"
@@ -9455,29 +6637,29 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "artifacts": {
-          "$ref": "#/$defs/n426_ReadonlyArray"
+          "$ref": "#/$defs/n309_ReadonlyArray"
         }
       },
       "required": [
+        "nodeId",
         "operationId",
         "workflowId",
-        "nodeId",
         "state",
         "sequenceRevision",
         "current"
       ],
       "additionalProperties": false
     },
-    "n425_object": {
+    "n308_object": {
       "anyOf": [
+        {
+          "const": "failed"
+        },
         {
           "const": "running"
         },
         {
           "const": "succeeded"
-        },
-        {
-          "const": "failed"
         },
         {
           "const": "cancelled"
@@ -9487,7 +6669,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n427___type": {
+    "n310___type": {
       "type": "object",
       "properties": {
         "role": {
@@ -9507,23 +6689,23 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n426_ReadonlyArray": {
+    "n309_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n427___type"
+        "$ref": "#/$defs/n310___type"
       }
     },
-    "n428_object": {
+    "n311_object": {
       "anyOf": [
         {
           "type": "null"
         },
         {
-          "$ref": "#/$defs/n424_NativeCanvasRenderReceipt"
+          "$ref": "#/$defs/n307_NativeCanvasRenderReceipt"
         }
       ]
     },
-    "n429_Readonly": {
+    "n312_Readonly": {
       "type": "object",
       "properties": {
         "workflowId": {
@@ -9536,7 +6718,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "state": {
-          "$ref": "#/$defs/n425_object"
+          "$ref": "#/$defs/n308_object"
         },
         "sequenceRevision": {
           "type": "number"
@@ -9551,10 +6733,10 @@ export const nativeChatCanvasSchemaData = {
           "const": true
         },
         "lineage": {
-          "$ref": "#/$defs/n430___type"
+          "$ref": "#/$defs/n313___type"
         },
         "audioStatus": {
-          "$ref": "#/$defs/n435_object"
+          "$ref": "#/$defs/n318_object"
         },
         "timestampMs": {
           "type": "number"
@@ -9563,7 +6745,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "artifacts": {
-          "$ref": "#/$defs/n436_ReadonlyArray"
+          "$ref": "#/$defs/n319_ReadonlyArray"
         },
         "errorCode": {
           "type": "string"
@@ -9577,7 +6759,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n430___type": {
+    "n313___type": {
       "type": "object",
       "properties": {
         "graphRevision": {
@@ -9590,7 +6772,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "inputs": {
-          "$ref": "#/$defs/n431_ReadonlyArray"
+          "$ref": "#/$defs/n314_ReadonlyArray"
         }
       },
       "required": [
@@ -9601,7 +6783,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n432___type": {
+    "n315___type": {
       "type": "object",
       "properties": {
         "edgeId": {
@@ -9611,10 +6793,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "sourcePort": {
-          "$ref": "#/$defs/n433_object"
+          "$ref": "#/$defs/n316_object"
         },
         "targetTrack": {
-          "$ref": "#/$defs/n434_object"
+          "$ref": "#/$defs/n317_object"
         },
         "contentId": {
           "type": "string"
@@ -9637,7 +6819,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n433_object": {
+    "n316_object": {
       "anyOf": [
         {
           "const": "silentVideo"
@@ -9647,7 +6829,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n434_object": {
+    "n317_object": {
       "anyOf": [
         {
           "const": "sequencePicture"
@@ -9657,13 +6839,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n431_ReadonlyArray": {
+    "n314_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n432___type"
+        "$ref": "#/$defs/n315___type"
       }
     },
-    "n435_object": {
+    "n318_object": {
       "anyOf": [
         {
           "const": "extracted"
@@ -9673,11 +6855,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n437___type": {
+    "n320___type": {
       "type": "object",
       "properties": {
         "role": {
-          "$ref": "#/$defs/n143_object"
+          "$ref": "#/$defs/n105_object"
         },
         "contentId": {
           "type": "string"
@@ -9693,23 +6875,23 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n436_ReadonlyArray": {
+    "n319_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n437___type"
+        "$ref": "#/$defs/n320___type"
       }
     },
-    "n438_object": {
+    "n321_object": {
       "anyOf": [
         {
           "type": "null"
         },
         {
-          "$ref": "#/$defs/n429_Readonly"
+          "$ref": "#/$defs/n312_Readonly"
         }
       ]
     },
-    "n439_Readonly": {
+    "n322_Readonly": {
       "type": "object",
       "properties": {
         "ok": {
@@ -9725,13 +6907,16 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n108_object"
+          "$ref": "#/$defs/n70_object"
         },
         "fingerprint": {
           "type": "string"
         },
+        "imageSize": {
+          "type": "string"
+        },
         "diagnostics": {
-          "$ref": "#/$defs/n440_ReadonlyArray"
+          "$ref": "#/$defs/n323_ReadonlyArray"
         }
       },
       "required": [
@@ -9743,7 +6928,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n441_Readonly": {
+    "n324_Readonly": {
       "type": "object",
       "properties": {
         "code": {
@@ -9776,20 +6961,526 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n440_ReadonlyArray": {
+    "n323_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n441_Readonly"
+        "$ref": "#/$defs/n324_Readonly"
       }
     },
-    "n443_Readonly": {
+    "n325_NativeRunOutput": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "workflowId": {
+          "type": "string"
+        },
+        "mediaKind": {
+          "$ref": "#/$defs/n326_MediaKind"
+        },
+        "status": {
+          "$ref": "#/$defs/n327_GenerationRunStatus"
+        },
+        "acceptedAt": {
+          "type": "string"
+        },
+        "submissionSequence": {
+          "type": "number"
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "owner": {
+          "$ref": "#/$defs/n328_GenerationOwner"
+        },
+        "purpose": {
+          "$ref": "#/$defs/n332_GenerationRunPurpose"
+        },
+        "retryMode": {
+          "$ref": "#/$defs/n333_object"
+        },
+        "retrySourceRunId": {
+          "type": "string"
+        },
+        "submittedBy": {
+          "$ref": "#/$defs/n334_SubmittedBy"
+        },
+        "expectedNodeRevision": {
+          "type": "number"
+        },
+        "artifactIds": {
+          "$ref": "#/$defs/n50_ReadonlyArray"
+        },
+        "progress": {
+          "$ref": "#/$defs/n335_Readonly"
+        },
+        "execution": {
+          "$ref": "#/$defs/n338_Readonly"
+        },
+        "textAdoption": {
+          "$ref": "#/$defs/n339_GenerationTextAdoptionOutcome"
+        },
+        "cancellationReason": {
+          "$ref": "#/$defs/n340_object"
+        },
+        "interruptionReason": {
+          "type": "string"
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/n341_Pick"
+        },
+        "outputSummary": {
+          "$ref": "#/$defs/n345___type"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "updatedAt",
+        "nodeId",
+        "workflowId",
+        "mediaKind",
+        "status",
+        "acceptedAt",
+        "submissionSequence",
+        "commandId",
+        "submittedBy",
+        "expectedNodeRevision",
+        "artifactIds"
+      ],
+      "additionalProperties": false
+    },
+    "n326_MediaKind": {
+      "anyOf": [
+        {
+          "const": "video"
+        },
+        {
+          "const": "audio"
+        },
+        {
+          "const": "text"
+        },
+        {
+          "const": "image"
+        }
+      ]
+    },
+    "n327_GenerationRunStatus": {
+      "anyOf": [
+        {
+          "const": "failed"
+        },
+        {
+          "const": "running"
+        },
+        {
+          "const": "succeeded"
+        },
+        {
+          "const": "cancelled"
+        },
+        {
+          "const": "accepted"
+        },
+        {
+          "const": "preparing"
+        },
+        {
+          "const": "prepared"
+        },
+        {
+          "const": "submitting"
+        },
+        {
+          "const": "submission_unknown"
+        },
+        {
+          "const": "queued"
+        },
+        {
+          "const": "finalizing"
+        },
+        {
+          "const": "interrupted"
+        }
+      ]
+    },
+    "n329_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "canvas"
+        },
+        "workspaceItemId": {
+          "type": "string"
+        },
+        "workflowId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "workspaceItemId",
+        "workflowId",
+        "nodeId"
+      ],
+      "additionalProperties": false
+    },
+    "n330_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "chat"
+        },
+        "workspaceItemId": {
+          "type": "string"
+        },
+        "messageId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "workspaceItemId",
+        "messageId"
+      ],
+      "additionalProperties": false
+    },
+    "n331_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "storyboard"
+        },
+        "bookId": {
+          "type": "string"
+        },
+        "rowId": {
+          "type": "string"
+        },
+        "columnId": {
+          "type": "string"
+        },
+        "cellId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "bookId",
+        "rowId",
+        "columnId",
+        "cellId"
+      ],
+      "additionalProperties": false
+    },
+    "n328_GenerationOwner": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/n329_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n330_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n331_Readonly"
+        }
+      ]
+    },
+    "n332_GenerationRunPurpose": {
+      "anyOf": [
+        {
+          "const": "generation"
+        },
+        {
+          "const": "asset_adoption"
+        },
+        {
+          "const": "result_transfer"
+        }
+      ]
+    },
+    "n333_object": {
+      "anyOf": [
+        {
+          "const": "current_node_configuration"
+        },
+        {
+          "const": "same_snapshot"
+        }
+      ]
+    },
+    "n334_SubmittedBy": {
+      "anyOf": [
+        {
+          "const": "recovery"
+        },
+        {
+          "const": "retry"
+        },
+        {
+          "const": "user"
+        }
+      ]
+    },
+    "n335_Readonly": {
+      "type": "object",
+      "properties": {
+        "percent": {
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/n336_object"
+        },
+        "phase": {
+          "$ref": "#/$defs/n337_GenerationRunProgressPhase"
+        },
+        "providerPercent": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "percent",
+        "source",
+        "phase",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "n336_object": {
+      "anyOf": [
+        {
+          "const": "provider"
+        },
+        {
+          "const": "lifecycle"
+        }
+      ]
+    },
+    "n337_GenerationRunProgressPhase": {
+      "anyOf": [
+        {
+          "const": "running"
+        },
+        {
+          "const": "accepted"
+        },
+        {
+          "const": "preparing"
+        },
+        {
+          "const": "submitting"
+        },
+        {
+          "const": "queued"
+        },
+        {
+          "const": "finalizing"
+        },
+        {
+          "const": "completed"
+        }
+      ]
+    },
+    "n338_Readonly": {
+      "type": "object",
+      "properties": {
+        "localActive": {
+          "type": "boolean"
+        },
+        "canCancel": {
+          "type": "boolean"
+        },
+        "canRecoverLocal": {
+          "type": "boolean"
+        },
+        "canQueryProvider": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "localActive",
+        "canCancel",
+        "canRecoverLocal",
+        "canQueryProvider"
+      ],
+      "additionalProperties": false
+    },
+    "n339_GenerationTextAdoptionOutcome": {
+      "anyOf": [
+        {
+          "const": "applied"
+        },
+        {
+          "const": "user_edited"
+        },
+        {
+          "const": "superseded"
+        },
+        {
+          "const": "target_deleted"
+        },
+        {
+          "const": "storage_pending"
+        }
+      ]
+    },
+    "n340_object": {
+      "anyOf": [
+        {
+          "const": "user"
+        },
+        {
+          "const": "superseded"
+        },
+        {
+          "const": "shutdown"
+        }
+      ]
+    },
+    "n341_Pick": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "recoveryAvailable": {
+          "type": "boolean"
+        },
+        "providerFailureCategory": {
+          "$ref": "#/$defs/n342_object"
+        },
+        "providerDiagnosticCategory": {
+          "$ref": "#/$defs/n343_object"
+        },
+        "contractPath": {
+          "type": "string"
+        },
+        "contractExpected": {
+          "type": "string"
+        },
+        "outputSize": {
+          "$ref": "#/$defs/n344_Readonly"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "additionalProperties": false
+    },
+    "n342_object": {
+      "anyOf": [
+        {
+          "const": "authorization"
+        },
+        {
+          "const": "quota"
+        },
+        {
+          "const": "network"
+        },
+        {
+          "const": "request_rejected"
+        }
+      ]
+    },
+    "n343_object": {
+      "anyOf": [
+        {
+          "const": "authorization"
+        },
+        {
+          "const": "quota"
+        },
+        {
+          "const": "network"
+        },
+        {
+          "const": "request_rejected"
+        },
+        {
+          "const": "provider_input_rejected"
+        },
+        {
+          "const": "provider_protocol"
+        },
+        {
+          "const": "model_unavailable"
+        }
+      ]
+    },
+    "n344_Readonly": {
+      "type": "object",
+      "properties": {
+        "expectedWidth": {
+          "type": "number"
+        },
+        "expectedHeight": {
+          "type": "number"
+        },
+        "actualWidth": {
+          "type": "number"
+        },
+        "actualHeight": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "expectedWidth",
+        "expectedHeight",
+        "actualWidth",
+        "actualHeight"
+      ],
+      "additionalProperties": false
+    },
+    "n345___type": {
+      "type": "object",
+      "properties": {
+        "failedOutputCount": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "failedOutputCount"
+      ],
+      "additionalProperties": false
+    },
+    "n347_Readonly": {
       "type": "object",
       "properties": {
         "ok": {
           "const": false
         },
         "code": {
-          "$ref": "#/$defs/n444_CanvasAssetBindingFailureCode"
+          "$ref": "#/$defs/n348_CanvasAssetBindingFailureCode"
         }
       },
       "required": [
@@ -9798,7 +7489,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n444_CanvasAssetBindingFailureCode": {
+    "n348_CanvasAssetBindingFailureCode": {
       "anyOf": [
         {
           "const": "asset_not_found"
@@ -9829,7 +7520,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n445_object": {
+    "n349_object": {
       "type": "object",
       "properties": {
         "ok": {
@@ -9848,7 +7539,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "adoptedCandidate": {
-          "$ref": "#/$defs/n446___type"
+          "$ref": "#/$defs/n350___type"
         }
       },
       "required": [
@@ -9860,7 +7551,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n446___type": {
+    "n350___type": {
       "type": "object",
       "properties": {
         "runId": {
@@ -9880,17 +7571,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n442_NativeCanvasAssetBindingResult": {
+    "n346_NativeCanvasAssetBindingResult": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n443_Readonly"
+          "$ref": "#/$defs/n347_Readonly"
         },
         {
-          "$ref": "#/$defs/n445_object"
+          "$ref": "#/$defs/n349_object"
         }
       ]
     },
-    "n448_Readonly": {
+    "n352_Readonly": {
       "type": "object",
       "properties": {
         "ok": {
@@ -9918,14 +7609,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n449_Readonly": {
+    "n353_Readonly": {
       "type": "object",
       "properties": {
         "ok": {
           "const": false
         },
         "code": {
-          "$ref": "#/$defs/n450_CanvasAssetDetachFailureCode"
+          "$ref": "#/$defs/n354_CanvasAssetDetachFailureCode"
         }
       },
       "required": [
@@ -9934,7 +7625,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n450_CanvasAssetDetachFailureCode": {
+    "n354_CanvasAssetDetachFailureCode": {
       "anyOf": [
         {
           "const": "workflow_revision_conflict"
@@ -9956,17 +7647,17 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n447_DetachCanvasAssetResult": {
+    "n351_DetachCanvasAssetResult": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n448_Readonly"
+          "$ref": "#/$defs/n352_Readonly"
         },
         {
-          "$ref": "#/$defs/n449_Readonly"
+          "$ref": "#/$defs/n353_Readonly"
         }
       ]
     },
-    "n451___type": {
+    "n355___type": {
       "type": "object",
       "properties": {
         "workspaceItemId": {
@@ -9988,28 +7679,31 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n453_Readonly": {
+    "n357_object": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/n454_CreativeEntityKind"
+          "$ref": "#/$defs/n358_CreativeEntityKind"
         },
         "projectId": {
-          "$ref": "#/$defs/n352_object"
+          "$ref": "#/$defs/n359_object"
         },
         "revision": {
           "type": "number"
         },
         "value": {
-          "$ref": "#/$defs/n455___type"
+          "$ref": "#/$defs/n360___type"
         },
         "createdAt": {
           "type": "string"
         },
         "updatedAt": {
+          "type": "string"
+        },
+        "workflowId": {
           "type": "string"
         }
       },
@@ -10023,13 +7717,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n454_CreativeEntityKind": {
+    "n358_CreativeEntityKind": {
       "anyOf": [
         {
-          "const": "document"
+          "const": "settings"
         },
         {
-          "const": "task"
+          "const": "document"
         },
         {
           "const": "project"
@@ -10039,6 +7733,9 @@ export const nativeChatCanvasSchemaData = {
         },
         {
           "const": "session"
+        },
+        {
+          "const": "task"
         },
         {
           "const": "link"
@@ -10053,9 +7750,6 @@ export const nativeChatCanvasSchemaData = {
           "const": "extension"
         },
         {
-          "const": "settings"
-        },
-        {
           "const": "lease"
         },
         {
@@ -10066,14 +7760,17 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n455___type": {
+    "n359_object": {
+      "type": "string"
+    },
+    "n360___type": {
       "type": "object",
       "properties": {
         "workspaceItemId": {
           "type": "string"
         },
         "taskKind": {
-          "$ref": "#/$defs/n456_object"
+          "$ref": "#/$defs/n361_object"
         },
         "sortOrder": {
           "type": "number"
@@ -10082,7 +7779,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "phase": {
-          "$ref": "#/$defs/n457_object"
+          "$ref": "#/$defs/n362_object"
         },
         "title": {
           "type": "string"
@@ -10100,7 +7797,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n456_object": {
+    "n361_object": {
       "anyOf": [
         {
           "const": "canvas"
@@ -10110,7 +7807,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n457_object": {
+    "n362_object": {
       "anyOf": [
         {
           "const": "prepared"
@@ -10120,17 +7817,23 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n452_Array": {
+    "n356_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n453_Readonly"
+        "$ref": "#/$defs/n357_object"
       }
     },
-    "n458_LibraryPageOutput": {
+    "n363_LibraryPageOutput": {
       "type": "object",
       "properties": {
         "revision": {
           "type": "number"
+        },
+        "scope": {
+          "$ref": "#/$defs/n364_LibraryScope"
+        },
+        "folders": {
+          "$ref": "#/$defs/n367_ReadonlyArray"
         },
         "total": {
           "type": "number"
@@ -10138,30 +7841,24 @@ export const nativeChatCanvasSchemaData = {
         "nextCursor": {
           "type": "string"
         },
-        "scope": {
-          "$ref": "#/$defs/n459_LibraryScope"
-        },
-        "folders": {
-          "$ref": "#/$defs/n462_ReadonlyArray"
-        },
         "searchScope": {
           "const": "known-library"
         },
         "items": {
-          "$ref": "#/$defs/n464_ReadonlyArray"
+          "$ref": "#/$defs/n370_ReadonlyArray"
         }
       },
       "required": [
         "revision",
-        "total",
         "scope",
         "folders",
+        "total",
         "searchScope",
         "items"
       ],
       "additionalProperties": false
     },
-    "n460_Readonly": {
+    "n365_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -10173,7 +7870,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n461_Readonly": {
+    "n366_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -10189,17 +7886,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n459_LibraryScope": {
+    "n364_LibraryScope": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n460_Readonly"
+          "$ref": "#/$defs/n365_Readonly"
         },
         {
-          "$ref": "#/$defs/n461_Readonly"
+          "$ref": "#/$defs/n366_Readonly"
         }
       ]
     },
-    "n463_Readonly": {
+    "n368_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -10209,10 +7906,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "scope": {
-          "$ref": "#/$defs/n459_LibraryScope"
+          "$ref": "#/$defs/n364_LibraryScope"
         },
         "parentId": {
-          "$ref": "#/$defs/n1_object"
+          "$ref": "#/$defs/n369_object"
         },
         "position": {
           "type": "number"
@@ -10231,20 +7928,30 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n462_ReadonlyArray": {
+    "n369_object": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "n367_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n463_Readonly"
+        "$ref": "#/$defs/n368_Readonly"
       }
     },
-    "n465___type": {
+    "n371___type": {
       "type": "object",
       "properties": {
         "entry": {
-          "$ref": "#/$defs/n466_LibraryEntryOutput"
+          "$ref": "#/$defs/n372_LibraryEntryOutput"
         },
         "placement": {
-          "$ref": "#/$defs/n467_Readonly"
+          "$ref": "#/$defs/n388_Readonly"
         }
       },
       "required": [
@@ -10253,26 +7960,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n466_LibraryEntryOutput": {
+    "n372_LibraryEntryOutput": {
       "type": "object",
       "properties": {
-        "revision": {
-          "type": "number"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
         "id": {
           "type": "string"
+        },
+        "revision": {
+          "type": "number"
         },
         "createdAt": {
           "type": "string"
         },
-        "source": {
-          "$ref": "#/$defs/n343_LibrarySourceRef"
-        },
-        "availability": {
-          "$ref": "#/$defs/n355_object"
+        "updatedAt": {
+          "type": "string"
         },
         "width": {
           "type": "number"
@@ -10280,8 +7981,14 @@ export const nativeChatCanvasSchemaData = {
         "height": {
           "type": "number"
         },
+        "source": {
+          "$ref": "#/$defs/n373_LibrarySourceRef"
+        },
         "durationMs": {
           "type": "number"
+        },
+        "availability": {
+          "$ref": "#/$defs/n383_object"
         },
         "mimeType": {
           "type": "string"
@@ -10290,32 +7997,32 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "categories": {
-          "$ref": "#/$defs/n341_ReadonlyArray"
+          "$ref": "#/$defs/n384_ReadonlyArray"
         },
         "legacyRegistrationUnavailable": {
           "type": "boolean"
         },
         "contentKind": {
-          "$ref": "#/$defs/n342_object"
+          "$ref": "#/$defs/n385_object"
         },
         "title": {
           "type": "string"
         },
         "previewState": {
-          "$ref": "#/$defs/n353_LibraryPreviewStatus"
+          "$ref": "#/$defs/n386_LibraryPreviewStatus"
         },
         "originalFileExtension": {
-          "$ref": "#/$defs/n352_object"
+          "$ref": "#/$defs/n359_object"
         },
         "recordedOrigin": {
-          "$ref": "#/$defs/n354_object"
+          "$ref": "#/$defs/n387_object"
         }
       },
       "required": [
-        "revision",
-        "updatedAt",
         "id",
+        "revision",
         "createdAt",
+        "updatedAt",
         "source",
         "availability",
         "contentKind",
@@ -10323,7 +8030,265 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n467_Readonly": {
+    "n374_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "legacy_asset"
+        },
+        "assetId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "assetId"
+      ],
+      "additionalProperties": false
+    },
+    "n375_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "text_item"
+        },
+        "textItemId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "textItemId"
+      ],
+      "additionalProperties": false
+    },
+    "n376_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "generation_artifact"
+        },
+        "artifactId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "artifactId"
+      ],
+      "additionalProperties": false
+    },
+    "n377_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "legacy_image_artifact"
+        },
+        "artifactId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "artifactId"
+      ],
+      "additionalProperties": false
+    },
+    "n378_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "legacy_video_task"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "taskId"
+      ],
+      "additionalProperties": false
+    },
+    "n379_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "imported_result"
+        },
+        "snapshotId": {
+          "type": "string"
+        },
+        "outputId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "snapshotId",
+        "outputId"
+      ],
+      "additionalProperties": false
+    },
+    "n380_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "managed_file"
+        },
+        "fileId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fileId"
+      ],
+      "additionalProperties": false
+    },
+    "n381_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "creative_text"
+        },
+        "fileId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fileId"
+      ],
+      "additionalProperties": false
+    },
+    "n382_Readonly": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "director_export"
+        },
+        "exportId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "exportId"
+      ],
+      "additionalProperties": false
+    },
+    "n373_LibrarySourceRef": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/n374_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n375_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n376_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n377_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n378_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n379_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n380_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n381_Readonly"
+        },
+        {
+          "$ref": "#/$defs/n382_Readonly"
+        }
+      ]
+    },
+    "n383_object": {
+      "anyOf": [
+        {
+          "const": "missing"
+        },
+        {
+          "const": "available"
+        },
+        {
+          "const": "unknown"
+        },
+        {
+          "const": "remote"
+        }
+      ]
+    },
+    "n384_ReadonlyArray": {
+      "type": "array",
+      "items": {
+        "const": "portrait"
+      }
+    },
+    "n385_object": {
+      "anyOf": [
+        {
+          "const": "video"
+        },
+        {
+          "const": "audio"
+        },
+        {
+          "const": "text"
+        },
+        {
+          "const": "image"
+        },
+        {
+          "const": "file"
+        }
+      ]
+    },
+    "n386_LibraryPreviewStatus": {
+      "anyOf": [
+        {
+          "const": "missing"
+        },
+        {
+          "const": "ready"
+        },
+        {
+          "const": "failed"
+        },
+        {
+          "const": "remote"
+        },
+        {
+          "const": "unsupported"
+        },
+        {
+          "const": "unverified"
+        },
+        {
+          "const": "unreadable"
+        },
+        {
+          "const": "remote-unavailable"
+        }
+      ]
+    },
+    "n387_object": {
+      "anyOf": [
+        {
+          "const": "local"
+        },
+        {
+          "const": "cloud"
+        }
+      ]
+    },
+    "n388_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -10333,10 +8298,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "scope": {
-          "$ref": "#/$defs/n459_LibraryScope"
+          "$ref": "#/$defs/n364_LibraryScope"
         },
         "folderId": {
-          "$ref": "#/$defs/n1_object"
+          "$ref": "#/$defs/n369_object"
         },
         "revision": {
           "type": "number"
@@ -10354,13 +8319,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n464_ReadonlyArray": {
+    "n370_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n465___type"
+        "$ref": "#/$defs/n371___type"
       }
     },
-    "n468_Readonly": {
+    "n389_Readonly": {
       "type": "object",
       "properties": {
         "category": {
@@ -10370,16 +8335,16 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "scope": {
-          "$ref": "#/$defs/n459_LibraryScope"
+          "$ref": "#/$defs/n364_LibraryScope"
         },
         "folderId": {
-          "$ref": "#/$defs/n1_object"
+          "$ref": "#/$defs/n369_object"
         },
         "state": {
-          "$ref": "#/$defs/n469_object"
+          "$ref": "#/$defs/n390_object"
         },
         "items": {
-          "$ref": "#/$defs/n470_ReadonlyArray"
+          "$ref": "#/$defs/n391_ReadonlyArray"
         },
         "createdAt": {
           "type": "string"
@@ -10403,7 +8368,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n469_object": {
+    "n390_object": {
       "anyOf": [
         {
           "const": "running"
@@ -10422,7 +8387,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n471_Readonly": {
+    "n392_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -10432,7 +8397,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "state": {
-          "$ref": "#/$defs/n472_LibraryImportItemState"
+          "$ref": "#/$defs/n393_LibraryImportItemState"
         },
         "progress": {
           "type": "number"
@@ -10456,7 +8421,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "reason": {
-          "$ref": "#/$defs/n473_object"
+          "$ref": "#/$defs/n394_object"
         }
       },
       "required": [
@@ -10466,25 +8431,25 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n472_LibraryImportItemState": {
+    "n393_LibraryImportItemState": {
       "anyOf": [
         {
-          "const": "preparing"
-        },
-        {
-          "const": "queued"
-        },
-        {
-          "const": "succeeded"
+          "const": "uploading"
         },
         {
           "const": "failed"
         },
         {
+          "const": "succeeded"
+        },
+        {
           "const": "cancelled"
         },
         {
-          "const": "uploading"
+          "const": "preparing"
+        },
+        {
+          "const": "queued"
         },
         {
           "const": "registering"
@@ -10494,7 +8459,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n473_object": {
+    "n394_object": {
       "anyOf": [
         {
           "const": "interrupted"
@@ -10510,32 +8475,32 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n470_ReadonlyArray": {
+    "n391_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n471_Readonly"
+        "$ref": "#/$defs/n392_Readonly"
       }
     },
-    "n474_LibraryPreviewOutput": {
+    "n395_LibraryPreviewOutput": {
       "type": "object",
       "properties": {
+        "kind": {
+          "$ref": "#/$defs/n385_object"
+        },
         "text": {
           "type": "string"
         },
-        "kind": {
-          "$ref": "#/$defs/n342_object"
-        },
         "format": {
-          "$ref": "#/$defs/n475_object"
+          "$ref": "#/$defs/n396_object"
         },
         "previewError": {
-          "$ref": "#/$defs/n476_object"
+          "$ref": "#/$defs/n397_object"
         },
         "warning": {
-          "$ref": "#/$defs/n477_object"
+          "$ref": "#/$defs/n398_object"
         },
         "entry": {
-          "$ref": "#/$defs/n466_LibraryEntryOutput"
+          "$ref": "#/$defs/n372_LibraryEntryOutput"
         }
       },
       "required": [
@@ -10544,7 +8509,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n475_object": {
+    "n396_object": {
       "anyOf": [
         {
           "const": "markdown"
@@ -10554,7 +8519,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n476_object": {
+    "n397_object": {
       "anyOf": [
         {
           "const": "size-limit"
@@ -10564,7 +8529,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n477_object": {
+    "n398_object": {
       "anyOf": [
         {
           "const": "remote-unavailable"
@@ -10586,7 +8551,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n478___type": {
+    "n399___type": {
       "type": "object",
       "properties": {
         "cancelled": {
@@ -10598,25 +8563,19 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n479_LibraryAssetOutput": {
+    "n400_LibraryAssetOutput": {
       "type": "object",
       "properties": {
-        "updatedAt": {
+        "id": {
           "type": "string"
         },
-        "id": {
+        "name": {
           "type": "string"
         },
         "createdAt": {
           "type": "string"
         },
-        "status": {
-          "$ref": "#/$defs/n112_AssetStatus"
-        },
-        "error": {
-          "type": "string"
-        },
-        "name": {
+        "updatedAt": {
           "type": "string"
         },
         "width": {
@@ -10628,46 +8587,52 @@ export const nativeChatCanvasSchemaData = {
         "contentHash": {
           "type": "string"
         },
+        "status": {
+          "$ref": "#/$defs/n74_AssetStatus"
+        },
         "mimeType": {
           "type": "string"
         },
         "sizeBytes": {
           "type": "number"
         },
+        "error": {
+          "type": "string"
+        },
         "assetType": {
-          "$ref": "#/$defs/n480_AssetType"
+          "$ref": "#/$defs/n401_AssetType"
         },
         "sourceType": {
-          "$ref": "#/$defs/n481_AssetSourceType"
+          "$ref": "#/$defs/n402_AssetSourceType"
         },
         "libraryKind": {
-          "$ref": "#/$defs/n482_AssetLibraryKind"
+          "$ref": "#/$defs/n403_AssetLibraryKind"
         },
         "videoInputMediaFacts": {
-          "$ref": "#/$defs/n483_Readonly"
+          "$ref": "#/$defs/n404_Readonly"
         },
         "directorExportId": {
           "type": "string"
         },
         "librarySelection": {
-          "$ref": "#/$defs/n484_Readonly"
+          "$ref": "#/$defs/n405_Readonly"
         },
         "libraryOrigin": {
-          "$ref": "#/$defs/n485_object"
+          "$ref": "#/$defs/n406_object"
         },
         "originalAvailability": {
-          "$ref": "#/$defs/n486_object"
+          "$ref": "#/$defs/n407_object"
         }
       },
       "required": [
         "id",
-        "status",
         "name",
+        "status",
         "assetType"
       ],
       "additionalProperties": false
     },
-    "n480_AssetType": {
+    "n401_AssetType": {
       "anyOf": [
         {
           "const": "Image"
@@ -10680,7 +8645,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n481_AssetSourceType": {
+    "n402_AssetSourceType": {
       "anyOf": [
         {
           "const": "remote"
@@ -10690,7 +8655,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n482_AssetLibraryKind": {
+    "n403_AssetLibraryKind": {
       "anyOf": [
         {
           "const": "public_url"
@@ -10703,7 +8668,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n483_Readonly": {
+    "n404_Readonly": {
       "type": "object",
       "properties": {
         "mimeType": {
@@ -10734,7 +8699,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n484_Readonly": {
+    "n405_Readonly": {
       "type": "object",
       "properties": {
         "entryId": {
@@ -10744,7 +8709,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "origin": {
-          "$ref": "#/$defs/n485_object"
+          "$ref": "#/$defs/n406_object"
         },
         "connectionId": {
           "type": "string"
@@ -10757,7 +8722,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n485_object": {
+    "n406_object": {
       "anyOf": [
         {
           "const": "local"
@@ -10767,20 +8732,20 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n486_object": {
+    "n407_object": {
       "anyOf": [
         {
-          "const": "available"
+          "const": "missing"
         },
         {
-          "const": "missing"
+          "const": "available"
         },
         {
           "const": "unknown"
         }
       ]
     },
-    "n487_Readonly": {
+    "n408_Readonly": {
       "type": "object",
       "properties": {
         "operationId": {
@@ -10793,7 +8758,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "changedPlacementIds": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         }
       },
       "required": [
@@ -10803,17 +8768,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n488_Array": {
+    "n409_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n468_Readonly"
+        "$ref": "#/$defs/n389_Readonly"
       }
     },
-    "n489_TemplatePageOutput": {
+    "n410_TemplatePageOutput": {
       "type": "object",
       "properties": {
         "revision": {
           "type": "number"
+        },
+        "folders": {
+          "$ref": "#/$defs/n411_ReadonlyArray"
         },
         "total": {
           "type": "number"
@@ -10821,22 +8789,19 @@ export const nativeChatCanvasSchemaData = {
         "nextCursor": {
           "type": "string"
         },
-        "folders": {
-          "$ref": "#/$defs/n490_ReadonlyArray"
-        },
         "items": {
-          "$ref": "#/$defs/n492_ReadonlyArray"
+          "$ref": "#/$defs/n413_ReadonlyArray"
         }
       },
       "required": [
         "revision",
-        "total",
         "folders",
+        "total",
         "items"
       ],
       "additionalProperties": false
     },
-    "n491_Readonly": {
+    "n412_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -10846,7 +8811,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "parentId": {
-          "$ref": "#/$defs/n1_object"
+          "$ref": "#/$defs/n369_object"
         },
         "position": {
           "type": "number"
@@ -10864,35 +8829,32 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n490_ReadonlyArray": {
+    "n411_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n491_Readonly"
+        "$ref": "#/$defs/n412_Readonly"
       }
     },
-    "n493_TemplateSummaryOutput": {
+    "n414_TemplateSummaryOutput": {
       "type": "object",
       "properties": {
-        "revision": {
-          "type": "number"
-        },
-        "updatedAt": {
-          "type": "string"
-        },
         "id": {
           "type": "string"
+        },
+        "version": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
         },
         "createdAt": {
           "type": "string"
         },
-        "deletedAt": {
+        "updatedAt": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/n494_WorkbenchTemplateKind"
-        },
-        "version": {
-          "type": "number"
+          "$ref": "#/$defs/n415_WorkbenchTemplateKind"
         },
         "description": {
           "type": "string"
@@ -10900,14 +8862,14 @@ export const nativeChatCanvasSchemaData = {
         "title": {
           "type": "string"
         },
-        "outputCount": {
-          "type": "number"
-        },
         "folderId": {
-          "$ref": "#/$defs/n1_object"
+          "$ref": "#/$defs/n369_object"
+        },
+        "deletedAt": {
+          "type": "string"
         },
         "tags": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         },
         "favorite": {
           "type": "boolean"
@@ -10921,17 +8883,20 @@ export const nativeChatCanvasSchemaData = {
         "nodeCount": {
           "type": "number"
         },
+        "outputCount": {
+          "type": "number"
+        },
         "requiredSlotCount": {
           "type": "number"
         }
       },
       "required": [
-        "revision",
-        "updatedAt",
         "id",
-        "createdAt",
-        "kind",
         "version",
+        "revision",
+        "createdAt",
+        "updatedAt",
+        "kind",
         "description",
         "title",
         "folderId",
@@ -10941,39 +8906,39 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n494_WorkbenchTemplateKind": {
+    "n415_WorkbenchTemplateKind": {
       "anyOf": [
         {
-          "const": "canvas"
+          "const": "prompt"
         },
         {
-          "const": "prompt"
+          "const": "canvas"
         }
       ]
     },
-    "n492_ReadonlyArray": {
+    "n413_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n493_TemplateSummaryOutput"
+        "$ref": "#/$defs/n414_TemplateSummaryOutput"
       }
     },
-    "n495_TemplateDetailOutput": {
+    "n416_TemplateDetailOutput": {
       "type": "object",
       "properties": {
         "prompt": {
           "type": "string"
         },
         "sequenceVersionDiff": {
-          "$ref": "#/$defs/n496_SequenceTemplateVersionDiff"
+          "$ref": "#/$defs/n417_SequenceTemplateVersionDiff"
         },
         "template": {
-          "$ref": "#/$defs/n493_TemplateSummaryOutput"
+          "$ref": "#/$defs/n414_TemplateSummaryOutput"
         },
         "canvas": {
-          "$ref": "#/$defs/n517_TemplateVersionOutput"
+          "$ref": "#/$defs/n438_TemplateVersionOutput"
         },
         "versions": {
-          "$ref": "#/$defs/n529_ReadonlyArray"
+          "$ref": "#/$defs/n450_ReadonlyArray"
         }
       },
       "required": [
@@ -10982,7 +8947,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n497_Readonly": {
+    "n418_Readonly": {
       "type": "object",
       "properties": {
         "fromVersion": {
@@ -11002,7 +8967,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n498_Readonly": {
+    "n419_Readonly": {
       "type": "object",
       "properties": {
         "fromVersion": {
@@ -11015,19 +8980,19 @@ export const nativeChatCanvasSchemaData = {
           "const": "compared"
         },
         "durationMs": {
-          "$ref": "#/$defs/n499_Readonly"
+          "$ref": "#/$defs/n420_Readonly"
         },
         "clips": {
-          "$ref": "#/$defs/n500_ReadonlyArray"
+          "$ref": "#/$defs/n421_ReadonlyArray"
         },
         "slots": {
-          "$ref": "#/$defs/n505_ReadonlyArray"
+          "$ref": "#/$defs/n426_ReadonlyArray"
         },
         "audioClips": {
-          "$ref": "#/$defs/n511_ReadonlyArray"
+          "$ref": "#/$defs/n432_ReadonlyArray"
         },
         "subtitleCues": {
-          "$ref": "#/$defs/n514_ReadonlyArray"
+          "$ref": "#/$defs/n435_ReadonlyArray"
         }
       },
       "required": [
@@ -11040,7 +9005,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n499_Readonly": {
+    "n420_Readonly": {
       "type": "object",
       "properties": {
         "before": {
@@ -11056,17 +9021,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n501_Readonly": {
+    "n422_Readonly": {
       "type": "object",
       "properties": {
         "position": {
           "type": "number"
         },
         "before": {
-          "$ref": "#/$defs/n502_SequenceTemplateClipTiming"
+          "$ref": "#/$defs/n423_SequenceTemplateClipTiming"
         },
         "after": {
-          "$ref": "#/$defs/n502_SequenceTemplateClipTiming"
+          "$ref": "#/$defs/n423_SequenceTemplateClipTiming"
         }
       },
       "required": [
@@ -11074,7 +9039,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n503_object": {
+    "n424_object": {
       "type": "object",
       "properties": {
         "slot": {
@@ -11109,7 +9074,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n504_object": {
+    "n425_object": {
       "type": "object",
       "properties": {
         "slot": {
@@ -11141,33 +9106,33 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n502_SequenceTemplateClipTiming": {
+    "n423_SequenceTemplateClipTiming": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n503_object"
+          "$ref": "#/$defs/n424_object"
         },
         {
-          "$ref": "#/$defs/n504_object"
+          "$ref": "#/$defs/n425_object"
         }
       ]
     },
-    "n500_ReadonlyArray": {
+    "n421_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n501_Readonly"
+        "$ref": "#/$defs/n422_Readonly"
       }
     },
-    "n506_Readonly": {
+    "n427_Readonly": {
       "type": "object",
       "properties": {
         "position": {
           "type": "number"
         },
         "before": {
-          "$ref": "#/$defs/n507_SequenceTemplateDiffSlot"
+          "$ref": "#/$defs/n428_SequenceTemplateDiffSlot"
         },
         "after": {
-          "$ref": "#/$defs/n507_SequenceTemplateDiffSlot"
+          "$ref": "#/$defs/n428_SequenceTemplateDiffSlot"
         }
       },
       "required": [
@@ -11175,14 +9140,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n508_Readonly": {
+    "n429_Readonly": {
       "type": "object",
       "properties": {
         "label": {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n509_object"
+          "$ref": "#/$defs/n430_object"
         },
         "minDurationMs": {
           "type": "number"
@@ -11194,17 +9159,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n509_object": {
+    "n430_object": {
       "anyOf": [
         {
-          "const": "audio"
+          "const": "video"
         },
         {
-          "const": "video"
+          "const": "audio"
         }
       ]
     },
-    "n510_Readonly": {
+    "n431_Readonly": {
       "type": "object",
       "properties": {
         "label": {
@@ -11220,33 +9185,33 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n507_SequenceTemplateDiffSlot": {
+    "n428_SequenceTemplateDiffSlot": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n508_Readonly"
+          "$ref": "#/$defs/n429_Readonly"
         },
         {
-          "$ref": "#/$defs/n510_Readonly"
+          "$ref": "#/$defs/n431_Readonly"
         }
       ]
     },
-    "n505_ReadonlyArray": {
+    "n426_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n506_Readonly"
+        "$ref": "#/$defs/n427_Readonly"
       }
     },
-    "n512_Readonly": {
+    "n433_Readonly": {
       "type": "object",
       "properties": {
         "position": {
           "type": "number"
         },
         "before": {
-          "$ref": "#/$defs/n513_SequenceTemplateAudioClipTiming"
+          "$ref": "#/$defs/n434_SequenceTemplateAudioClipTiming"
         },
         "after": {
-          "$ref": "#/$defs/n513_SequenceTemplateAudioClipTiming"
+          "$ref": "#/$defs/n434_SequenceTemplateAudioClipTiming"
         }
       },
       "required": [
@@ -11254,7 +9219,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n513_SequenceTemplateAudioClipTiming": {
+    "n434_SequenceTemplateAudioClipTiming": {
       "type": "object",
       "properties": {
         "slot": {
@@ -11286,23 +9251,23 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n511_ReadonlyArray": {
+    "n432_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n512_Readonly"
+        "$ref": "#/$defs/n433_Readonly"
       }
     },
-    "n515_Readonly": {
+    "n436_Readonly": {
       "type": "object",
       "properties": {
         "position": {
           "type": "number"
         },
         "before": {
-          "$ref": "#/$defs/n516_Readonly"
+          "$ref": "#/$defs/n437_Readonly"
         },
         "after": {
-          "$ref": "#/$defs/n516_Readonly"
+          "$ref": "#/$defs/n437_Readonly"
         }
       },
       "required": [
@@ -11310,7 +9275,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n516_Readonly": {
+    "n437_Readonly": {
       "type": "object",
       "properties": {
         "subtitleTrack": {
@@ -11334,30 +9299,30 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n514_ReadonlyArray": {
+    "n435_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n515_Readonly"
+        "$ref": "#/$defs/n436_Readonly"
       }
     },
-    "n496_SequenceTemplateVersionDiff": {
+    "n417_SequenceTemplateVersionDiff": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n497_Readonly"
+          "$ref": "#/$defs/n418_Readonly"
         },
         {
-          "$ref": "#/$defs/n498_Readonly"
+          "$ref": "#/$defs/n419_Readonly"
         }
       ]
     },
-    "n517_TemplateVersionOutput": {
+    "n438_TemplateVersionOutput": {
       "type": "object",
       "properties": {
-        "createdAt": {
-          "type": "string"
-        },
         "version": {
           "type": "number"
+        },
+        "createdAt": {
+          "type": "string"
         },
         "templateId": {
           "type": "string"
@@ -11365,10 +9330,10 @@ export const nativeChatCanvasSchemaData = {
         "title": {
           "type": "string"
         },
-        "outputCount": {
+        "nodeCount": {
           "type": "number"
         },
-        "nodeCount": {
+        "outputCount": {
           "type": "number"
         },
         "edgeCount": {
@@ -11381,22 +9346,22 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "requiredSlots": {
-          "$ref": "#/$defs/n518_ReadonlyArray"
+          "$ref": "#/$defs/n439_ReadonlyArray"
         },
         "externalDependencies": {
-          "$ref": "#/$defs/n521_ReadonlyArray"
+          "$ref": "#/$defs/n442_ReadonlyArray"
         },
         "runtimeBindingHints": {
-          "$ref": "#/$defs/n526_ReadonlyArray"
+          "$ref": "#/$defs/n447_ReadonlyArray"
         }
       },
       "required": [
-        "createdAt",
         "version",
+        "createdAt",
         "templateId",
         "title",
-        "outputCount",
         "nodeCount",
+        "outputCount",
         "edgeCount",
         "originalBytes",
         "includesExamples",
@@ -11406,7 +9371,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n519_Readonly": {
+    "n440_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -11422,13 +9387,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n108_object"
+          "$ref": "#/$defs/n70_object"
         },
         "required": {
           "type": "boolean"
         },
         "reason": {
-          "$ref": "#/$defs/n520_object"
+          "$ref": "#/$defs/n441_object"
         }
       },
       "required": [
@@ -11441,7 +9406,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n520_object": {
+    "n441_object": {
       "anyOf": [
         {
           "const": "missing_original"
@@ -11463,20 +9428,20 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n518_ReadonlyArray": {
+    "n439_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n519_Readonly"
+        "$ref": "#/$defs/n440_Readonly"
       }
     },
-    "n522_Readonly": {
+    "n443_Readonly": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/n523_object"
+          "$ref": "#/$defs/n444_object"
         },
         "label": {
           "type": "string"
@@ -11485,7 +9450,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "references": {
-          "$ref": "#/$defs/n524_ReadonlyArray"
+          "$ref": "#/$defs/n445_ReadonlyArray"
         }
       },
       "required": [
@@ -11497,16 +9462,16 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n523_object": {
+    "n444_object": {
       "anyOf": [
-        {
-          "const": "provider_asset"
-        },
         {
           "const": "missing_original"
         },
         {
           "const": "remote_asset"
+        },
+        {
+          "const": "provider_asset"
         },
         {
           "const": "private_link"
@@ -11516,7 +9481,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n525___type": {
+    "n446___type": {
       "type": "object",
       "properties": {
         "nodeId": {
@@ -11532,26 +9497,26 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n524_ReadonlyArray": {
+    "n445_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n525___type"
+        "$ref": "#/$defs/n446___type"
       }
     },
-    "n521_ReadonlyArray": {
+    "n442_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n522_Readonly"
+        "$ref": "#/$defs/n443_Readonly"
       }
     },
-    "n527_Readonly": {
+    "n448_Readonly": {
       "type": "object",
       "properties": {
         "nodeId": {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n528_ImportedResultMedia"
+          "$ref": "#/$defs/n449_ImportedResultMedia"
         },
         "providerLabel": {
           "type": "string"
@@ -11560,7 +9525,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "requiredCapabilities": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         },
         "requiresVoiceBinding": {
           "type": "boolean"
@@ -11573,39 +9538,39 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n528_ImportedResultMedia": {
+    "n449_ImportedResultMedia": {
       "anyOf": [
         {
-          "const": "text"
+          "const": "video"
         },
         {
           "const": "audio"
         },
         {
-          "const": "image"
+          "const": "text"
         },
         {
-          "const": "video"
+          "const": "image"
         }
       ]
     },
-    "n526_ReadonlyArray": {
+    "n447_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n527_Readonly"
+        "$ref": "#/$defs/n448_Readonly"
       }
     },
-    "n529_ReadonlyArray": {
+    "n450_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n517_TemplateVersionOutput"
+        "$ref": "#/$defs/n438_TemplateVersionOutput"
       }
     },
-    "n530_Readonly": {
+    "n451_Readonly": {
       "type": "object",
       "properties": {
         "destination": {
-          "$ref": "#/$defs/n531_ProjectImportDestination"
+          "$ref": "#/$defs/n452_ProjectImportDestination"
         },
         "operationId": {
           "type": "string"
@@ -11617,7 +9582,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "format": {
-          "$ref": "#/$defs/n534_object"
+          "$ref": "#/$defs/n455_object"
         },
         "unsupportedNodeCount": {
           "type": "number"
@@ -11638,16 +9603,16 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "externalDependencies": {
-          "$ref": "#/$defs/n521_ReadonlyArray"
+          "$ref": "#/$defs/n442_ReadonlyArray"
         },
         "runtimeBindingHints": {
-          "$ref": "#/$defs/n526_ReadonlyArray"
+          "$ref": "#/$defs/n447_ReadonlyArray"
         },
         "state": {
-          "$ref": "#/$defs/n535_object"
+          "$ref": "#/$defs/n456_object"
         },
         "published": {
-          "$ref": "#/$defs/n536___type"
+          "$ref": "#/$defs/n457___type"
         }
       },
       "required": [
@@ -11666,7 +9631,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n532_Readonly": {
+    "n453_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -11678,7 +9643,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n533_Readonly": {
+    "n454_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -11702,17 +9667,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n531_ProjectImportDestination": {
+    "n452_ProjectImportDestination": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n532_Readonly"
+          "$ref": "#/$defs/n453_Readonly"
         },
         {
-          "$ref": "#/$defs/n533_Readonly"
+          "$ref": "#/$defs/n454_Readonly"
         }
       ]
     },
-    "n534_object": {
+    "n455_object": {
       "anyOf": [
         {
           "const": "folder"
@@ -11722,16 +9687,16 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n535_object": {
+    "n456_object": {
       "anyOf": [
-        {
-          "const": "prepared"
-        },
         {
           "const": "failed"
         },
         {
           "const": "cancelled"
+        },
+        {
+          "const": "prepared"
         },
         {
           "const": "published"
@@ -11747,7 +9712,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n536___type": {
+    "n457___type": {
       "type": "object",
       "properties": {
         "workspaceItemId": {
@@ -11763,28 +9728,25 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n537_TemplateSaveOutput": {
+    "n458_TemplateSaveOutput": {
       "type": "object",
       "properties": {
         "operationId": {
           "type": "string"
         },
-        "metadata": {
-          "$ref": "#/$defs/n538_Readonly"
-        },
-        "graphRevision": {
-          "$ref": "#/$defs/n539_object"
-        },
         "state": {
-          "$ref": "#/$defs/n540_object"
+          "$ref": "#/$defs/n459_object"
         },
         "templateId": {
           "type": "string"
         },
-        "outputCount": {
-          "type": "number"
+        "graphRevision": {
+          "$ref": "#/$defs/n460_object"
         },
         "nodeCount": {
+          "type": "number"
+        },
+        "outputCount": {
           "type": "number"
         },
         "edgeCount": {
@@ -11797,83 +9759,48 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "requiredSlots": {
-          "$ref": "#/$defs/n518_ReadonlyArray"
+          "$ref": "#/$defs/n439_ReadonlyArray"
         },
         "externalDependencies": {
-          "$ref": "#/$defs/n521_ReadonlyArray"
+          "$ref": "#/$defs/n442_ReadonlyArray"
         },
         "runtimeBindingHints": {
-          "$ref": "#/$defs/n526_ReadonlyArray"
+          "$ref": "#/$defs/n447_ReadonlyArray"
         },
         "expectedTemplateRevision": {
           "type": "number"
         },
+        "metadata": {
+          "$ref": "#/$defs/n461_Readonly"
+        },
         "sourceKind": {
-          "$ref": "#/$defs/n541_object"
+          "$ref": "#/$defs/n462_object"
         },
         "avRecipe": {
-          "$ref": "#/$defs/n542_Readonly"
+          "$ref": "#/$defs/n463_Readonly"
         },
         "savedTemplate": {
-          "$ref": "#/$defs/n493_TemplateSummaryOutput"
+          "$ref": "#/$defs/n414_TemplateSummaryOutput"
         }
       },
       "required": [
         "operationId",
-        "metadata",
-        "graphRevision",
         "state",
-        "outputCount",
+        "graphRevision",
         "nodeCount",
+        "outputCount",
         "edgeCount",
         "originalBytes",
         "includesExamples",
         "requiredSlots",
         "externalDependencies",
         "runtimeBindingHints",
+        "metadata",
         "sourceKind"
       ],
       "additionalProperties": false
     },
-    "n538_Readonly": {
-      "type": "object",
-      "properties": {
-        "title": {
-          "type": "string"
-        },
-        "description": {
-          "type": "string"
-        },
-        "tags": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
-        },
-        "favorite": {
-          "type": "boolean"
-        },
-        "folderId": {
-          "$ref": "#/$defs/n1_object"
-        }
-      },
-      "required": [
-        "title",
-        "description",
-        "tags",
-        "favorite",
-        "folderId"
-      ],
-      "additionalProperties": false
-    },
-    "n539_object": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "number"
-        }
-      ]
-    },
-    "n540_object": {
+    "n459_object": {
       "anyOf": [
         {
           "const": "cancelled"
@@ -11886,7 +9813,45 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n541_object": {
+    "n460_object": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    },
+    "n461_Readonly": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "tags": {
+          "$ref": "#/$defs/n50_ReadonlyArray"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "folderId": {
+          "$ref": "#/$defs/n369_object"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "tags",
+        "favorite",
+        "folderId"
+      ],
+      "additionalProperties": false
+    },
+    "n462_object": {
       "anyOf": [
         {
           "const": "canvas"
@@ -11899,20 +9864,20 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n542_Readonly": {
+    "n463_Readonly": {
       "type": "object",
       "properties": {
         "fixedOriginals": {
-          "$ref": "#/$defs/n543_ReadonlyArray"
+          "$ref": "#/$defs/n464_ReadonlyArray"
         },
         "subtitles": {
-          "$ref": "#/$defs/n545_ReadonlyArray"
+          "$ref": "#/$defs/n466_ReadonlyArray"
         },
         "input": {
-          "$ref": "#/$defs/n547___type"
+          "$ref": "#/$defs/n468___type"
         },
         "clips": {
-          "$ref": "#/$defs/n548_ReadonlyArray"
+          "$ref": "#/$defs/n469_ReadonlyArray"
         }
       },
       "required": [
@@ -11923,7 +9888,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n544___type": {
+    "n465___type": {
       "type": "object",
       "properties": {
         "label": {
@@ -11939,13 +9904,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n543_ReadonlyArray": {
+    "n464_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n544___type"
+        "$ref": "#/$defs/n465___type"
       }
     },
-    "n546___type": {
+    "n467___type": {
       "type": "object",
       "properties": {
         "text": {
@@ -11965,13 +9930,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n545_ReadonlyArray": {
+    "n466_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n546___type"
+        "$ref": "#/$defs/n467___type"
       }
     },
-    "n547___type": {
+    "n468___type": {
       "type": "object",
       "properties": {
         "label": {
@@ -11991,11 +9956,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n549_Readonly": {
+    "n470_Readonly": {
       "type": "object",
       "properties": {
         "port": {
-          "$ref": "#/$defs/n433_object"
+          "$ref": "#/$defs/n316_object"
         },
         "trackIndex": {
           "type": "number"
@@ -12019,23 +9984,23 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n548_ReadonlyArray": {
+    "n469_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n549_Readonly"
+        "$ref": "#/$defs/n470_Readonly"
       }
     },
-    "n550___type": {
+    "n471___type": {
       "type": "object",
       "properties": {
         "workspaceItemId": {
           "type": "string"
         },
         "workflow": {
-          "$ref": "#/$defs/n50_WorkflowOutput"
+          "$ref": "#/$defs/n0_WorkflowOutput"
         },
         "beforeWorkflow": {
-          "$ref": "#/$defs/n50_WorkflowOutput"
+          "$ref": "#/$defs/n0_WorkflowOutput"
         }
       },
       "required": [
@@ -12044,7 +10009,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n551_Readonly": {
+    "n472_Readonly": {
       "type": "object",
       "properties": {
         "operationId": {
@@ -12060,13 +10025,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "format": {
-          "$ref": "#/$defs/n534_object"
+          "$ref": "#/$defs/n455_object"
         },
         "snapshotCreatedAt": {
           "type": "string"
         },
         "state": {
-          "$ref": "#/$defs/n552_object"
+          "$ref": "#/$defs/n473_object"
         },
         "nodeCount": {
           "type": "number"
@@ -12084,16 +10049,16 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "originals": {
-          "$ref": "#/$defs/n553_ReadonlyArray"
+          "$ref": "#/$defs/n474_ReadonlyArray"
         },
         "offlineComplete": {
           "type": "boolean"
         },
         "externalDependencies": {
-          "$ref": "#/$defs/n521_ReadonlyArray"
+          "$ref": "#/$defs/n442_ReadonlyArray"
         },
         "runtimeBindingHints": {
-          "$ref": "#/$defs/n526_ReadonlyArray"
+          "$ref": "#/$defs/n447_ReadonlyArray"
         }
       },
       "required": [
@@ -12115,7 +10080,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n552_object": {
+    "n473_object": {
       "anyOf": [
         {
           "const": "cancelled"
@@ -12131,7 +10096,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n554_Readonly": {
+    "n475_Readonly": {
       "type": "object",
       "properties": {
         "contentId": {
@@ -12147,7 +10112,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "adoptedPorts": {
-          "$ref": "#/$defs/n555_ReadonlyArray"
+          "$ref": "#/$defs/n476_ReadonlyArray"
         }
       },
       "required": [
@@ -12159,19 +10124,19 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n555_ReadonlyArray": {
+    "n476_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n80_EditSequenceOutputPort"
+        "$ref": "#/$defs/n35_EditSequenceOutputPort"
       }
     },
-    "n553_ReadonlyArray": {
+    "n474_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n554_Readonly"
+        "$ref": "#/$defs/n475_Readonly"
       }
     },
-    "n556___type": {
+    "n477___type": {
       "type": "object",
       "properties": {
         "cancelled": {
@@ -12189,30 +10154,30 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n557_object": {
+    "n478_object": {
       "anyOf": [
         {
           "type": "null"
         },
         {
-          "$ref": "#/$defs/n530_Readonly"
+          "$ref": "#/$defs/n451_Readonly"
         }
       ]
     },
-    "n558_Readonly": {
+    "n479_Readonly": {
       "type": "object",
       "properties": {
         "schemaVersion": {
           "const": 1
         },
         "models": {
-          "$ref": "#/$defs/n559_ReadonlyArray"
+          "$ref": "#/$defs/n480_ReadonlyArray"
         },
         "defaults": {
-          "$ref": "#/$defs/n659_Readonly"
+          "$ref": "#/$defs/n580_Readonly"
         },
         "retiredModels": {
-          "$ref": "#/$defs/n660_ReadonlyArray"
+          "$ref": "#/$defs/n581_ReadonlyArray"
         }
       },
       "required": [
@@ -12223,7 +10188,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n561_Readonly": {
+    "n482_Readonly": {
       "type": "object",
       "properties": {
         "modelConfigId": {
@@ -12233,16 +10198,16 @@ export const nativeChatCanvasSchemaData = {
           "const": "text"
         },
         "display": {
-          "$ref": "#/$defs/n562_Readonly"
+          "$ref": "#/$defs/n483_Readonly"
         },
         "capabilities": {
-          "$ref": "#/$defs/n563_Readonly"
+          "$ref": "#/$defs/n484_Readonly"
         },
         "readiness": {
-          "$ref": "#/$defs/n579_object"
+          "$ref": "#/$defs/n500_object"
         },
         "surfaces": {
-          "$ref": "#/$defs/n580_Readonly"
+          "$ref": "#/$defs/n501_Readonly"
         }
       },
       "required": [
@@ -12255,7 +10220,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n562_Readonly": {
+    "n483_Readonly": {
       "type": "object",
       "properties": {
         "groupLabel": {
@@ -12271,7 +10236,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n563_Readonly": {
+    "n484_Readonly": {
       "type": "object",
       "properties": {
         "supportsImageInput": {
@@ -12281,7 +10246,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "inputPolicy": {
-          "$ref": "#/$defs/n564_Readonly"
+          "$ref": "#/$defs/n485_Readonly"
         }
       },
       "required": [
@@ -12290,7 +10255,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n564_Readonly": {
+    "n485_Readonly": {
       "type": "object",
       "properties": {
         "version": {
@@ -12300,7 +10265,7 @@ export const nativeChatCanvasSchemaData = {
           "const": "text-input-policy-2026-10-15"
         },
         "source": {
-          "$ref": "#/$defs/n565_object"
+          "$ref": "#/$defs/n486_object"
         },
         "accountValidation": {
           "const": "unverified"
@@ -12309,31 +10274,31 @@ export const nativeChatCanvasSchemaData = {
           "const": "existing-active-users-only"
         },
         "regionRestriction": {
-          "$ref": "#/$defs/n566_object"
+          "$ref": "#/$defs/n487_object"
         },
         "parameters": {
-          "$ref": "#/$defs/n567_Readonly"
+          "$ref": "#/$defs/n488_Readonly"
         },
         "acceptedMediaKinds": {
-          "$ref": "#/$defs/n569_ReadonlyArray"
+          "$ref": "#/$defs/n490_ReadonlyArray"
         },
         "markdown": {
-          "$ref": "#/$defs/n570_Readonly"
+          "$ref": "#/$defs/n491_Readonly"
         },
         "image": {
-          "$ref": "#/$defs/n571_Readonly"
+          "$ref": "#/$defs/n492_Readonly"
         },
         "video": {
-          "$ref": "#/$defs/n574_Readonly"
+          "$ref": "#/$defs/n495_Readonly"
         },
         "audio": {
-          "$ref": "#/$defs/n576_Readonly"
+          "$ref": "#/$defs/n497_Readonly"
         },
         "videoAudio": {
-          "$ref": "#/$defs/n577_Readonly"
+          "$ref": "#/$defs/n498_Readonly"
         },
         "mixedInputs": {
-          "$ref": "#/$defs/n578_Readonly"
+          "$ref": "#/$defs/n499_Readonly"
         }
       },
       "required": [
@@ -12351,7 +10316,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n565_object": {
+    "n486_object": {
       "anyOf": [
         {
           "const": "reviewed-model"
@@ -12364,7 +10329,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n566_object": {
+    "n487_object": {
       "anyOf": [
         {
           "const": "beijing"
@@ -12374,7 +10339,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n567_Readonly": {
+    "n488_Readonly": {
       "type": "object",
       "properties": {
         "maxOutputTokens": {
@@ -12396,7 +10361,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "limitSource": {
-          "$ref": "#/$defs/n568_object"
+          "$ref": "#/$defs/n489_object"
         }
       },
       "required": [
@@ -12404,7 +10369,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n568_object": {
+    "n489_object": {
       "anyOf": [
         {
           "const": "model"
@@ -12420,13 +10385,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n569_ReadonlyArray": {
+    "n490_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n143_object"
+        "$ref": "#/$defs/n105_object"
       }
     },
-    "n570_Readonly": {
+    "n491_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
@@ -12450,11 +10415,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n571_Readonly": {
+    "n492_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/n572_object"
+          "$ref": "#/$defs/n493_object"
         },
         "maxReferences": {
           "type": "number"
@@ -12466,7 +10431,7 @@ export const nativeChatCanvasSchemaData = {
           "const": "inline-data-url"
         },
         "representation": {
-          "$ref": "#/$defs/n573_object"
+          "$ref": "#/$defs/n494_object"
         },
         "reasonCode": {
           "const": "text_image_input_not_supported"
@@ -12481,7 +10446,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n572_object": {
+    "n493_object": {
       "anyOf": [
         {
           "const": "native"
@@ -12491,7 +10456,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n573_object": {
+    "n494_object": {
       "anyOf": [
         {
           "const": "image_url"
@@ -12501,11 +10466,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n574_Readonly": {
+    "n495_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/n575_object"
+          "$ref": "#/$defs/n496_object"
         },
         "nativeSupported": {
           "type": "boolean"
@@ -12546,7 +10511,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n575_object": {
+    "n496_object": {
       "anyOf": [
         {
           "const": "frame-analysis"
@@ -12556,11 +10521,11 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n576_Readonly": {
+    "n497_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/n307_object"
+          "$ref": "#/$defs/n273_object"
         },
         "maxBytes": {
           "type": "number"
@@ -12582,7 +10547,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n577_Readonly": {
+    "n498_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
@@ -12602,7 +10567,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n578_Readonly": {
+    "n499_Readonly": {
       "type": "object",
       "properties": {
         "textWithImages": {
@@ -12622,7 +10587,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n579_object": {
+    "n500_object": {
       "anyOf": [
         {
           "const": "ready"
@@ -12632,14 +10597,14 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n580_Readonly": {
+    "n501_Readonly": {
       "type": "object",
       "properties": {
         "chat": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         },
         "canvas": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         }
       },
       "required": [
@@ -12648,7 +10613,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n581_RendererGenerationSurfaceAvailability": {
+    "n502_RendererGenerationSurfaceAvailability": {
       "anyOf": [
         {
           "const": "ready"
@@ -12661,7 +10626,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n582_Readonly": {
+    "n503_Readonly": {
       "type": "object",
       "properties": {
         "modelConfigId": {
@@ -12671,16 +10636,16 @@ export const nativeChatCanvasSchemaData = {
           "const": "image"
         },
         "display": {
-          "$ref": "#/$defs/n583_Readonly"
+          "$ref": "#/$defs/n504_Readonly"
         },
         "capabilities": {
-          "$ref": "#/$defs/n584_Readonly"
+          "$ref": "#/$defs/n505_Readonly"
         },
         "readiness": {
-          "$ref": "#/$defs/n579_object"
+          "$ref": "#/$defs/n500_object"
         },
         "surfaces": {
-          "$ref": "#/$defs/n593_Readonly"
+          "$ref": "#/$defs/n516_Readonly"
         }
       },
       "required": [
@@ -12693,7 +10658,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n583_Readonly": {
+    "n504_Readonly": {
       "type": "object",
       "properties": {
         "groupLabel": {
@@ -12709,17 +10674,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n584_Readonly": {
+    "n505_Readonly": {
       "type": "object",
       "properties": {
         "sourceDefinedOutput": {
           "type": "boolean"
         },
         "promptRequirement": {
-          "$ref": "#/$defs/n585_object"
+          "$ref": "#/$defs/n506_object"
         },
         "advancedOptions": {
-          "$ref": "#/$defs/n586_Readonly"
+          "$ref": "#/$defs/n507_Readonly"
         },
         "textToImage": {
           "type": "boolean"
@@ -12734,10 +10699,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "sizeSelections": {
-          "$ref": "#/$defs/n589_ReadonlyArray"
+          "$ref": "#/$defs/n510_ReadonlyArray"
         },
         "supportedSizes": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         },
         "defaultSize2k": {
           "type": "string"
@@ -12746,10 +10711,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "supportedQualities": {
-          "$ref": "#/$defs/n591_ReadonlyArray"
+          "$ref": "#/$defs/n514_ReadonlyArray"
         },
         "supportedFormats": {
-          "$ref": "#/$defs/n592_ReadonlyArray"
+          "$ref": "#/$defs/n515_ReadonlyArray"
         },
         "maxOutputCount": {
           "type": "number"
@@ -12767,7 +10732,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n585_object": {
+    "n506_object": {
       "anyOf": [
         {
           "const": "none"
@@ -12777,14 +10742,14 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n586_Readonly": {
+    "n507_Readonly": {
       "type": "object",
       "properties": {
         "generation": {
-          "$ref": "#/$defs/n587_ReadonlyArray"
+          "$ref": "#/$defs/n508_ReadonlyArray"
         },
         "reference": {
-          "$ref": "#/$defs/n587_ReadonlyArray"
+          "$ref": "#/$defs/n508_ReadonlyArray"
         }
       },
       "required": [
@@ -12793,7 +10758,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n588_object": {
+    "n509_object": {
       "anyOf": [
         {
           "const": "elements"
@@ -12914,20 +10879,20 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n587_ReadonlyArray": {
+    "n508_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n588_object"
+        "$ref": "#/$defs/n509_object"
       }
     },
-    "n590_Readonly": {
+    "n511_Readonly": {
       "type": "object",
       "properties": {
         "aspectRatio": {
-          "$ref": "#/$defs/n403_Image2AspectRatio"
+          "$ref": "#/$defs/n512_Image2AspectRatio"
         },
         "resolutionTier": {
-          "$ref": "#/$defs/n404_ImageResolutionTier"
+          "$ref": "#/$defs/n513_ImageResolutionTier"
         },
         "size": {
           "type": "string"
@@ -12959,32 +10924,97 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n589_ReadonlyArray": {
+    "n512_Image2AspectRatio": {
+      "anyOf": [
+        {
+          "const": "9:16"
+        },
+        {
+          "const": "3:4"
+        },
+        {
+          "const": "16:9"
+        },
+        {
+          "const": "1:1"
+        },
+        {
+          "const": "4:3"
+        },
+        {
+          "const": "21:9"
+        },
+        {
+          "const": "smart"
+        },
+        {
+          "const": "3:2"
+        },
+        {
+          "const": "2:3"
+        },
+        {
+          "const": "1:4"
+        },
+        {
+          "const": "1:8"
+        },
+        {
+          "const": "4:1"
+        },
+        {
+          "const": "4:5"
+        },
+        {
+          "const": "5:4"
+        },
+        {
+          "const": "8:1"
+        }
+      ]
+    },
+    "n513_ImageResolutionTier": {
+      "anyOf": [
+        {
+          "const": "2k"
+        },
+        {
+          "const": "4k"
+        },
+        {
+          "const": "512px"
+        },
+        {
+          "const": "1k"
+        }
+      ]
+    },
+    "n510_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n590_Readonly"
+        "$ref": "#/$defs/n511_Readonly"
       }
     },
-    "n591_ReadonlyArray": {
+    "n514_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n262_object"
+        "$ref": "#/$defs/n224_object"
       }
     },
-    "n592_ReadonlyArray": {
+    "n515_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n263_object"
+        "$ref": "#/$defs/n225_object"
       }
     },
-    "n593_Readonly": {
+    "n516_Readonly": {
       "type": "object",
       "properties": {
         "chat": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         },
         "canvas": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         }
       },
       "required": [
@@ -12993,7 +11023,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n594_Readonly": {
+    "n517_Readonly": {
       "type": "object",
       "properties": {
         "modelConfigId": {
@@ -13003,16 +11033,16 @@ export const nativeChatCanvasSchemaData = {
           "const": "video"
         },
         "display": {
-          "$ref": "#/$defs/n595_Readonly"
+          "$ref": "#/$defs/n518_Readonly"
         },
         "capabilities": {
-          "$ref": "#/$defs/n596_Readonly"
+          "$ref": "#/$defs/n519_Readonly"
         },
         "readiness": {
-          "$ref": "#/$defs/n579_object"
+          "$ref": "#/$defs/n500_object"
         },
         "surfaces": {
-          "$ref": "#/$defs/n634_Readonly"
+          "$ref": "#/$defs/n554_Readonly"
         }
       },
       "required": [
@@ -13025,7 +11055,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n595_Readonly": {
+    "n518_Readonly": {
       "type": "object",
       "properties": {
         "groupLabel": {
@@ -13041,11 +11071,11 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n596_Readonly": {
+    "n519_Readonly": {
       "type": "object",
       "properties": {
         "parameterPolicies": {
-          "$ref": "#/$defs/n597_Readonly"
+          "$ref": "#/$defs/n520_Readonly"
         },
         "supportsDraft": {
           "type": "boolean"
@@ -13060,19 +11090,19 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "preferredInputLibrary": {
-          "$ref": "#/$defs/n611_object"
+          "$ref": "#/$defs/n534_object"
         },
         "operations": {
-          "$ref": "#/$defs/n618_Readonly"
+          "$ref": "#/$defs/n541_Readonly"
         },
         "annotationEditing": {
           "type": "boolean"
         },
         "outputFormats": {
-          "$ref": "#/$defs/n620_ReadonlyArray"
+          "$ref": "#/$defs/n543_ReadonlyArray"
         },
         "inputRules": {
-          "$ref": "#/$defs/n621___object"
+          "$ref": "#/$defs/n544_VideoModelInputRules"
         },
         "supportsSeed": {
           "type": "boolean"
@@ -13084,10 +11114,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "supportedResolutions": {
-          "$ref": "#/$defs/n630_ReadonlyArray"
+          "$ref": "#/$defs/n550_ReadonlyArray"
         },
         "supportedRatios": {
-          "$ref": "#/$defs/n632_ReadonlyArray"
+          "$ref": "#/$defs/n552_ReadonlyArray"
         },
         "durationMin": {
           "type": "number"
@@ -13132,87 +11162,87 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n597_Readonly": {
+    "n520_Readonly": {
       "type": "object",
       "properties": {
         "first_frame": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "last_frame": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "reference": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "avatar": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "text_only": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "first_last_frame": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "edit": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "extend": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "lip_sync": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         },
         "motion_control": {
-          "$ref": "#/$defs/n598_Readonly"
+          "$ref": "#/$defs/n521_Readonly"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n598_Readonly": {
+    "n521_Readonly": {
       "type": "object",
       "properties": {
         "minimaxParameters": {
-          "$ref": "#/$defs/n599_ReadonlyArray"
+          "$ref": "#/$defs/n522_ReadonlyArray"
         },
         "videoAgentTemplates": {
-          "$ref": "#/$defs/n601_ReadonlyArray"
+          "$ref": "#/$defs/n524_ReadonlyArray"
         },
         "klingParameters": {
-          "$ref": "#/$defs/n603_ReadonlyArray"
+          "$ref": "#/$defs/n526_ReadonlyArray"
         },
         "klingAudioModes": {
-          "$ref": "#/$defs/n605_ReadonlyArray"
+          "$ref": "#/$defs/n528_ReadonlyArray"
         },
         "klingElementReferenceTypes": {
-          "$ref": "#/$defs/n606_ReadonlyArray"
+          "$ref": "#/$defs/n529_ReadonlyArray"
         },
         "promptSource": {
-          "$ref": "#/$defs/n608_object"
+          "$ref": "#/$defs/n531_object"
         },
         "bailianParameters": {
-          "$ref": "#/$defs/n609_ReadonlyArray"
+          "$ref": "#/$defs/n532_ReadonlyArray"
         },
         "preferredInputLibrary": {
-          "$ref": "#/$defs/n611_object"
+          "$ref": "#/$defs/n534_object"
         },
         "specializedParameters": {
-          "$ref": "#/$defs/n612_ReadonlyArray"
+          "$ref": "#/$defs/n535_ReadonlyArray"
         },
         "durationSource": {
-          "$ref": "#/$defs/n614_object"
+          "$ref": "#/$defs/n537_object"
         },
         "resolutionSource": {
-          "$ref": "#/$defs/n615_object"
+          "$ref": "#/$defs/n538_object"
         },
         "ratioSource": {
-          "$ref": "#/$defs/n615_object"
+          "$ref": "#/$defs/n538_object"
         },
         "durationOptions": {
-          "$ref": "#/$defs/n616_ReadonlyArray"
+          "$ref": "#/$defs/n539_ReadonlyArray"
         },
         "resolutionOptions": {
-          "$ref": "#/$defs/n617_ReadonlyArray"
+          "$ref": "#/$defs/n540_ReadonlyArray"
         }
       },
       "required": [
@@ -13224,7 +11254,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n600_object": {
+    "n523_object": {
       "anyOf": [
         {
           "const": "promptExpansionMode"
@@ -13234,13 +11264,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n599_ReadonlyArray": {
+    "n522_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n600_object"
+        "$ref": "#/$defs/n523_object"
       }
     },
-    "n602_Readonly": {
+    "n525_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -13268,13 +11298,13 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n601_ReadonlyArray": {
+    "n524_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n602_Readonly"
+        "$ref": "#/$defs/n525_Readonly"
       }
     },
-    "n604_object": {
+    "n527_object": {
       "anyOf": [
         {
           "const": "audio"
@@ -13287,19 +11317,19 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n603_ReadonlyArray": {
+    "n526_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n604_object"
+        "$ref": "#/$defs/n527_object"
       }
     },
-    "n605_ReadonlyArray": {
+    "n528_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n152_object"
+        "$ref": "#/$defs/n114_object"
       }
     },
-    "n607_object": {
+    "n530_object": {
       "anyOf": [
         {
           "const": "image_refer"
@@ -13309,24 +11339,27 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n606_ReadonlyArray": {
+    "n529_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n607_object"
+        "$ref": "#/$defs/n530_object"
       }
     },
-    "n608_object": {
+    "n531_object": {
       "anyOf": [
         {
-          "const": "user"
+          "const": "none"
         },
         {
-          "const": "none"
+          "const": "user"
         }
       ]
     },
-    "n610_object": {
+    "n533_object": {
       "anyOf": [
+        {
+          "const": "style"
+        },
         {
           "const": "negativePrompt"
         },
@@ -13352,9 +11385,6 @@ export const nativeChatCanvasSchemaData = {
           "const": "audioSetting"
         },
         {
-          "const": "style"
-        },
-        {
           "const": "reference"
         },
         {
@@ -13365,13 +11395,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n609_ReadonlyArray": {
+    "n532_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n610_object"
+        "$ref": "#/$defs/n533_object"
       }
     },
-    "n611_object": {
+    "n534_object": {
       "anyOf": [
         {
           "const": "public_url"
@@ -13381,7 +11411,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n613_object": {
+    "n536_object": {
       "anyOf": [
         {
           "const": "keepOriginalSound"
@@ -13400,88 +11430,88 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n612_ReadonlyArray": {
+    "n535_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n613_object"
+        "$ref": "#/$defs/n536_object"
       }
     },
-    "n614_object": {
+    "n537_object": {
       "anyOf": [
         {
-          "const": "user"
+          "const": "video"
         },
         {
           "const": "audio"
         },
         {
-          "const": "video"
-        },
-        {
           "const": "provider"
-        }
-      ]
-    },
-    "n615_object": {
-      "anyOf": [
+        },
         {
           "const": "user"
-        },
-        {
-          "const": "source"
         }
       ]
     },
-    "n616_ReadonlyArray": {
+    "n538_object": {
+      "anyOf": [
+        {
+          "const": "source"
+        },
+        {
+          "const": "user"
+        }
+      ]
+    },
+    "n539_ReadonlyArray": {
       "type": "array",
       "items": {
         "type": "number"
       }
     },
-    "n617_ReadonlyArray": {
+    "n540_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n216_VideoResolution"
+        "$ref": "#/$defs/n177_VideoResolution"
       }
     },
-    "n618_Readonly": {
+    "n541_Readonly": {
       "type": "object",
       "properties": {
         "first_frame": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "last_frame": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "reference": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "avatar": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "text_only": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "first_last_frame": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "edit": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "extend": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "lip_sync": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         },
         "motion_control": {
-          "$ref": "#/$defs/n619_object"
+          "$ref": "#/$defs/n542_object"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n619_object": {
+    "n542_object": {
       "anyOf": [
         {
           "const": "ready"
@@ -13494,23 +11524,23 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n620_ReadonlyArray": {
+    "n543_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n197_object"
+        "$ref": "#/$defs/n159_object"
       }
     },
-    "n621___object": {
+    "n544_VideoModelInputRules": {
       "type": "object",
       "properties": {
         "editDurationFollowsSource": {
           "type": "boolean"
         },
         "operationRatioFollowsSource": {
-          "$ref": "#/$defs/n622___object"
+          "$ref": "#/$defs/n545___object"
         },
         "operationDurationPolicy": {
-          "$ref": "#/$defs/n623___object"
+          "$ref": "#/$defs/n546___object"
         },
         "supportsDocumentAttachments": {
           "type": "boolean"
@@ -13528,13 +11558,13 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "imageMax": {
-          "$ref": "#/$defs/n627_object"
+          "type": "number"
         },
         "videoMax": {
-          "$ref": "#/$defs/n628_object"
+          "type": "number"
         },
         "audioMax": {
-          "$ref": "#/$defs/n628_object"
+          "type": "number"
         },
         "audioRequiresVisualReference": {
           "type": "boolean"
@@ -13546,7 +11576,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "referenceDurationMax": {
-          "$ref": "#/$defs/n629_object"
+          "type": "number"
+        },
+        "promptOnly": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -13567,7 +11600,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n622___object": {
+    "n545___object": {
       "type": "object",
       "properties": {
         "edit": {
@@ -13583,14 +11616,14 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n623___object": {
+    "n546___object": {
       "type": "object",
       "properties": {
         "edit": {
-          "$ref": "#/$defs/n624___object"
+          "$ref": "#/$defs/n547___object"
         },
         "extend": {
-          "$ref": "#/$defs/n624___object"
+          "$ref": "#/$defs/n547___object"
         }
       },
       "required": [
@@ -13599,7 +11632,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n624___object": {
+    "n547___object": {
       "type": "object",
       "properties": {
         "inputOutputBudgetSeconds": {
@@ -13609,10 +11642,10 @@ export const nativeChatCanvasSchemaData = {
           "const": -1
         },
         "min": {
-          "$ref": "#/$defs/n625_object"
+          "$ref": "#/$defs/n548_object"
         },
         "max": {
-          "$ref": "#/$defs/n626_object"
+          "$ref": "#/$defs/n549_object"
         },
         "supportsAuto": {
           "type": "boolean"
@@ -13629,20 +11662,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n625_object": {
+    "n548_object": {
       "anyOf": [
+        {
+          "const": 2
+        },
         {
           "const": 4
         },
         {
           "const": 5
-        },
-        {
-          "const": 2
         }
       ]
     },
-    "n626_object": {
+    "n549_object": {
       "anyOf": [
         {
           "const": 12
@@ -13655,49 +11688,7 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n627_object": {
-      "anyOf": [
-        {
-          "const": 2
-        },
-        {
-          "const": 9
-        },
-        {
-          "const": 30
-        },
-        {
-          "const": 10
-        }
-      ]
-    },
-    "n628_object": {
-      "anyOf": [
-        {
-          "const": 0
-        },
-        {
-          "const": 5
-        },
-        {
-          "const": 3
-        },
-        {
-          "const": 10
-        }
-      ]
-    },
-    "n629_object": {
-      "anyOf": [
-        {
-          "const": 15
-        },
-        {
-          "const": 30
-        }
-      ]
-    },
-    "n631_object": {
+    "n551_object": {
       "anyOf": [
         {
           "const": "360p"
@@ -13728,13 +11719,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n630_ReadonlyArray": {
+    "n550_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n631_object"
+        "$ref": "#/$defs/n551_object"
       }
     },
-    "n633_object": {
+    "n553_object": {
       "anyOf": [
         {
           "const": "9:16"
@@ -13759,20 +11750,20 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n632_ReadonlyArray": {
+    "n552_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n633_object"
+        "$ref": "#/$defs/n553_object"
       }
     },
-    "n634_Readonly": {
+    "n554_Readonly": {
       "type": "object",
       "properties": {
         "chat": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         },
         "canvas": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         }
       },
       "required": [
@@ -13781,7 +11772,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n635_Readonly": {
+    "n555_Readonly": {
       "type": "object",
       "properties": {
         "modelConfigId": {
@@ -13791,16 +11782,16 @@ export const nativeChatCanvasSchemaData = {
           "const": "audio"
         },
         "display": {
-          "$ref": "#/$defs/n636_Readonly"
+          "$ref": "#/$defs/n556_Readonly"
         },
         "capabilities": {
-          "$ref": "#/$defs/n637_Readonly"
+          "$ref": "#/$defs/n557_Readonly"
         },
         "readiness": {
-          "$ref": "#/$defs/n579_object"
+          "$ref": "#/$defs/n500_object"
         },
         "surfaces": {
-          "$ref": "#/$defs/n658_Readonly"
+          "$ref": "#/$defs/n579_Readonly"
         }
       },
       "required": [
@@ -13813,7 +11804,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n636_Readonly": {
+    "n556_Readonly": {
       "type": "object",
       "properties": {
         "groupLabel": {
@@ -13829,20 +11820,20 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n637_Readonly": {
+    "n557_Readonly": {
       "type": "object",
       "properties": {
         "audioIntent": {
-          "$ref": "#/$defs/n638_object"
+          "$ref": "#/$defs/n558_object"
         },
         "promptReferenceMode": {
           "const": "ordered_audio_mentions"
         },
         "referencePolicy": {
-          "$ref": "#/$defs/n639_AudioReferencePolicy"
+          "$ref": "#/$defs/n559_AudioReferencePolicy"
         },
         "musicInputModes": {
-          "$ref": "#/$defs/n645_ReadonlyArray"
+          "$ref": "#/$defs/n566_ReadonlyArray"
         },
         "lyricsUsesDescription": {
           "type": "boolean"
@@ -13863,7 +11854,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "boolean"
         },
         "parameterSchema": {
-          "$ref": "#/$defs/n646_Readonly"
+          "$ref": "#/$defs/n567_Readonly"
         },
         "maxInputChars": {
           "type": "number"
@@ -13875,7 +11866,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n638_object": {
+    "n558_object": {
       "anyOf": [
         {
           "const": "speech"
@@ -13891,14 +11882,14 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n639_AudioReferencePolicy": {
+    "n559_AudioReferencePolicy": {
       "type": "object",
       "properties": {
         "acceptedMedia": {
-          "$ref": "#/$defs/n640_Array"
+          "$ref": "#/$defs/n560_Array"
         },
         "maxByMedia": {
-          "$ref": "#/$defs/n642_Partial"
+          "$ref": "#/$defs/n562_Partial"
         },
         "maxBytesPerReference": {
           "type": "number"
@@ -13910,7 +11901,7 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "videoMimeTypes": {
-          "$ref": "#/$defs/n21_ReadonlyArray"
+          "$ref": "#/$defs/n50_ReadonlyArray"
         },
         "minVideoDurationSeconds": {
           "type": "number"
@@ -13919,10 +11910,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "number"
         },
         "imageMimeTypes": {
-          "$ref": "#/$defs/n401_Array"
+          "$ref": "#/$defs/n563_Array"
         },
         "audioFormats": {
-          "$ref": "#/$defs/n643_Array"
+          "$ref": "#/$defs/n564_Array"
         },
         "allowsMixedMedia": {
           "type": "boolean"
@@ -13935,42 +11926,48 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n641_AudioReferenceMedia": {
+    "n561_AudioReferenceMedia": {
       "anyOf": [
+        {
+          "const": "video"
+        },
         {
           "const": "audio"
         },
         {
           "const": "image"
-        },
-        {
-          "const": "video"
         }
       ]
     },
-    "n640_Array": {
+    "n560_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n641_AudioReferenceMedia"
+        "$ref": "#/$defs/n561_AudioReferenceMedia"
       }
     },
-    "n642_Partial": {
+    "n562_Partial": {
       "type": "object",
       "properties": {
+        "video": {
+          "type": "number"
+        },
         "audio": {
           "type": "number"
         },
         "image": {
-          "type": "number"
-        },
-        "video": {
           "type": "number"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "n644_AudioFormat": {
+    "n563_Array": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "n565_AudioFormat": {
       "anyOf": [
         {
           "const": "mp3"
@@ -13992,19 +11989,19 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n643_Array": {
+    "n564_Array": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n644_AudioFormat"
+        "$ref": "#/$defs/n565_AudioFormat"
       }
     },
-    "n645_ReadonlyArray": {
+    "n566_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n136_object"
+        "$ref": "#/$defs/n98_object"
       }
     },
-    "n646_Readonly": {
+    "n567_Readonly": {
       "type": "object",
       "properties": {
         "modelConfigId": {
@@ -14014,10 +12011,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "controls": {
-          "$ref": "#/$defs/n647_ReadonlyArray"
+          "$ref": "#/$defs/n568_ReadonlyArray"
         },
         "legacyDisplayBindings": {
-          "$ref": "#/$defs/n655_ReadonlyArray"
+          "$ref": "#/$defs/n576_ReadonlyArray"
         }
       },
       "required": [
@@ -14028,7 +12025,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n649_Readonly": {
+    "n570_Readonly": {
       "type": "object",
       "properties": {
         "key": {
@@ -14041,10 +12038,10 @@ export const nativeChatCanvasSchemaData = {
           "type": "string"
         },
         "defaultValue": {
-          "$ref": "#/$defs/n92_object"
+          "$ref": "#/$defs/n54_object"
         },
         "options": {
-          "$ref": "#/$defs/n650_ReadonlyArray"
+          "$ref": "#/$defs/n571_ReadonlyArray"
         }
       },
       "required": [
@@ -14056,17 +12053,17 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n651_Readonly": {
+    "n572_Readonly": {
       "type": "object",
       "properties": {
         "value": {
-          "$ref": "#/$defs/n92_object"
+          "$ref": "#/$defs/n54_object"
         },
         "label": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/n652_object"
+          "$ref": "#/$defs/n573_object"
         }
       },
       "required": [
@@ -14075,7 +12072,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n652_object": {
+    "n573_object": {
       "anyOf": [
         {
           "const": "system"
@@ -14088,13 +12085,13 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n650_ReadonlyArray": {
+    "n571_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n651_Readonly"
+        "$ref": "#/$defs/n572_Readonly"
       }
     },
-    "n653_Readonly": {
+    "n574_Readonly": {
       "type": "object",
       "properties": {
         "key": {
@@ -14130,7 +12127,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n654_Readonly": {
+    "n575_Readonly": {
       "type": "object",
       "properties": {
         "key": {
@@ -14154,30 +12151,30 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n648_AudioParameterControlProjection": {
+    "n569_AudioParameterControlProjection": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n649_Readonly"
+          "$ref": "#/$defs/n570_Readonly"
         },
         {
-          "$ref": "#/$defs/n653_Readonly"
+          "$ref": "#/$defs/n574_Readonly"
         },
         {
-          "$ref": "#/$defs/n654_Readonly"
+          "$ref": "#/$defs/n575_Readonly"
         }
       ]
     },
-    "n647_ReadonlyArray": {
+    "n568_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n648_AudioParameterControlProjection"
+        "$ref": "#/$defs/n569_AudioParameterControlProjection"
       }
     },
-    "n656_Readonly": {
+    "n577_Readonly": {
       "type": "object",
       "properties": {
         "legacyField": {
-          "$ref": "#/$defs/n657_AudioLegacyDisplayField"
+          "$ref": "#/$defs/n578_AudioLegacyDisplayField"
         },
         "parameterKey": {
           "type": "string"
@@ -14189,7 +12186,7 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n657_AudioLegacyDisplayField": {
+    "n578_AudioLegacyDisplayField": {
       "anyOf": [
         {
           "const": "voice"
@@ -14202,20 +12199,20 @@ export const nativeChatCanvasSchemaData = {
         }
       ]
     },
-    "n655_ReadonlyArray": {
+    "n576_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n656_Readonly"
+        "$ref": "#/$defs/n577_Readonly"
       }
     },
-    "n658_Readonly": {
+    "n579_Readonly": {
       "type": "object",
       "properties": {
         "chat": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         },
         "canvas": {
-          "$ref": "#/$defs/n581_RendererGenerationSurfaceAvailability"
+          "$ref": "#/$defs/n502_RendererGenerationSurfaceAvailability"
         }
       },
       "required": [
@@ -14224,41 +12221,41 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n560_RendererGenerationRuntimeModelDto": {
+    "n481_RendererGenerationRuntimeModelDto": {
       "anyOf": [
         {
-          "$ref": "#/$defs/n561_Readonly"
+          "$ref": "#/$defs/n482_Readonly"
         },
         {
-          "$ref": "#/$defs/n582_Readonly"
+          "$ref": "#/$defs/n503_Readonly"
         },
         {
-          "$ref": "#/$defs/n594_Readonly"
+          "$ref": "#/$defs/n517_Readonly"
         },
         {
-          "$ref": "#/$defs/n635_Readonly"
+          "$ref": "#/$defs/n555_Readonly"
         }
       ]
     },
-    "n559_ReadonlyArray": {
+    "n480_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n560_RendererGenerationRuntimeModelDto"
+        "$ref": "#/$defs/n481_RendererGenerationRuntimeModelDto"
       }
     },
-    "n659_Readonly": {
+    "n580_Readonly": {
       "type": "object",
       "properties": {
-        "text": {
+        "video": {
           "type": "string"
         },
         "audio": {
           "type": "string"
         },
-        "image": {
+        "text": {
           "type": "string"
         },
-        "video": {
+        "image": {
           "type": "string"
         },
         "speech": {
@@ -14277,14 +12274,14 @@ export const nativeChatCanvasSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "n661_Readonly": {
+    "n582_Readonly": {
       "type": "object",
       "properties": {
         "modelConfigId": {
           "type": "string"
         },
         "mediaKind": {
-          "$ref": "#/$defs/n662_MediaKind"
+          "$ref": "#/$defs/n583_MediaKind"
         },
         "label": {
           "type": "string"
@@ -14301,27 +12298,196 @@ export const nativeChatCanvasSchemaData = {
       ],
       "additionalProperties": false
     },
-    "n662_MediaKind": {
+    "n583_MediaKind": {
       "anyOf": [
         {
+          "const": "video"
+        },
+        {
+          "const": "audio"
+        },
+        {
           "const": "text"
+        },
+        {
+          "const": "image"
+        }
+      ]
+    },
+    "n581_ReadonlyArray": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/n582_Readonly"
+      }
+    },
+    "n584_Readonly": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "deletedAt": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "sequence": {
+          "$ref": "#/$defs/n27_Readonly"
+        },
+        "assets": {
+          "$ref": "#/$defs/n585_ReadonlyArray"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "canvas": {
+          "$ref": "#/$defs/n588_Readonly"
+        },
+        "canUndo": {
+          "type": "boolean"
+        },
+        "canRedo": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "revision",
+        "sequence",
+        "createdAt",
+        "updatedAt",
+        "canUndo",
+        "canRedo"
+      ],
+      "additionalProperties": false
+    },
+    "n586_Readonly": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/n587_EditProjectAssetKind"
+        },
+        "source": {
+          "$ref": "#/$defs/n33_Readonly"
+        },
+        "hasAudio": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "n587_EditProjectAssetKind": {
+      "anyOf": [
+        {
+          "const": "video"
         },
         {
           "const": "audio"
         },
         {
           "const": "image"
-        },
-        {
-          "const": "video"
         }
       ]
     },
-    "n660_ReadonlyArray": {
+    "n585_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/n661_Readonly"
+        "$ref": "#/$defs/n586_Readonly"
       }
+    },
+    "n588_Readonly": {
+      "type": "object",
+      "properties": {
+        "workflowId": {
+          "type": "string"
+        },
+        "workflowOwnerId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "legacySequenceRevision": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "workflowId",
+        "workflowOwnerId",
+        "nodeId",
+        "legacySequenceRevision"
+      ],
+      "additionalProperties": false
+    },
+    "n589_Readonly": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/n584_Readonly"
+        },
+        "receipt": {
+          "$ref": "#/$defs/n590_EditProjectReceipt"
+        },
+        "duplicate": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project",
+        "receipt",
+        "duplicate"
+      ],
+      "additionalProperties": false
+    },
+    "n590_EditProjectReceipt": {
+      "type": "object",
+      "properties": {
+        "editProjectId": {
+          "type": "string"
+        },
+        "operationId": {
+          "type": "string"
+        },
+        "resultingRevision": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "editProjectId",
+        "operationId",
+        "resultingRevision"
+      ],
+      "additionalProperties": false
+    },
+    "n591_object": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/n590_EditProjectReceipt"
+        }
+      ]
     }
   }
 } as const

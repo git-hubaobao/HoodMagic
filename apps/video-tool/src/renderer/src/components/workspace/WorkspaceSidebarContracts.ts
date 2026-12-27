@@ -13,11 +13,11 @@ export type WorkspaceTextDialogRequest =
     }>
 
 export type WorkspaceProjectContext = Readonly<{
+  fileProject?: boolean | undefined
   snapshot?: CreativeSnapshot | undefined
   state: 'loading' | 'error' | 'ready'
   onRefresh(): Promise<void>
   onOpenProject(projectId: string): void
-  onMove(workspaceItemId: string, expectedRevision: number, projectId?: string): Promise<void>
 }>
 
 export type WorkspaceSidebarProps = Readonly<{
@@ -28,7 +28,6 @@ export type WorkspaceSidebarProps = Readonly<{
   onRenameFolder: (folderId: string, name: string) => Promise<void>
   onDeleteFolder: (folderId: string) => Promise<void>
   onSelectItem: (itemId: string) => Promise<void>
-  onOpenChatTextRecords?: (itemId: string, opener: HTMLElement | null) => void
   onRenameItem: (itemId: string, title: string) => Promise<void>
   onMoveItem: (itemId: string, folderId?: string) => Promise<VideoToolSessionState>
   onDeleteItem: (itemId: string) => Promise<void>

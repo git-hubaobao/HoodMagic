@@ -104,7 +104,7 @@ export const createMainCoreImageProviderService = (
         dependencies.resolveRuntimeBinding ?? ((_: string) => Promise.resolve(unavailableV5ImageBinding()))
       const binding = preparationBinding.getStore() ?? (await resolveRuntimeBinding(modelConfigId))
       if (binding.modelConfigId !== modelConfigId) unavailableV5ImageBinding()
-      dependencies.generationAdapterRegistry?.assertRuntimeBinding(binding, 'chat')
+      dependencies.generationAdapterRegistry?.assertRuntimeBinding(binding, 'canvas')
       const runtime = requireV5ImageBinding(binding)
       const sizing = resolveMainImageSizingCapabilities(
         binding.capabilityValues,
@@ -174,7 +174,7 @@ export const createMainCoreImageProviderService = (
     const resolveRuntimeBinding =
       dependencies.resolveRuntimeBinding ?? ((_: string) => Promise.resolve(unavailableV5ImageBinding()))
     const binding = await resolveRuntimeBinding(request.modelConfigId)
-    dependencies.generationAdapterRegistry?.assertRuntimeBinding(binding, 'chat')
+    dependencies.generationAdapterRegistry?.assertRuntimeBinding(binding, 'canvas')
     const runtime = requireV5ImageBinding(binding)
     const snapshot = request.runtimeBinding
     if (

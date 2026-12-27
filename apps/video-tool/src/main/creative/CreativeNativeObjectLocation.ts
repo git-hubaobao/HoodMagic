@@ -7,7 +7,7 @@ import type { ChatTextService } from '../workbench/chatText/ChatTextService'
 import { creativeLocationFailure, resolveCreativeCanvasResult, validateCreativeLocationScope } from './CreativeCanvasResultScope'
 import { creativeObjectLinks } from './CreativeObjectIdentity'
 
-type Dependencies = Readonly<{ projects: CreativeProjectService; core: MainCoreRuntime; workflows: MainWorkflowRuntime; chatText: ChatTextService; editProjects?: Pick<EditProjectService, 'get'> }>
+type Dependencies = Readonly<{ projects: CreativeProjectService; core: MainCoreRuntime; workflows: MainWorkflowRuntime; chatText: ChatTextService; photoEditor?: Pick<import('../photo-editor/PhotoEditorService').PhotoEditorService, 'assertProject' | 'get'>; editProjects?: Pick<EditProjectService, 'get'> }>
 export async function resolveCreativeEditProject(d: Pick<Dependencies, 'projects' | 'workflows' | 'editProjects'>, projectId: string, id: string, revision?: number) {
   const project = await d.editProjects?.get(id).catch(() => undefined)
   if (!project) throw creativeLocationFailure('creative_object_unavailable')
@@ -66,6 +66,14 @@ export function createCreativeNativeObjectLocation(d: Dependencies) {
       if (owner?.kind === 'storyboard') return { kind: 'storyboard', id: owner.bookId, rowId: owner.rowId }
       const { workflow, workspaceItemId } = await resolveCreativeCanvasResult({ projects: d.projects, repository: d.workflows.getWorkflowRepository() }, { projectId, kind: 'workflow', id: run.workflowId })
       return { kind: 'task', id: workspaceItemId, targetId: run.nodeId, source: { available: true, owner: { kind: 'canvas', workspaceItemId, workflowId: workflow.id, nodeId: run.nodeId }, runId: run.id } }
+    }
+    if (kind === 'photocraft') {
+      if (!d.photoEditor || parentId !== undefined) throw creativeLocationFailure('creative_object_scope_invalid')
+      d.photoEditor.assertProject(projectId)
+      const photo = await d.photoEditor.get(id).catch(() => undefined)
+      if (!photo || photo.id !== id) throw creativeLocationFailure('creative_object_unavailable')
+      if (revision !== undefined && revision > photo.revision) throw creativeLocationFailure('creative_object_version_missing')
+      return { kind, id, sourceRevision: revision ?? photo.revision }
     }
     if (kind === 'director_export') return { kind: 'director', id: (await d.core.getDirectorRuntime().api.getDirectorExport(id)).sceneId }
     if (['animation', 'storyboard', 'storyboard_book', 'director', 'director_scene', 'library_entry', 'asset', 'template'].includes(kind)) return { kind, id }

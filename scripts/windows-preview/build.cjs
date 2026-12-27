@@ -6,7 +6,6 @@ const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createRequire } = require('node:module')
-const { prepareRuntimeBundle } = require('../lib/opencode-runtime-bundle.cjs')
 const runtimeLock = require('./runtime-lock.json')
 
 const root = path.resolve(__dirname, '../..')
@@ -25,7 +24,7 @@ function run(command, args, cwd, env = process.env) {
 function writePayload(resources, destination) {
   const installerFiles = [
     'app.asar', 'app.asar.unpacked', 'icon.ico', 'FFMPEG-NOTICE.txt', 'LOBE-ICONS-LICENSE.txt',
-    'CREATIVE-HARNESS-RUNTIME-LICENSE.txt', 'creative-runtime/runtime-manifest.json', 'creative-runtime/LICENSE.txt',
+    'CREATIVE-HARNESS-RUNTIME-LICENSE.txt', 'PhotoCraft-LICENSE.txt', 'Solid-GPL-3.0.txt', 'solid-source',
   ]
   const upstreamDirs = runtimeLock.npm.map(({ name }) => `node_modules/${name}`)
   for (const relative of installerFiles) {
@@ -51,12 +50,18 @@ function writePayload(resources, destination) {
   fs.copyFileSync(path.join(root, 'LICENSE'), path.join(destination, 'HoodMagic-LICENSE.txt'))
   fs.copyFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), path.join(destination, 'THIRD_PARTY_NOTICES.md'))
   fs.copyFileSync(path.join(root, 'licenses/OpenCut-Classic.txt'), path.join(destination, 'OpenCut-Classic-LICENSE.txt'))
+  fs.copyFileSync(path.join(app, 'src/shared/workbench/directorStage/LICENSE'), path.join(destination, 'DirectorStage-LICENSE.txt'))
+  for (const dependency of ['remotion', 'esbuild']) {
+    fs.copyFileSync(path.join(app, 'node_modules', dependency, 'LICENSE.md'), path.join(destination, dependency + '-LICENSE.md'))
+  }
 }
 
 async function main() {
   assert.equal(`${process.platform}-${process.arch}`, 'win32-x64', 'Build on Windows x64.')
   assert(process.env.npm_execpath, 'Run with pnpm run package-windows-preview.')
   assert.equal(manifest.devDependencies.electron, runtimeLock.electron.version, 'Update the pinned Electron archive.')
+  assert.equal(runtimeLock.npm.find(pkg => pkg.name === '@esbuild/win32-x64')?.version,
+    manifest.dependencies.esbuild, 'Update the pinned animation compiler.')
   const lockfile = fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8')
   for (const { name, version, digest } of runtimeLock.npm) {
     const stanza = lockfile.split(`\n  '${name}@${version}':\n`)[1]?.split('\n')[0]
@@ -71,9 +76,6 @@ async function main() {
   const work = fs.mkdtempSync(path.join(temp, 'windows-preview-'))
   console.log(`Preview build staging: ${work}`)
   const env = { ...process.env, TMP: work, TEMP: work, TMPDIR: work }
-  const prepared = await prepareRuntimeBundle({ repositoryRoot: root })
-  assert.equal(prepared.version, runtimeLock.opencode.version, 'Update the pinned OpenCode archive.')
-  assert.equal(`sha256:${prepared.archiveSha256}`, runtimeLock.opencode.digest, 'OpenCode digest mismatch.')
   run(process.execPath, [process.env.npm_execpath, 'run', 'build'], root, env)
   const stage = path.join(work, 'stage')
   const builderCli = path.join(path.dirname(appRequire.resolve('electron-builder/package.json')), 'cli.js')

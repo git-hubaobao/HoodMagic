@@ -1,3 +1,4 @@
+import { reviewedVideoProduct, type VideoProductPolicy } from '../../media/registry/VideoProductPolicy'
 import { projectVideoOperations } from '../../media/registry/videoOperationProjection'
 import { getVideoModelInputRules } from '@hoodmagic/video-core'
 import { supportsVideoAnnotationEditing } from './video/VideoAnnotationPreparation'
@@ -17,6 +18,7 @@ type RuntimeCatalogRetiredBinding = ProviderConfigurationV5RuntimeCatalogPublicD
 
 /** Local extension until the workflow owner projects the same safe policy. */
 export type ResolvedCanvasCatalogModelCapability = CanvasCatalogModelCapability & Readonly<{
+  videoProductPolicy?: VideoProductPolicy
   textInputPolicy?: TextInputPolicyPublicDto
 }>
 
@@ -66,6 +68,8 @@ const readyConfiguredModels = (
     if (!connection || !isConnectionReady(connection)) continue
     const profile = profiles.get(connection.providerProfileId)
     if (!profile || !profile.enabled) continue
+    if (model.mediaKind === 'video' && (profile.connectionKind === 'custom' || !model.id.trim() ||
+      !reviewedVideoProduct({ ...model, providerDefinitionId: profile.providerDefinitionId }))) continue
     result.push({ profile, connection, model })
   }
   return result
@@ -156,7 +160,7 @@ const retiredCapability = (
 const promptMaterialMentionDialectFor = (
   model: RuntimeCatalogModel,
 ): CanvasCatalogModelCapability['promptMaterialMentionDialect'] | undefined => {
-  if (model.mediaKind === 'video' && booleanCapability(model.capabilityValues, 'supportsOmniReference')) {
+  if (model.mediaKind === 'video') {
     if (model.adapterId === 'bailian.wan') return 'bailian_material'
     return 'seedance_at_material'
   }
@@ -173,18 +177,6 @@ const acceptedInputMediaKindsFor = (model: RuntimeCatalogModel): readonly Exclud
       basicCompatible: model.textCompatibility === 'unverified',
     })).acceptedMediaKinds
   if (model.mediaKind === 'image') return booleanCapability(model.capabilityValues, 'referenceImage') ? ['image'] : []
-  if (model.mediaKind === 'video') {
-    if (booleanCapability(model.capabilityValues, 'supportsOmniReference')) return ['image', 'video', 'audio']
-    if (booleanCapability(model.capabilityValues, 'supportsAvatar')) return ['image', 'audio']
-    if (booleanCapability(model.capabilityValues, 'supportsLipSync')) return ['video', 'audio']
-    if (booleanCapability(model.capabilityValues, 'supportsMotionControl')) return ['image', 'video']
-    if (booleanCapability(model.capabilityValues, 'supportsEdit') || booleanCapability(model.capabilityValues, 'supportsExtend')) return ['image', 'video']
-    return booleanCapability(model.capabilityValues, 'supportsFirstFrame') ||
-      booleanCapability(model.capabilityValues, 'supportsFirstLastFrame')
-      ? ['image']
-      : []
-  }
-
   const accepted: Exclude<CanvasMediaKind, 'text'>[] = []
   if (nonNegativeIntegerCapability(model.capabilityValues, 'maxImageReferences') > 0) accepted.push('image')
   if (nonNegativeIntegerCapability(model.capabilityValues, 'maxAudioReferences') > 0) accepted.push('audio')
@@ -242,6 +234,7 @@ const projectConfiguredModel = ({
             })
           : undefined
 
+  const policy = model.mediaKind === 'video' ? reviewedVideoProduct({ ...model, providerDefinitionId: profile.providerDefinitionId }) : undefined
   const promptMaterialMentionDialect = promptMaterialMentionDialectFor(model)
   return {
     providerId: profile.id,
@@ -249,10 +242,16 @@ const projectConfiguredModel = ({
     modelConfigId: model.id,
     outputMediaKind: model.mediaKind,
     ...(textInputPolicy ? { textInputPolicy } : {}),
-    ...(model.mediaKind === 'video' ? { annotationEditing: supportsVideoAnnotationEditing(model), videoOperations: projectVideoOperations(model, profile.providerDefinitionId), videoInputRules: getVideoModelInputRules(model.upstreamModel) } : {}),
+    ...(policy ? {
+      videoProductPolicy: policy,
+      annotationEditing: policy.annotationEdit && supportsVideoAnnotationEditing(model),
+      videoOperations: projectVideoOperations(model, profile.providerDefinitionId),
+      videoInputRules: { ...getVideoModelInputRules(model.upstreamModel), audioRequiresVisualReference: true, promptOnly: policy.promptOnly,
+        imageMax: policy.imageMax, videoMax: policy.videoMax, audioMax: policy.audioMax, referenceDurationMax: policy.referenceDurationMax },
+    } : {}),
     ...(model.mediaKind === 'video' && profile.providerDefinitionId === 'bailian' && model.adapterId === 'bailian.wan' && ['wan2.7-r2v','wan2.7-r2v-2026-06-12'].includes(model.upstreamModel) ? { videoFirstFrameRatio: 'adaptive' as const } : {}),
     ...(model.mediaKind === 'video' && profile.providerDefinitionId === 'bailian' && model.adapterId === 'bailian.wan' && ['video-style-transform','emoji-v1','emo-v1','liveportrait','animate-anyone-gen2'].includes(model.upstreamModel) ? { videoPromptRequirement: 'none' as const } : {}),
-    acceptedInputMediaKinds: acceptedInputMediaKindsFor(model),
+    acceptedInputMediaKinds: policy?.referenceKinds ?? acceptedInputMediaKindsFor(model),
     ...(promptMaterialMentionDialect ? { promptMaterialMentionDialect } : {}),
     ...(imageSizing?.ok ? { imageSizing: imageSizing.value } : {}),
     ...(model.mediaKind === 'image' && model.adapterId === 'kling.image-expand' && model.upstreamModel === 'image-expand' ? { imagePromptRequirement: 'optional' as const } : {}),
@@ -288,6 +287,7 @@ export const resolveGenerationCatalogCapabilityForIdentity = (
   identity: PersistedGenerationModelIdentity,
   catalog: ProviderConfigurationV5RuntimeCatalogPublicDto,
 ): ResolvedCanvasCatalogModelCapability | undefined => {
+  if (identity.mediaKind === 'video' && !identity.modelConfigId?.trim()) return undefined
   const configured = readyConfiguredModels(catalog).filter(
     (candidate) =>
       candidate.profile.id === identity.providerId &&
@@ -338,9 +338,10 @@ export const fallbackCatalogCapability = (
       ),
     }
   }
-  const providerId = node.type === 'video_generation' ? node.data.provider : node.data.providerId
+  if (node.type === 'video_generation') return undefined
+  const providerId = node.data.providerId
   const modelId = node.data.model
-  const modelConfigId = node.type === 'video_generation' ? node.data.modelConfigId : node.data.modelConfigId
+  const modelConfigId = node.data.modelConfigId
   if (!providerId || !modelId || !modelConfigId?.trim()) return undefined
   return {
     providerId,

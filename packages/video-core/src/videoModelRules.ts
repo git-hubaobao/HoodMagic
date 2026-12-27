@@ -1,4 +1,4 @@
-import { additionalVideoContracts } from './officialVideoModelAdditions'
+import { additionalVideoContracts, type AdditionalVideoContract } from './officialVideoModelAdditions'
 import type { VideoModelConfig, VideoRatio, VideoResolution } from './shared/types/videoGeneration'
 
 /** Reviewed model contracts. Each row is independently evidenced, never a prefix admission rule. */
@@ -50,7 +50,8 @@ export const getReviewedVideoModelConfig = (model: string): VideoModelConfig | u
 
 /** Unknown legacy graphs retain conservative bounds; runtime admission remains Main-owned. */
 export const getVideoModelInputRules = (model: string) => {
-  const contract = getVideoModelOperationContract(model)
+  // Object spread otherwise infers only the literal Seedance/H3 limits, omitting the Wan contracts.
+  const contract: Pick<AdditionalVideoContract, 'images' | 'videos' | 'audios' | 'visual' | 'adaptiveFrames' | 'adaptiveText' | 'referenceSeconds'> | undefined = getVideoModelOperationContract(model)
   return {
     lipSyncImageMax: model === 'videoretalk' ? 1 : 0,
     promptRequired: !['minimax-video-agent','video-style-transform','emoji-v1','emo-v1','liveportrait','animate-anyone-gen2'].includes(model),
@@ -66,7 +67,8 @@ export const getVideoModelInputRules = (model: string) => {
     supportsWebAttachments: model === 'wan3.0-video' || model === 'wan3.0-video-prime',
   }
 }
-export type VideoModelInputRules = ReturnType<typeof getVideoModelInputRules>
+/** Set only by Main for a reviewed product binding; never infer from display labels. */
+export type VideoModelInputRules = ReturnType<typeof getVideoModelInputRules> & { readonly promptOnly?: boolean }
 
 /** Graphs persist display labels. Only Main's resolved model can impose protocol limits. */
 export const getWorkflowVideoInputRules = (model: string) =>

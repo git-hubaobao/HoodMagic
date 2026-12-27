@@ -4,6 +4,8 @@ import type {
   StoryboardDocument,
   StoryboardOperation,
 } from '../../../../shared/workbench/storyboardContracts'
+import { STORYBOARD_DURATION_CATALOG, STORYBOARD_RESOLUTION_CATALOG, VIDEO_RATIO_CATALOG } from '../../../../shared/videoParameterCatalog'
+import { isStoryboardGeneratedColumn } from '../../../../shared/workbench/storyboardColumnCategories'
 import { parseStoryboardTsv } from './StoryboardEditorController'
 export type StoryboardLanguage = 'zh' | 'en'
 export const storyboardText =
@@ -21,7 +23,7 @@ export function storyboardError(error: unknown, language: StoryboardLanguage): s
   if (error instanceof StoryboardPasteError)
     return t('粘贴未提交，目标：镜头 ', 'Paste was not submitted. Target: shot ') +
       error.shotNumber + ' · ' + error.columnTitle + ' (' + error.rowIndex + ', ' + error.columnIndex + '). ' +
-      t('请修正预览中的值后重试。', 'Correct the value in the preview before applying.') + ' ' + code
+      (code === 'storyboard_clipboard_readonly' ? t('此格不支持表格粘贴。', 'This cell does not accept grid paste.') : t('请检查此格的可选值。', 'Check the allowed values for this cell.'))
   if (code === 'storyboard_preparation_interrupted')
     return t(
       '准备过程已中断且确认未提交。输入仍保留，可明确发起新的生成。',
@@ -58,6 +60,21 @@ export function storyboardError(error: unknown, language: StoryboardLanguage): s
   return t('操作未完成，内容未丢弃：', 'The action did not complete; content is retained: ') + code
 }
 export function storyboardScalarInput(column: StoryboardColumn, text: string): StoryboardCellValue {
+  if (isStoryboardGeneratedColumn(column)) throw new Error('storyboard_clipboard_readonly')
+  if (column.binding.kind === 'parameter') {
+    const key = column.binding.parameterKey, raw = text.trim()
+    if (!raw) return { kind: 'empty' }
+    if (key === 'durationSeconds') {
+      if (!/^\d+$/.test(raw) || !STORYBOARD_DURATION_CATALOG.includes(Number(raw))) throw new Error('storyboard_clipboard_duration_invalid')
+      return { kind: 'scalar', value: Number(raw) }
+    }
+    if (key === 'resolution' || key === 'aspectRatio') {
+      const value = key === 'resolution' ? STORYBOARD_RESOLUTION_CATALOG.find(option => option === raw.toLowerCase())
+        : VIDEO_RATIO_CATALOG.find(option => option === (raw === '自动' ? 'adaptive' : raw))
+      if (!value) throw new Error('storyboard_clipboard_option_invalid')
+      return { kind: 'scalar', value }
+    }
+  }
   if (column.kind === 'linked_outputs' || ['image', 'audio', 'video'].includes(column.kind))
     throw new Error('storyboard_clipboard_readonly')
   if (column.kind === 'text') return { kind: 'text', text }
@@ -139,7 +156,7 @@ export function storyboardReferenceLabel(value:string,language:StoryboardLanguag
   const label=labels[value];return label?storyboardText(language)(...label):value
 }
 export function storyboardColumnLabel(value:string,language:StoryboardLanguage):string {
-  const labels:Record<string,[string,string]>={text:['文本','Text'],image:['图片','Image'],audio:['音频','Audio'],video:['视频','Video'],motion:['运镜','Camera motion'],select:['选项','Choice'],number:['数字','Number'],boolean:['开关','On or off'],model:['模型','Model'],mode:['模式','Mode'],parameter:['参数','Parameter'],linked_outputs:['关联输出','Linked outputs'],record_only:['记录内容','Record only'],postproduction:['仅后期使用','Postproduction only'],prompt:['生成正文','Prompt content'],reference:['素材引用','Media reference'],visual:['画面描述','Visual'],action:['动作','Action'],composition:['构图','Composition'],camera:['运镜','Camera'],dialogue:['台词','Dialogue'],sound:['声音描述','Sound'],additional:['补充说明','Additional'],modelConfigId:['视频模型','Video model'],aspectRatio:['比例','Aspect ratio'],resolution:['分辨率','Resolution'],durationSeconds:['时长','Duration'],generateAudio:['视频音轨','Video audio'],seed:['随机种子','Seed']}
+  const labels:Record<string,[string,string]>={storyboard_visual:['分镜画面提示词','Visual prompt'],storyboard_video:['分镜视频提示词','Video prompt'],subject_prompt:['主体提示词','Subject prompt'],scene_prompt:['场景提示词','Scene prompt'],shot_size:['景别','Shot size'],lighting_mood:['光影氛围','Lighting and atmosphere'],text:['文本','Text'],image:['图片','Image'],audio:['音频','Audio'],video:['视频','Video'],motion:['运镜','Camera motion'],select:['选项','Choice'],number:['数字','Number'],boolean:['开关','On or off'],model:['模型','Model'],mode:['模式','Mode'],parameter:['参数','Parameter'],linked_outputs:['关联输出','Linked outputs'],record_only:['记录内容','Record only'],postproduction:['仅后期使用','Postproduction only'],prompt:['生成正文','Prompt content'],reference:['素材引用','Media reference'],visual:['画面描述','Visual'],action:['动作','Action'],composition:['构图','Composition'],camera:['运镜','Camera'],dialogue:['台词','Dialogue'],sound:['声音描述','Sound'],additional:['补充说明','Additional'],modelConfigId:['视频模型','Video model'],aspectRatio:['比例','Aspect ratio'],resolution:['分辨率','Resolution'],durationSeconds:['时长','Duration'],generateAudio:['视频音轨','Video audio'],seed:['随机种子','Seed']}
   const label=labels[value];return label?storyboardText(language)(...label):storyboardReferenceLabel(value,language)
 }
 export function storyboardVideoModeLabel(value:string,language:StoryboardLanguage):string {
@@ -148,7 +165,7 @@ export function storyboardVideoModeLabel(value:string,language:StoryboardLanguag
 }
 
 export function storyboardStateLabel(value:string,language:StoryboardLanguage):string {
-  const labels:Record<string,[string,string]>={preparing:['准备中','Preparing'],queued:['排队中','Queued'],running:['生成中','Generating'],submission_unknown:['提交结果未确认','Submission unconfirmed'],materialization_pending:['等待保存结果','Result saving pending'],succeeded:['已完成','Completed'],failed:['未完成','Failed'],cancelled:['已停止等待','Waiting stopped'],manual:['编辑','Edited'],import:['上传','Uploaded'],generation:['生成','Generated'],restore:['恢复','Restored'],available:['可用','Available'],missing:['原件缺失','Original missing'],pending:['待恢复','Pending recovery']}
+  const labels:Record<string,[string,string]>={ready:['就绪','Ready'],incompatible:['输入不兼容','Incompatible'],unconfigured:['未配置','Unconfigured'],preparing:['准备中','Preparing'],queued:['排队中','Queued'],running:['生成中','Generating'],submission_unknown:['提交结果未确认','Submission unconfirmed'],materialization_pending:['等待保存结果','Result saving pending'],succeeded:['已完成','Completed'],failed:['未完成','Failed'],cancelled:['已停止等待','Waiting stopped'],manual:['编辑','Edited'],import:['上传','Uploaded'],generation:['生成','Generated'],restore:['恢复','Restored'],available:['可用','Available'],missing:['原件缺失','Original missing'],pending:['待恢复','Pending recovery']}
   const label=labels[value];return label?storyboardText(language)(...label):value
 }
 export function storyboardGenerationParameterSummary(parameters:Readonly<Record<string,unknown>>,language:StoryboardLanguage):string {

@@ -211,3 +211,45 @@ describe('workbench library in the existing generation database', () => {
     await expect(store.workbench({ type: 'beginOperation', input: { ...input, fingerprint: 'b'.repeat(64) } })).rejects.toThrow('different input')
   })
 })
+
+it('preserves entry identity, checks the captured revision, and rejects unrelated relinks',async()=>{
+  const {root,store}=await fixture()
+  const {ManagedContentStore}=await import('./library/ManagedContentStore')
+  const managed=new ManagedContentStore(root,store)
+  const original=await managed.importText('one','original','plain')
+  const next=await managed.importText('two','replacement','plain')
+  const [saved]=await store.workbench({type:'syncSources',input:{sources:[{
+    source:{kind:'managed_file',fileId:original.id},title:'example',createdAt:original.createdAt,contentKind:'text',
+    placements:[{scope:local}],metadata:{availability:'available'}
+  }]}})
+  const input={entryId:saved!.entry.id,placementId:saved!.placements[0]!.id}
+  const usage=await store.workbench({type:'libraryUsage',input})
+  expect(usage.writable).toBe(true)
+  const change=(action:'replace'|'relink')=>store.workbench({type:'changeLibraryOriginal',input:{
+    contentId:next.id,request:{...usage.selection,action,fingerprint:usage.fingerprint}
+  }})
+  await expect(change('relink')).rejects.toThrow()
+  await change('replace')
+  await expect(change('replace')).rejects.toThrow()
+  const current=await store.workbench({type:'getEntry',input:{entryId:input.entryId}})
+  expect(current?.entry.source).toEqual({kind:'managed_file',fileId:next.id})
+  expect(current?.placements[0]?.id).toBe(input.placementId)
+  expect(current?.entry.revision).toBe(saved!.entry.revision+1)
+  expect((await managed.resolve(original.id)).content.sha256).toBe(original.sha256)
+})
+
+it('relinks a missing managed file only with matching bytes', async()=>{
+  const {root,store}=await fixture()
+  const {ManagedContentStore}=await import('./library/ManagedContentStore')
+  const {writeFile,rename}=await import('node:fs/promises')
+  const managed=new ManagedContentStore(root,store)
+  const content=await managed.importText('Recover','same content','plain')
+  const {filePath}=await managed.resolve(content.id)
+  const moved=join(root,'moved.txt'),wrong=join(root,'wrong.txt')
+  await rename(filePath,moved)
+  await writeFile(wrong,'different')
+  await expect(managed.resolve(content.id)).rejects.toThrow()
+  await expect(managed.importFile(wrong,{expectedId:content.id})).rejects.toThrow()
+  await managed.importFile(moved,{expectedId:content.id})
+  expect((await managed.resolve(content.id)).content.sha256).toEqual(content.sha256)
+})

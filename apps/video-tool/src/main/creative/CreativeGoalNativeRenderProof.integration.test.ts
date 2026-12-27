@@ -43,7 +43,7 @@ const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('h
 const object = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const boundary = {
   deterministicNativeMain: 'Passed', autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun',
-  details: 'Real SQLite, native AnimationService/DirectorExportCoordinator render lifecycle, managed publication, native Canvas/Chat/Storyboard adoption, Main proof ports and full-goal reader. Local deterministic pixel-producing callbacks replace Chromium/GPU rendering; no model, supplier, HTTP, cloud, dialog or recovery receipt executes. Existing real-render evidence remains a separately recorded layer.',
+  details: 'Real SQLite, native AnimationService/DirectorExportCoordinator render lifecycle, managed publication, native Canvas/Storyboard adoption, Main proof ports and full-goal reader. Local deterministic pixel-producing callbacks replace Chromium/GPU rendering; no model, supplier, HTTP, cloud, dialog or recovery receipt executes. Existing real-render evidence remains a separately recorded layer.',
 } as const
 async function evidence(name: string, value: unknown) { await mkdir(out, { recursive: true }); await writeFile(join(out, name), JSON.stringify(value, null, 2)) }
 const environment = () => freezeAnimationEnvironment({ version: 1, compiler: { name: 'typescript', version: '5.8.3' }, renderer: { engine: 'HoodMagic Canvas2D', version: '1', electron: 'deterministic-goal-fixture', chromium: 'deterministic-goal-fixture', platform: 'win32', arch: 'x64' }, encoder: { packageName: '@ffmpeg-installer/win32-x64', packageVersion: '4.1.0', version: 'unused-PNG-goal-fixture', sha256: 'a'.repeat(64) }, fonts: [{ family: 'Arial', fileName: 'arial.ttf', source: 'Windows system font', sha256: 'b'.repeat(64) }], libraries: [{ name: 'AnimationContext', version: '1' }] })
@@ -85,7 +85,7 @@ async function fixture(domain: Domain) {
   cleanup.push(() => harness.close())
   const settings = await harness.settings(); await harness.request({ type: 'saveSettings', operationId: `${domain}-automatic-review`, expectedRevision: settings.revision, settings: { ...settings.settings, reviewPolicy: 'automatic' } })
   const created = await projects.createProject({ operationId: `${domain}-native-render-project`, title: 'Native render exact provenance', creationMode: 'mixed' }) as { projectId: string; sessionId: string }
-  const rootTurnId = `${domain}-native-render-root`, text = '真实渲染原件后分别采用到画板、独立聊天和分镜本，观察确切原件；保留可续改源文档与确切原件身份。', session = await projects.session(created.sessionId)
+  const rootTurnId = `${domain}-native-render-root`, text = '真实渲染原件后分别采用到画板和分镜本，观察确切原件；保留可续改源文档与确切原件身份。', session = await projects.session(created.sessionId)
   await projects.commit(`${rootTurnId}:admit`, {}, [
     { kind: 'operation', id: rootTurnId, projectId: created.projectId, expectedRevision: 0, value: { phase: 'running', sessionId: created.sessionId, inputId: `${rootTurnId}-input`, text, frozenInput: { nativeGoalTurnId: rootTurnId, nativeGoalText: text, nativeGoalMessageId: `${rootTurnId}-message`, nativeModelBinding: { modelId: 'unsubmitted-preparation-fixture' }, settings: { reviewPolicy: 'automatic' } }, context: [], toolOperationIds: [] } },
     { kind: 'session', id: session.id, projectId: created.projectId, expectedRevision: session.revision, value: { ...session.value, messages: [{ id: `${rootTurnId}-message`, turnId: rootTurnId, role: 'user', text, createdAt: '2026-11-13T00:00:00Z' }] } },
@@ -98,10 +98,10 @@ async function fixture(domain: Domain) {
     await projects.commit(`${id}:admitted-tool-membership`, {}, [{ kind: 'operation', id: turn.id, projectId: created.projectId, expectedRevision: turn.revision, value: { ...turn.value, toolOperationIds: [...turn.value.toolOperationIds as string[], id] } }], null)
     return receipt
   }
-  const canvas = (await execute('project_create_task', { kind: 'canvas', title: 'Real target Canvas' }, `${domain}-canvas`)).result as { workspaceItemId: string }, chat = (await execute('project_create_task', { kind: 'chat', title: 'Real target Chat' }, `${domain}-chat`)).result as { workspaceItemId: string }
+  const canvas = (await execute('project_create_task', { kind: 'canvas', title: 'Real target Canvas' }, `${domain}-canvas`)).result as { workspaceItemId: string }
   const book = (await execute('storyboard_create', { title: 'Real formal target Storyboard' }, `${domain}-storyboard`)).result as StoryboardDocument
   const imageColumn = book.columns.find(column => column.kind === 'image')!, cell = book.cells.find(cell => cell.columnId === imageColumn.columnId)!, address = { bookId: cell.bookId, rowId: cell.rowId, columnId: cell.columnId, cellId: cell.cellId }
-  const proposal: GoalProposal = { purpose: 'goal_proposal', intent: 'native', slots: [{ id: 'source', kind: domain === 'animation' ? 'animation_render' : 'director_export', source: 'created' }, { id: 'canvas', kind: 'canvas_node', source: 'created' }, { id: 'chat', kind: 'task', source: 'existing', ref: { kind: 'task', id: chat.workspaceItemId } }, { id: 'cell', kind: 'storyboard_cell', source: 'existing', ref: { kind: 'storyboard_cell', id: cell.cellId, parentId: book.book.bookId } }], requirements: [{ id: 'terminal', kind: 'task_terminal', sourceSlot: 'source' }, { id: 'original', kind: 'originals', sourceSlot: 'source', count: 1 }, ...['canvas', 'chat', 'cell'].map(targetSlot => ({ id: `adopted-${targetSlot}`, kind: 'adopted' as const, sourceSlot: 'source', candidateIndex: 0, targetSlot }))] }
+  const proposal: GoalProposal = { purpose: 'goal_proposal', intent: 'native', slots: [{ id: 'source', kind: domain === 'animation' ? 'animation_render' : 'director_export', source: 'created' }, { id: 'canvas', kind: 'canvas_node', source: 'created' }, { id: 'cell', kind: 'storyboard_cell', source: 'existing', ref: { kind: 'storyboard_cell', id: cell.cellId, parentId: book.book.bookId } }], requirements: [{ id: 'terminal', kind: 'task_terminal', sourceSlot: 'source' }, { id: 'original', kind: 'originals', sourceSlot: 'source', count: 1 }, ...['canvas', 'cell'].map(targetSlot => ({ id: `adopted-${targetSlot}`, kind: 'adopted' as const, sourceSlot: 'source', candidateIndex: 0, targetSlot }))] }
   const decision = await harness.goals.propose(scope(`${domain}-goal-proposal`), rootTurnId, proposal)
   await harness.goals.answerHuman({ operationId: `${domain}-complete-checklist-confirmed`, projectId: created.projectId, decisionId: decision.decisionId, expectedRevision: decision.revision, answer: 'confirm_complete_checklist' })
   const goal = (await harness.goals.read(created.projectId, rootTurnId))!, ref = { rootTurnId, hash: goal.hash, generation: goal.generation }, context = { ...created, rootTurnId, hash: goal.hash }
@@ -124,15 +124,13 @@ async function fixture(domain: Domain) {
   const source = await produce(`${domain}-original-producer`)
   await harness.goals.bindCreated(scope(`${domain}-source-binding`), ref, 'source', source.id, 0)
   const workflow = await repository.getPrimaryWorkflow(await projects.canvasWorkflowOwnerId(canvas.workspaceItemId))
-  const adopt = async (target: AnimationAdoptionRequest['target'] | { kind: 'chat'; workspaceItemId: string; expectedDraftRevision: number }, id: string, from = source) => domain === 'animation' ? execute('animation_adopt', { animationId: owner.id, renderId: from.source.id, target }, id) : target.kind === 'storyboard' ? execute('storyboard_attach_director', { target: target.target, expectedValueRevision: target.expectedValueRevision, role: target.role, ...(target.slotId ? { slotId: target.slotId } : {}), exportId: from.source.id }, id) : execute('director_attach', { exportId: from.source.id, target }, id)
+  const adopt = async (target: AnimationAdoptionRequest['target'], id: string, from = source) => domain === 'animation' ? execute('animation_adopt', { animationId: owner.id, renderId: from.source.id, target }, id) : target.kind === 'storyboard' ? execute('storyboard_attach_director', { target: target.target, expectedValueRevision: target.expectedValueRevision, role: target.role, ...(target.slotId ? { slotId: target.slotId } : {}), exportId: from.source.id }, id) : execute('director_attach', { exportId: from.source.id, target }, id)
   const canvasOperationId = `${domain}-canvas-adoption`, canvasReceipt = await adopt({ kind: 'canvas', workspaceItemId: canvas.workspaceItemId, expectedGraphRevision: workflow.revision }, canvasOperationId)
   const nodeId = String(object(canvasReceipt.result).nodeId), targetCanvas: GoalNativeRef = { kind: 'canvas_node', id: nodeId, parentId: workflow.id }
   await harness.goals.bindCreated(scope(`${domain}-canvas-binding`), ref, 'canvas', canvasOperationId, 0)
-  const chatItem = (await data.readStrict()).workspaceItems.find(item => item.id === chat.workspaceItemId)!
-  const chatReceipt = await adopt(domain === 'animation' ? { kind: 'chat', workspaceItemId: chat.workspaceItemId } : { kind: 'chat', workspaceItemId: chat.workspaceItemId, expectedDraftRevision: chatItem.kind === 'chat' ? chatItem.videoDraftRevision ?? 0 : 0 }, `${domain}-chat-adoption`)
   const cellReceipt = await adopt({ kind: 'storyboard', target: address, expectedValueRevision: cell.valueRevision, role: 'reference_image' }, `${domain}-cell-adoption`)
   const evaluations: GoalEvaluation[] = [], evaluate = async () => { const result = await harness.goals.evaluateRoot(created.projectId, rootTurnId, true); evaluations.push(result); return result }
-  return { domain, root, databasePath, data, store, projects, repository, library, forbidden, animation, exports, references, storyboard, media, harness, ports, verifier, created, rootTurnId, scope, context, reader, execute, owner, source, produce, adopt, canvas, chat, cell, address, book, canvasOperationId, canvasReceipt, chatReceipt, cellReceipt, targetCanvas, evaluations, evaluate }
+  return { domain, root, databasePath, data, store, projects, repository, library, forbidden, animation, exports, references, storyboard, media, harness, ports, verifier, created, rootTurnId, scope, context, reader, execute, owner, source, produce, adopt, canvas, cell, address, book, canvasOperationId, canvasReceipt, cellReceipt, targetCanvas, evaluations, evaluate }
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>
 async function run(domain: Domain, name: string, action: (f: Fixture) => Promise<void>) {
@@ -225,8 +223,9 @@ describe('exact native render/export full-goal provenance', () => {
     await evidence(`animation-${change}.json`, { status: 'Passed', boundary, profileDirectory: f.root, command, current, assessment, readDidNotChangeGraph: true, exactHumanRestorationPassed: true })
   }), 60_000)
 
-  it.each(['animation', 'director'] as const)('proves actual %s originals and native Canvas/Chat/Storyboard adoption, preserves human moves and frozen source revisions, and exposes only its exact Library observation refs', async domain => run(domain, `${domain}-three-targets`, async f => {
-    const source = await readGoalNativeRenderSource(f, f.context, f.source.ref), refs: GoalNativeRef[] = [f.targetCanvas, { kind: 'task', id: f.chat.workspaceItemId }, { kind: 'storyboard_cell', id: f.cell.cellId, parentId: f.book.book.bookId }]
+  it.each(['animation', 'director'] as const)('proves actual %s originals and native Canvas/Storyboard adoption, preserves human moves and frozen source revisions, and exposes only its exact Library observation refs', async domain => run(domain, `${domain}-canvas-storyboard`, async f => {
+    await expect(f.execute('project_create_task', { kind: 'chat', title: 'Retired target' }, `${domain}-retired-chat`)).rejects.toThrow(/Invalid field: kind/u)
+    const source = await readGoalNativeRenderSource(f, f.context, f.source.ref), refs: GoalNativeRef[] = [f.targetCanvas, { kind: 'storyboard_cell', id: f.cell.cellId, parentId: f.book.book.bookId }]
     expect(f.owner.revision).toBe(2)
     const canonicalSource = { ...f.source.ref, parentId: f.owner.id, revision: 2 }
     expect((await f.reader.created(f.context, f.source.id)).refs).toEqual([canonicalSource])
@@ -235,7 +234,7 @@ describe('exact native render/export full-goal provenance', () => {
     await expect(f.reader.resolveExisting(f.context, { ...canonicalSource, parentId: 'foreign-native-owner' })).rejects.toThrow()
     const adopted = await Promise.all(refs.map(ref => f.reader.adoption(f.context, ref)))
     const initial = await f.evaluate(); expect(initial).toMatchObject({ status: 'Passed', complete: true })
-    for (const proof of adopted) expect(proof.selections).toEqual([{ sourceOperationId: f.source.id, original: source.original, nativeAdoptionOperationId: `${domain}-${proof.targetRef.kind === 'canvas_node' ? 'canvas' : proof.targetRef.kind === 'task' ? 'chat' : 'cell'}-adoption` }])
+    for (const proof of adopted) expect(proof.selections).toEqual([{ sourceOperationId: f.source.id, original: source.original, nativeAdoptionOperationId: `${domain}-${proof.targetRef.kind === 'canvas_node' ? 'canvas' : 'cell'}-adoption` }])
     expect(source.observationRefs).toEqual(source.entry.placements.filter(item => item.scope.kind === 'local' && !item.deletedAt).map(item => ({ kind: 'library_entry', id: source.entry.entry.id, parentId: item.id, revision: source.entry.entry.revision })))
     const original = await f.library.managed.resolve(source.contentId); expect(hash(await readFile(original.filePath))).toBe(source.original.sha256)
     const graph = await f.repository.getWorkflow(f.targetCanvas.parentId!)
@@ -248,7 +247,7 @@ describe('exact native render/export full-goal provenance', () => {
     expect(await readGoalNativeRenderCreation(f, f.context, { operation: saved, receipt, scope })).toEqual([{ ...f.targetCanvas, revision: graph.revision }])
     expect((await f.repository.getWorkflow(graph.id)).nodes.find(node => node.id === f.targetCanvas.id)?.position).toEqual({ x: 777, y: 333 })
     expect(f.forbidden).not.toHaveBeenCalled()
-    await evidence(`${domain}-three-targets.json`, { status: 'Passed', boundary, profileDirectory: f.root, initial, continued, source, adopted, canvasReceipt: f.canvasReceipt, chatReceipt: f.chatReceipt, cellReceipt: f.cellReceipt, humanMove: { x: 777, y: 333 } })
+    await evidence(`${domain}-canvas-storyboard.json`, { status: 'Passed', boundary, profileDirectory: f.root, initial, continued, source, adopted, canvasReceipt: f.canvasReceipt, cellReceipt: f.cellReceipt, humanMove: { x: 777, y: 333 } })
   }), 60000)
 
   it.each(['animation', 'director'] as const)('fails known-missing %s originals and blocks legacy native proof without recovery, resubmission or graph mutation', async domain => run(domain, `${domain}-readonly-boundaries`, async f => {

@@ -35,11 +35,14 @@ export function ActionMenu({
   const anchor = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useId()
+  const startAtEnd = useRef(false)
   useEffect(() => {
     if (open) {
-      const frame = requestAnimationFrame(() =>
-        panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus(),
-      )
+      const frame = requestAnimationFrame(() => {
+        const choices = panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+        ;(choices?.[startAtEnd.current ? choices.length - 1 : 0] ?? panel.current)?.focus()
+        startAtEnd.current = false
+      })
       return () => cancelAnimationFrame(frame)
     }
   }, [open])
@@ -56,6 +59,14 @@ export function ActionMenu({
         aria-expanded={open}
         aria-controls={id}
         disabled={disabled}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+          event.preventDefault()
+          event.stopPropagation()
+          startAtEnd.current = event.key === 'ArrowUp'
+          setOpen(true)
+        }}
         onClick={() => setOpen(!open)}
       >
         {icon}
@@ -76,7 +87,7 @@ export function ActionMenu({
           <div
             role="presentation"
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
               if (event.key === 'Tab') {
                 event.stopPropagation()
                 setOpen(false)

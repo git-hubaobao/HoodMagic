@@ -1,3 +1,4 @@
+import { canvasRunFingerprint, type StoryboardCanvasJournal } from './StoryboardCanvasOwnership'
 import { createHash } from 'node:crypto'
 import type { GenerationRun } from '@hoodmagic/generation-core'
 import { generationOwnerForExecution, sameGenerationOwner } from '@hoodmagic/generation-core'
@@ -50,6 +51,11 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
   return {...view,projectionRevision:this.nextProjectionRevision(view.target.cellId)-1,activeCommandId:active?String(active.command_id):null,activeRunId:active?.run_id?String(active.run_id):null}
  }
  getRecord(input:StoryboardStoreCalls['getStoryboardGenerationRecord']['input']):StoryboardGenerationRecord|undefined {
+  if ('canvasRunId' in input) {
+   storyboardRecord(input,['commandId','canvasRunId'])
+   const row = this.db.prepare('SELECT * FROM storyboard_generation_requests WHERE command_id=? AND run_id=?').get(storyboardIdentity(input.commandId), storyboardIdentity(input.canvasRunId)) as Row | undefined
+   return row ? this.record(row, this.sourceAddress(row)) : undefined
+  }
   storyboardRecord(input,['commandId','target']);const target=parseStoryboardAddress(input.target),r=this.db.prepare('SELECT * FROM storyboard_generation_requests WHERE command_id=?').get(storyboardIdentity(input.commandId)) as Row|undefined
   return r?this.record(r,target):undefined
  }
@@ -67,11 +73,24 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
   return {view:this.projectView(sbParse(row.view_json)),executionScopeId:String(row.execution_scope_id),frozenInput:sbParse(row.frozen_input_json),dependencyGuard:sbParse(row.dependency_guard_json)}
  }
  update(input:StoryboardStoreCalls['updateStoryboardGeneration']['input']):StoryboardGenerationView {
-  storyboardRecord(input,['commandId','target','state','runId','errorCode']);const record=this.getRecord({commandId:input.commandId,target:input.target})
+  storyboardRecord(input,['commandId','target','state','runId','errorCode','canvasBinding','recoverCanvasReceipt']);const record=this.getRecord({commandId:input.commandId,target:input.target})
   if(!record) return sbFail('storyboard_generation_missing','The accepted generation is unavailable.')
   const state=storyboardEnum(input.state,states), runId=input.runId===undefined?record.view.runId:storyboardIdentity(input.runId)
   if(record.view.runId && runId!==record.view.runId) return sbFail('storyboard_owner_invalid','An accepted command cannot change its run.')
-  if(runId) this.verifyRun(runId,input.target,record.executionScopeId)
+  if (input.recoverCanvasReceipt === true) {
+   if (!runId || input.canvasBinding || state !== 'queued') return sbFail('storyboard_owner_invalid','Invalid Canvas receipt.')
+   if (record.view.runId) return record.view
+   return this.recoverCanvasReceipt(record,runId)
+  }
+  if (input.canvasBinding) {
+   const frozen = record.frozenInput as StoryboardCanvasJournal
+   if (!frozen.canvasPending || frozen.canvasBinding || runId || state !== 'preparing' || record.view.state !== 'preparing')
+    return sbFail('storyboard_command_conflict','This command cannot bind another Canvas node.')
+   this.checkCanvasSource(input.target, record)
+   this.db.prepare('UPDATE storyboard_generation_requests SET frozen_input_json=? WHERE command_id=?')
+    .run(sbJson({ ...frozen, canvasBinding: input.canvasBinding }), input.commandId)
+  }
+  if(runId) this.verifyRun(runId,input.target,record.executionScopeId,record)
   const next:StoryboardGenerationView={...record.view,state,...(runId?{runId}:{}),...(input.errorCode===undefined?{}:{errorCode:storyboardText(input.errorCode,128)})}
   // Reads and restart reconciliation may deliver the same run repeatedly. A
   // projection revision represents a changed view, not another synchronization.
@@ -80,6 +99,69 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
   this.db.prepare('UPDATE storyboard_generation_requests SET state=?,run_id=?,view_json=?,updated_at=? WHERE command_id=?').run(state,runId??null,sbJson(view),this.now(),input.commandId)
   return this.projectView(view)
  }
+ // Older hosts could commit the native run without publishing its cell receipt.
+ // Reconcile from SQLite alone, never from caller-supplied snapshots. The missing
+ // atomic source guard means this result can only be recovered into history.
+ private recoverCanvasReceipt(record:StoryboardGenerationRecord,runId:string):StoryboardGenerationView {
+  const frozen = record.frozenInput as StoryboardCanvasJournal & {mediaKind:string;configurationSnapshot:{modelConfigId:string}}
+  const binding = frozen.canvasBinding, {commandId,target,state} = record.view
+  if (!binding || !frozen.canvasPending || frozen.canvasRunFingerprint || !['preparing','submission_unknown'].includes(state))
+   return sbFail('storyboard_owner_invalid','No missing Canvas receipt for this cell.')
+  const run = this.verifyRun(runId,target,binding.workflowId,record)
+  const scope = this.db.prepare("SELECT 1 FROM generation_execution_scopes WHERE id=? AND kind='canvas' AND workspace_item_id=? AND deleted_at IS NULL").get(binding.workflowId,binding.workspaceItemId)
+  const configurationSnapshot = sbParse<GenerationRun['configurationSnapshot']>(run.configuration_snapshot_json)
+  if (!scope || run.command_id !== commandId || run.submitted_by !== 'user' || run.retry_source_run_id ||
+      run.expected_node_revision !== binding.workflowRevision || run.media_kind !== frozen.mediaKind ||
+      configurationSnapshot.modelConfigId !== frozen.configurationSnapshot.modelConfigId || !run.graph_snapshot_json ||
+      createHash('sha256').update(String(run.graph_snapshot_json)).digest('hex') !== binding.fingerprint)
+   return sbFail('storyboard_snapshot_mismatch','The native run does not prove the original preflight.')
+  const fingerprint = canvasRunFingerprint({ inputSnapshot: sbParse(run.input_snapshot_json), configurationSnapshot,
+   graphSnapshot: sbParse(run.graph_snapshot_json) })
+  this.db.prepare('UPDATE storyboard_generation_requests SET execution_scope_id=?, frozen_input_json=? WHERE command_id=?')
+   .run(binding.workflowId,sbJson({...frozen,canvasRunFingerprint:fingerprint,resultPlacement:'history'}),commandId)
+  return this.update({commandId,target,runId,state:'queued'})
+ }
+ private sourceAddress(row:Row):StoryboardCellAddress {
+  return { bookId:String(row.book_id), rowId:String(row.row_id), columnId:String(row.column_id), cellId:String(row.cell_id) }
+ }
+ private checkCanvasSource(target:StoryboardCellAddress, record:StoryboardGenerationRecord) {
+  const cell = this.address({target})
+  const row = this.db.prepare('SELECT request_json FROM storyboard_generation_requests WHERE command_id=?').get(record.view.commandId)!
+  const request = sbParse<StoryboardStoreCalls['prepareStoryboardGeneration']['input']['request']>(row.request_json)
+  if (cell.valueRevision !== request.expectedValueRevision || cell.draftRevision !== request.expectedDraftRevision)
+   return sbFail('storyboard_input_changed','The target changed before Canvas acceptance.')
+  this.checkGuard(target.bookId,record.dependencyGuard)
+ }
+ /** Called after native Canvas scope verification, inside the generation INSERT transaction. */
+ attachCanvasRun(run:GenerationRun):void {
+  const recovery = run.submittedBy === 'recovery' && run.retryMode === 'same_snapshot' && run.retrySourceRunId
+  const row = (recovery
+   ? this.db.prepare('SELECT * FROM storyboard_generation_requests WHERE run_id=?').get(recovery)
+   : this.db.prepare('SELECT * FROM storyboard_generation_requests WHERE command_id=?').get(run.commandId)) as Row | undefined
+  if (!row) return
+  const frozen = sbParse<StoryboardCanvasJournal & {mediaKind:string;configurationSnapshot:{modelConfigId:string};inputSnapshot:{prompt:string}}>(row.frozen_input_json)
+  if (!frozen.canvasPending) return
+  const binding = frozen.canvasBinding, target = this.sourceAddress(row)
+  if (!binding || run.owner?.kind !== 'canvas' || run.owner.workspaceItemId !== binding.workspaceItemId ||
+      run.workflowId !== binding.workflowId || run.nodeId !== binding.nodeId || run.expectedNodeRevision !== binding.workflowRevision ||
+      run.mediaKind !== frozen.mediaKind || !run.graphSnapshot || run.configurationSnapshot.modelConfigId !== frozen.configurationSnapshot.modelConfigId ||
+      !sameGenerationOwner(run.owner,{kind:'canvas',workspaceItemId:binding.workspaceItemId,workflowId:binding.workflowId,nodeId:binding.nodeId}))
+   return sbFail('storyboard_owner_invalid','The accepted Canvas node does not match its cell intent.')
+  const record = this.record(row,target)
+  if (recovery) {
+   if (run.mediaKind !== 'audio' || frozen.canvasRunFingerprint !== canvasRunFingerprint(run))
+    return sbFail('storyboard_snapshot_mismatch','Recovery must preserve the exact accepted Canvas recipe.')
+   this.attachRecovery(run,target,record)
+   return
+  }
+  if (record.view.runId === run.id) return
+  if (record.view.runId || record.view.state !== 'preparing' || run.submittedBy !== 'user' || run.retrySourceRunId)
+   return sbFail('storyboard_command_conflict','This cell command is already closed.')
+  this.checkCanvasSource(target,record)
+  this.db.prepare('UPDATE storyboard_generation_requests SET execution_scope_id=?, frozen_input_json=? WHERE command_id=?')
+   .run(run.workflowId, sbJson({...frozen,canvasRunFingerprint:canvasRunFingerprint(run)}), run.commandId)
+  this.update({commandId:run.commandId,target,runId:run.id,state:'queued'})
+ }
  /** Run INSERT and this verification are one atomic generation acceptance transaction. */
  attachAcceptedRun(run:GenerationRun):void {
   if(!run.owner || run.owner.kind!=='storyboard') return sbFail('generation_owner_invalid','An explicit storyboard owner is required.')
@@ -87,24 +169,7 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
   if(owner.kind!=='storyboard') return sbFail('generation_owner_invalid','The generation does not belong to a storyboard.')
   const target:StoryboardCellAddress={bookId:owner.bookId,rowId:owner.rowId,columnId:owner.columnId,cellId:owner.cellId}
   if(run.submittedBy==='recovery' && run.retryMode==='same_snapshot' && run.retrySourceRunId) {
-   const source=this.verifyRun(run.retrySourceRunId,target,run.workflowId)
-   const parent=this.db.prepare('SELECT * FROM storyboard_generation_requests WHERE run_id=? AND cell_id=?').get(run.retrySourceRunId,target.cellId) as Row|undefined
-   if(!parent || !['audio','text'].includes(run.mediaKind) || source.media_kind!==run.mediaKind || source.status!=='failed' || sbParse<{recoveryAvailable?:boolean}>(source.error_json??'{}').recoveryAvailable!==true || storyboardFingerprint(sbParse(source.input_snapshot_json))!==storyboardFingerprint(run.inputSnapshot) || storyboardFingerprint(sbParse(source.configuration_snapshot_json))!==storyboardFingerprint(run.configurationSnapshot)) return sbFail('storyboard_snapshot_mismatch','Result recovery must retain its exact accepted invocation.')
-   if(run.nodeId!==target.cellId) return sbFail('storyboard_owner_invalid','Recovery node ownership is invalid.')
-   this.verifyRun(run.id,target,run.workflowId)
-   const previous=this.getRecord({commandId:run.commandId,target})
-   if(previous) { if(previous.view.runId!==run.id) return sbFail('storyboard_command_conflict','The recovery command already belongs to another run.');return }
-   // Run state is authoritative even if its projection listener was interrupted.
-   // Release only this verified failed source's active slot, never another cell attempt.
-   this.update({commandId:String(parent.command_id),target,state:'failed',runId:run.retrySourceRunId})
-   const active=this.db.prepare("SELECT command_id FROM storyboard_generation_requests WHERE cell_id=? AND state IN ('preparing','queued','running','submission_unknown','materialization_pending') AND NOT(state='submission_unknown' AND run_id IS NOT NULL AND COALESCE(json_extract(frozen_input_json,'$.mediaKind'),'')='text')").get(target.cellId)
-   if(active) return sbFail('storyboard_generation_active','Another invocation already owns this cell. Recover after it finishes.')
-   const request={...sbParse<StoryboardStoreCalls['prepareStoryboardGeneration']['input']['request']>(parent.request_json),commandId:run.commandId}
-   const frozen={...sbParse<Record<string,unknown>>(parent.frozen_input_json),requestFingerprint:storyboardFingerprint(request)}
-   const view:StoryboardGenerationView={projectionRevision:this.nextProjectionRevision(target.cellId),commandId:run.commandId,target,runId:run.id,state:'queued',versionIds:[]}
-   const at=this.now()
-   this.db.prepare('INSERT INTO storyboard_generation_requests(command_id,book_id,row_id,column_id,cell_id,execution_scope_id,fingerprint,request_json,dependency_guard_json,frozen_input_json,view_json,initial_empty,state,run_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(run.commandId,target.bookId,target.rowId,target.columnId,target.cellId,run.workflowId,storyboardFingerprint({recoverySource:run.retrySourceRunId,commandId:run.commandId}),sbJson(request),String(parent.dependency_guard_json),sbJson(frozen),sbJson(view),0,'queued',run.id,at,at)
-   this.db.prepare("INSERT OR IGNORE INTO workbench_content_roots(owner_kind,owner_id,reference_id,content_id) SELECT 'storyboard_snapshot',?,reference_id,content_id FROM workbench_content_roots WHERE owner_kind='storyboard_snapshot' AND owner_id=?").run(run.commandId,String(parent.command_id))
+   this.attachRecovery(run,target)
    return
   }
   const record=this.getRecord({commandId:run.commandId,target})
@@ -113,11 +178,40 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
   const request=sbParse<StoryboardStoreCalls['prepareStoryboardGeneration']['input']['request']>(this.db.prepare('SELECT request_json FROM storyboard_generation_requests WHERE command_id=?').get(run.commandId)!.request_json),c=this.cell(owner.cellId,owner.bookId)
   if(c.valueRevision!==request.expectedValueRevision||c.draftRevision!==request.expectedDraftRevision) return sbFail('storyboard_input_changed','The target changed before acceptance.')
   const frozen=record.frozenInput as {mediaKind?:unknown;inputSnapshot?:unknown;configurationSnapshot?:unknown}
-  if(frozen.mediaKind!==run.mediaKind || storyboardFingerprint(frozen.inputSnapshot)!==storyboardFingerprint(run.inputSnapshot)||storyboardFingerprint(frozen.configurationSnapshot)!==storyboardFingerprint(run.configurationSnapshot)) return sbFail('storyboard_snapshot_mismatch','The run differs from its prepared immutable recipe.')
+  if((frozen as StoryboardCanvasJournal).canvasPending || frozen.mediaKind!==run.mediaKind || storyboardFingerprint(frozen.inputSnapshot)!==storyboardFingerprint(run.inputSnapshot)||storyboardFingerprint(frozen.configurationSnapshot)!==storyboardFingerprint(run.configurationSnapshot)) return sbFail('storyboard_snapshot_mismatch','The run differs from its prepared immutable recipe.')
   this.update({commandId:run.commandId,target,state:'queued',runId:run.id})
  }
- private verifyRun(runId:string,target:StoryboardCellAddress,scope:string):Row {
+ private attachRecovery(run:GenerationRun,target:StoryboardCellAddress,canvasSource?:StoryboardGenerationRecord):void {
+   const sourceId=run.retrySourceRunId!
+   const source=this.verifyRun(sourceId,target,run.workflowId,canvasSource)
+   const parent=this.db.prepare('SELECT * FROM storyboard_generation_requests WHERE run_id=? AND cell_id=?').get(sourceId,target.cellId) as Row|undefined
+   if(!parent || !['audio','text'].includes(run.mediaKind) || source.media_kind!==run.mediaKind || source.status!=='failed' || sbParse<{recoveryAvailable?:boolean}>(source.error_json??'{}').recoveryAvailable!==true || storyboardFingerprint(sbParse(source.input_snapshot_json))!==storyboardFingerprint(run.inputSnapshot) || storyboardFingerprint(sbParse(source.configuration_snapshot_json))!==storyboardFingerprint(run.configurationSnapshot)) return sbFail('storyboard_snapshot_mismatch','Result recovery must retain its exact accepted invocation.')
+   if(run.nodeId!==(canvasSource ? source.node_id : target.cellId)) return sbFail('storyboard_owner_invalid','Recovery node ownership is invalid.')
+   this.verifyRun(run.id,target,run.workflowId,canvasSource,true)
+   const previous=this.getRecord({commandId:run.commandId,target})
+   if(previous) { if(previous.view.runId!==run.id) return sbFail('storyboard_command_conflict','The recovery command already belongs to another run.');return }
+   // Run state is authoritative even if its projection listener was interrupted.
+   // Release only this verified failed source's active slot, never another cell attempt.
+   this.update({commandId:String(parent.command_id),target,state:'failed',runId:sourceId})
+   const active=this.db.prepare("SELECT command_id FROM storyboard_generation_requests WHERE cell_id=? AND state IN ('preparing','queued','running','submission_unknown','materialization_pending') AND NOT(state='submission_unknown' AND run_id IS NOT NULL AND COALESCE(json_extract(frozen_input_json,'$.mediaKind'),'')='text')").get(target.cellId)
+   if(active) return sbFail('storyboard_generation_active','Another invocation already owns this cell. Recover after it finishes.')
+   const request={...sbParse<StoryboardStoreCalls['prepareStoryboardGeneration']['input']['request']>(parent.request_json),commandId:run.commandId}
+   const frozen={...sbParse<Record<string,unknown>>(parent.frozen_input_json),requestFingerprint:storyboardFingerprint(request)}
+   const view:StoryboardGenerationView={projectionRevision:this.nextProjectionRevision(target.cellId),commandId:run.commandId,target,runId:run.id,state:'queued',versionIds:[]}
+   const at=this.now()
+   this.db.prepare('INSERT INTO storyboard_generation_requests(command_id,book_id,row_id,column_id,cell_id,execution_scope_id,fingerprint,request_json,dependency_guard_json,frozen_input_json,view_json,initial_empty,state,run_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(run.commandId,target.bookId,target.rowId,target.columnId,target.cellId,run.workflowId,storyboardFingerprint({recoverySource:sourceId,commandId:run.commandId}),sbJson(request),String(parent.dependency_guard_json),sbJson(frozen),sbJson(view),0,'queued',run.id,at,at)
+   this.db.prepare("INSERT OR IGNORE INTO workbench_content_roots(owner_kind,owner_id,reference_id,content_id) SELECT 'storyboard_snapshot',?,reference_id,content_id FROM workbench_content_roots WHERE owner_kind='storyboard_snapshot' AND owner_id=?").run(run.commandId,String(parent.command_id))
+ }
+ private verifyRun(runId:string,target:StoryboardCellAddress,scope:string,record?:StoryboardGenerationRecord,recovery=false):Row {
   const r=this.db.prepare('SELECT * FROM generation_runs WHERE id=?').get(runId) as Row|undefined
+  const binding = (record?.frozenInput as StoryboardCanvasJournal | undefined)?.canvasBinding
+  if (binding) {
+   if (!r || !r.owner_json || scope !== binding.workflowId || r.workflow_id !== scope || r.node_id !== binding.nodeId ||
+       (recovery ? !record?.view.runId || r.retry_source_run_id !== record.view.runId : r.command_id !== record?.view.commandId) ||
+       !sameGenerationOwner(sbParse(r.owner_json),{kind:'canvas',workspaceItemId:binding.workspaceItemId,workflowId:scope,nodeId:binding.nodeId}))
+    return sbFail('storyboard_owner_invalid','The run belongs to another Canvas node.')
+   return r
+  }
   if(!r || !r.owner_json || r.workflow_id!==scope || r.node_id!==target.cellId || !sameGenerationOwner(sbParse(r.owner_json),{kind:'storyboard',...target})) return sbFail('storyboard_owner_invalid','The run belongs to another source.')
   return r
  }
@@ -125,13 +219,16 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
   storyboardRecord(input,['commandId','target','runId','versions','allowAutoAdopt','materializationPending']);storyboardBoolean(input.allowAutoAdopt)
   const materializationPending=input.materializationPending===undefined?false:storyboardBoolean(input.materializationPending)
   const record=this.getRecord({commandId:input.commandId,target:input.target});if(!record) return sbFail('storyboard_generation_missing','The generation is unavailable.')
-  const run=this.verifyRun(storyboardIdentity(input.runId),input.target,record.executionScopeId)
+  const run=this.verifyRun(storyboardIdentity(input.runId),input.target,record.executionScopeId,record)
   if(record.view.runId!==input.runId) return sbFail('storyboard_owner_invalid','The candidates do not belong to this accepted command.')
   if(!Array.isArray(input.versions)||input.versions.length>100) return sbFail('storyboard_input_invalid','Too many candidates.')
   const ids:string[]=[]
+  const binding=(record.frozenInput as StoryboardCanvasJournal).canvasBinding
   for(const candidate of input.versions) {
+   if(binding && (!candidate.mediaSource || (candidate.frozenInputId!==undefined && candidate.frozenInputId!==input.commandId)))
+    return sbFail('storyboard_owner_invalid','A Canvas candidate must belong to this frozen cell recipe.')
    if(candidate.cellId!==input.target.cellId||candidate.origin!=='generation'||candidate.sourceRunId!==input.runId||!candidate.sourceArtifactId||candidate.value) return sbFail('storyboard_owner_invalid','A candidate must identify its exact source artifact.')
-   const artifact=this.db.prepare('SELECT * FROM artifacts WHERE id=? AND run_id=? AND node_id=?').get(candidate.sourceArtifactId,input.runId,input.target.cellId) as Row|undefined
+   const artifact=this.db.prepare('SELECT * FROM artifacts WHERE id=? AND run_id=? AND node_id=?').get(candidate.sourceArtifactId,input.runId,run.node_id!) as Row|undefined
    if(!artifact||artifact.availability!=='available') return sbFail('storyboard_original_missing','The candidate artifact is not saved.')
    if(candidate.text!==undefined) { if(artifact.media_kind!=='text'||(artifact.locator_kind==='inline_text'?artifact.locator_value!==candidate.text:String(artifact.content_identity)!=='sha256:'+createHash('sha256').update(candidate.text,'utf8').digest('hex'))) return sbFail('storyboard_original_mismatch','The candidate text differs from its saved artifact.') }
    else if(candidate.mediaSource) {
@@ -140,7 +237,11 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
    } else return sbFail('storyboard_original_missing','The candidate has no saved content.')
    const old=this.db.prepare('SELECT id,version_json FROM storyboard_cell_versions WHERE cell_id=? AND source_run_id=? AND source_artifact_id=?').get(candidate.cellId,input.runId,candidate.sourceArtifactId)
    if(old) { const saved=sbParse<StoryboardCellVersion>(old.version_json);if(saved.text!==candidate.text||saved.mediaSource?.contentId!==candidate.mediaSource?.contentId) return sbFail('storyboard_command_conflict','The saved candidate identity cannot change.'); ids.push(String(old.id)) }
-   else ids.push(this.putVersion(candidate).versionId)
+   else ids.push(this.putVersion(binding ? {...candidate,frozenInputId:input.commandId} : candidate).versionId)
+  }
+  if(binding && ids.length) {
+   this.db.prepare('INSERT OR IGNORE INTO storyboard_output_links(book_id,row_id,workflow_id,node_id,run_id) VALUES(?,?,?,?,?)')
+    .run(input.target.bookId,input.target.rowId,binding.workflowId,binding.nodeId,input.runId)
   }
   let receipt:StoryboardCommandReceipt|undefined,adoptionBlocked=record.view.adoptionBlocked===true
   const row=this.db.prepare('SELECT * FROM storyboard_generation_requests WHERE command_id=?').get(input.commandId) as Row
@@ -157,9 +258,19 @@ export class SqliteStoryboardGeneration extends SqliteStoryboardDocuments {
     // same live target, its edited body/draft and the actual source values.
     const {structureRevision:_structure,rows:_rows,...placementGuard}=record.dependencyGuard
     this.checkGuard(input.target.bookId,placementGuard)
+    const previousRowId=(record.frozenInput as {previousRowId?:string|null}).previousRowId
+    if(previousRowId!==undefined) {
+     // Display sorting does not affect the previous shot. A manual move, deletion
+     // or insertion can change it without touching either row's cell revisions.
+     const previous=this.db.prepare(`SELECT p.id FROM storyboard_rows p JOIN storyboard_rows r ON p.book_id=r.book_id
+       WHERE r.id=? AND r.book_id=? AND p.deleted_at IS NULL AND (p.order_key,p.id)<(r.order_key,r.id)
+       ORDER BY p.order_key DESC,p.id DESC LIMIT 1`).get(input.target.rowId,input.target.bookId)
+     if((previous?.id??null)!==previousRowId) sbFail('storyboard_input_changed','前一镜发生变化，生成结果已保存到历史。')
+    }
     const semantics=(record.frozenInput as {adoptionColumnSemantics?:readonly {columnId:string;fingerprint:string}[]}).adoptionColumnSemantics
     const sequence=Number(run.submission_sequence)
-    const newer=!Number.isSafeInteger(sequence)||this.db.prepare('SELECT id FROM generation_runs WHERE workflow_id=? AND node_id=? AND submission_sequence>? LIMIT 1').get(record.executionScopeId,input.target.cellId,sequence)
+    const newer=!Number.isSafeInteger(sequence)||this.db.prepare('SELECT id FROM generation_runs WHERE workflow_id=? AND node_id=? AND submission_sequence>? LIMIT 1').get(record.executionScopeId,run.node_id!,sequence) ||
+      this.db.prepare('SELECT 1 FROM storyboard_generation_requests WHERE cell_id=? AND run_id IS NOT NULL AND rowid>(SELECT rowid FROM storyboard_generation_requests WHERE command_id=?) LIMIT 1').get(input.target.cellId,input.commandId)
     adoptable=!newer&&current.valueRevision===request.expectedValueRevision&&current.draftRevision===request.expectedDraftRevision&&(!semantics||semantics.every(expected=>{
      const column=this.raw('storyboard_columns',expected.columnId)
      return column.book_id===input.target.bookId&&!column.deleted_at&&storyboardFingerprint({kind:column.kind,binding:sbParse(column.binding_json),options:sbParse(column.options_json)})===expected.fingerprint

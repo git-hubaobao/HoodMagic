@@ -14,7 +14,7 @@ import { WorkflowRepository } from '../../workflows/workflowRepository'
 import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeHarnessService } from '../CreativeHarnessService'
 import { CreativeExtensions } from '../CreativeExtensions'
-import { OPENCODE_WINDOWS_EXE_SHA256 } from './contracts'
+import { NATIVE_AGENT_VERSION } from './contracts'
 // @ts-expect-error Existing authorized local deterministic model protocol fixture.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
 // @ts-expect-error Parser reads linked actual official-runtime tool outputs.
@@ -25,12 +25,11 @@ import { createRuntimeDiscoveryFixture } from '../../../../../../scripts/creativ
 type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type Model = { origin: string; evidence: unknown[]; diagnostics: { firstError: unknown }; close(): Promise<void> }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const outputRoot = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime/media-goal-boundaries-official')
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {}
 
-describe.skipIf(!executable)('official runtime exact editable workflow and finished-media goal boundaries', () => {
+describe('embedded runtime exact editable workflow and finished-media goal boundaries', () => {
   it.each(['workflow-only', 'reference-versus-mask', 'no-draft-downgrade'] as const)('%s consumes actual Main schema, saved graph and goal receipts', async mode => {
     await mkdir(outputRoot, { recursive: true })
     const output = await mkdtemp(join(outputRoot, `${mode}-`)), temporary = resolve('../../tmp/autonomy-r2-runtime/media-goal-boundaries'); await mkdir(temporary, { recursive: true })
@@ -82,7 +81,7 @@ describe.skipIf(!executable)('official runtime exact editable workflow and finis
       const discover = discovery(body, call, instruction.tool); if (discover) return [discover]
       const args = instruction.args as unknown as Json, selected = call(instruction.tool, args); selected.function.arguments = JSON.stringify({ input: args }); pending = { callId: selected.id, tool: instruction.tool, args }; step++; return [selected]
     }, finalText: () => mode === 'workflow-only' ? 'The exact connected editable reference workflow is saved. Generation remains for the later manual action requested.' : 'The original full goal remains authoritative. Finished media is still missing; a saved graph or draft does not prove media delivery.' } }) as Model
-    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), goalReader: reader, ports: {}, animation: {} as AnimationApi, extensions: new CreativeExtensions({ projects, root: join(profile, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }), runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }), resolveModel: async () => ({ configurationFingerprint: 'actual-local-media-goal-boundary', binding: { providerId: 'existing-authorized-local-model', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => {
+    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), goalReader: reader, ports: {}, animation: {} as AnimationApi, extensions: new CreativeExtensions({ projects, root: join(profile, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }), runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }), resolveModel: async () => ({ configurationFingerprint: 'actual-local-media-goal-boundary', binding: { providerId: 'existing-authorized-local-model', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => {
       wires.push(structuredClone(body))
       if (mode === 'reference-versus-mask' && !maskChanged && step === 3 && pending?.tool === 'native_goal_read' && [...(creativeScenarioReplies(body) as Map<string, Json>).values()].some(receipt => object(receipt.result).rootTurnId === 'media-boundary-original-user')) {
         const beforeEvaluation = await service.goals.evaluateRoot(created.projectId, 'media-boundary-original-user', true); expect(beforeEvaluation).toMatchObject({ complete: true, status: 'Passed' }); graphFacts.push({ testOwnedCurrentMainEvaluationBeforeMask: beforeEvaluation }); const current = await workflows.getWorkflow(saved.id), mask: WorkflowDocument = { ...current, nodes: current.nodes.map(node => node.type === 'image_generation' ? { ...node, data: { ...node.data, functionMode: 'image_editor', imageEditorSource: { sourceNodeId: 'exact-reference', assetId: 'authorized-reference-identity' }, invocationInputs: [{ kind: 'asset', role: 'image', order: 0, assetId: 'authorized-reference-identity', contentIdentity: 'sha256:source-identity-fixture' }, { kind: 'asset', role: 'mask', order: 1, assetId: 'separate-mask-identity', contentIdentity: 'sha256:mask-identity-fixture' }] } } : node) }
@@ -92,7 +91,6 @@ describe.skipIf(!executable)('official runtime exact editable workflow and finis
     } }) })
     let status: 'Passed' | 'Failed' = 'Failed', failure: unknown
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const settings = await service.settings(); await service.request({ type: 'saveSettings', operationId: 'media-boundary-select-local-model', expectedRevision: settings.revision, settings: { ...settings.settings, modelId: 'fixture-agent', reviewPolicy: 'automatic' } }); await service.initialize()
       const originalText = mode === 'no-draft-downgrade' ? 'Create the editable connected reference-image workflow AND deliver the finished generated image original. Do not downgrade the finished media to a draft or discussion.' : 'Create an editable connected reference-image workflow in ordinary generate mode only. Leave media generation for my later manual action.'
       await service.request({ type: 'send', operationId: 'media-boundary-original-user', sessionId: created.sessionId, text: originalText })
@@ -121,7 +119,7 @@ describe.skipIf(!executable)('official runtime exact editable workflow and finis
     finally {
       await service.close(); await fixture.close()
       const sources = ['apps/video-tool/src/main/creative/runtime/RuntimeMediaGoalBoundaries.native.test.ts', 'apps/video-tool/src/main/creative/CreativeGoalContracts.ts', 'apps/video-tool/src/main/creative/CreativeGoalProposalContract.ts', 'apps/video-tool/src/main/creative/CreativeGoalRepair.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/shared/nativeTools/goalSchema.ts']
-      await writeFile(join(output, 'actual-official-media-goal-boundary-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Fixed official OpenCode actual Main discovery/load/tool receipts, production goal schema/admission/evaluator/repair and disk SQLite. A narrow test-owned reader reads exact real WorkflowRepository saved graphs; reference and mask are identity fixtures without media bytes. Mask graph change is explicit test-owned native CAS. No media submission, original delivery, human edit gesture, real autonomous model or packaged UI.', profile, created, saved, finalGraph: await workflows.getWorkflow(saved.id), graphFacts, runtimeSha256: OPENCODE_WINDOWS_EXE_SHA256, linked, wires, sources: await Promise.all(sources.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), operations: await projects.list('operation', created.projectId), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' }); repository.close()
+      await writeFile(join(output, 'actual-embedded-media-goal-boundary-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'embedded agent actual Main discovery/load/tool receipts, production goal schema/admission/evaluator/repair and disk SQLite. A narrow test-owned reader reads exact real WorkflowRepository saved graphs; reference and mask are identity fixtures without media bytes. Mask graph change is explicit test-owned native CAS. No media submission, original delivery, human edit gesture, real autonomous model or packaged UI.', profile, created, saved, finalGraph: await workflows.getWorkflow(saved.id), graphFacts, runtimeVersion: NATIVE_AGENT_VERSION, linked, wires, sources: await Promise.all(sources.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), operations: await projects.list('operation', created.projectId), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' }); repository.close()
     }
   }, 130000)
 })

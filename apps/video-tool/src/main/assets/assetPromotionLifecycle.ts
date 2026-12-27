@@ -12,6 +12,7 @@ import { type AssetPromotionIpcRegistrar, registerAssetPromotionIpc } from './re
 
 export type AssetPromotionLifecycleOptions = Readonly<{
   enabled(): boolean
+  privateProject?: boolean
   create(): Readonly<{ host: GenerationRuntimeHost; main: AssetPromotionMain }>
 }>
 
@@ -26,6 +27,7 @@ export type AssetPromotionLifecycle = Readonly<{
 export type AssetPromotionAppLifecycleOptions = Omit<AssetPromotionMainOptions, 'host'> &
   Readonly<{
     enabled(): boolean
+    privateProject?: boolean
     getHost(): GenerationRuntimeHost
   }>
 
@@ -35,7 +37,7 @@ export const createAssetPromotionLifecycle = (options: AssetPromotionLifecycleOp
   const backgroundRuns = new Map<string, Promise<void>>()
 
   const scheduleSucceededImageRun = (run: GenerationRun): void => {
-    if (!options.enabled() || run.mediaKind !== 'image' || run.status !== 'succeeded') return
+    if (options.privateProject || !options.enabled() || run.mediaKind !== 'image' || run.status !== 'succeeded') return
     const key = `${run.workflowId}\u0000${run.id}`
     if (backgroundRuns.has(key)) return
     let operation: Promise<void>
@@ -99,7 +101,9 @@ export const createAssetPromotionLifecycle = (options: AssetPromotionLifecycleOp
         promote: (request) => get().promote(request),
       }),
     scheduleSucceededImageRun,
-    promote: (request) => get().promote(request),
+    // Only downstream transport uses this method. Explicit library publication
+    // above still follows the ordinary promotion IPC and persists the asset.
+    promote: (request) => options.privateProject ? get().promote(request, 'transport') : get().promote(request),
     resolveSource: (request) => get().resolveSource(request),
   })
 }
@@ -107,9 +111,9 @@ export const createAssetPromotionLifecycle = (options: AssetPromotionLifecycleOp
 export const createAssetPromotionAppLifecycle = (
   options: AssetPromotionAppLifecycleOptions,
 ): AssetPromotionLifecycle => {
-  const { enabled, getHost, ...compositionOptions } = options
+  const { enabled, getHost, privateProject = false, ...compositionOptions } = options
   return createAssetPromotionLifecycle({
-    enabled,
+    enabled, privateProject,
     create: () => {
       const host = getHost()
       return {

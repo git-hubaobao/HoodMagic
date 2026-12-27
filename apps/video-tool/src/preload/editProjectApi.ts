@@ -3,7 +3,8 @@ import { EDIT_PROJECT_IPC, type EditProject, type EditProjectIpcApi } from '../s
 
 export function createEditProjectApi(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>): EditProjectIpcApi {
   return {
-    listEditProjects: () => ipc.invoke(EDIT_PROJECT_IPC.list),
+    changeEditProjectState: input => ipc.invoke(EDIT_PROJECT_IPC.lifecycle, input),
+    listEditProjects: includeTrash => ipc.invoke(EDIT_PROJECT_IPC.list, includeTrash),
     createEditProject: request => ipc.invoke(EDIT_PROJECT_IPC.create, request),
     getEditProject: id => ipc.invoke(EDIT_PROJECT_IPC.get, id),
     adoptCanvasEditProject: request => ipc.invoke(EDIT_PROJECT_IPC.adopt, request),
@@ -12,6 +13,7 @@ export function createEditProjectApi(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'r
     getEditProjectThumbnails: request => ipc.invoke(EDIT_PROJECT_IPC.thumbnails, request),
     getEditProjectWaveform: request => ipc.invoke(EDIT_PROJECT_IPC.waveform, request),
     getEditProjectPlayback: request => ipc.invoke(EDIT_PROJECT_IPC.playback, request),
+    exchangeClassicEdit: request => ipc.invoke(EDIT_PROJECT_IPC.classic, request),
     exportEditProject: request => ipc.invoke(EDIT_PROJECT_IPC.export, request),
     startEditProjectExport: request => ipc.invoke(EDIT_PROJECT_IPC.startExport, request),
     getEditProjectExport: request => ipc.invoke(EDIT_PROJECT_IPC.exportStatus, request),

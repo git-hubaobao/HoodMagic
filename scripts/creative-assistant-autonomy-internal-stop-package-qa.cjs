@@ -206,7 +206,7 @@ async function run(t, { modelConfigId = t.dualModel?.configuration?.a?.modelConf
   fs.closeSync(fs.openSync(f.checkpoint, 'wx'))
   const state = { schemaVersion: 1, status: 'Unrun', profile: f.profile, packageIdentity: clone(t.report.packageIdentity), marker: 'UX_R2_INTERNAL_STOP_' + randomUUID().replaceAll('-', ''),
     modelConfigId, inputs: {}, wire: [], linked: [], emitted: [], mainStep: 0,
-    boundary: 'Actual unpacked App, production Main/preload/SQLite, official pinned OpenCode and normal V5 HTTPS loopback provider. Only model choices are deterministic. Real controls create one independent chat and admit one input plus two FIFO successors. No private Main handler, database write, injected receipt, model reconfiguration, provider, upload, physical IME or user session Stop.' }
+    boundary: 'Actual unpacked App, production Main/preload/SQLite, native agent and normal V5 HTTPS loopback provider. Only model choices are deterministic. Real controls create one independent chat and admit one input plus two FIFO successors. No private Main handler, database write, injected receipt, model reconfiguration, provider, upload, physical IME or user session Stop.' }
   append(t, state, 'attempt-created-before-any-session-or-input')
   const prior = t.ux.selectCalls, originalPolicy = (await t.api({ type: 'settings' })).result.settings.reviewPolicy
   const { creativeScenarioReplies } = await import(pathToFileURL(path.join(__dirname, 'creative-harness-e2e-scenario.mjs')).href)

@@ -10,8 +10,13 @@ describe('Storyboard persisted parameter semantics and metadata guards',()=>{
   expect(()=>parseStoryboardDefaults({configuration:{[key]:value}})).toThrow()
  })
  it('preserves false, zero seed, whole-second duration, explicit automatic sentinel and inheritance',()=>{
-  for(const [key,value] of [['generateAudio',false],['seed',0],['seed',-1],['durationSeconds',5],['durationSeconds',-1],['aspectRatio','16:9']] as [StoryboardParameterKey,StoryboardScalar][])expect(()=>validateStoryboardValue(column(key),{kind:'scalar',value})).not.toThrow()
+  for(const [key,value] of [['generateAudio',false],['seed',0],['seed',-1],['durationSeconds',4],['durationSeconds',30],['aspectRatio','16:9']] as [StoryboardParameterKey,StoryboardScalar][])expect(()=>validateStoryboardValue(column(key),{kind:'scalar',value})).not.toThrow()
   expect(parseStoryboardDefaults({configuration:{generateAudio:false,seed:0,durationSeconds:5}}).configuration).toEqual({generateAudio:false,seed:0,durationSeconds:5})
+  for(const [key,value] of [['durationSeconds',-1],['durationSeconds',3],['durationSeconds',31],['resolution','1080P'],['aspectRatio','5:8']] as [StoryboardParameterKey,StoryboardScalar][]){
+   expect(()=>validateStoryboardValue(column(key),{kind:'scalar',value})).toThrow()
+   expect(()=>validateStoryboardValue(column(key),{kind:'inherited',value:{mode:'value',value}})).toThrow()
+   expect(()=>validateStoryboardValue(column(key),{kind:'scalar',value},true)).not.toThrow()
+  }
   expect(parseStoryboardDefaults({configuration:{durationSeconds:-1}}).configuration.durationSeconds).toBe(-1)
   expect(()=>validateStoryboardValue(column('durationSeconds'),{kind:'inherited',value:{mode:'inherit'}})).not.toThrow()
   expect(()=>validateStoryboardValue(column('durationSeconds'),{kind:'inherited',value:{mode:'disabled'}})).toThrow()

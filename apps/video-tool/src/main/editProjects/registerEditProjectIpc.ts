@@ -6,6 +6,7 @@ import {
   type EditProjectOperationIdentity, type EditProjectRevision, type EditProjectExportRequest, type EditProjectExportIdentity, type EditProjectThumbnailRequest,
 } from '../../shared/ipc/editProjects'
 import { EDIT_PROJECT_ASSET_IPC, type EditProjectAssetMutation, type EditProjectAssetTarget } from '../../shared/ipc/editProjectAssets'
+import { desktopClassicEdit } from './opencut/ClassicExchange'
 import type { EditProjectAssets } from './EditProjectAssets'
 import type { WorkflowRuntimeSenderTrustPolicy } from '../workflows/WorkflowRuntimeSenderTrust'
 import type { EditProjectMedia } from './EditProjectMedia'
@@ -20,6 +21,7 @@ export function registerEditProjectIpc(ipc: Pick<IpcMain, 'handle' | 'removeHand
     return input
   }
   const assetHandlers = assets ? {
+    [EDIT_PROJECT_IPC.classic]: (input: unknown, authorize: () => void) => desktopClassicEdit(input, service, assets, authorize),
     [EDIT_PROJECT_ASSET_IPC.import]: (input: unknown, authorize: () => void) => {
       const value = assetRequest(input, [], ['files'])
       const { files, ...request } = value
@@ -63,7 +65,8 @@ export function registerEditProjectIpc(ipc: Pick<IpcMain, 'handle' | 'removeHand
   } : {}
   const handlers = {
     ...assetHandlers,
-    [EDIT_PROJECT_IPC.list]: () => service.list(),
+    [EDIT_PROJECT_IPC.list]: (input: unknown) => service.list(input === true),
+    [EDIT_PROJECT_IPC.lifecycle]: (input: unknown) => service.lifecycle(input as import('../../shared/ipc/editProjects').EditLifecycle),
     [EDIT_PROJECT_IPC.create]: (input: unknown) => service.create(input as CreateEditProjectRequest),
     [EDIT_PROJECT_IPC.get]: (input: unknown) => service.get(input as string),
     [EDIT_PROJECT_IPC.adopt]: (input: unknown) => service.adoptCanvas(input as AdoptCanvasEditProjectRequest),

@@ -10,6 +10,7 @@ export type LibrarySourceRef = Readonly<
   | { kind: 'legacy_video_task'; taskId: string }
   | { kind: 'imported_result'; snapshotId: string; outputId: string }
   | { kind: 'managed_file'; fileId: string }
+  | { kind: 'creative_text'; fileId: string }
   | { kind: 'director_export'; exportId: string }
 >
 export type LibraryPreviewStatus = 'ready' | 'unsupported' | 'failed' | 'missing' | 'unverified' | 'unreadable' | 'remote' | 'remote-unavailable'
@@ -34,7 +35,7 @@ export type LibraryFolder = Readonly<{
   id: string; name: string; scope: LibraryScope; parentId: string | null; position: number; revision: number
 }>
 export type LibraryListQuery = Readonly<{
-  collection?: 'portrait'
+  collection?: 'portrait' | 'outputs'
   scope: LibraryScope; category?: LibraryCategory; folderId?: string | null; recursive?: boolean
   search?: string; trash?: boolean; cursor?: string; limit?: number
 }>
@@ -76,11 +77,18 @@ export type LibraryImportBatch = Readonly<{
 export type LibraryImportTarget = Readonly<{ scope: LibraryScope; folderId: string | null; category?: 'portrait' }>
 export type LibraryImportRequest = Readonly<{ operationId: string; target: LibraryImportTarget; source: { kind: 'native_picker' } }>
 export type LibraryConnectionSummary = Readonly<{ id: string; name: string; bucket: string; enabled: boolean; archived: boolean }>
-export type LibraryRuntimeStatus = Readonly<{ connections: readonly LibraryConnectionSummary[]; interruptedBatchCount: number; publicationWarnings: number; searchScope: 'known-library' }>
+export type LibraryRuntimeStatus = Readonly<{ project?: { id: string; title: string }; connections: readonly LibraryConnectionSummary[]; interruptedBatchCount: number; publicationWarnings: number; searchScope: 'known-library' }>
+export type LibraryUsage = Readonly<{
+  selection: LibraryOriginalSelection
+  locations: readonly {kind:string; ownerId:string; referenceId:string}[]
+  writable: boolean
+  fingerprint: string
+}>
+export type LibraryChange = Readonly<LibraryOriginalSelection & {fingerprint:string; action:'replace'|'relink'}>
 export type LibraryOriginalSelection = Readonly<{ entryId: string; placementId: string; expectedEntryRevision: number; expectedPlacementRevision: number }>
 export type LibraryImportFilesRequest = Readonly<{ operationId: string; target: LibraryImportTarget }>
 export type CreateLibraryTextRequest = Readonly<{ operationId: string; title: string; content: string; format: 'plain' | 'markdown'; folderId: string | null; copiedFromEntryId?: string }>
-export type WorkbenchLibraryApi = Readonly<{
+export type WorkbenchLibraryApi = import('../canvasPlugins').CanvasPluginApi & Readonly<{
   classifyWorkbenchAsset(request: { assetId: string; category: 'portrait' }): Promise<void>
   getWorkbenchLibraryStatus(): Promise<LibraryRuntimeStatus>
   importWorkbenchFiles(request: LibraryImportFilesRequest, files: readonly File[]): Promise<LibraryImportBatch | undefined>
@@ -89,6 +97,8 @@ export type WorkbenchLibraryApi = Readonly<{
   prepareWorkbenchLibraryAsset(request: LibraryOriginalSelection): Promise<import('@hoodmagic/video-core').AssetItem>
   mutateWorkbenchLibrary(mutation: LibraryMutation): Promise<LibraryMutationReceipt>
   getWorkbenchFolderImpact(folderId: string): Promise<LibraryFolderImpact>
+  inspectLibraryUsage(entryId:string,placementId:string):Promise<LibraryUsage>
+  changeLibraryOriginal(input:LibraryChange):Promise<{cancelled:boolean}>
   previewWorkbenchLibrary(entryId: string, placementId: string): Promise<LibraryPreview>
   exportWorkbenchLibrary(entryId: string, placementId: string): Promise<{ cancelled: boolean }>
   createWorkbenchText(request: CreateLibraryTextRequest): Promise<LibraryEntry>

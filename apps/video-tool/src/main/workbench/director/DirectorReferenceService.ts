@@ -1,5 +1,6 @@
+import { publishDirectorStage, parseStageRequest } from './DirectorStageOutput'
 import { basename, join } from 'node:path'
-import { chatVideoDraftRevision, MAX_CHAT_VIDEO_DRAFT_RECEIPTS, setChatVideoDraft, type ChatVideoDraft, type ChatWorkspaceItem, type VideoToolData } from '@hoodmagic/storage'
+import type { VideoToolData } from '@hoodmagic/storage'
 import type { AssetItem, CanvasCommandEnvelope, CanvasCommandResult, WorkflowDocument, WorkflowImportedResultNode } from '@hoodmagic/video-core'
 import type { DirectorReferenceTarget, DirectorRenderSnapshot } from '../../../shared/workbench/director'
 import { DirectorInputError, directorOperationId, directorRecord, directorRevision } from '../../../shared/workbench/directorValidation'
@@ -27,12 +28,9 @@ export function parseDirectorReferenceTarget(input: unknown): DirectorReferenceT
   const value = directorRecord(input, ['operationId', 'exportId', 'target'])
   const target = directorRecord(value.target, ['kind', 'workspaceItemId', 'expectedDraftRevision', 'expectedGraphRevision'])
   const base = { operationId: directorOperationId(value.operationId), exportId: directorOperationId(value.exportId) }, workspaceItemId = libraryIdentity(target.workspaceItemId)
-  if (target.kind === 'chat' && target.expectedGraphRevision === undefined) return { ...base, target: { kind: 'chat', workspaceItemId, expectedDraftRevision: directorRevision(target.expectedDraftRevision) } }
   if (target.kind === 'canvas' && target.expectedDraftRevision === undefined) return { ...base, target: { kind: 'canvas', workspaceItemId, expectedGraphRevision: directorRevision(target.expectedGraphRevision) } }
-  throw new DirectorInputError('director_target_invalid', 'Choose the captured Chat draft or Canvas revision as the reference destination.')
+  throw new DirectorInputError('director_target_invalid', 'Choose the captured Canvas revision as the reference destination.')
 }
-const blankDraft = (): ChatVideoDraft => ({ videoGenerationMode: 'text_only', modelConfigId: '', resolution: '720p', ratio: '16:9', duration: 5, generateAudio: false, useWebSearch: false, returnLastFrame: false, watermark: false, seed: '' })
-const blankImage = (): NonNullable<ChatVideoDraft['composer']>['image'] => ({ modelConfigId: '', providerProfileId: '', size: '1024x1024', aspectRatio: '1:1', resolutionTier: '1k', explicitPixels: false, quality: 'auto', outputFormat: 'png', count: 1, references: [] })
 
 /** A reference is an explicit target transaction, not a generator invocation. The
  * source is a frozen original and never the currently selected preview or scene. */
@@ -40,6 +38,14 @@ export class DirectorReferenceService {
   private readonly gates = new Map<string, Promise<unknown>>()
   private stopped = false
   constructor(readonly dependencies: DirectorReferenceDependencies) {}
+
+  stageOutput(input: import('../../../shared/workbench/director').DirectorStageRequest) {
+    const request = parseStageRequest(input)
+    return this.exclusive('stage:' + request.commandId, async () => {
+      const graph = await this.canvas(request.workspaceItemId)
+      return publishDirectorStage(this.dependencies, request, graph, (data, asset) => this.addAsset(data, asset))
+    })
+  }
 
   attach(input: DirectorReferenceTarget): Promise<Receipt> {
     const request = parseDirectorReferenceTarget(input)
@@ -117,7 +123,7 @@ export class DirectorReferenceService {
     if (!operation || operation.kind !== 'director_reference') throw new DirectorInputError('director_reference_receipt_invalid', 'The accepted reference operation is unavailable.')
     let intent = this.intent(operation)
     if (operation.state === 'published') return this.receipt(operation, intent)
-    if (operation.state === 'target_deleted') throw new DirectorInputError('director_target_missing', 'The destination was deleted. No Chat or Canvas was recreated.')
+    if (operation.state === 'target_deleted') throw new DirectorInputError('director_target_missing', 'The destination was deleted. No Canvas was recreated.')
     await d.library.initialize()
     if (!intent.frozen) {
       const output = await d.store.workbench({ type: 'getDirectorOutput', input: { exportId: intent.request.exportId } })
@@ -143,35 +149,8 @@ export class DirectorReferenceService {
       intent = { ...intent, frozen }; operation = await this.update(operation, 'prepared', intent, {})
     }
     const frozen = intent.frozen!, request = intent.request
+    if (request.target.kind !== 'canvas') throw new DirectorInputError('director_target_invalid', 'Choose a Canvas destination.')
     const asset = await this.materializeAsset(frozen, request.target.workspaceItemId, operation.createdAt, request.exportId)
-    if (request.target.kind === 'chat') {
-      operation = await this.update(operation, 'publishing', intent, {})
-      let receipt!: Receipt
-      await d.transactData((data) => {
-        const item = this.chat(data, request.target.workspaceItemId)
-        const previous = item.videoDraftReceipts?.find((receipt) => receipt.operationId === operation!.id)
-        if (previous) {
-          if (previous.fingerprint !== operation!.fingerprint) throw new DirectorInputError('director_operation_conflict', 'The stored draft receipt belongs to another reference.')
-          receipt = { operationId: request.operationId, entryId: frozen.entryId, workspaceItemId: item.id, draftRevision: previous.revision }; return data
-        }
-        const target = request.target
-        if (target.kind !== 'chat' || chatVideoDraftRevision(item.videoDraftRevision) !== target.expectedDraftRevision) throw new DirectorInputError('director_target_revision_conflict', 'The selected Chat video draft changed. Its newer intent was preserved.')
-        if ((item.videoDraftReceipts?.length ?? 0) >= MAX_CHAT_VIDEO_DRAFT_RECEIPTS) throw new DirectorInputError('director_reference_recovery_required', 'Pending draft receipts must be recovered before another reference is inserted.')
-        const draft = item.videoDraft ?? blankDraft(), composer = draft.composer
-        const references = composer?.videoReferences ?? []
-        if (references.length >= 100) throw new DirectorInputError('director_reference_limit', 'The destination already contains the maximum number of references.')
-        const nextDraft: ChatVideoDraft = { ...draft, videoGenerationMode: 'reference', composer: { videoPrompt: composer?.videoPrompt ?? '', imagePrompt: composer?.imagePrompt ?? '', image: composer?.image ?? blankImage(), videoReferences: [...references, { assetId: asset.id, selectionId: `director-selection-${workbenchFingerprint(operation!.id)}`, role: frozen.source.kind === 'video' ? 'reference_video' : 'reference_image' }] } }
-        const withAsset = this.addAsset(data, asset)
-        const updated = setChatVideoDraft(withAsset, item.id, nextDraft), nextItem = this.chat(updated, item.id), revision = chatVideoDraftRevision(nextItem.videoDraftRevision)
-        receipt = { operationId: request.operationId, entryId: frozen.entryId, workspaceItemId: item.id, draftRevision: revision }
-        return { ...updated, workspaceItems: updated.workspaceItems.map((candidate) => candidate.kind === 'chat' && candidate.id === item.id ? { ...candidate, generationMode: 'video', videoDraftReceipts: [...(candidate.videoDraftReceipts ?? []), { operationId: operation!.id, fingerprint: operation!.fingerprint, revision }] } : candidate) }
-      })
-      operation = await this.update(operation, 'published', intent, receipt)
-      // A durable SQLite receipt now answers retries. Removing the JSON write-ahead
-      // receipt never edits the draft/revision and never revives a removed reference.
-      await d.transactData((data) => ({ ...data, workspaceItems: data.workspaceItems.map((item) => item.kind === 'chat' && item.id === request.target.workspaceItemId && item.videoDraftReceipts?.some((receipt) => receipt.operationId === operation!.id) ? { ...item, videoDraftReceipts: item.videoDraftReceipts.filter((receipt) => receipt.operationId !== operation!.id) } : item) })).catch(() => d.reportFailure?.('director_reference_draft_receipt_cleanup_pending'))
-      await this.release(operation.id); d.library.notifyContentPublished(); return receipt
-    }
     const workflow = await this.canvas(request.target.workspaceItemId), node = frozen.node!, resultSnapshot = frozen.result!, commandId = `director-insert:${workbenchFingerprint(operation.id)}`
     if (workflow.id !== resultSnapshot.workflowId || request.target.workspaceItemId !== resultSnapshot.workspaceItemId) throw new DirectorInputError('director_target_missing', 'The captured Canvas identity changed.')
     const applied = workflow.appliedCanvasCommands?.some((record) => record.commandId === commandId)
@@ -203,18 +182,9 @@ export class DirectorReferenceService {
     return { operationId: intent.request.operationId, entryId: intent.frozen.entryId, workspaceItemId: intent.request.target.workspaceItemId, nodeId: intent.frozen.publishedNodeId }
   }
   private async target(request: DirectorReferenceTarget): Promise<void> {
-    if (request.target.kind === 'chat') {
-      const item = this.chat(await this.dependencies.readData(), request.target.workspaceItemId)
-      if (chatVideoDraftRevision(item.videoDraftRevision) !== request.target.expectedDraftRevision) throw new DirectorInputError('director_target_revision_conflict', 'The selected Chat video draft changed.')
-    } else {
-      const workflow = await this.canvas(request.target.workspaceItemId)
-      if (workflow.revision !== request.target.expectedGraphRevision) throw new DirectorInputError('director_target_revision_conflict', 'The selected Canvas changed.')
-    }
-  }
-  private chat(data: VideoToolData, workspaceItemId: string): ChatWorkspaceItem {
-    const item = data.workspaceItems.find((item) => item.id === workspaceItemId && item.kind === 'chat')
-    if (!item || item.kind !== 'chat') throw new DirectorInputError('director_target_missing', 'The captured Chat no longer exists. It was not recreated.')
-    return item
+    if (request.target.kind !== 'canvas') throw new DirectorInputError('director_target_invalid', 'Choose a Canvas destination.')
+    const workflow = await this.canvas(request.target.workspaceItemId)
+    if (workflow.revision !== request.target.expectedGraphRevision) throw new DirectorInputError('director_target_revision_conflict', 'The selected Canvas changed.')
   }
   private async canvas(workspaceItemId: string): Promise<WorkflowDocument> {
     const data = await this.dependencies.readData()

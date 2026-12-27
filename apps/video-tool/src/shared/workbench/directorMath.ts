@@ -79,12 +79,14 @@ export function evaluateDirectorCamera(camera: DirectorCamera, sourceFrame: numb
   }
   const linear = right.frame === left.frame ? 0 : (sourceFrame - left.frame) / (right.frame - left.frame)
   const t = camera.interpolation === 'smooth' ? linear * linear * (3 - 2 * linear) : linear
-  const position = directorLerpVector(left.position, right.position, t)
+  let position = directorLerpVector(left.position, right.position, t)
   let target = directorLerpVector(left.target, right.target, t)
   if (camera.targetObjectId) {
     const object = scene?.objects.find((item) => item.id === camera.targetObjectId)
     if (!object) throw new DirectorInputError('director_reference_missing', 'The bound camera target object is missing.')
-    target = directorAdd(evaluateDirectorObjectPosition(object, sourceFrame), camera.targetOffset ?? [0, 0, 0])
+    const at = evaluateDirectorObjectPosition(object, sourceFrame)
+    if (camera.travelWithTarget) position = directorAdd(position, directorSubtract(at, evaluateDirectorObjectPosition(object, 0)))
+    target = directorAdd(at, camera.targetOffset ?? [0, 0, 0])
   }
   const fallback = outputAspect ?? directorAspectRatio(scene?.exportPreset?.aspect ?? '16:9')
   const aspectRatio = left.aspectRatio === undefined && right.aspectRatio === undefined ? undefined : (left.aspectRatio ?? fallback) + ((right.aspectRatio ?? fallback) - (left.aspectRatio ?? fallback)) * t

@@ -1,0 +1,167 @@
+/* Keep the shared trigger styled consistently inside each editor toolbar. */
+button.tool-agent-button[aria-haspopup="dialog"][aria-expanded] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-block-size: var(--control-height-compact);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-control);
+  color: var(--text-primary);
+  font: 500 var(--type-label)/var(--line-label) var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:enabled:hover { background: var(--surface-hover); }
+  &:enabled:active { background: var(--surface-pressed); }
+  &[aria-expanded="true"] {
+    background: var(--selection-bg);
+    color: var(--selection-fg);
+  }
+  &:disabled {
+    background: var(--state-disabled-bg);
+    color: var(--state-disabled-text);
+    cursor: default;
+  }
+}
+
+.tool-agent-button > svg,
+.tool-agent-identity h2 > svg {
+  flex: none;
+}
+
+.tool-agent-button[aria-haspopup="dialog"][aria-expanded]:focus-visible,
+.tool-agent-heading .tool-agent-close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.modal-surface-backdrop.tool-agent-overlay {
+  justify-content: flex-end;
+  padding: var(--space-3);
+}
+
+.modal-surface-backdrop > .modal-surface.tool-agent-dialog {
+  --tool-agent-gutter: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  height: min(920px, 100%);
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-app);
+}
+
+.modal-surface > .tool-agent-heading {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--tool-agent-gutter);
+  border-block-end: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+}
+
+.tool-agent-identity {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.tool-agent-identity h2 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--type-section-title);
+  line-height: var(--line-section-title);
+  font-weight: 600;
+}
+
+.tool-agent-identity h2 > svg {
+  align-self: center;
+}
+
+.tool-agent-work {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-inline-start: calc(18px + var(--space-2));
+  color: var(--text-secondary);
+  font-size: var(--type-label);
+  line-height: var(--line-label);
+}
+
+.tool-agent-work > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-agent-work > small {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--type-meta);
+  line-height: var(--line-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-agent-heading .tool-agent-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--control-height-compact);
+  block-size: var(--control-height-compact);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+
+  &:hover { color: var(--text-primary); background: var(--surface-hover); }
+  &:active { background: var(--surface-pressed); }
+}
+
+.tool-agent-dialog > .creative-workspace {
+  position: relative;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.tool-agent-dialog .creative-conversation > .creative-header {
+  flex: none;
+  min-height: var(--control-height-compact);
+  padding: var(--space-1) var(--tool-agent-gutter);
+}
+
+.tool-agent-dialog .creative-header button > span {
+  display: inline;
+}
+
+.tool-agent-dialog .creative-conversation > .creative-messages {
+  padding: var(--space-2) var(--tool-agent-gutter);
+  overscroll-behavior: contain;
+}
+
+.tool-agent-dialog .creative-composer-dock > .creative-composer {
+  width: calc(100% - 2 * var(--tool-agent-gutter));
+  margin: var(--space-2) auto var(--tool-agent-gutter);
+}
+
+@media (max-width: 520px) {
+  .modal-surface-backdrop > .modal-surface.tool-agent-dialog {
+    --tool-agent-gutter: var(--space-3);
+  }
+}

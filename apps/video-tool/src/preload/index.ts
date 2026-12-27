@@ -7,18 +7,13 @@ import { createGoogleGroundedImageApi } from './googleGroundedImageApi'
 import { createOpenAiConversationApi } from './openAiConversationApi'
 import { createAnimateAnyoneResourceApi } from './animateAnyoneResourceApi'
 import { KLING_ELEMENT_IPC_CHANNELS, type KlingElementApi } from '../shared/ipc/klingElements'
-import {MINIMAX_REGENERATION_CHANNEL,type H3RegenerationApi} from '../shared/ipc/miniMaxRegeneration'
-import {KLING_EDIT_SESSION_CHANNEL,type KlingEditSessionApi} from '../shared/ipc/klingEditSession'
-import {MINIMAX_CONTEXT_CHANNEL,type H3ContextApi} from '../shared/ipc/miniMaxContext'
 import { windowLifecyclePreloadApi } from './windowLifecyclePreloadApi'
-import { createChatMediaWindowMainApi } from './chatMediaWindowApi'
 import { createCanvasMediaWindowMainApi } from './canvasMediaWindowApi'
-import { createChatResultCanvasTransferApi } from './chatResultCanvasTransferApi'
 import { createCanonicalUsageApi } from './canonicalUsageApi'
+import { pluginChannels, type PublishRequest } from '../shared/canvasPlugins'
 import { createWorkbenchLibraryApi } from './workbenchLibraryApi'
 import { createWorkbenchProjectApi } from './workbenchProjectApi'
 import { createWorkbenchTemplatesApi } from './workbenchTemplatesApi'
-import { createChatAudioApi } from './chatAudioApi'
 import { createAssociatedAudioVideoApi } from './associatedAudioVideoApi'
 import { createDirectorApi } from './directorApi'
 import { createStoryboardApi } from './storyboardApi'
@@ -27,13 +22,12 @@ import { createEditProjectAssetApi } from './editProjectAssetApi'
 import { createEditProjectApi } from './editProjectApi'
 import { VOICE_RESOURCE_IPC_CHANNELS, type VoiceResourceApi } from '../shared/ipc/voiceResources'
 import type { ImageTaskEvent } from '@hoodmagic/image-core'
-import type { ChatVideoDraft, VideoToolSettings } from '@hoodmagic/storage'
+import type { VideoToolSettings } from '@hoodmagic/storage'
 import type {
   CreateAssetRequest,
   ImportLocalAssetsRequest,
   LocalFileUploadRequest,
   ObjectStorageConfig,
-  VideoGenerationRequest,
   VideoTaskEvent,
   VideoTaskEventCallback,
   WorkflowEvent,
@@ -48,7 +42,7 @@ import {
   PROMPT_TEMPLATE_IPC_CHANNELS,
   TEXT_LIBRARY_IPC_CHANNELS,
   USAGE_IPC_CHANNELS,
-  type VideoToolApi,
+  type DesktopVideoToolApi as VideoToolApi,
   type VideoToolAssetListRequest,
   WORKFLOW_IPC_CHANNELS,
   WORKSPACE_IPC_CHANNELS,
@@ -67,19 +61,21 @@ type ProviderInstallationPreloadApi = VideoToolApi & ProviderInstallationIpcApi
 const api: ProviderInstallationPreloadApi = {
   ...createArkAssetDraftApi(ipcRenderer),
   ...createArkPortraitApi(ipcRenderer),
-  ...createChatMediaWindowMainApi(ipcRenderer),
   ...createCanvasMediaWindowMainApi(ipcRenderer),
-  ...createChatResultCanvasTransferApi(ipcRenderer),
   ...windowLifecyclePreloadApi,
   ...createCanonicalUsageApi(ipcRenderer),
   ...createWorkbenchLibraryApi(ipcRenderer, webUtils),
+  listCanvasPlugins: () => ipcRenderer.invoke(pluginChannels.catalog),
+  inspectCanvasPlugin: () => ipcRenderer.invoke(pluginChannels.inspect),
+  manageCanvasPlugin: request => ipcRenderer.invoke(pluginChannels.manage, request),
+  publishCanvasPluginText: (request: PublishRequest) => ipcRenderer.invoke(pluginChannels.publish, request),
   ...createWorkbenchProjectApi(ipcRenderer),
   ...createWorkbenchTemplatesApi(ipcRenderer),
-  ...createChatAudioApi(ipcRenderer),
   ...createAssociatedAudioVideoApi(ipcRenderer),
   ...createDirectorApi(ipcRenderer),
   ...createStoryboardApi(ipcRenderer),
   ...createCreativeApi(ipcRenderer),
+  projectFileWindow: process.argv.includes('--hoodmagic-project-window'),
   ...createEditProjectApi(ipcRenderer),
   ...createEditProjectAssetApi(ipcRenderer, webUtils),
   checkpointCanvasRecovery: (request) => ipcRenderer.invoke('video-tool:canvas-recovery:checkpoint', request),
@@ -126,40 +122,10 @@ const api: ProviderInstallationPreloadApi = {
     ipcRenderer.invoke(WORKSPACE_IPC_CHANNELS.moveWorkspaceItem, itemId, folderId) as ReturnType<
       VideoToolApi['moveWorkspaceItem']
     >,
-  setChatVideoDraft: (itemId, draft) =>
-    ipcRenderer.invoke(WORKSPACE_IPC_CHANNELS.setChatVideoDraft, itemId, draft) as Promise<ChatVideoDraft | void>,
-  setChatGenerationMode: (itemId, mode) =>
-    ipcRenderer.invoke(WORKSPACE_IPC_CHANNELS.setChatGenerationMode, itemId, mode) as Promise<void>,
   deleteWorkspaceItem: (itemId) =>
     ipcRenderer.invoke(WORKSPACE_IPC_CHANNELS.deleteWorkspaceItem, itemId) as ReturnType<
       VideoToolApi['deleteWorkspaceItem']
     >,
-  createConversation: (projectId?: string | null) =>
-    ipcRenderer.invoke('video-tool:create-conversation', projectId) as ReturnType<VideoToolApi['createConversation']>,
-  setActiveConversation: (conversationId: string) =>
-    ipcRenderer.invoke('video-tool:set-active-conversation', conversationId) as ReturnType<
-      VideoToolApi['setActiveConversation']
-    >,
-  setActiveProject: (projectId: string) =>
-    ipcRenderer.invoke('video-tool:set-active-project', projectId) as ReturnType<VideoToolApi['setActiveProject']>,
-  createProject: (name: string) =>
-    ipcRenderer.invoke('video-tool:create-project', name) as ReturnType<VideoToolApi['createProject']>,
-  deleteProject: (projectId: string) =>
-    ipcRenderer.invoke('video-tool:delete-project', projectId) as ReturnType<VideoToolApi['deleteProject']>,
-  deleteConversation: (conversationId: string) =>
-    ipcRenderer.invoke('video-tool:delete-conversation', conversationId) as ReturnType<
-      VideoToolApi['deleteConversation']
-    >,
-  renameConversation: (conversationId: string, title: string) =>
-    ipcRenderer.invoke('video-tool:rename-conversation', conversationId, title) as ReturnType<
-      VideoToolApi['renameConversation']
-    >,
-  moveConversation: (conversationId: string, projectId?: string | null) =>
-    ipcRenderer.invoke('video-tool:move-conversation', conversationId, projectId) as ReturnType<
-      VideoToolApi['moveConversation']
-    >,
-  createVideoTask: (request: VideoGenerationRequest) =>
-    ipcRenderer.invoke('video-tool:create-video-task', request) as ReturnType<VideoToolApi['createVideoTask']>,
   refreshVideoTask: (taskId: string) =>
     ipcRenderer.invoke('video-tool:refresh-video-task', taskId) as ReturnType<VideoToolApi['refreshVideoTask']>,
   cancelVideoTask: (taskId: string) =>
@@ -274,9 +240,6 @@ const api: ProviderInstallationPreloadApi = {
     ipcRenderer.invoke('video-tool:save-object-storage-config', config) as ReturnType<
       VideoToolApi['saveObjectStorageConfig']
     >,
-  klingEditSession:(request:Parameters<KlingEditSessionApi['klingEditSession']>[0])=>ipcRenderer.invoke(KLING_EDIT_SESSION_CHANNEL,request) as ReturnType<KlingEditSessionApi['klingEditSession']>,
-  miniMaxContext:(request:Parameters<H3ContextApi['miniMaxContext']>[0])=>ipcRenderer.invoke(MINIMAX_CONTEXT_CHANNEL,request) as ReturnType<H3ContextApi['miniMaxContext']>,
-  miniMaxRegeneration:(request:Parameters<H3RegenerationApi['miniMaxRegeneration']>[0])=>ipcRenderer.invoke(MINIMAX_REGENERATION_CHANNEL,request) as ReturnType<H3RegenerationApi['miniMaxRegeneration']>,
   previewVoiceResource: (request: Parameters<VoiceResourceApi['previewVoiceResource']>[0]) => ipcRenderer.invoke(VOICE_RESOURCE_IPC_CHANNELS.preview, request) as ReturnType<VoiceResourceApi['previewVoiceResource']>,
   deleteRemoteVoiceResource: (request: Parameters<VoiceResourceApi['deleteRemoteVoiceResource']>[0]) => ipcRenderer.invoke(VOICE_RESOURCE_IPC_CHANNELS.deleteRemote, request) as ReturnType<VoiceResourceApi['deleteRemoteVoiceResource']>,
   getVoiceCloneRequirements: (request: Parameters<VoiceResourceApi['getVoiceCloneRequirements']>[0]) => ipcRenderer.invoke(VOICE_RESOURCE_IPC_CHANNELS.cloneRequirements, request),
@@ -328,12 +291,6 @@ const api: ProviderInstallationPreloadApi = {
     ipcRenderer.invoke(IMAGE_IPC_CHANNELS.releaseReferences, request) as ReturnType<
       VideoToolApi['releaseImageReferences']
     >,
-  getImageTaskRecipe: (request) => ipcRenderer.invoke(IMAGE_IPC_CHANNELS.taskRecipe, request),
-  regenerateImageTask: (request) => ipcRenderer.invoke(IMAGE_IPC_CHANNELS.regenerateTask, request),
-  getVideoTaskRecipe: (request) => ipcRenderer.invoke('video-tool:video-task-recipe', request),
-  regenerateVideoTask: (request) => ipcRenderer.invoke('video-tool:regenerate-video-task', request),
-  createImageTask: (request) =>
-    ipcRenderer.invoke(IMAGE_IPC_CHANNELS.createTask, request) as ReturnType<VideoToolApi['createImageTask']>,
   cancelImageTask: (taskId) =>
     ipcRenderer.invoke(IMAGE_IPC_CHANNELS.cancelTask, taskId) as ReturnType<VideoToolApi['cancelImageTask']>,
   deleteImageTask: (taskId) =>

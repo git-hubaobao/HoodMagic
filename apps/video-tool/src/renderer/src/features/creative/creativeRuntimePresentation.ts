@@ -160,6 +160,25 @@ export function creativeReplyDeliveryFeedback(tools: readonly CreativeConversati
   // a per-task original count cannot speak for the root goal.
   const deliveryDetail = checked && checked.state !== 'completed' ? message(checked) : undefined
   if (deliveryDetail) return { label: deliveryDetail, severity: 'neutral', compactTasks: !!image && !hasChatImage } as const
+  // The assistant can finish writing before the scheduler settles. Main's
+  // per-work final summaries supersede progress without rewriting the transcript.
+  const tasks = new Map<string, CreativeConversationEvent>()
+  for (const event of tools) {
+    if (event.tool !== 'harness_delegate' || !event.partId) continue
+    const previous = tasks.get(event.partId)
+    if (!previous || previous.sequence < event.sequence) tasks.set(event.partId, event)
+  }
+  if (tasks.size) {
+    const results = [...tasks.values()]
+    const unknown = results.some(t => t.state && unresolvedRunStates.has(t.state))
+    if (unknown) return { label: c('子任务结果待核对，请先查看原任务。', 'Check the original subtask before retrying.'), severity: 'warning', compactTasks: false } as const
+    const failed = results.find(t => t.state === 'failed' && t.final && !t.activity)
+    if (failed) return { label: message(failed) || c('子任务未完成，请查看任务面板。', 'A subtask failed. Check the task panel.'), severity: 'error', compactTasks: false } as const
+    if (results.every(t => t.state === 'completed' && t.final && !t.activity)) {
+      const label = tasks.size === 1 ? message(results[0]!) : undefined
+      return { label: label || c(`已有 ${tasks.size} 个子任务通过交付检查。`, `${tasks.size} subtask deliveries verified.`), severity: 'neutral', compactTasks: false } as const
+    }
+  }
   // Review and stop controls already belong to the original turn. Keep the
   // workspace shell available on demand, without adding a second prompt.
   return image && !hasChatImage ? { label: undefined, severity: 'neutral', compactTasks: true } as const : undefined

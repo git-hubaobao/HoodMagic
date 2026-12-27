@@ -85,7 +85,7 @@ it('sends verified audio originals from upload, library and adopted Storyboard s
     const text = createMainWorkflowTextGenerationRuntime({ core, getGenerationRuntimeHost: () => host, getWorkflowRepository: () => ({ commitGeneratedTextDocument: noCanvas }) as never })
     const media = new StoryboardMediaService(store, library, () => {})
     const document = await store.workbench({ type: 'createStoryboardBook', input: { commandId: 'audio-text-book', title: 'Audio text sources' } })
-    const cell = document.cells.find(item => document.columns.find(column => column.columnId === item.columnId)?.kind === 'text')!
+    const cell = document.cells.find(item => document.columns.some(column => column.columnId === item.columnId && column.binding.kind === 'prompt' && column.binding.role === 'subject_prompt'))!
     const audio = document.cells.find(item => document.columns.find(column => column.columnId === item.columnId)?.kind === 'audio')!
     const target = address(cell)
     await media.import({ commandId: 'adopted-audio', target: address(audio), expectedValueRevision: audio.valueRevision, role: 'reference_audio' })

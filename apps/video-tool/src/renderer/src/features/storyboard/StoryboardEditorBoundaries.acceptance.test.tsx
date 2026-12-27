@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StoryboardApi, StoryboardCommandEnvelope, StoryboardDocument } from '../../../../shared/workbench/storyboardContracts'
+import { storyboardColumnDefinition } from '../../../../shared/workbench/storyboardColumnCategories'
 import type { VideoToolApi } from '../../../../shared/video'
 import { WorkspaceLeaveBarrier } from '../../app/WorkspaceLeaveBarrier'
 import { StoryboardEditorController } from './StoryboardEditorController'
@@ -106,7 +107,9 @@ describe('Storyboard editor original-plan boundaries (no Electron window)', () =
     controller.dispose()
   })
   it('SB49 exposes grid column indices and a single keyboard entry instead of every editor', () => {
-    const doc = documentFixture()
+    const fixture = documentFixture()
+    const roles = ['storyboard_visual_prompt', 'subject_prompt', 'scene_prompt'] as const
+    const doc = { ...fixture, columns: fixture.columns.map((column, index) => ({...column, ...storyboardColumnDefinition(roles[index]!)})) }
     vi.spyOn(StoryboardEditorController.prototype, 'state', 'get').mockReturnValue({
       document: doc, saving: false, dirty: false, composing: false, canUndo: false, canRedo: false,
     })

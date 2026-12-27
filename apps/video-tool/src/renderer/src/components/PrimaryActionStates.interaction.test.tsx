@@ -19,7 +19,7 @@ import {VersionAdoptionButton} from '/src/renderer/src/components/generation/Ver
 import {ComposerSubmit} from '/src/renderer/src/components/generation/MediaComposer.tsx';
 import {auditBridge,assertAudit as check,nextPaint as paint,runRendererAudit} from '/src/test-support/rendererAuditClient.ts';
 let activations=0,disabledActivations=0;const records=[],host=document.body.appendChild(document.createElement('main')),root=createRoot(host);
-const input=value=>auditBridge().input(value),settle=async()=>{await new Promise(resolve=>setTimeout(resolve,70));await paint()},css=element=>getComputedStyle(element);
+const input=value=>auditBridge().input(value),settle=async()=>{await new Promise(resolve=>setTimeout(resolve,160));await paint()},css=element=>getComputedStyle(element);
 const color=name=>{const probe=document.body.appendChild(document.createElement('i'));probe.style.color='var(--'+name+')';const value=css(probe).color;probe.remove();return value};
 function slot(id,className,node){return h('section',{key:id,'data-case':id,className,style:{position:'relative',inset:'auto',width:'auto',maxWidth:'none',maxHeight:'none',height:76,padding:8,minWidth:0,overflow:'visible',display:'flex',gap:8,alignItems:'center',background:'transparent',boxShadow:'none',borderRadius:0}},node)}
 function sample(){return h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,padding:24}},

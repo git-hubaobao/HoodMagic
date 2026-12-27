@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WorkbenchStorePort } from '../workbench/WorkbenchStoreContracts'
-import { CREATIVE_BUILTIN_SKILLS, initializeCreativeBuiltinSkills } from './CreativeBuiltinSkills'
+import { oldCatalog, CREATIVE_BUILTIN_SKILLS, initializeCreativeBuiltinSkills } from './CreativeBuiltinSkills'
 import { NATIVE_TOOL_CONTRACT_VERSION } from '../../shared/nativeTools/contracts'
 import { CreativeExtensions } from './CreativeExtensions'
 import { CreativeProjectService } from './CreativeProjectService'
@@ -111,7 +111,7 @@ const previousSelectedContractSkills = [
     "source": "tmp/creative-runtime/assistant-ux-qVRU6o/profile/video-tool/creative/extensions/builtin/storyboard/561954ea6019f31b6aa32eeeb9975097b8b52f87c19fe844c1993290c047a4b6/SKILL.md"
   }
 ] as const
-async function fixture(slug: (typeof CREATIVE_BUILTIN_SKILLS)[number]['slug'] = 'storyboard') {
+async function fixture(slug: string = 'storyboard') {
   const base = path.resolve('../../tmp/creative-runtime/builtin-skills'); await mkdir(base, { recursive: true })
   const root = await mkdtemp(path.join(base, 'profile-')), db = new DatabaseSync(path.join(root, 'creative.sqlite'))
   db.exec(CREATIVE_SCHEMA_SQL); cleanup.push(() => db.close())
@@ -127,7 +127,7 @@ async function fixture(slug: (typeof CREATIVE_BUILTIN_SKILLS)[number]['slug'] = 
   const projects = new CreativeProjectService(store, {} as ConstructorParameters<typeof CreativeProjectService>[1])
   const service = new CreativeExtensions({ projects, root, credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } })
   cleanup.push(() => service.close())
-  const skill = CREATIVE_BUILTIN_SKILLS.find(skill => skill.slug === slug)!, id = `builtin-${skill.slug}`, directory = path.join(root, 'builtin', skill.slug)
+  const skill = [...CREATIVE_BUILTIN_SKILLS,...oldCatalog].find(skill => skill.slug === slug)!, id = `builtin-${skill.slug}`, directory = path.join(root, 'builtin', skill.slug)
   const legacy = async (extra: Record<string, unknown> = {}, body = skill.legacyText) => {
     const snapshotDirectory = typeof extra.directory === 'string' ? extra.directory : directory
     await mkdir(snapshotDirectory, { recursive: true }); await writeFile(path.join(snapshotDirectory, 'SKILL.md'), body)
@@ -151,6 +151,19 @@ describe('versioned application Skill migration on real SQLite', () => {
     expect((await f.service.definitions('project-A')).some(tool => tool.description.includes(f.skill.title))).toBe(false)
     const installed = await f.projects.list('extension'); await f.service.initialize()
     expect(await f.projects.list('extension')).toEqual(installed)
+  })
+  it.each([false,true])('updates the last VibeMotion installation only when intact (edited=%s)',async edited=>{
+    const f=await fixture('animation')
+    const version='2026-11-12.1', hash='c9694def9502bd32e27ab5b129ba083385c7d85852beb05fe0bb26f0b9b9fc23'
+    const prior=f.skill.text.replace(f.skill.version,version).replace(/Direct the animation[\s\S]*?(?=\n\nSelect the animation tools)/,"Use animation_create for new standalone work or animation_get to inspect the assigned animation and current revision. Author a Remotion scene with animation_save using edit type set_remotion_scene and a tsx field containing function Scene({values,assets}). React and common Remotion components are built in. Use local React and Remotion imports as needed. For multi-file scenes use animation_get with sourceFile to read individual modules, then update_remotion_files on animation_save with only edited files. Review the sampled frames after saving and correct unintended blank or still output within two additional saves. Drive motion through frame-based timing, interpolation and springs. Preserve editable values, managed assets and audio tracks. Validate with animation_compile and animation_preview. Use animation_render only for requested delivery and verify the original. Respect editor leases and sandbox restrictions.")
+    expect(createHash('sha256').update(prior).digest('hex')).toBe(hash)
+    const directory=path.join(f.directory,hash)
+    const body=edited?prior+'User edits':prior
+    await f.legacy({version,hash,directory,enabled:false},body)
+    await f.service.initialize()
+    const record=await f.projects.get('extension',f.id)
+    expect(record?.value).toMatchObject({enabled:false,projectIds:['project-A'],hash:edited?hash:f.skill.hash,version:edited?version:f.skill.version})
+    expect(await readFile(path.join(directory,'SKILL.md'),'utf8')).toBe(body)
   })
   it.each(previousStepSelectionSkills)('migrates the exact pre-selection $slug snapshot with its disabled grant and old bytes intact', async previous => {
     const f = await fixture(previous.slug), directory = path.join(f.directory, previous.hash)
@@ -181,12 +194,18 @@ describe('versioned application Skill migration on real SQLite', () => {
     expect(await f.service.selectedInputContext('project-A', [oldReference])).toContain(previous.text)
     expect(f.service.skillSnapshot(oldTool.name)).toEqual({ installationId: f.id, revision: before.revision, version: previous.version, contentHash: previous.hash })
     await f.service.initialize()
+    if(['asset-management','delivery-check'].includes(previous.slug)){
+      expect((await f.projects.get('extension',f.id))?.value.retired).toBeTruthy()
+      expect(await f.service.call('project-A',oldTool.name,{})).toMatchObject({instructions:previous.text})
+      expect((await f.service.definitions('project-A')).some(d=>d.capability?.installationId===f.id)).toBe(false)
+      return
+    }
     const current = (await f.projects.get('extension', f.id))!, currentTool = (await f.service.definitions('project-A')).find(tool => tool.description.includes(f.skill.title))!
     expect(currentTool.name).not.toBe(oldTool.name)
     expect(await f.service.call('project-A', oldTool.name, {})).toMatchObject({ version: previous.version, hash: previous.hash, instructions: previous.text })
     expect(f.service.skillSnapshot(oldTool.name)).toEqual({ installationId: f.id, revision: before.revision, version: previous.version, contentHash: previous.hash })
-    expect(await f.service.call('project-A', currentTool.name, {})).toMatchObject({ version: previous.version, hash: f.skill.hash, instructions: f.skill.text })
-    expect(await f.service.selectedInputContext('project-A', [{ ...oldReference, revision: current.revision, contentHash: f.skill.hash }])).toContain(f.skill.text)
+    expect(await f.service.call('project-A', currentTool.name, {})).toMatchObject({ version: f.skill.version, hash: f.skill.hash, instructions: f.skill.text })
+    expect(await f.service.selectedInputContext('project-A', [{ ...oldReference, revision: current.revision, version: f.skill.version, contentHash: f.skill.hash }])).toContain(f.skill.text)
     await expect(f.service.selectedInputContext('project-A', [oldReference])).rejects.toMatchObject({ code: 'extension_reference_changed' })
     await expect(f.service.call('project-B', oldTool.name, {})).rejects.toMatchObject({ code: 'extension_permission_revoked' })
     await expect(f.service.call('project-B', currentTool.name, {})).rejects.toMatchObject({ code: 'extension_permission_revoked' })
@@ -208,7 +227,8 @@ describe('versioned application Skill migration on real SQLite', () => {
   it('installs immutable version/hash snapshots and remains idempotent', async () => {
     const f = await fixture(); await f.service.initialize()
     const before = await f.projects.list('extension')
-    expect(before).toHaveLength(6)
+    expect(before).toHaveLength(7)
+    expect(CREATIVE_BUILTIN_SKILLS.map(skill=>skill.title)).toEqual(['内容创作','画布助手','图片编辑','视频剪辑','3D 导演运镜','分镜本','VibeMotion'])
     for (const skill of CREATIVE_BUILTIN_SKILLS) {
       const record = before.find(value => value.id === `builtin-${skill.slug}`)!
       expect(record.value).toMatchObject({ version: skill.version, hash: skill.hash, scriptsSupported: false })
@@ -251,13 +271,7 @@ describe('versioned application Skill migration on real SQLite', () => {
     expect(await f.service.selectedInputContext('project-A', [oldReference])).toContain(previousAssetSkill.text)
     await f.service.initialize()
     expect(await f.service.call('project-A', oldTool.name, {})).toMatchObject({ version: previousAssetSkill.version, hash: previousAssetSkill.hash, instructions: previousAssetSkill.text })
-    const current = (await f.projects.get('extension', f.id))!, currentTool = (await f.service.definitions('project-A')).find(tool => tool.description.includes(f.skill.title))!
-    expect(currentTool.name).not.toBe(oldTool.name)
-    expect(await f.service.call('project-A', currentTool.name, {})).toMatchObject({ version: previousAssetSkill.version, hash: f.skill.hash, instructions: f.skill.text })
-    expect(await f.service.selectedInputContext('project-A', [{ ...oldReference, revision: current.revision, contentHash: f.skill.hash }])).toContain(f.skill.text)
-    await expect(f.service.selectedInputContext('project-A', [oldReference])).rejects.toMatchObject({ code: 'extension_reference_changed' })
-    expect((await f.service.definitions('project-B')).some(tool => tool.description.includes(f.skill.title))).toBe(false)
-    await expect(f.service.call('project-B', oldTool.name, {})).rejects.toMatchObject({ code: 'extension_permission_revoked' })
+    expect((await f.projects.get('extension', f.id))?.value.retired).toBeTruthy()
     expect(await readFile(path.join(directory, 'SKILL.md'), 'utf8')).toBe(previousAssetSkill.text)
   })
   it.each(['custom-source', 'unknown-hash', 'edited-file', 'uninstalled', 'unknown-version'] as const)('preserves the prior asset %s instead of migrating an unrecognized or edited installation', async mode => {

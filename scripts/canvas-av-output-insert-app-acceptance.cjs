@@ -462,7 +462,7 @@ async function exercise(h) {
     await until('native Agent attachments', async () => await composer.locator('.creative-input-reference:visible').count() === 3)
     await composer.locator('textarea').fill(prompt)
     await button(composer, /^(Send|发送)$/u).click()
-    await until('real OpenCode completed the scenario', async () => {
+    await until('real built-in agent completed the scenario', async () => {
       if (h.fixture.diagnostics.firstError) throw Error(JSON.stringify(h.fixture.diagnostics.firstError))
       const { run } = await h.creative({ type: 'readiness', sessionId: item.sessionId })
       assert(!['failed', 'failed_before_submit', 'reconciliation_required', 'waiting_user'].includes(run.state), JSON.stringify(run))
@@ -649,13 +649,13 @@ if (require.main === module) {
   const args = process.argv.slice(2)
   const flag = name => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
   if (args.includes('--help')) {
-    console.log('node scripts/canvas-av-output-insert-app-acceptance.cjs [--app-dir=<built app>] [--playwright-module=<path>] [--opencode-archive=<pinned ZIP>]')
+    console.log('node scripts/canvas-av-output-insert-app-acceptance.cjs [--app-dir=<built app>] [--playwright-module=<path>]')
   } else {
     const playwright = flag('playwright-module')
     const appDir = flag('app-dir')
     const { _electron } = require(playwright ? path.resolve(playwright) : 'playwright')
     const state = { calls: [], receipts: [], done: false }
-    run(_electron, { appDir: appDir && path.resolve(appDir), archive: flag('opencode-archive'), packaged: false,
+    run(_electron, { appDir: appDir && path.resolve(appDir), packaged: false,
       suiteDirectory: 'canvas-av-output-insert', fixtureOptions: { dualTrackSeconds: 6, markOutsideCut: true }, createModel: () => createModel(state), exercise }).then(report => {
       console.log(JSON.stringify({ status: report.status, output: report.output, harnessError: report.harnessError, closeError: report.closeError,
         checks: Object.fromEntries(Object.entries(report.checks).map(([name, { status, error, reason }]) => [name, { status, error, reason }])) }, null, 2))

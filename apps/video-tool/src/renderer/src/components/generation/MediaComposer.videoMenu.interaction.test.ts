@@ -32,7 +32,7 @@ window.__auditVideoMenu=async()=>{
  checks.compact=panel.getBoundingClientRect().width<=220&&panel.getBoundingClientRect().width>=184;
  checks.grouped=panel.querySelectorAll('.media-composer__option-group').length===2;
  const disabled=list.querySelector('[aria-disabled=true]');
- checks.reasonNonLayout=disabled.title==='此操作暂未接入'&&disabled.getAttribute('aria-label').includes('此操作暂未接入')&&!list.textContent.includes('此操作暂未接入');
+ checks.reasonVisible=disabled.title==='此操作暂未接入'&&disabled.getAttribute('aria-label').includes('此操作暂未接入')&&disabled.querySelector('.select-menu-option__reason')?.innerText==='此操作暂未接入'&&disabled.querySelector('small').getBoundingClientRect().height>0;
  const before=panel.getBoundingClientRect().height;disabled.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));disabled.focus();await pause();
  checks.stableHover=panel.getBoundingClientRect().height===before;
  disabled.click();await pause();checks.disabledGuard=changes.length===0&&!!document.querySelector('[role=listbox]');
@@ -47,7 +47,9 @@ window.__auditVideoMenu=async()=>{
  trigger.click();await pause();document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));await pause();
  checks.outsideClose=!document.querySelector('[role=listbox]');
  trigger.click();await pause();const selectedOption=document.querySelector('[role=option][data-value=extend]');selectedOption.focus();selectedOption.click();await pause();
- checks.selection=changes.join(',')==='extend'&&!!document.querySelector('[role=listbox]')&&selectedOption.getAttribute('aria-selected')==='true'&&document.activeElement===selectedOption;
+ checks.selection=changes.join(',')==='extend'&&!document.querySelector('[role=listbox]')&&trigger.dataset.value==='extend'&&document.activeElement===trigger;
+ trigger.click();await pause();
+ checks.reopenedSelection=document.querySelector('[role=option][aria-selected=true]')?.dataset.value==='extend';
  document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await pause();
  checks.selectionEscape=!document.querySelector('[role=listbox]')&&document.activeElement===trigger&&changes.join(',')==='extend';
  await show(true);host.querySelector('button').click();await pause();

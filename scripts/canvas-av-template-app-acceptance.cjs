@@ -334,7 +334,7 @@ async function exercise(h) {
 
 const flag = name => process.argv.slice(2).find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
 const { _electron } = require(flag('playwright-module') ? path.resolve(flag('playwright-module')) : 'playwright')
-run(_electron, { packaged: false, appDir: flag('app-dir') && path.resolve(flag('app-dir')), archive: flag('opencode-archive'), suiteDirectory: 'canvas-av-template',
+run(_electron, { packaged: false, appDir: flag('app-dir') && path.resolve(flag('app-dir')), suiteDirectory: 'canvas-av-template',
   fixtureOptions: { dualTrackSeconds: 6, markOutsideCut: true }, createModel: () => createModel({ count: 0, receipts: [] }), exercise }).then(report => {
   console.log(JSON.stringify({ status: report.status, output: report.output, harnessError: report.harnessError,
     checks: Object.fromEntries(Object.entries(report.checks).map(([key, { status, reason, error }]) => [key, { status, reason, error }])) }, null, 2))

@@ -218,6 +218,14 @@ const controlsMatch = (left: VideoControls, right: VideoControls, mode: VideoGen
   left.seed === right.seed &&
   (left.generationMode === undefined || left.generationMode === mode)
 
+function compiledMode(controls: VideoControls, snapshot: GenerationInputSnapshot, capability: CanvasCatalogModelCapability) {
+  const resources = (controls.officialRegistrations?.length ?? 0) + (controls.providerResources?.length ?? 0)
+  const requested = controls.generationMode ?? (resources ? 'reference' : videoGenerationModeFor(undefined, snapshot.references))
+  if (requested === 'reference' && !snapshot.references.length && !resources && !controls.attachments?.length &&
+      capability.videoOperations?.text_only === 'ready' && capability.videoOperations.reference === 'ready') return 'text_only'
+  return requested
+}
+
 const canonicalConfiguration = (
   capability: CanvasCatalogModelCapability,
   controls: VideoControls,
@@ -225,6 +233,7 @@ const canonicalConfiguration = (
 ): EffectiveVideoGenerationConfiguration | undefined => {
   if (
     capability.outputMediaKind !== 'video' ||
+    (capability.videoOperations !== undefined && capability.videoOperations[generationMode] !== 'ready') ||
     !isNonBlankString(capability.providerId) ||
     !isNonBlankString(capability.modelId, 500) ||
     (capability.modelConfigId !== undefined && !isNonBlankString(capability.modelConfigId))
@@ -365,8 +374,9 @@ export const createMainAuthoredVideoGenerationCommand = (
     return undefined
   }
   const graphControls = readGraphVideoControls(snapshot.configuration)
-  if (!graphControls) return undefined
-  const generationMode = videoGenerationModeFor(graphControls.generationMode, snapshot.references)
+  if (!graphControls || (capability.videoOperations && graphControls.generationMode &&
+    !['reference','edit'].includes(graphControls.generationMode))) return undefined
+  const generationMode = compiledMode(graphControls, snapshot, capability)
   const references = normalizeVideoGenerationReferences(
     snapshot.references,
     generationMode,
@@ -439,8 +449,9 @@ export const normalizeVideoGenerationGraph = (
     return undefined
   }
   const graphControls = readGraphVideoControls(snapshot.configuration)
-  if (!graphControls) return undefined
-  const generationMode = videoGenerationModeFor(graphControls.generationMode, snapshot.references)
+  if (!graphControls || (capability.videoOperations && graphControls.generationMode &&
+    !['reference','edit'].includes(graphControls.generationMode))) return undefined
+  const generationMode = compiledMode(graphControls, snapshot, capability)
   const references = normalizeVideoGenerationReferences(
     snapshot.references,
     generationMode,
@@ -461,7 +472,7 @@ export const normalizeVideoGenerationGraph = (
     !claim ||
     !input ||
     !configuration ||
-    !controlsMatch(claim.controls, graphControls, generationMode) ||
+    !controlsMatch(claim.controls, graphControls, graphControls.generationMode ?? generationMode) ||
     !claimMatchesCapability(claim, capability) ||
     !modelMatchesConfiguration(snapshot.model, configuration) ||
     input.prompt !== snapshot.prompt.text ||

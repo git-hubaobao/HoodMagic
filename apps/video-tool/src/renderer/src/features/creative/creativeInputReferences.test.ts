@@ -8,6 +8,10 @@ describe('creative input reference safe Main projections', () => {
     const extension = { kind: 'extension' as const, id: 'skill-real', revision: 3, version: 'exact-commit', contentHash: 'b'.repeat(64), label: 'Writing helper' }
     expect(creativeInputReferences([extension])).toEqual([extension])
   })
+  it('retains blank canvases alongside same-title native works', () => {
+    const objects = ['board','photo-a','photo-b'].map((id,i)=>({kind:'object',objectKind:i?'photocraft':'task',label:'初稿',revision:i,id}))
+    expect(creativeInputReferences(objects)).toEqual(objects)
+  })
   it('rejects malformed identities, revisions and capabilities rather than inventing an available reference', () => {
     for (const value of [null, {}, [{ kind: 'object', id: '' }], [{ kind: 'runtime', id: 'raw' }], [{ kind: 'object', id: 'a', revision: 0 }], [{ kind: 'object', id: 'a', placementRevision: 1.5 }], [{ kind: 'object', id: 'a', inputSupport: 'trusted' }], [{ kind: 'extension', id: 'a', version: 5 }]]) expect(() => creativeInputReferences(value)).toThrow()
     expect(creativeInputReferences([{ kind: 'object', id: 'unavailable', inputSupport: 'unsupported', reasonEn: 'Permission revoked' }])).toEqual([{ kind: 'object', id: 'unavailable', inputSupport: 'unsupported', reasonEn: 'Permission revoked' }])

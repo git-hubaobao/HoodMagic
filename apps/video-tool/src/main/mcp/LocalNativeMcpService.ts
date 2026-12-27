@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server as HttpServer, type Ser
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ErrorCode, GetPromptRequestSchema, ListPromptsRequestSchema, ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ListToolsRequestSchema, McpError, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import type { CreativeRecord } from '../../shared/creative/contracts'
 import type { CreativeToolDescriptor } from '../../shared/creative/tools'
 import type { NativeMcpClient, NativeMcpClientBinding, NativeMcpClientCreated, NativeMcpRequest, NativeMcpStatus } from '../../shared/nativeTools/mcp'
 import { NATIVE_TOOL_CONTRACT_VERSION, nativeDiagnosticSchema } from '../../shared/nativeTools/contracts'
@@ -19,9 +20,18 @@ export type NativeMcpBusinessPort = Readonly<{
   context: (binding: NativeMcpClientBinding) => Promise<unknown>
 }>
 type ClientValue = Record<string, unknown> & { kind: 'native_mcp_client'; name: string; projectId: string; sessionId: string; credentialId: string; revoked: boolean }
-type Connection = { clientId: string; server: Server; transport: StreamableHTTPServerTransport }
+type Connection = { binding: NativeMcpClientBinding; server: Server; transport: StreamableHTTPServerTransport }
 const SETTINGS_ID = 'native-mcp-settings'
 const CLIENT_PREFIX = 'native-mcp-client-'
+const clientPattern = /^native-mcp-client-[0-9a-f]{32}$/
+function clientRecord(record: CreativeRecord | undefined): record is CreativeRecord<ClientValue> {
+  return !!record && typeof record.value.name === 'string' && record.kind === 'operation' && clientPattern.test(record.id) && record.value.kind === 'native_mcp_client'
+    && !!record.projectId && record.projectId === record.value.projectId && record.value.credentialId === record.id + ':credential'
+    && typeof record.value.sessionId === 'string' && !!record.value.sessionId && typeof record.value.revoked === 'boolean'
+}
+function sameBinding(a: NativeMcpClientBinding, b: NativeMcpClientBinding) {
+  return a.clientId === b.clientId && a.projectId === b.projectId && a.sessionId === b.sessionId && a.revision === b.revision
+}
 const PROTOCOL = '2025-11-25' as const
 // Fetch blocks these ports even on loopback. Windows can return one for port 0;
 // never advertise an endpoint that the official SDK's fetch cannot access.
@@ -63,10 +73,9 @@ export class LocalNativeMcpService {
       const original = input.request, receipt = await this.d.projects.replay(original.operationId, original)
       if (!receipt) return { state: 'not_found', operationId: original.operationId }
       if (original.type !== 'localMcpCreateClient') return { state: 'committed', operationId: original.operationId, status: await this.status() }
-      const clientId = `${CLIENT_PREFIX}${digest(original.operationId).slice(0, 32)}`, record = await this.d.projects.get<ClientValue>('operation', clientId)
-      if (!record || record.value.revoked) return { state: 'committed', operationId: original.operationId, status: await this.status() }
-      const token = await this.d.credentials.get(record.value.credentialId), status = await this.status()
-      return { state: 'committed', operationId: original.operationId, status, ...(token ? { created: { client: this.clientProjection(clientId, record.revision, record.value), token, ...(status.endpoint ? { endpoint: status.endpoint } : {}) } } : {}) }
+      const status = await this.status()
+      const created = await this.recoverClient(receipt.result, original.projectId)
+      return { state: 'committed', operationId: original.operationId, status, ...(created ? { created } : {}) }
     }
     const action = this.controls.catch(() => undefined).then(async () => {
       if (input.type === 'localMcpConfigure') return this.configure(input)
@@ -76,13 +85,14 @@ export class LocalNativeMcpService {
     this.controls = action
     return action
   }
+  private endpoint() { return this.boundPort ? { endpoint: 'http://127.0.0.1:' + this.boundPort + '/mcp' } : {} }
   async status(): Promise<NativeMcpStatus> {
     const config = await this.d.projects.get('operation', SETTINGS_ID)
-    const clients = (await this.d.projects.list('operation')).filter(record => record.value.kind === 'native_mcp_client')
-    return { enabled: config?.value.enabled === true, listening: !!this.http?.listening, revision: config?.revision ?? 0, port: Number(config?.value.port ?? 32177), ...(this.boundPort ? { endpoint: `http://127.0.0.1:${this.boundPort}/mcp` } : {}), ...(this.bindError ? { error: this.bindError } : {}), protocolVersion: PROTOCOL, authentication: 'hoodmagic-local-token', clients: clients.map(record => this.clientProjection(record.id, record.revision, record.value as ClientValue)) }
+    const clients = (await this.d.projects.list('operation')).filter(clientRecord)
+    return { enabled: config?.value.enabled === true, listening: !!this.http?.listening, revision: config?.revision ?? 0, port: Number(config?.value.port ?? 32177), ...this.endpoint(), ...(this.bindError ? { error: this.bindError } : {}), protocolVersion: PROTOCOL, authentication: 'hoodmagic-local-token', clients: clients.map(record => this.clientProjection(record.id, record.revision, record.value)) }
   }
   private clientProjection(id: string, revision: number, value: ClientValue): NativeMcpClient {
-    return { clientId: id, revision, name: value.name, projectId: value.projectId, sessionId: value.sessionId, revoked: value.revoked, connectedSessions: [...this.connections.values()].filter(connection => connection.clientId === id).length }
+    return { clientId: id, revision, name: value.name, projectId: value.projectId, sessionId: value.sessionId, revoked: value.revoked, connectedSessions: [...this.connections.values()].filter(connection => connection.binding.clientId === id).length }
   }
   private async configure(input: Extract<NativeMcpRequest, { type: 'localMcpConfigure' }>): Promise<NativeMcpStatus> {
     if (typeof input.enabled !== 'boolean' || !Number.isSafeInteger(input.port) || input.port < 0 || input.port > 65535 || input.port > 0 && input.port < 1024 || fetchBlockedPorts.has(input.port) || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw new Error('Invalid local MCP configuration.')
@@ -111,33 +121,47 @@ export class LocalNativeMcpService {
   private async createClient(input: Extract<NativeMcpRequest, { type: 'localMcpCreateClient' }>): Promise<NativeMcpClientCreated> {
     if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 200 || typeof input.operationId !== 'string' || !input.operationId) throw new Error('A client name and operation identity are required.')
     await this.d.projects.requireProject(input.projectId)
-    const clientId = `${CLIENT_PREFIX}${digest(input.operationId).slice(0, 32)}`
     const prior = await this.d.projects.replay(input.operationId, input)
+    let result = prior?.result
     if (!prior) {
       const prepared = await this.d.projects.createSession({ operationId: `${input.operationId}:session`, projectId: input.projectId, title: `MCP · ${input.name.trim()}` }) as { result?: { sessionId: string }; sessionId?: string }
       const sessionId = prepared.result?.sessionId ?? prepared.sessionId
       if (!sessionId) throw new Error('The local MCP conversation could not be prepared.')
+      // Operation IDs are local to a profile. The session is Main-issued and stable across retries.
+      const clientId = CLIENT_PREFIX + digest(JSON.stringify([input.projectId, sessionId, input.operationId])).slice(0, 32)
       const credentialId = `${clientId}:credential`
       // Immutable staged credential: a lost commit acknowledgement does not overwrite a live binding.
       if (!await this.d.credentials.get(credentialId)) await this.d.credentials.set(credentialId, `${clientId}.${randomBytes(32).toString('base64url')}`)
-      await this.d.projects.commit(input.operationId, input, [{ kind: 'operation', id: clientId, projectId: input.projectId, expectedRevision: 0, value: { kind: 'native_mcp_client', name: input.name.trim(), projectId: input.projectId, sessionId, credentialId, revoked: false } }], { clientId })
+      result = await this.d.projects.commit(input.operationId, input, [{ kind: 'operation', id: clientId, projectId: input.projectId, expectedRevision: 0, value: { kind: 'native_mcp_client', name: input.name.trim(), projectId: input.projectId, sessionId, credentialId, revoked: false } }], { clientId })
     }
-    const record = await this.d.projects.get<ClientValue>('operation', clientId)
-    if (!record || record.value.revoked) throw new Error('This client has been revoked. Create a new client explicitly.')
-    const token = await this.d.credentials.get(record.value.credentialId)
-    if (!token) throw new Error('This local client credential is unavailable. Revoke it and create a new client.')
-    const status = await this.status()
-    return { client: this.clientProjection(clientId, record.revision, record.value), token, ...(status.endpoint ? { endpoint: status.endpoint } : {}) }
+    const created = await this.recoverClient(result, input.projectId)
+    if (!created) throw new Error('This client is unavailable or revoked. Create a new client explicitly.')
+    return created
+  }
+  private async recoverClient(result: unknown, projectId: string): Promise<NativeMcpClientCreated | undefined> {
+    // Read the committed identity, including grants issued before project-scoped IDs.
+    const clientId = (result as { clientId?: unknown } | null)?.clientId
+    if (typeof clientId !== 'string' || !clientPattern.test(clientId)) return undefined
+    const token = await this.d.credentials.get(clientId + ':credential')
+    if (!token?.startsWith(clientId + '.')) return undefined
+    const record = await this.liveGrant(clientId)
+    if (!record || record.projectId !== projectId) return undefined
+    return { client: this.clientProjection(clientId, record.revision, record.value), token, ...this.endpoint() }
   }
   private async revokeClient(input: Extract<NativeMcpRequest, { type: 'localMcpRevokeClient' }>): Promise<NativeMcpStatus> {
     const replay = await this.d.projects.replay(input.operationId, input)
     if (!replay) {
       const record = await this.d.projects.get<ClientValue>('operation', input.id)
-      if (!record || record.value.kind !== 'native_mcp_client' || record.revision !== input.expectedRevision) throw new Error('The local MCP client changed. Read it before revoking.')
+      if (!clientRecord(record) || record.revision !== input.expectedRevision) throw new Error('The local MCP client changed. Read it before revoking.')
       await this.d.projects.commit(input.operationId, input, [{ kind: 'operation', id: record.id, projectId: record.projectId, expectedRevision: record.revision, value: { ...record.value, revoked: true } }], { clientId: record.id, revoked: true })
     }
     // Current and future requests recheck the persistent binding before every operation.
-    await Promise.allSettled([...this.connections.entries()].filter(([, connection]) => connection.clientId === input.id).map(async ([sessionId, connection]) => { this.connections.delete(sessionId); await connection.server.close() }))
+    const affected = [...this.connections.values(), ...this.pendingConnections].filter(connection => connection.binding.clientId === input.id)
+    await Promise.allSettled(affected.map(async connection => {
+      this.pendingConnections.delete(connection)
+      if (connection.transport.sessionId) this.connections.delete(connection.transport.sessionId)
+      await connection.server.close()
+    }))
     return this.status()
   }
   private async start(port: number): Promise<void> {
@@ -163,24 +187,37 @@ export class LocalNativeMcpService {
     await Promise.allSettled(connections.map(connection => connection.server.close()))
     if (server) await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections() })
   }
-  private async binding(clientId: string): Promise<NativeMcpClientBinding> {
-    try {
-      const record = await this.d.projects.get<ClientValue>('operation', clientId)
-      if (!record || record.value.kind !== 'native_mcp_client' || record.value.revoked) throw new Error('Unavailable grant')
-      await this.d.projects.requireProject(record.value.projectId)
-      const session = await this.d.projects.get('session', record.value.sessionId)
-      if (!session || session.projectId !== record.value.projectId || session.value.lifecycle === 'archived' || session.value.role !== 'primary') throw new Error('Unavailable conversation')
-      return { clientId, projectId: record.value.projectId, sessionId: record.value.sessionId, revision: record.revision }
-    } catch { throw new McpError(ErrorCode.InvalidRequest, 'The local client grant or bound conversation is unavailable.') }
+  private async liveGrant(clientId: string): Promise<CreativeRecord<ClientValue> | undefined> {
+    const record = await this.d.projects.get('operation', clientId)
+    // Grants are immutable: the only supported mutation is revocation, never rebinding.
+    if (!clientRecord(record) || record.id !== clientId || record.value.revoked || record.revision !== 1) return undefined
+    const { projectId, sessionId, expiresAt } = record.value
+    // Existing grants have no deadline. Fail closed for an invalid or elapsed persisted deadline.
+    if (expiresAt !== undefined) {
+      const deadline = typeof expiresAt === 'string' ? Date.parse(expiresAt) : expiresAt
+      if (typeof deadline !== 'number' || !Number.isFinite(deadline) || deadline <= Date.now()) return undefined
+    }
+    const project = await this.d.projects.requireProject(projectId).catch(() => undefined)
+    if (project?.id !== projectId) return undefined
+    const session = await this.d.projects.get('session', sessionId)
+    if (!session || session.id !== sessionId || session.projectId !== projectId || session.value.role !== 'primary'
+      || session.value.lifecycle !== undefined && session.value.lifecycle !== 'active') return undefined
+    return record
+  }
+  private async binding(clientId: string, expected?: NativeMcpClientBinding): Promise<NativeMcpClientBinding> {
+    const record = await this.liveGrant(clientId).catch(() => undefined)
+    if (record) {
+      const binding = { clientId, projectId: record.value.projectId, sessionId: record.value.sessionId, revision: record.revision }
+      if (!expected || sameBinding(expected, binding)) return binding
+    }
+    throw new McpError(ErrorCode.InvalidRequest, 'The local client grant or bound conversation is unavailable.')
   }
   private async authenticate(req: IncomingMessage): Promise<NativeMcpClientBinding | undefined> {
     const header = req.headers.authorization
     if (typeof header !== 'string' || !header.startsWith('Bearer ') || header.length > 1024) return undefined
     const token = header.slice(7), dot = token.indexOf('.'), clientId = token.slice(0, dot)
-    if (dot < 0 || !/^native-mcp-client-[0-9a-f]{32}$/.test(clientId)) return undefined
-    const record = await this.d.projects.get<ClientValue>('operation', clientId)
-    if (!record || record.value.kind !== 'native_mcp_client' || record.value.revoked) return undefined
-    const secret = await this.d.credentials.get(record.value.credentialId)
+    if (dot < 0 || !clientPattern.test(clientId)) return undefined
+    const secret = await this.d.credentials.get(clientId + ':credential')
     if (!secret || !equalSecret(secret, token)) return undefined
     try { return await this.binding(clientId) } catch { return undefined }
   }
@@ -195,44 +232,45 @@ export class LocalNativeMcpService {
     if (Array.isArray(sessionId)) return responseError(res, 400)
     if (sessionId) {
       const existing = this.connections.get(sessionId)
-      if (!existing || existing.clientId !== binding.clientId) return responseError(res, 404)
+      if (!existing || !sameBinding(existing.binding, binding)) return responseError(res, 404)
       return existing.transport.handleRequest(req, res)
     }
     if (req.method !== 'POST') return responseError(res, 400)
     const connections = [...this.connections.values(), ...this.pendingConnections]
-    if (connections.length >= 64 || connections.filter(connection => connection.clientId === binding.clientId).length >= 8) return responseError(res, 400)
-    const server = this.protocolServer(binding.clientId)
+    if (connections.length >= 64 || connections.filter(connection => connection.binding.clientId === binding.clientId).length >= 8) return responseError(res, 400)
+    const server = this.protocolServer(binding)
     let connection: Connection
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID, enableJsonResponse: true, maxRequestBodySize: 1024 * 1024, onsessioninitialized: session => { this.pendingConnections.delete(connection); this.connections.set(session, connection) }, onsessionclosed: session => { this.connections.delete(session) } })
-    connection = { clientId: binding.clientId, server, transport }
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID, enableJsonResponse: true, maxRequestBodySize: 1024 * 1024, onsessioninitialized: session => { if (this.pendingConnections.delete(connection)) this.connections.set(session, connection) }, onsessionclosed: session => { this.connections.delete(session) } })
+    connection = { binding, server, transport }
     this.pendingConnections.add(connection)
     transport.onclose = () => { this.pendingConnections.delete(connection); if (transport.sessionId) this.connections.delete(transport.sessionId) }
     await server.connect(transport)
     try { await transport.handleRequest(req, res) }
     finally { if (!transport.sessionId) { this.pendingConnections.delete(connection); await server.close() } }
   }
-  private protocolServer(clientId: string): Server {
+  private protocolServer(expected: NativeMcpClientBinding): Server {
+    const { clientId } = expected
     const server = new Server({ name: 'HoodMagic native tools', version: '1.0.1' }, { capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: 'This connection has an App-authorized project and independent conversation. Write tools require _meta["hoodmagic/operationToken"]. Use mcp_operation_read to inspect the original identity after disconnect or timeout. Human decisions, approvals and unknown reconciliation are handled in the bound App conversation. No OAuth discovery, Tasks, elicitation, subscriptions or progress are advertised.' })
     server.setRequestHandler(ListToolsRequestSchema, async request => {
-      const binding = await this.binding(clientId), tools = await this.safeRead(() => this.d.port.catalog(binding))
+      const binding = await this.binding(clientId, expected), tools = await this.activeCatalog(binding)
       const version = digest(JSON.stringify(tools)), cursor = this.decodeCursor(request.params?.cursor, version), page = tools.slice(cursor, cursor + 50)
       const items = page.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema as { type: 'object' }, outputSchema: tool.outputSchema as { type: 'object' }, annotations: { readOnlyHint: tool.access === 'read', destructiveHint: tool.access === 'write', idempotentHint: tool.idempotency === 'operation_receipt', openWorldHint: tool.mayUpload || tool.mayCharge } }))
       if (cursor === 0) items.unshift({ name: 'mcp_operation_read', description: 'Read the original Main operation for this client token. The wrapper preserves its state, original native receipt, rejection code and diagnostics. This does not resubmit, confirm success or clear an unknown-effect gate.', inputSchema: { type: 'object', properties: { operationToken: { type: 'string', pattern: tokenPattern.source } }, required: ['operationToken'], additionalProperties: false }, outputSchema: originalOperationSchema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } } as typeof items[number])
       return { tools: items, ...(cursor + 50 < tools.length ? { nextCursor: Buffer.from(JSON.stringify({ offset: cursor + 50, version })).toString('base64url') } : {}) }
     })
     server.setRequestHandler(CallToolRequestSchema, async request => {
-      const binding = await this.binding(clientId)
+      const binding = await this.binding(clientId, expected)
       if (request.params.name === 'mcp_operation_read') {
         const token = request.params.arguments?.operationToken
         if (!validOperationToken(token) || Object.keys(request.params.arguments ?? {}).some(key => key !== 'operationToken')) throw new McpError(ErrorCode.InvalidParams, 'Provide the original operationToken.')
         const operationId = nativeOperationId(clientId, token)
-        try { return this.toolResult(await this.d.port.inspect(binding, operationId)) }
+        try { return this.toolResult(await this.inspectOperation(binding, operationId)) }
         catch {
           const receipt = this.unknownOutcome(operationId, binding, 'mcp_operation_read')
           return this.toolResult({ operationId, state: 'outcome_unknown', receipt, rejectionCode: null, diagnostics: receipt.diagnostics })
         }
       }
-      const catalog = await this.safeRead(() => this.d.port.catalog(binding)), descriptor = catalog.find(tool => tool.name === request.params.name)
+      const catalog = await this.activeCatalog(binding), descriptor = catalog.find(tool => tool.name === request.params.name)
       if (!descriptor) throw new McpError(ErrorCode.InvalidParams, 'This native tool is unavailable.')
       const token = request.params._meta?.['hoodmagic/operationToken']
       if (descriptor.access === 'write' && !validOperationToken(token)) throw new McpError(ErrorCode.InvalidParams, 'Write calls require _meta["hoodmagic/operationToken"] with 16–128 letters, digits, dash or underscore. Preserve it when recovering the original operation.')
@@ -250,29 +288,29 @@ export class LocalNativeMcpService {
       }
     })
     server.setRequestHandler(ListResourcesRequestSchema, async () => {
-      await this.binding(clientId)
+      await this.binding(clientId, expected)
       return { resources: [{ uri: this.uri(clientId, 'context'), name: 'Bound project and conversation context', mimeType: 'application/json' }, ...NATIVE_MCP_MODULES.map(module => ({ uri: this.uri(clientId, `guides/${module}`), name: `${module} native workflow guide`, mimeType: 'text/plain' }))] }
     })
-    server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => { await this.binding(clientId); return { resourceTemplates: [{ uriTemplate: this.uri(clientId, 'operations/{operationToken}'), name: 'Original native operation by client token', mimeType: 'application/json' }] } })
+    server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => { await this.binding(clientId, expected); return { resourceTemplates: [{ uriTemplate: this.uri(clientId, 'operations/{operationToken}'), name: 'Original native operation by client token', mimeType: 'application/json' }] } })
     server.setRequestHandler(ReadResourceRequestSchema, async request => {
-      const binding = await this.binding(clientId), uri = request.params.uri, path = this.resourcePath(clientId, uri)
+      const binding = await this.binding(clientId, expected), uri = request.params.uri, path = this.resourcePath(clientId, uri)
       if (path === 'context') return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(await this.safeRead(() => this.d.port.context(binding))) }] }
       const module = NATIVE_MCP_MODULES.find(module => path === `guides/${module}`)
-      if (module) return { contents: [{ uri, mimeType: 'text/plain', text: nativeModuleGuide(module, await this.safeRead(() => this.d.port.catalog(binding))) }] }
+      if (module) return { contents: [{ uri, mimeType: 'text/plain', text: nativeModuleGuide(module, await this.activeCatalog(binding)) }] }
       const token = path.startsWith('operations/') ? path.slice(11) : undefined
       if (validOperationToken(token)) {
         const operationId = nativeOperationId(clientId, token)
         let value: unknown
-        try { value = await this.d.port.inspect(binding, operationId) } catch { value = this.unknownOutcome(operationId, binding, 'mcp_operation_read') }
+        try { value = await this.inspectOperation(binding, operationId) } catch { value = this.unknownOutcome(operationId, binding, 'mcp_operation_read') }
         return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(value) }] }
       }
       throw new McpError(ErrorCode.InvalidParams, 'This scoped resource is unavailable.')
     })
-    server.setRequestHandler(ListPromptsRequestSchema, async () => { await this.binding(clientId); return { prompts: NATIVE_MCP_MODULES.map(module => ({ name: `native_${module}`, description: `Start, edit, inspect and deliver a native ${module} task.`, arguments: [{ name: 'goal', description: 'Your creative objective', required: true }] })) } })
+    server.setRequestHandler(ListPromptsRequestSchema, async () => { await this.binding(clientId, expected); return { prompts: NATIVE_MCP_MODULES.map(module => ({ name: `native_${module}`, description: `Start, edit, inspect and deliver a native ${module} task.`, arguments: [{ name: 'goal', description: 'Your creative objective', required: true }] })) } })
     server.setRequestHandler(GetPromptRequestSchema, async request => {
-      const binding = await this.binding(clientId), module = NATIVE_MCP_MODULES.find(module => request.params.name === `native_${module}`), goal = request.params.arguments?.goal
+      const binding = await this.binding(clientId, expected), module = NATIVE_MCP_MODULES.find(module => request.params.name === `native_${module}`), goal = request.params.arguments?.goal
       if (!module || typeof goal !== 'string' || !goal.trim() || goal.length > 20_000 || Object.keys(request.params.arguments ?? {}).some(key => key !== 'goal')) throw new McpError(ErrorCode.InvalidParams, 'Choose a native module and a bounded creative goal.')
-      return { messages: [{ role: 'user' as const, content: { type: 'text' as const, text: `${nativeModuleGuide(module, await this.safeRead(() => this.d.port.catalog(binding)))}\n\nUser goal:\n${goal}` } }] }
+      return { messages: [{ role: 'user' as const, content: { type: 'text' as const, text: `${nativeModuleGuide(module, await this.activeCatalog(binding))}\n\nUser goal:\n${goal}` } }] }
     })
     return server
   }
@@ -286,6 +324,21 @@ export class LocalNativeMcpService {
     if (!cursor) return 0
     try { const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')); if (decoded.version === version && Number.isSafeInteger(decoded.offset) && decoded.offset > 0 && decoded.offset % 50 === 0) return decoded.offset } catch { /* Return a safe, explicit stale-catalog error. */ }
     throw new McpError(ErrorCode.InvalidParams, 'The tool catalog changed or its cursor is invalid. Read from the first page.')
+  }
+  private async inspectOperation(binding: NativeMcpClientBinding, operationId: string) {
+    const value = await this.d.port.inspect(binding, operationId)
+    // A matching journal key alone cannot authorize a mismatched embedded receipt.
+    const result = value as { operationId?: string; receipt?: { operationId: string; projectId: string; sessionId: string } | null }
+    const receipt = result?.receipt
+    if (result?.operationId !== operationId || (receipt != null && (receipt.operationId !== operationId
+      || receipt.projectId !== binding.projectId || receipt.sessionId !== binding.sessionId))) {
+      throw new Error('Operation scope mismatch.')
+    }
+    return value
+  }
+  private async activeCatalog(binding: NativeMcpClientBinding): Promise<readonly CreativeToolDescriptor[]> {
+    const catalog = await this.safeRead(() => this.d.port.catalog(binding))
+    return catalog.filter(tool => !tool.name.startsWith('chat_'))
   }
   private async safeRead<T>(read: () => T | Promise<T>): Promise<T> {
     try { return await read() }

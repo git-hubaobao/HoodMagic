@@ -83,6 +83,7 @@ export const useCanvasSurfaceAssetActions = (options: CanvasSurfaceAssetActionsO
     setSelectedEdgeIds,
   })
   const generatorCreation = useCanvasGeneratorCreationActions({
+    imagePreferences: foundation.settingsRef.current.desktopPreferences,
     commitDocument,
     historicalRunNodeIds,
     historyRef,
@@ -154,6 +155,7 @@ export const useCanvasSurfaceAssetActions = (options: CanvasSurfaceAssetActionsO
     setSavingOutputNodeIds,
   })
   const insertion = useCanvasSurfaceAssetInsertionActions({
+    addTextDocument: basicCreation.addTextDocument,
     bindAsset: binding.bindAsset,
     centerPosition: menu.centerPosition,
     closeCanvasMenu: menu.closeCanvasMenu,

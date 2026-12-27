@@ -2,14 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { ChatMediaWindowService, type ChatMediaWindowDependencies, type ChatMediaWindowJournal } from './ChatMediaWindowService'
 import { CanvasMediaWindowService, type CanvasMediaWindowDependencies, type CanvasMediaWindowJournal } from './CanvasMediaWindowService'
 import { createMediaPreviewFullscreenPolicy } from './MediaPreviewFullscreenPolicy'
 import { createMediaSessionMainSenderTrust } from './MediaSessionSenderTrust'
 import { installElectronWindowSecurityPolicy, type ElectronSessionSecurityTarget } from '../../security/ElectronWindowSecurityPolicy'
 
-function fixture(scope: 'chat' | 'canvas', kind: 'image' | 'video' = 'image') {
-  const journals = new Map<string, ChatMediaWindowJournal | CanvasMediaWindowJournal>()
+function fixture(kind: 'image' | 'video' = 'image') {
+  const journals = new Map<string, CanvasMediaWindowJournal>()
   const nativeWindow = vi.fn(async () => 999)
   const publish = vi.fn()
   const dependencies = {
@@ -27,21 +26,16 @@ function fixture(scope: 'chat' | 'canvas', kind: 'image' | 'video' = 'image') {
     exportOriginal: vi.fn(async () => ({ cancelled: true })),
     captureAnnotation: vi.fn(), loadAnnotation: vi.fn(), saveAnnotation: vi.fn(),
   }
-  const service = scope === 'chat'
-    ? new ChatMediaWindowService(dependencies as unknown as ChatMediaWindowDependencies)
-    : new CanvasMediaWindowService(dependencies as unknown as CanvasMediaWindowDependencies)
-  const request = scope === 'chat'
-    ? { workspaceItemId: 'chat-a', source: kind === 'image' ? { kind: 'image_artifact', artifactId: 'image-v1' }
-        : { kind: 'video_task', taskId: 'video-v1' }, initialMode: 'preview' }
-    : { workspaceItemId: 'canvas-a', workflowId: 'workflow-a', nodeId: 'source-a',
+  const service = new CanvasMediaWindowService(dependencies as unknown as CanvasMediaWindowDependencies)
+  const request = { workspaceItemId: 'canvas-a', workflowId: 'workflow-a', nodeId: 'source-a',
         source: { kind: 'generation_artifact', runId: 'run-a', artifactId: kind === 'image' ? 'image-v1' : 'video-v1' },
         target: { kind: 'derived' }, initialMode: 'preview' }
   return { service, request, dependencies, nativeWindow, publish, journals }
 }
 
-describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions', scope => {
+describe('Canvas owner-scoped Main media sessions', () => {
   it('allows fullscreen only for the sole available video preview owned by that caller', async () => {
-    const f = fixture(scope, 'video')
+    const f = fixture('video')
     expect(f.service.hasActiveVideoPreview(10)).toBe(false)
     const { sessionId } = await f.service.open(10, f.request)
     expect(f.service.hasActiveVideoPreview(10)).toBe(true)
@@ -55,7 +49,7 @@ describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions'
     expect(f.service.hasOwnedSession(10)).toBe(false)
   })
   it('never grants fullscreen for image, unavailable video or a retired/disposed owner', async () => {
-    const f = fixture(scope)
+    const f = fixture()
     const image = await f.service.open(10, f.request)
     expect(f.service.hasActiveVideoPreview(10)).toBe(false)
     f.service.close(10, image.sessionId)
@@ -80,7 +74,7 @@ describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions'
     expect(f.service.hasOwnedSession(11)).toBe(false)
   })
   it('fails closed if the owner has multiple live media sessions', async () => {
-    const f = fixture(scope, 'video')
+    const f = fixture('video')
     await f.service.open(10, f.request)
     const other = await f.service.open(10, { ...f.request, workspaceItemId: 'other-project' })
     expect(f.service.hasActiveVideoPreview(10)).toBe(false)
@@ -88,7 +82,7 @@ describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions'
     expect(f.service.hasActiveVideoPreview(10)).toBe(true)
   })
   it('revokes fullscreen after source verification reports that the original is missing', async () => {
-    const f = fixture(scope, 'video')
+    const f = fixture('video')
     const opened = await f.service.open(10, f.request)
     expect(f.service.hasActiveVideoPreview(10)).toBe(true)
     f.dependencies.resolveSource.mockResolvedValue({
@@ -99,7 +93,7 @@ describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions'
     expect(f.service.hasActiveVideoPreview(10)).toBe(false)
   })
   it('opens and deduplicates without native media windows; publishes only to its owner', async () => {
-    const f = fixture(scope)
+    const f = fixture()
     const [a, b] = await Promise.all([f.service.open(10, f.request), f.service.open(10, f.request)])
     expect(a.sessionId).toBe(b.sessionId)
     expect(f.nativeWindow).not.toHaveBeenCalled()
@@ -110,7 +104,7 @@ describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions'
     expect((await f.service.read(10, a.sessionId)).mode).toBe('edit')
   })
   it('rejects forged, foreign-owner and expired sessions, including no-payload operations', async () => {
-    const f = fixture(scope), { sessionId } = await f.service.open(10, f.request)
+    const f = fixture(), { sessionId } = await f.service.open(10, f.request)
     for (const [owner, id] of [[11, sessionId], [10, 'forged-session']] as const) {
       await expect(f.service.read(owner, id)).rejects.toThrow(/caller|session/i)
       await expect(f.service.download(owner, id)).rejects.toThrow(/caller|session/i)
@@ -123,7 +117,7 @@ describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions'
     expect(f.dependencies.cancelSubmission).not.toHaveBeenCalled()
   })
   it('retiring an owner during open cannot resurrect a late session or event', async () => {
-    const f = fixture(scope)
+    const f = fixture()
     let resolve!: (value: any) => void
     f.dependencies.resolveSource.mockImplementationOnce(() => new Promise(done => { resolve = done }))
     const pending = f.service.open(10, f.request)
@@ -136,10 +130,9 @@ describe.each(['chat', 'canvas'] as const)('%s owner-scoped Main media sessions'
   })
 })
 
-describe.each(['chat', 'canvas'] as const)('%s fullscreen permission with real Service and Main sender trust', scope => {
+describe('Canvas fullscreen permission with real Service and Main sender trust', () => {
   it('uses only the trusted requesting window and current sole scope without mutating journals', async () => {
-    const active = fixture(scope, 'video')
-    const other = fixture(scope === 'chat' ? 'canvas' : 'chat')
+    const active = fixture('video')
     const path = resolve('tmp/fullscreen-session/index.html'), url = pathToFileURL(path).href
     const window = Object.assign(new EventEmitter(), {
       id: 10, mainFrame: { url, parent: null, isDestroyed: () => false },
@@ -148,8 +141,7 @@ describe.each(['chat', 'canvas'] as const)('%s fullscreen permission with real S
     const authorize = createMediaPreviewFullscreenPolicy({
       isTrustedMain: createMediaSessionMainSenderTrust({ packagedRendererPath: path,
         isApplicationWebContents: sender => sender === window }),
-      chatSessions: () => scope === 'chat' ? active.service : other.service,
-      canvasSessions: () => scope === 'canvas' ? active.service : other.service,
+      canvasSessions: () => active.service,
     })
     let check!: Parameters<ElectronSessionSecurityTarget['setPermissionCheckHandler']>[0]
     let request!: Parameters<ElectronSessionSecurityTarget['setPermissionRequestHandler']>[0]
@@ -168,9 +160,9 @@ describe.each(['chat', 'canvas'] as const)('%s fullscreen permission with real S
     expect(check({ ...window }, 'fullscreen', 'file://', details)).toBe(false)
     expect([...active.journals.entries()]).toEqual(baseline)
     expect(active.dependencies.resolveSource.mock.calls).toHaveLength(resolveCalls)
-    const crossScope = await other.service.open(10, other.request)
+    const crossScope = await active.service.open(10, { ...active.request, workspaceItemId: 'other-workspace' })
     expect(permission()).toBe(false)
-    other.service.close(10, crossScope.sessionId)
+    active.service.close(10, crossScope.sessionId)
     expect(permission()).toBe(true)
     await active.service.setMode(10, opened.sessionId, { mode: 'edit' })
     expect(permission()).toBe(false)
@@ -183,14 +175,13 @@ describe.each(['chat', 'canvas'] as const)('%s fullscreen permission with real S
     expect(permission()).toBe(false)
   })
   it('rejects auxiliary dev paths, query/hash navigation and a destroyed requesting main frame', async () => {
-    const f = fixture(scope, 'video')
+    const f = fixture('video')
     await f.service.open(10, f.request)
     const owner = { id: 10, mainFrame: { url: 'http://127.0.0.1:5173/', parent: null as unknown, isDestroyed: () => false }, isDestroyed: () => false }
     const policy = createMediaPreviewFullscreenPolicy({
       isTrustedMain: createMediaSessionMainSenderTrust({ developmentRendererUrl: 'http://127.0.0.1:5173/',
         packagedRendererPath: resolve('tmp/fullscreen-session/index.html'), isApplicationWebContents: sender => sender === owner }),
-      chatSessions: () => scope === 'chat' ? f.service : undefined,
-      canvasSessions: () => scope === 'canvas' ? f.service : undefined,
+      canvasSessions: () => f.service,
     })
     expect(policy(owner)).toBe(true)
     for (const path of ['auxiliary.html', '?foreign=1', '#foreign']) {

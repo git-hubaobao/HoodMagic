@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,9 +12,11 @@ const require = createRequire(import.meta.url)
 /** Builds the actual private renderer and preload into a test-owned package layout,
  * then starts a fresh Electron process with no real application/user profile. */
 export async function runDirectorRenderAudit(): Promise<{ result: Record<string, any>; directory: string }> {
-  const tempParent = join(appRoot, 'tmp', 'director-render-audits'), outputParent = join(projectRoot, 'output', 'director-render-audits')
+  const tempParent = join(projectRoot, 'tmp', 'ux-team', 'C'), outputParent = join(projectRoot, 'output', 'ux-20261216', 'C')
   await Promise.all([mkdir(tempParent, { recursive: true }), mkdir(outputParent, { recursive: true })])
   const temporary = await mkdtemp(join(tempParent, 'render-')), output = await mkdtemp(join(outputParent, 'render-'))
+  const modules = join(temporary, 'node_modules')
+  await symlink(join(appRoot, 'node_modules'), modules, 'junction')
   let child: ChildProcess | undefined, exited: Promise<void> | undefined, timer: ReturnType<typeof setTimeout> | undefined, logs = ''
   try {
     await writeFile(join(temporary, 'package.json'), '{"type":"module"}', { flag: 'wx' })
@@ -40,8 +42,7 @@ export async function runDirectorRenderAudit(): Promise<{ result: Record<string,
     await writeFile(join(output, 'audit.json'), JSON.stringify({ startedAt: new Date().toISOString(), ownedProfile: relative(projectRoot, profile), graphicsBackend, purpose: 'Actual WebGL2 frame pipeline and bundled FFmpeg decode; no provider traffic' }, null, 2), { flag: 'wx' })
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
     // Catch module-loading errors before Electron can open its default blocking
-    // startup dialog. The owned fixture lives below the app so pnpm's existing
-    // native dependencies resolve through apps/video-tool/node_modules.
+    // startup dialog.
     await writeFile(join(temporary, 'main/launch.cjs'), `const { app } = require('electron');const fs = require('node:fs');const path = require('node:path');const config = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));app.setPath('userData', config.profile);if (config.graphicsBackend === 'd3d11-warp') app.commandLine.appendSwitch('use-angle', 'd3d11-warp');const fail = error => { fs.writeFileSync(path.join(config.output, 'result.json'), JSON.stringify({ok:false,error:String(error?.stack || error)}));app.exit(1); };process.on('uncaughtException', fail);import('./index.js').catch(fail);`, { flag: 'wx' })
     child = spawn(require('electron') as string, [join(temporary, 'main/launch.cjs'), configPath], { cwd: appRoot, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     child.stdout?.on('data', (bytes: Buffer) => { logs = (logs + bytes.toString('utf8')).slice(-48_000) }); child.stderr?.on('data', (bytes: Buffer) => { logs = (logs + bytes.toString('utf8')).slice(-48_000) })
@@ -55,6 +56,7 @@ export async function runDirectorRenderAudit(): Promise<{ result: Record<string,
     if (timer) clearTimeout(timer)
     if (child && child.exitCode === null && child.signalCode === null) { child.kill(); await exited?.catch(() => {}) }
     await writeFile(join(output, 'process.log'), logs, { flag: 'wx' }).catch(() => {})
+    await unlink(modules)
     await rm(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 }

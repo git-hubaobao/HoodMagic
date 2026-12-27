@@ -160,7 +160,26 @@ export class WorkbenchLibrarySources {
     catch { return { ...verified, previewState: 'failed', thumbnailUrl: undefined } }
   }
 
+  // Startup only: transferred artifacts and temporary asset views are not
+  // independent library originals. Publish their mappings before the first scan.
+  private projectSync?: () => Promise<void>
+  bindProject(sync: () => Promise<void>) {
+    if (this.projectSync) throw new Error('Library already bound to a project.')
+    this.projectSync = sync
+    this.lastSynced = 0
+  }
+  private restoringProject = false
+  beginProjectRestore(): void {
+    if (this.syncing || this.lastSynced) throw new Error('Library projection already started.')
+    this.restoringProject = true
+  }
+  async finishProjectRestore(): Promise<void> {
+    if (!this.restoringProject) throw new Error('No pending project restore.')
+    this.restoringProject = false
+    await this.sync(true)
+  }
   sync(force = false): Promise<void> {
+    if (this.restoringProject) return Promise.resolve()
     if (this.syncing) { if (force) this.syncAgain = true; return this.syncing }
     if (!force && Date.now() - this.lastSynced < 2500) return Promise.resolve()
     const task = (async () => {
@@ -250,7 +269,7 @@ export class WorkbenchLibrarySources {
 
   async resolveLocal(entry: LibraryEntry): Promise<ResolvedLibraryContent> {
     const source = entry.source
-    if (source.kind === 'managed_file') {
+    if (source.kind === 'managed_file' || source.kind === 'creative_text') {
       const resolved = await this.dependencies.managed.resolve(source.fileId)
       return { entry, filePath: resolved.filePath, mimeType: resolved.content.mimeType, sizeBytes: resolved.content.sizeBytes, originalName: resolved.content.originalName }
     }
@@ -342,6 +361,7 @@ export class WorkbenchLibrarySources {
   }
 
   private async syncNow(): Promise<void> {
+    await this.projectSync?.()
     const [data, connections, artifacts] = await Promise.all([this.dependencies.readData(), this.dependencies.listCloudConnections(), this.dependencies.listControlledArtifacts()])
     const visiblePortableOutputs = new Set<string>()
     if (artifacts.some(artifact => artifact.origin === 'transferred_generation' && typeof artifact.metadata.portableOutputId === 'string')) {

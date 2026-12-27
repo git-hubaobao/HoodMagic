@@ -57,3 +57,15 @@ it('uses only current delivery evidence, not an ended activity or an earlier cor
   expect(creativeReplyDeliveryFeedback([partial, checked], true, 'en')).toBeUndefined()
   expect(creativeReplyDeliveryFeedback([], true, 'en')).toBeUndefined()
 })
+
+it('surfaces late verified subtask updates without counting retries or overriding a blocked root', () => {
+  const a = { projectId: 'P', sessionId: 'A', turnId: 'T', type: 'tool_summary', tool: 'harness_delegate', partId: 'a', sequence: 1, state: 'running' } as const
+  const first = { ...a, sequence: 2, final: true, state: 'completed', messageZh: '子任务已通过交付检查。' } as const
+  const second = { ...first, sequence: 3, partId: 'b' }
+  expect(creativeReplyDeliveryFeedback([a, second], false, 'zh')).toBeUndefined()
+  expect(creativeReplyDeliveryFeedback([first, a], false, 'zh')?.label).toBe(first.messageZh)
+  expect(creativeReplyDeliveryFeedback([first, second, a], false, 'zh')?.label).toBe('已有 2 个子任务通过交付检查。')
+  expect(creativeReplyDeliveryFeedback([first, { ...second, state: 'reconciliation_required' }], false, 'en')?.severity).toBe('warning')
+  expect(creativeReplyDeliveryFeedback([first, { ...second, state: 'failed', messageEn: 'Failed' }], false, 'en')?.severity).toBe('error')
+  expect(creativeReplyDeliveryFeedback([first, second, { ...a, tool: 'native_delivery_check', state: 'waiting_user', messageEn: 'Check content' }], false, 'en')?.label).toBe('Check content')
+})

@@ -108,7 +108,7 @@ export const buildVolcengineSeedanceRequestBody = (request: VideoGenerationReque
 
   return {
     model: request.model,
-    ...(request.model === 'doubao-seedance-2-5-260628' && (request.mode === 'edit' || request.mode === 'extend') ? { omni_reference_task_type: request.mode } : {}),
+    ...(request.model === 'doubao-seedance-2-5-260628' && (request.mode === 'reference' || request.mode === 'edit' || request.mode === 'extend') ? { omni_reference_task_type: request.mode } : {}),
     ...(request.outputFormat && request.model === 'doubao-seedance-2-5-260628' ? { output_format: request.outputFormat } : {}),
     content,
     resolution: request.resolution,

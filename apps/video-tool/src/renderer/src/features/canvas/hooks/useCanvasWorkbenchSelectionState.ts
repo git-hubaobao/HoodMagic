@@ -26,7 +26,8 @@ export const useCanvasWorkbenchSelectionState = ({
   const selectedFlowNodeCount = useMemo(() => flowNodes.filter((node) => node.selected).length, [flowNodes])
   const [selectedNodeId, setSelectedNodeId] = useState<string | undefined>(initialNodeController.primarySelectedNodeId)
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(() => new Set())
-  const flowEdgesRef = useRef<WorkflowFlowEdge[]>(toFlowEdges(initialWorkflow.edges))
+  const [initialFlowEdges] = useState(() => toFlowEdges(initialWorkflow.edges))
+  const flowEdgesRef = useRef<WorkflowFlowEdge[]>(initialFlowEdges)
   const selectedNodeIdRef = useRef(selectedNodeId)
   const selectedEdgeIdsRef = useRef(selectedEdgeIds)
   selectedNodeIdRef.current = selectedNodeId

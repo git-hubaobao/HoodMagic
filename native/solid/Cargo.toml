@@ -1,0 +1,19 @@
+[package]
+name = "hoodmagic-solid"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+geometry = { package = "sculta-core", git = "https://github.com/wrong-nebula/sculta", rev = "f14c6cf1baee713ab3607d961cf0f3dcd3de07ca" }
+language = { package = "sculta-lang", git = "https://github.com/wrong-nebula/sculta", rev = "f14c6cf1baee713ab3607d961cf0f3dcd3de07ca" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

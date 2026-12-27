@@ -35,7 +35,6 @@ async function fixture() {
     const receipt = await repository.workbench({ type: 'applyStoryboardCommand', input: request })
     return { request, receipt }
   }
-  await apply({ kind: 'insertColumn', column: { title: 'Video result', kind: 'video', binding: { kind: 'record_only' }, options: [] } })
   const document = await get(), column = document.columns.find(item => item.kind === 'video')!
   const cell = document.cells.find(item => item.columnId === column.columnId)!
   expect(column).toBeDefined()

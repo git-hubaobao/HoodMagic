@@ -1,0 +1,11 @@
+.canvas-plan-list { display:grid; min-width:0; gap:var(--space-2); overflow-wrap:anywhere; color:var(--text-primary); font:var(--type-body)/var(--line-body) var(--font-ui) }
+.canvas-plan-list details { min-width:0; padding:var(--space-2); border:1px solid var(--border-subtle); border-radius:var(--radius-md) }
+.canvas-plan-list summary { cursor:pointer; font-weight:600 }
+.canvas-plan-list small { color:var(--text-secondary); user-select:text }
+.canvas-plan-list ol { padding-inline-start:var(--space-5) }
+.canvas-plan-list li { margin-block:var(--space-2) }
+.canvas-plan-list p { margin-block:var(--space-1); white-space:pre-wrap }
+.canvas-plan-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1) }
+.canvas-plan-list [role=alert] { color:var(--status-danger) }
+
+.canvas-plan-delivery{display:grid;gap:8px;min-width:0}.canvas-plan-delivery video{width:100%;max-height:300px;border-radius:8px;background:#111}

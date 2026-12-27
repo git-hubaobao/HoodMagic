@@ -142,7 +142,7 @@ function fixtureState(scenarios) { return scenarios.e2e.snapshot() }
 function assertFixtureHealthy(scenarios, before) {
   const state = fixtureState(scenarios), added = state.contexts.filter(item => !before.has(item.key))
   const failed = added.find(item => item.failure)
-  if (failed) throw Error('Real OpenCode model scenario failed: ' + failed.key + ': ' + failed.failure)
+  if (failed) throw Error('Native agent model scenario failed: ' + failed.key + ': ' + failed.failure)
   return { state, added }
 }
 
@@ -198,7 +198,7 @@ async function runCase2HumanPackagedAcceptance({ s, scenarios, projectId, case2,
   assert(s?.app && s?.page && s?.profile && scenarios?.e2e && projectId && case2?.workspaceItemId && case2?.textMessageId && output, 'Pass the sole packaged App, existing project, exact Case2 workspace/message identities and output directory.')
   fs.mkdirSync(output, { recursive: true })
   const reportFile = path.join(output, 'case2-human-report.json')
-  const report = { status: 'Running', startedAt: new Date().toISOString(), reportFile, projectId, case2: { ...case2 }, resumedFromSavedHumanVersion: !!savedHumanMessage, evidenceClass: 'Existing unique packaged App + production native Chat UI + real OpenCode continuation + local model fixture; resumes completed four-media delivery without generating it again', publicBusinessWriteApiCalls: 0, paidRequests: 0, checks: [], captures: [] }
+  const report = { status: 'Running', startedAt: new Date().toISOString(), reportFile, projectId, case2: { ...case2 }, resumedFromSavedHumanVersion: !!savedHumanMessage, evidenceClass: 'Existing unique packaged App + production native Chat UI + native agent continuation + local model fixture; resumes completed four-media delivery without generating it again', publicBusinessWriteApiCalls: 0, paidRequests: 0, checks: [], captures: [] }
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
   const step = async (id, action) => {
     const row = { id, status: 'Running', startedAt: new Date().toISOString() }; report.checks.push(row); save()
@@ -287,7 +287,7 @@ async function runCases12PackagedAcceptance({ s, media, scenarios, cfg, grantId 
   assert(s?.app && s?.page && media?.referenceDirectory && scenarios?.e2e && cfg?.models?.video)
   const output = s.output; fs.mkdirSync(output, { recursive: true })
   const reportFile = path.join(output, 'cases12-report.json')
-  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Unique packaged Windows App + production Main/preload/SQLite + real OpenCode runtime + local model/media protocol fixtures; all business writes via actual UI or Agent tools', publicBusinessWriteApiCalls: 0, paidRequests: 0, checks: [], captures: [] }
+  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Unique packaged Windows App + production Main/preload/SQLite + native agent runtime + local model/media protocol fixtures; all business writes via actual UI or Agent tools', publicBusinessWriteApiCalls: 0, paidRequests: 0, checks: [], captures: [] }
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
   const check = async (id, action) => {
     const row = { id, status: 'Running', startedAt: new Date().toISOString() }; report.checks.push(row); report.phase = id; save()
@@ -318,7 +318,7 @@ async function runCases12PackagedAcceptance({ s, media, scenarios, cfg, grantId 
         const failure = works.find(item => ['failed', 'reconciliation_required', 'cancelled', 'interrupted'].includes(item.value.state))
         if (failure) throw Error('Case1 worker did not deliver: ' + JSON.stringify(failure))
         return observed.added.some(item => item.key.startsWith('canvas:') && item.done) && current.documents.some(item => !documentIds.has(item.id) && item.value.title === '完整案例一交付') && current
-      }, 'Case1 real OpenCode complete formal delivery', timeout)
+      }, 'Case1 native agent complete formal delivery', timeout)
       const native = await read(s, 'getSessionState'), works = state.work.filter(item => !workIds.has(item.id))
       assert.equal(works.length, 2); assert(works.every(item => item.value.state === 'succeeded' && item.value.deliveries?.length))
       assert.equal(new Set(works.map(item => item.value.runtimeSessionId)).size, 2)

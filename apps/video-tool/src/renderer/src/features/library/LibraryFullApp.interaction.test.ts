@@ -12,6 +12,7 @@ describe('library status and request ownership in the complete AppShell', () => 
       label: `library-full-app-${configuration.width}-${configuration.language}`,
       module: `location.hash="language=${configuration.language}&theme=${configuration.theme}&zoom=${configuration.zoom}&width=${configuration.width}&height=${configuration.height}"; await import("/src/renderer/src/features/library/LibraryFullApp.browser.tsx");`,
       ...configuration,
+      graphics: 'warp',
       evidenceDirectory: 'library-storyboard-polish-2026-10-19',
       timeoutMs: 90_000,
     })

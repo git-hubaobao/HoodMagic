@@ -41,6 +41,7 @@ type WorkflowRuntimeRegistration = ReturnType<typeof createWorkflowRuntimeMainCo
 
 /** Registers workflow, workspace, template, and usage-export IPC as one support boundary. */
 export const registerWorkflowSupportIpc = (dependencies: {
+  createFileBoard?: (title: string) => Promise<import('@hoodmagic/storage').VideoToolData>
   writeCanvasSaveDiagnostic?: (record: LogRecordInput) => Promise<unknown>
   imageReferenceStagingService: ImageReferenceStagingService
   dataStore: VideoToolDataStore
@@ -121,6 +122,7 @@ export const registerWorkflowSupportIpc = (dependencies: {
   }
 
   registerWorkspaceIpc(ipcAdapter, {
+    ...(dependencies.createFileBoard ? { createFileBoard: dependencies.createFileBoard } : {}),
     dataStore: dependencies.dataStore,
     draftReferences: dependencies.imageReferenceStagingService,
     deleteItem: (itemId) => dependencies.getProjectCleanupCoordinator().deleteWorkspaceItem(itemId),

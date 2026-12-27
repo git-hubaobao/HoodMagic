@@ -1,6 +1,6 @@
 import type { CreativeProjectService } from './CreativeProjectService'
 import type { HarnessWork } from './runtime/HarnessScheduler'
-import type { RuntimeMessage } from './runtime/contracts'
+import { isInternalRuntimeMessage, type RuntimeMessage } from './runtime/contracts'
 import { authoritativeCasProof } from '../persistence/AuthoritativeCasRefusal'
 
 /** A completed model input and a waiting media work item are separate facts.
@@ -17,6 +17,18 @@ export async function settleCreativeWorkerInput(projects: CreativeProjectService
   const final = turn.filter(message => message.role === 'assistant').at(-1)
   if (!final?.completed || final.parentId !== undefined && final.parentId !== work.inputId
     || turn.some(message => message.error) || !work.runtimeSessionId) return
+  const canvasAnswer = work.canvasGrant && !isInternalRuntimeMessage(final) ? final.parts.flatMap(part =>
+    part && typeof part === 'object' && 'type' in part && part.type === 'text' && 'text' in part && typeof part.text === 'string' ? [part.text] : []
+  ).join('\n').trim().slice(0, 16000) : undefined
+  // Distinguish a conversational answer from an edit receipt. A failed call,
+  // an approval request or any write must retain its own outcome.
+  const canvasReplyOnly = !!canvasAnswer && work.role === 'canvas' && !work.parentWorkItemId &&
+    !work.canvasGrant?.shots && work.canvasGrant?.rootTurnId === 'canvas-turn:' + work.id &&
+    turn.every(message => message.parts.every(part => {
+      if (!part || typeof part !== 'object' || !('type' in part) || part.type !== 'tool') return true
+      return 'tool' in part && part.tool === 'canvas_read' && 'state' in part &&
+        (part.state as {status?: string} | undefined)?.status === 'completed'
+    }))
   for (let attempt = 0; ; attempt++) {
     const owner = await projects.get('operation', `delegate-turn:${work.id}`)
     const id = typeof owner?.value.runtimeContinuationTurnId === 'string' ? owner.value.runtimeContinuationTurnId : owner?.id
@@ -33,7 +45,7 @@ export async function settleCreativeWorkerInput(projects: CreativeProjectService
     try {
       await projects.commit(`${id}:input-settled:${work.inputId}`, { id, inputId: work.inputId, runtimeKey }, [{
         kind: 'operation', id, projectId, expectedRevision: record.revision,
-        value: { ...record.value, phase: 'completed', inputCompletedAt: new Date().toISOString() },
+        value: { ...record.value, ...(canvasAnswer ? { canvasAnswer, canvasReplyOnly } : {}), phase: 'completed', inputCompletedAt: new Date().toISOString() },
       }], null, undefined, [
         { kind: 'work', id: currentWork.id, projectId, expectedRevision: currentWork.revision },
         { kind: 'session', id: session.id, projectId, expectedRevision: session.revision },

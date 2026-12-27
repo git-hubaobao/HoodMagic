@@ -1,8 +1,9 @@
+import { DEFAULT_ACTOR } from './director'
 import { requireDirectorRecordedPose } from './directorInteraction'
 import { Euler, Quaternion } from 'three'
 import type { DirectorAssetReference, DirectorCamera, DirectorCameraKeyframe, DirectorExportSpec, DirectorObject, DirectorObjectKind, DirectorQuaternion, DirectorSceneContent, DirectorVector3 } from './director'
 import { createDirectorObject } from './directorDefaults'
-import { directorAdd, directorLookAt, evaluateDirectorCamera, evaluateDirectorObjectPosition } from './directorMath'
+import { directorAdd, directorSubtract, directorLookAt, evaluateDirectorCamera, evaluateDirectorObjectPosition } from './directorMath'
 import { DirectorInputError, directorNumber, parseDirectorSceneContent } from './directorValidation'
 
 export type DirectorTransformMode = 'translate' | 'rotate' | 'scale'
@@ -16,7 +17,17 @@ const validate = parseDirectorSceneContent
 export function changeDirectorObject(scene: DirectorSceneContent, id: string, patch: Partial<Omit<DirectorObject, 'id' | 'kind'>>, frame?: number): DirectorSceneContent {
   const object = scene.objects.find((object) => object.id === id)
   if (!object) throw missing()
-  if (object.locked && ['position', 'quaternion', 'scale', 'textureAssetId', 'positionKeys'].some((key) => Object.hasOwn(patch, key))) throw new DirectorInputError('director_object_locked', 'Unlock the object before transforming it.')
+  if (object.locked && ['position', 'quaternion', 'scale', 'textureAssetId', 'positionKeys', 'actor', 'groupId', 'mesh', 'color'].some((key) => Object.hasOwn(patch, key))) throw new DirectorInputError('director_object_locked', 'Unlock the object before transforming it.')
+  if (object.groupId && patch.position) {
+    const delta = directorSubtract(patch.position, evaluateDirectorObjectPosition(object, frame ?? 0))
+    const { position, ...rest } = patch
+    return validate({ ...scene, objects: scene.objects.map(item => {
+      if (item.groupId !== object.groupId) return item
+      if (item.locked) throw new DirectorInputError('director_object_locked', 'Unlock every group member before moving.')
+      return { ...item, ...(item.id === id ? rest : {}), position: directorAdd(item.position, delta),
+        ...(item.positionKeys ? { positionKeys: item.positionKeys.map(k => ({ ...k, position: directorAdd(k.position, delta) })) } : {}) }
+    }) })
+  }
   if (patch.position && object.positionKeys && frame !== undefined) {
     directorNumber(frame, 0, scene.timeline.frameCount - 1, true)
     const { position, ...rest } = patch
@@ -33,13 +44,20 @@ export function directorImagePlaneScale(dimensions?: Readonly<{ width: number; h
 }
 export function addDirectorObject(scene: DirectorSceneContent, kind: DirectorObjectKind, id: string, language: 'zh' | 'en', texture?: DirectorAssetReference, dimensions?: Readonly<{ width: number; height: number }>): DirectorSceneContent {
   if (kind === 'image_plane' && !texture) throw new DirectorInputError('director_reference_missing', 'Choose a local image original for the image plane.')
-  const object = { ...createDirectorObject(kind, id, language), ...(texture ? { textureAssetId: texture.id, scale: directorImagePlaneScale(dimensions) } : {}) }
+  const object = { ...createDirectorObject(kind, id, language), ...(kind === 'person' && scene.stage ? { actor: DEFAULT_ACTOR } : {}), ...(texture ? { textureAssetId: texture.id, scale: directorImagePlaneScale(dimensions) } : {}) }
   return validate({ ...scene, objects: [...scene.objects, object], assetReferences: texture && !scene.assetReferences.some((item) => item.id === texture.id) ? [...scene.assetReferences, texture] : scene.assetReferences })
 }
 export function duplicateDirectorObject(scene: DirectorSceneContent, id: string, newId: string): DirectorSceneContent {
   const object = scene.objects.find((object) => object.id === id)
   if (!object) throw missing()
-  return validate({ ...scene, objects: [...scene.objects, { ...object, id: newId, name: `${object.name.slice(0, 230)} · 2`, locked: false, position: directorAdd(object.position, [0.5, 0, 0.5]), ...(object.positionKeys ? { positionKeys: object.positionKeys.map((key) => ({ ...key, position: directorAdd(key.position, [0.5, 0, 0.5]) })) } : {}) }] })
+  const offset: [number, number, number] = object.actor ? [0.35, 0, -1.15] : [0.5, 0, 0.5]
+  return validate({ ...scene, objects: [...scene.objects, {
+    ...object, id: newId, name: `${object.name.slice(0, 230)} · 2`, locked: false,
+    position: directorAdd(object.position, offset),
+    ...(object.positionKeys ? { positionKeys: object.positionKeys.map(key => ({
+      ...key, position: directorAdd(key.position, offset),
+    })) } : {}),
+  }] })
 }
 export function deleteDirectorObject(scene: DirectorSceneContent, id: string): DirectorSceneContent {
   const object = scene.objects.find((object) => object.id === id)
@@ -64,7 +82,7 @@ export function changeDirectorCamera(scene: DirectorSceneContent, id: string, pa
   const keys = patch.orientation && patch.orientation !== camera.orientation ? camera.keyframes.map((key) => evaluateDirectorCamera(camera, key.frame, scene)) : camera.keyframes
   return validate({ ...scene, cameras: scene.cameras.map((item) => {
     if (item.id !== id) return item
-    const { targetObjectId, targetOffset, ...unbound } = item
+    const { targetObjectId, targetOffset, travelWithTarget: _travel, ...unbound } = item
     return { ...(patch.orientation === 'quaternion' ? unbound : item), ...patch, keyframes: keys }
   }) })
 }
@@ -72,11 +90,12 @@ export function upsertDirectorKeyframe(scene: DirectorSceneContent, cameraId: st
   directorNumber(frame, 0, scene.timeline.frameCount - 1, true)
   const camera = scene.cameras.find((camera) => camera.id === cameraId)
   if (!camera) throw missing()
-  const { targetObjectId: _targetId, targetOffset: _offset, ...unbound } = camera
+  const { targetObjectId: _targetId, targetOffset: _offset, travelWithTarget: _travel, ...unbound } = camera
   const key = { ...evaluateDirectorCamera({ ...unbound, orientation: 'quaternion' }, frame, scene), ...patch, frame }
   if (camera.targetObjectId) {
     const object = scene.objects.find((item) => item.id === camera.targetObjectId)
     if (!object) throw missing()
+    if (camera.travelWithTarget && patch.position) key.position = directorSubtract(patch.position, directorSubtract(evaluateDirectorObjectPosition(object, frame), evaluateDirectorObjectPosition(object, 0)))
     key.target = directorAdd(evaluateDirectorObjectPosition(object, frame), camera.targetOffset ?? [0, 0, 0])
   }
   if (camera.orientation === 'target') key.quaternion = directorLookAt(key.position, key.target)
@@ -110,10 +129,10 @@ export function bindDirectorTarget(scene: DirectorSceneContent, cameraId: string
   if (!camera || objectId && !scene.objects.some((object) => object.id === objectId)) throw missing()
   const bound = scene.objects.find((object) => object.id === camera.targetObjectId)
   const target = bound ? directorAdd(evaluateDirectorObjectPosition(bound, frame), camera.targetOffset ?? [0, 0, 0]) : evaluateDirectorCamera(camera, frame, scene).target
-  const { targetObjectId: _id, targetOffset: _offset, ...unbound } = camera
+  const { targetObjectId: _id, targetOffset: _offset, travelWithTarget: _travel, ...unbound } = camera
   return validate({ ...scene, cameras: scene.cameras.map((item) => item.id !== cameraId ? item : objectId
-    ? { ...camera, orientation: 'target', targetObjectId: objectId, targetOffset: offset }
-    : { ...unbound, keyframes: camera.keyframes.map((key) => ({ ...key, target })) }) })
+    ? { ...unbound, orientation: 'target', targetObjectId: objectId, targetOffset: offset }
+    : { ...unbound, keyframes: camera.keyframes.map((key) => ({ ...key, position: evaluateDirectorCamera(camera, key.frame, scene).position, target })) }) })
 }
 export function setDirectorPositionKey(scene: DirectorSceneContent, id: string, frame: number, position?: DirectorVector3): DirectorSceneContent {
   directorNumber(frame, 0, scene.timeline.frameCount - 1, true)

@@ -46,7 +46,7 @@ it('validates exact library identities, motion video originals and independent d
     expect(draftSaved.draft.references?.[0]?.source).toMatchObject({kind:'library',entryId:picture.entry.id,placementId:picture.placement.id,mediaKind:'image'})
     const compiler=new StoryboardShotCompiler({getVersion:versionId=>store.workbench({type:'getStoryboardVersion',input:{versionId}}),resolveOriginal:contentId=>media.original(contentId),validateModel:async()=>({capabilityVersion:'fixture/1',diagnostics:[]})})
     const compiled=await compiler.compile(await store.workbench({type:'getStoryboardBook',input:{bookId:target.bookId}}),target.rowId,{configuration:{modelConfigId:'fixture-target-video'}})
-    expect(compiled.preview.configuration.mode).toBe('reference');expect(compiled.preview.prompt).toContain('缓慢环绕主体')
+    expect(compiled.preview.configuration.mode).toBe('reference');expect(compiled.preview.prompt).toBe('')
     expect(compiled.references).toHaveLength(1);expect(compiled.references[0]?.original).toMatchObject({mediaKind:'video',mimeType:'video/mp4',width:64,height:48})
     expect(compiled.references[0]?.original.durationMs).toBeGreaterThan(0)
     await library.dispose();await store.close();store=new SqliteGenerationRepository(join(directory,'generation.sqlite'));library=makeLibrary()

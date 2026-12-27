@@ -5,9 +5,8 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { build } from 'vite'
 import { creativeFingerprint } from '../CreativeStore'
-import { OPENCODE_WINDOWS_EXE_SHA256, type RuntimeProgressState } from './contracts'
+import { NATIVE_AGENT_VERSION, type RuntimeProgressState } from './contracts'
 
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const repo = resolve('../..')
 const cleanup: (() => Promise<unknown>)[] = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
@@ -15,12 +14,12 @@ type Json = Record<string, unknown>
 type Boundary = 'before-correction-commit' | 'after-correction-commit' | 'before-stop-proof-commit' | 'after-stop-proof-commit'
 type Row = { id: string; revision: number; value: Json }
 type Snapshot = { input: Row; progress: Row; rootBudget: Row; documents: Row[]; session: Row; gates: Row[]; operations: Row[] }
-type Crashed = { pid: number; boundary: Boundary; identity: { projectId: string; sessionId: string; inputOperationId: string; runtimeKey: string; runtimeSessionId: string; inputId: string }; runtime: { pid: number; profileDirectory: string; executablePath: string; executableSha256: string }; snapshot: Snapshot; requests: Json[]; linked: { tool: string; args: Json; callId: string; receipt: Json }[]; candidateState?: RuntimeProgressState; candidateStopProof?: Json; domainCreates: number; realGenerations: number }
+type Crashed = { pid: number; boundary: Boundary; identity: { projectId: string; sessionId: string; inputOperationId: string; runtimeKey: string; runtimeSessionId: string; inputId: string }; runtime: { pid: number; profileDirectory: string; runtimeVersion: string }; snapshot: Snapshot; requests: Json[]; linked: { tool: string; args: Json; callId: string; receipt: Json }[]; candidateState?: RuntimeProgressState; candidateStopProof?: Json; domainCreates: number; realGenerations: number }
 type Recovered = { status: string; identity: Crashed['identity']; runtime: { pid: number; profileDirectory: string; health: { healthy: boolean; version: string } }; restored: RuntimeProgressState; afterBudget: Row; documentsBefore: Row[]; afterDocuments: Row[]; afterInput: Row; gates: Row[]; operationsAfterReadback: Row[]; sessionAfter: Row; modelRequestsAfterRestart: Json[]; messages: Json[]; explicitOriginalIdentityAdmissionWasReadOnly: boolean }
 let fixtureRoot: string, bundle: string
 
 beforeAll(async () => {
-  if (!executable) return
+  if (process.platform !== 'win32') return
   const temporary = resolve('../../tmp/autonomy-r2-runtime/official-process-crash'); await mkdir(temporary, { recursive: true })
   fixtureRoot = await mkdtemp(join(temporary, 'run-'))
   // The bundle lives only under repository tmp/. Its installed dependencies
@@ -57,16 +56,15 @@ async function killOwnedTree(child: ChildProcess) {
   throw Error('official_crash_fixture_only_establishes_windows_owned_tree_semantics')
 }
 
-describe.skipIf(!executable || process.platform !== 'win32')('G06 official pinned runtime actual owned process-tree crash and original-profile restart', () => {
+describe.skipIf(process.platform !== 'win32')('G06 embedded agent actual owned process-tree crash and original-profile restart', () => {
   it.each(['before-correction-commit', 'after-correction-commit', 'before-stop-proof-commit', 'after-stop-proof-commit'] as const)('%s preserves actual original runtime identity and shared root budget without replay', async boundary => {
     const directory = await mkdtemp(join(fixtureRoot, `${boundary}-`))
     const evidence = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime/official-process-crash')
     await mkdir(evidence, { recursive: true }); const output = await mkdtemp(join(evidence, `${boundary}-`))
     const owned = await realpath(directory), within = relative(await realpath(fixtureRoot), owned)
     expect(within && !isAbsolute(within) && within !== '..' && !within.startsWith(`..${sep}`)).toBeTruthy()
-    expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
     const start = (mode: 'run' | 'recover') => {
-      const child = spawn(process.execPath, [bundle, mode, directory, output, repo, executable!, boundary], { cwd: directory, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, NODE_PATH: resolve('node_modules') } })
+      const child = spawn(process.execPath, [bundle, mode, directory, output, repo, boundary], { cwd: directory, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, NODE_PATH: resolve('node_modules') } })
       cleanup.push(() => killOwnedTree(child))
       let stdout = '', stderr = ''; child.stdout?.on('data', value => { stdout += String(value) }); child.stderr?.on('data', value => { stderr += String(value) })
       return { child, logs: () => ({ stdout, stderr }) }
@@ -76,8 +74,8 @@ describe.skipIf(!executable || process.platform !== 'win32')('G06 official pinne
       first = start('run'); reached = await waitMessage(first.child, 'official_crash_boundary')
       crash = JSON.parse(await readFile(join(output, 'boundary-before-process-kill.json'), 'utf8')) as Crashed
       expect(first.child.pid).toBe(reached.pid); expect(crash.pid).toBe(first.child.pid)
-      expect(crash.runtime.pid).toBe(reached.runtimePid); expect(crash.runtime.pid).not.toBe(first.child.pid); expect(crash.runtime.executablePath).toBe(executable)
-      expect(crash.runtime.executableSha256).toBe(OPENCODE_WINDOWS_EXE_SHA256)
+      expect(crash.runtime.pid).toBe(reached.runtimePid); expect(crash.runtime.pid).toBe(first.child.pid)
+      expect(crash.runtime.runtimeVersion).toBe(NATIVE_AGENT_VERSION)
       expect(crash.domainCreates).toBe(1); expect(crash.realGenerations).toBe(0)
       expect(crash.snapshot.documents).toHaveLength(1)
       expect(crash.requests.some(request => request.corrected && request.responseStatus === 200 && request.responseHeadersAt)).toBe(true)
@@ -93,7 +91,7 @@ describe.skipIf(!executable || process.platform !== 'win32')('G06 official pinne
       recovered = JSON.parse(await readFile(join(output, 'actual-official-restart-readback.json'), 'utf8')) as Recovered
       expect(recovered.status).toBe('Passed'); expect(recovered.identity).toEqual(crash.identity)
       expect(recovered.runtime.pid).not.toBe(crash.runtime.pid); expect(recovered.runtime.profileDirectory).toBe(crash.runtime.profileDirectory)
-      expect(recovered.runtime.health).toMatchObject({ healthy: true, version: '1.19.5' })
+      expect(recovered.runtime.health).toMatchObject({ healthy: true, version: NATIVE_AGENT_VERSION })
       expect(recovered.restored).toEqual(durableState)
       expect(creativeFingerprint(recovered.afterBudget)).toBe(creativeFingerprint(crash.snapshot.rootBudget))
       expect(recovered.afterDocuments).toEqual(crash.snapshot.documents)
@@ -117,7 +115,7 @@ describe.skipIf(!executable || process.platform !== 'win32')('G06 official pinne
       status = 'Passed'
     } catch (error) { failure = { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined }; throw error }
     finally {
-      await writeFile(join(output, 'official-process-crash-result.json'), JSON.stringify({ status, failure, boundary, evidenceClass: 'Actual owned Node process hosting production Main/Harness/Gateway/SQLite and its official pinned OpenCode child were forcefully killed at a real persisted correction or stop-proof transaction boundary; a new owned process started the same official runtime/profile and read the original session/input. Scripted authorized local model choices. No simulation of transport, progress state, stop proof or native document operation.', executable, executableSha256: OPENCODE_WINDOWS_EXE_SHA256, isolatedProfile: directory, bundle, originalPid: first?.child.pid, restartedPid: restarted?.child.pid, reached, kill, crash, recovered, originalLogs: first?.logs(), restartLogs: restarted?.logs(), realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronProcess: 'Unrun', actualPackagedUi: 'Unrun', physicalIme: 'Unrun' }, null, 2), { flag: 'wx' })
+      await writeFile(join(output, 'official-process-crash-result.json'), JSON.stringify({ status, failure, boundary, evidenceClass: 'Actual owned Node process hosting production Main/Harness/Gateway/SQLite and its embedded runtime was forcefully killed at a real persisted correction or stop-proof transaction boundary; a new owned process started the same embedded runtime/profile and read the original session/input. Scripted authorized local model choices. No simulation of transport, progress state, stop proof or native document operation.', runtimeVersion: NATIVE_AGENT_VERSION, isolatedProfile: directory, bundle, originalPid: first?.child.pid, restartedPid: restarted?.child.pid, reached, kill, crash, recovered, originalLogs: first?.logs(), restartLogs: restarted?.logs(), realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronProcess: 'Unrun', actualPackagedUi: 'Unrun', physicalIme: 'Unrun' }, null, 2), { flag: 'wx' })
     }
   }, 120000)
 })

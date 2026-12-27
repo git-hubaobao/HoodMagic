@@ -9,6 +9,7 @@ import {
 import { isWorkflowSequenceTrackTargetHandle, sanitizeWorkflowEdge as sanitizeWorkflowEdgeValue } from './workflowEdge'
 import { containsWorkflowCycle as containsCycle } from './workflowGraph'
 import { sanitizeWorkflowGroup } from './workflowGroup'
+import { isDocumentSourceType } from './workflowDocumentSource'
 import { archiveUnsupportedWorkflowNode } from './workflowArchiveNode'
 import { sanitizeWorkflowNodeValue } from './workflowNodeSanitizer'
 import { workflowLimits } from './workflowPolicy'
@@ -179,12 +180,14 @@ export const validateWorkflowDocument = (value: unknown, options: { archive?: bo
     value.edges.every(isValidWorkflowEdge)
   ) {
     const workflow = value as WorkflowDocument
+    const documentSources = new Set<string>()
     const nodeIds = new Set<string>()
     for (const node of workflow.nodes) {
       if (nodeIds.has(node.id)) {
         addIssue('duplicate_node_id', `Workflow node ID is duplicated: ${node.id}`, { nodeId: node.id })
       }
       nodeIds.add(node.id)
+      if (isDocumentSourceType(node.type)) documentSources.add(node.id)
     }
 
     const edgeIds = new Set<string>()
@@ -197,7 +200,9 @@ export const validateWorkflowDocument = (value: unknown, options: { archive?: bo
       if (!nodeIds.has(edge.sourceNodeId) || !nodeIds.has(edge.targetNodeId)) {
         addIssue('missing_node', 'Executable graph edges must have existing endpoints.', { edgeId: edge.id })
       }
-      if (options.archive && edge.targetHandle !== 'localMedia' && !isWorkflowSequenceTrackTargetHandle(edge.targetHandle)) continue
+      // Even in an archive, a live edge cannot turn a document binding into a media port.
+      if (options.archive && !documentSources.has(edge.sourceNodeId) && !documentSources.has(edge.targetNodeId) &&
+          edge.targetHandle !== 'localMedia' && !isWorkflowSequenceTrackTargetHandle(edge.targetHandle)) continue
       const result = validateWorkflowConnection(workflow, edge)
       if (!result.ok) {
         issues.push(...result.issues)
@@ -346,7 +351,8 @@ export const sanitizeWorkflowArchiveDocument = (value: unknown): WorkflowDocumen
   if (!isRecord(value) || !Array.isArray(value.nodes) || typeof value.id !== 'string') return undefined
   const nodes = value.nodes.map(candidate => {
     const current = sanitizeWorkflowNodeValue(candidate)
-    if (isRecord(candidate) && ['edit_sequence', 'local_media_recipe'].includes(candidate.type as string) && !('node' in current)) return undefined
+    if (isRecord(candidate) && !('node' in current) && (isDocumentSourceType(candidate.type) ||
+      candidate.type === 'edit_sequence' || candidate.type === 'local_media_recipe')) return undefined
     return 'node' in current ? structuredClone(candidate) as WorkflowNode : archiveUnsupportedWorkflowNode(candidate, value.id as string)
   })
   if (nodes.some(node => !node)) return undefined

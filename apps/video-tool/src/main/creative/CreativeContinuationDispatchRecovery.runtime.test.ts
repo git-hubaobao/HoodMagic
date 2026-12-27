@@ -18,13 +18,12 @@ import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeProjectService } from './CreativeProjectService'
 import { creativeFingerprint } from './CreativeStore'
 import type { AgentModelBinding, AgentModelTransport } from './runtime/contracts'
-import { OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
 import { createNativeTextVideoAudioChainFixture } from './tools/NativeTextVideoAudioChainFixture'
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 import { createProductionCreativeDeliveryVerifier } from './tools/createProductionCreativeDeliveryVerifier'
 // @ts-expect-error Reusable official runtime local deterministic model fixture.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Parses actual linked tool results returned by OpenCode.
+// @ts-expect-error Parses actual linked tool results returned by embedded agent.
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 
 type Json = Record<string, unknown>
@@ -55,7 +54,7 @@ async function poll(read: () => Promise<boolean>, label: string, timeout = 90000
   }
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('E03/E04 actual Harness continuation queued-admission acknowledgement recovery', () => {
+describe('E03/E04 actual Harness continuation queued-admission acknowledgement recovery', () => {
   it('keeps the exact committed worker input and claim after lost admission acknowledgement and restart, without sending or adopting a replacement', async () => {
     const f = await createNativeTextVideoAudioChainFixture()
     const directory = join(output, basename(f.f.root)); await mkdir(directory, { recursive: true })
@@ -103,11 +102,10 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('E03/E04 actual Harness con
         directory: join(f.f.root, 'dispatch-recovery-creative'),
         extensions: new CreativeExtensions({ projects: owner, root: join(f.f.root, 'dispatch-recovery-extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }),
         resolveModel: async () => ({ binding, configurationFingerprint: creativeFingerprint(binding), transport }),
-        runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
+        runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
       })
     }
     try {
-      expect(createHash('sha256').update(await readFile(process.env.HOODMAGIC_OPENCODE_EXE!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       model = await startCreativeHarnessFixture({ outputDirectory: join(directory, 'model-protocol-fixture'), delayMs: 15, scenario: {
         steps: [], finalText: 'The existing native generation and its exact durable follow-up are recorded; no replacement submission is authorized.',
         selectCalls: async ({ body, call }: { body: Json; call(name: string, args: Json): Call }) => {
@@ -236,7 +234,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('E03/E04 actual Harness con
       expect(afterRestart.inputAdmissionReceipt).toEqual(beforeRestart.inputAdmissionReceipt)
       const source = await readFile(new URL('./CreativeContinuationDispatchRecovery.runtime.test.ts', import.meta.url), 'utf8')
       await writeFile(join(directory, 'E03-E04-actual-harness-admission-proof.json'), JSON.stringify({ status: 'Passed', contractVersion: NATIVE_TOOL_CONTRACT_VERSION,
-        boundary: 'Actual production Harness input and worker scheduling, official OpenCode, real Main V5 text provider adapter via deterministic local HTTP, native Canvas generation/original/selection, actual continuation registration and dispatchContinuation admission transaction/readChecks/queued input receipt; single post-commit acknowledgement loss; fresh Harness and separate disk SQLite repository; production startup and original-identity human reconciliation. No seeded source, worker, continuation, input or Main absence proof. Source generation and native adoption are unchanged; no continuation model input is dispatched after the uncertain admission.',
+        boundary: 'Actual production Harness input and worker scheduling, embedded agent, real Main V5 text provider adapter via deterministic local HTTP, native Canvas generation/original/selection, actual continuation registration and dispatchContinuation admission transaction/readChecks/queued input receipt; single post-commit acknowledgement loss; fresh Harness and separate disk SQLite repository; production startup and original-identity human reconciliation. No seeded source, worker, continuation, input or Main absence proof. Source generation and native adoption are unchanged; no continuation model input is dispatched after the uncertain admission.',
         coverage: 'E04 actual worker queued-input-after-commit acknowledgement loss; E03 this specific boundary only. Other crash boundaries are not claimed by this proof.',
         realModelAutonomy: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun',
         sourceSha256: createHash('sha256').update(source).digest('hex'), profileDirectory: f.f.root, database: f.f.databasePath,

@@ -1,4 +1,4 @@
-/** Production Main + real managed media/SQLite + official OpenCode process.
+/** Production Main + real managed media/SQLite + embedded agent process.
  * Model tool choices come from a local deterministic protocol fixture. */
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -58,7 +58,7 @@ async function poll(read: () => Promise<boolean>, label: string) {
   }
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('observation evaluation through production Main and official OpenCode', () => {
+describe('observation evaluation through production Main and embedded agent', () => {
   it('binds actual message/input/runtime IDs, saves only sent original media evaluation, and refuses another owning session', async () => {
     const f = await templateServiceTestFixture()
     disposers.push(() => f.close({ preserveFiles: true }))
@@ -71,6 +71,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('observation evaluation thr
     })
     const extensions = new CreativeExtensions({ projects, root: path.join(f.root, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } })
     const linked: Linked[] = [], programs = new Map<string, Program>(), requests: Json[] = []
+    const observationTools = ['native_observe', 'native_observation_review']
     let nativeObserveArgs: Json | undefined
     let originalObservationId: string | undefined
     const conclusion = 'The supplied bounded local image has a warm orange field. This is a deterministic model protocol evaluation text; neither motion nor sound was supplied.'
@@ -85,7 +86,10 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('observation evaluation thr
           if (!receipt) throw new Error(`actual_observation_receipt_not_linked:${pending.call.id}`)
           linked.push({ inputId, callId: pending.call.id, ...(pending.observationId ? { observationId: pending.observationId } : {}), expected: pending.expected, receipt: clone(receipt) })
           if (pending.expected === 'foreign') expect(receipt).toMatchObject({ code: 'native_observation_not_sent', effect: 'none' })
-          else if (pending.expected === 'load') expect(receipt.state).toBe('read')
+          else if (pending.expected === 'load') {
+            expect(receipt.state).toBe('read')
+            expect(asObject(receipt.result).selectedToolNames).toEqual(expect.arrayContaining(observationTools))
+          }
           else {
             expect(receipt.state ?? receipt.phase).toBe('completed'); expect(receipt.code).toBeUndefined()
             if (pending.expected === 'observe') {
@@ -100,7 +104,11 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('observation evaluation thr
         const first = context.identity.turnId === 'native-observation-primary'
         if (first && program.next > 2 || !first && program.next > 3) return []
         let toolName: string, args: Json, expected: Expected, observationId: string | undefined
-        if (program.next === 0) { toolName = 'native_load_modules'; args = { modules: ['assets'] }; expected = 'load' }
+        if (program.next === 0) {
+          toolName = 'native_load_modules'
+          args = { modules: [], toolNames: observationTools }
+          expected = 'load'
+        }
         else if (program.next === 1) {
           if (!nativeObserveArgs) throw new Error('native_observe_original_arguments_missing')
           toolName = 'native_observe'; args = nativeObserveArgs; expected = 'observe'
@@ -128,7 +136,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('observation evaluation thr
     const workflows = { getWorkflowRepository: () => f.repository, getGenerationRuntimeHost: () => ({ queries: { requireRun: f.notCalled } }) } as unknown as MainWorkflowRuntime
     const service = new CreativeHarnessService({ projects, ports: createProductionBusinessPorts({ core, workflows, projects, chatText }), animation, extensions, directory: path.join(f.root, 'creative'), inputReferences: inputs.list, prepareInputContext: inputs.prepare,
       resolveModel: async () => ({ binding, configurationFingerprint: creativeFingerprint(binding), transport }),
-      runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
+      runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
     })
     disposers.push(() => service.close())
     disposers.push(() => writeFile(path.join(directory, 'raw-runtime-diagnostics.json'), JSON.stringify({ requests, linked, fixtureEvidence: modelFixture.evidence, fixtureDiagnostics: modelFixture.diagnostics }, null, 2)))
@@ -185,11 +193,12 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('observation evaluation thr
       expect(observation?.value).toMatchObject({ method: 'original', mediaKind: 'image', sourceRef: { kind: 'library_entry', id: reference.id } })
       expect((input?.value.contextEnvelope as NativeContextEnvelopeV2).dispatch?.observations.items).toEqual([])
       const exactWire = requests.filter(request => asObject(request.runtimeInput).inputId === identity.inputId).flatMap(request => creativeMediaWire(request.body))
+      expect(observation?.value.partHashes).toHaveLength(1)
       expect((observation?.value.partHashes as string[]).every(hash => exactWire.some(media => media.sha256 === hash))).toBe(true)
       expect(receipt).toMatchObject({ operationId: operation.id, effect: 'committed', execution: 'succeeded', delivery: 'not_required' })
     }
     expect(f.notCalled).not.toHaveBeenCalled()
-    await writeFile(path.join(directory, 'actual-model-review-journal.json'), JSON.stringify({ status: 'Passed', boundary: 'production Main/Harness/native managed Library/SQLite and official OpenCode; deterministic local model protocol choices only', realModelAutonomousPlanning: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, database: f.databasePath, sourceReference: reference, operations, linked, observations: await projects.list('observation', created.projectId), requests, fixtureEvidence: modelFixture.evidence, fixtureDiagnostics: modelFixture.diagnostics }, null, 2))
+    await writeFile(path.join(directory, 'actual-model-review-journal.json'), JSON.stringify({ status: 'Passed', boundary: 'production Main/Harness/native managed Library/SQLite and embedded agent; deterministic local model protocol choices only', realModelAutonomousPlanning: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, database: f.databasePath, sourceReference: reference, operations, linked, observations: await projects.list('observation', created.projectId), requests, fixtureEvidence: modelFixture.evidence, fixtureDiagnostics: modelFixture.diagnostics }, null, 2))
   }, 240000)
 })
 

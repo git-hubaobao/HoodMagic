@@ -9,7 +9,6 @@ const imageMethods = [
   'stageImageArtifactReference',
   'stageLocalAssetReference',
   'releaseImageReferences',
-  'createImageTask',
   'cancelImageTask',
   'deleteImageTask',
   'listImageTasks',
@@ -106,15 +105,9 @@ const existingRequiredMethods = [
   'getSettings',
   'saveSettings',
   'getSessionState',
-  'createConversation',
-  'setActiveConversation',
-  'setActiveProject',
-  'createProject',
-  'deleteProject',
-  'deleteConversation',
-  'moveConversation',
-  'createVideoTask',
-  'createAsset',
+  'creative',
+  'createWorkspaceItem',
+  'applyCanvasCommand',
   'uploadLocalAssetFile',
   'getObjectStorageConfig',
   'saveObjectStorageConfig',
@@ -211,7 +204,7 @@ describe('hasVideoToolBridge image contract', () => {
   })
 
   it.each(providerSettingsFacadeMethods)(
-    'keeps the core Chat and Canvas bridge available when provider settings method %s is missing',
+    'keeps the assistant and Canvas bridge available when provider settings method %s is missing',
     (method) => {
       const bridge = completeBridge() as unknown as Record<string, unknown>
       delete bridge[method]
@@ -220,7 +213,7 @@ describe('hasVideoToolBridge image contract', () => {
   )
 
   it.each(providerSettingsFacadeMethods)(
-    'keeps the core Chat and Canvas bridge available when provider settings method %s is not a function',
+    'keeps the assistant and Canvas bridge available when provider settings method %s is not a function',
     (method) => {
       const bridge = completeBridge() as unknown as Record<string, unknown>
       bridge[method] = true
@@ -243,7 +236,7 @@ describe('hasVideoToolBridge image contract', () => {
     >().toEqualTypeOf<never>()
   })
 
-  it.each(['getSettings', 'createVideoTask', 'saveWorkflow', 'onWorkflowEvent'] as const)(
+  it.each(existingRequiredMethods)(
     'continues to require the existing %s method',
     (method) => {
       const bridge = completeBridge() as unknown as Record<string, unknown>

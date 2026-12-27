@@ -46,14 +46,12 @@ import {
   projectVideoDurationCapabilities,
   videoInputSeconds,
 } from '../../../components/generation/videoDurationProjection'
-import { VIDEO_OPERATION_MODES, videoOperationLabel } from '../../../components/generation/videoOperationModel'
+import { CANVAS_VIDEO_MODES, canvasVideoMode, videoOperationLabel } from '../../../components/generation/videoOperationModel'
 import { projectVideoParameters } from '../../../components/generation/videoParameterProjection'
 import { videoServiceInputLabels } from '../../../components/generation/videoServiceInputLabels'
 import type { VideoPromptMaterialMentionCandidate } from '../../../components/workflow/videoPromptMaterialMentionModel'
 import { useWorkflowNodeActions } from '../../../components/workflow/workflowNodeActions'
 import {
-  inferVideoGenerationMode,
-  isVideoGenerationModeSupported,
   videoGenerationModePatchForSelection,
 } from '../../../components/workflow/workflowNodeModels'
 import { referenceAssetNodeData } from '../../../workflow/canvasAssetBindings'
@@ -195,11 +193,7 @@ export function CanvasVideoOperationComposer({
     />
   )
   const model = actions.videoModelOptions?.find((option) => matchesWorkflowVideoModelIdentity(node.data, option))
-  const mode = inferVideoGenerationMode(
-    node.data.generationMode,
-    Boolean(node.data.sourceAsset) ||
-      actions.workflow.edges.some((edge) => edge.targetNodeId === node.id && edge.targetHandle !== 'prompt'),
-  )
+  const mode = canvasVideoMode(node.data.generationMode)
   const operation = mode === 'edit' || mode === 'extend'
   const operationPolicy = model?.parameterPolicies?.[mode]
   const resolutionUnavailable = Boolean(
@@ -680,14 +674,15 @@ export function CanvasVideoOperationComposer({
           value: mode,
           label: zh ? '视频模式' : 'Video mode',
           disabled: disabled || Boolean(fixedMode),
-          options: VIDEO_OPERATION_MODES.map((value) => ({
+          options: CANVAS_VIDEO_MODES.map((value) => ({
             value,
             label: videoOperationLabel(value, zh),
-            disabled: model ? !isVideoGenerationModeSupported(value, model) : !['text_only', 'reference', 'first_frame', 'last_frame', 'first_last_frame'].includes(value),
+            disabled: model?.operations?.reference !== 'ready' || model.operations[value] !== 'ready',
           })),
           onChange: (value) => {
-            const generationMode = value as typeof mode
-            const patch = model ? videoGenerationModePatchForSelection(generationMode, model) : { generationMode }
+            if (disabled || fixedMode || (value !== 'reference' && value !== 'edit') ||
+              model?.operations?.reference !== 'ready' || model.operations[value] !== 'ready') return
+            const patch = videoGenerationModePatchForSelection(value, model)
             if (patch) actions.onUpdateVideo?.(node.id, patch)
           },
         }}
@@ -699,18 +694,14 @@ export function CanvasVideoOperationComposer({
           options: (actions.videoModelOptions ?? []).map((option) => ({
             value: option.id,
             disabled:
-              mode === 'extend'
-                ? option.operations?.extend !== 'ready'
-                : hasActiveAnnotations && option.annotationEditing !== true,
+              mode === 'extend' || option.operations?.reference !== 'ready' || mode === 'edit' && (option.operations.edit !== 'ready' || hasActiveAnnotations && option.annotationEditing !== true),
             label: option.label,
             ...(option.menuLabel ? { menuLabel: option.menuLabel } : {}),
           })),
           onChange: (id) => {
             const selected = actions.videoModelOptions?.find((option) => option.id === id)
             if (
-              mode === 'extend'
-                ? selected?.operations?.extend === 'ready'
-                : !hasActiveAnnotations || selected?.annotationEditing
+              mode !== 'extend' && selected?.operations?.reference === 'ready' && (mode !== 'edit' || selected.operations.edit === 'ready' && (!hasActiveAnnotations || selected.annotationEditing))
             )
               actions.onUpdateVideo?.(node.id, { modelConfigId: id })
           },

@@ -92,6 +92,7 @@ import { ReactFlow } from '@xyflow/react';
 import { AppSidebar } from '/src/renderer/src/app/AppSidebar.tsx';
 import { SequenceNode } from '/src/renderer/src/features/canvas/components/SequenceNode.tsx';
 import { CanvasSequenceHost } from '/src/renderer/src/features/canvas/components/CanvasSequenceHost.tsx';
+import { ToolboxWorkspace } from '/src/renderer/src/features/toolbox/ToolboxWorkspace.tsx';
 import { VideoEditingWorkspace } from '/src/renderer/src/features/videoEditing/VideoEditingWorkspace.tsx';
 import { VideoEditingNavigation } from '/src/renderer/src/features/videoEditing/VideoEditingNavigation.ts';
 import { assertAudit as check, auditBridge as bridge, auditButton as button, nextPaint as paint, runRendererAudit, setAuditValue, waitForAudit as wait } from '/src/test-support/rendererAuditClient.ts';
@@ -107,6 +108,7 @@ const api={listEditProjects:()=>rpc('list'),getEditProject:id=>rpc('get',id),
 const remotionHash=${JSON.stringify(hashes.get('trusted-remotion') ?? '')};
 const assets=[{id:'bed',name:'Bed tone',libraryKind:'local',assetType:'Audio',status:'Active',assetUrl:'hoodmagic-workbench://content/${hashes.get('bed')}.wav',contentHash:'${hashes.get('bed')}'}];
 if(remotionHash)assets.push({id:'trusted-remotion',name:'Trusted Remotion fixture',libraryKind:'local',assetType:'Video',status:'Active',assetUrl:'hoodmagic-workbench://content/'+remotionHash+'.mp4',contentHash:remotionHash});
+const toolboxApi={creative:async r=>{check(r.action==='list','browsing tools must be read-only');return {result:{available:['editing'],boards:[],documents:[]}}}};
 const types={edit_sequence:SequenceNode},reader={read:link=>rpc('graph',link.workflowId),subscribe:()=>()=>{}};
 function Harness(){const [view,setView]=useState('workspace'),[id,setId]=useState(undefined),[current,setCurrent]=useState(initial);const fakeRef=useRef(null);
  const node=current.nodes.find(node=>node.type==='edit_sequence');const nodes=[{id:node.id,type:'edit_sequence',data:node.data,position:{x:28,y:24}}];
@@ -115,25 +117,36 @@ function Harness(){const [view,setView]=useState('workspace'),[id,setId]=useStat
  return h(VideoEditingNavigation.Provider,{value:context},h('div',{style:{display:'grid',gridTemplateColumns:'56px minmax(0,1fr)',height:'100vh'}},
  h(AppSidebar,{runtime:{appCopy:getCopy('en'),t:{navigation:'Navigation',settings:'Settings'},settingsDialogTriggerRef:fakeRef,view,providerConfigured:false},actions:{selectNavigationView:key=>{setId(undefined);setView(key)},openSettings(){}},taskPanel:{visible:true,id:'tasks',toggleRef:fakeRef}}),
  view==='workspace'?h('div',{style:{height:'100%',position:'relative'}},h(CanvasSequenceHost,{workflow:current,workspaceItemId:'fixture-workspace-item',history,foundation:{historyRef:{current:history},language:'en',canvasElementRef:fakeRef,persistence,persistenceRef:{current:persistence},persistenceActions:{autosave:{flush:async()=>{}}}},documentView:{},disabled:false},h(ReactFlow,{nodes,nodeTypes:types}))):
+ view==='toolbox'?h(ToolboxWorkspace,{api:toolboxApi,language:'en',onDirectory:tool=>{check(tool==='editing','editing directory');setView('videoEditing')}}):
  h(VideoEditingWorkspace,{api,language:'en',assets,canvasReader:reader,projectId:id,onOpen:setId,onBack:()=>setId(undefined)})))};
 createRoot(document.body.appendChild(document.createElement('div'))).render(h(Harness));
 const key=async (keyCode,modifiers)=>{await bridge().input({type:'keyDown',keyCode,modifiers});await bridge().input({type:'keyUp',keyCode,modifiers});await paint()};
-const press=async label=>{const target=button(label);await wait(()=>getComputedStyle(target).visibility==='visible','visible '+label);target.focus();check(document.activeElement===target,'focus before pressing '+label);await key('Enter')};
+const press=async (label,target=button(label))=>{await wait(()=>getComputedStyle(target).visibility==='visible','visible '+label);target.focus();check(document.activeElement===target,'focus before pressing '+label);await key('Enter')};
 const heading=label=>wait(()=>document.querySelector('.ve-topbar h2')?.textContent===label,'active editor '+label);
 const order=()=>Array.from(document.querySelectorAll('.canvas-sequence-node__order li > span')).map(item=>item.textContent);
 runRendererAudit(async()=>{
  await wait(()=>document.querySelector('.canvas-sequence-node'), 'legacy canvas timeline');
- await press('Open Video editing: Opening');await heading('Opening');await press('Workbench');
+ await press('Open Video editing: Opening');await heading('Opening');await press('Canvas');
  await wait(()=>order().length===2,'linked canvas live order');check(order().join('|')==='Camera one|Camera two','initial order');
  await press('Camera two: move earlier');await wait(()=>order()[0]==='Camera two','confirmed reordered picture');
  await press('Open Video editing: Opening');await heading('Opening');
  await wait(()=>document.activeElement?.closest('.ve-editor'),'editor focus');
  const cardFocus=name=>document.activeElement?.querySelector('.edit-directory-card-name')?.textContent===name;
- await press('Back to projects');await wait(()=>cardFocus('Opening'),'focus restored to exact project card');
- await press('Open project: Other cut');await heading('Other cut');check((await api.getEditProject(other)).id===other,'unrelated project identity');
+ const openCard=async (name,id)=>{
+  const cards=[...document.querySelectorAll('button.edit-directory-card-open')].filter(card=>card.querySelector('.edit-directory-card-name')?.textContent===name);
+  check(cards.length===1&&!cards[0].disabled&&cards[0].getClientRects().length>0,'Expected one available project card for '+name);
+  const target=cards[0];
+  check(target.closest('[data-project-id]').dataset.projectId===id,'Wrong directory project for '+name);
+  check(document.getElementById(target.getAttribute('aria-labelledby'))?.textContent===name,'Project card label for '+name);
+  await press(name,target);await heading(name);
+ };
+ await press('Back to source');await wait(()=>cardFocus('Opening'),'focus restored to exact project card');
+ const openingId=document.activeElement.closest('[data-project-id]').dataset.projectId;
+ check(openingId&&openingId!==other,'Expected the original linked project');
+ await openCard('Other cut',other);check((await api.getEditProject(other)).id===other,'unrelated project identity');
  await key('Escape');check(document.querySelector('.ve-topbar h2')?.textContent==='Other cut','empty Escape does not leave editor');
- await press('Back to projects');await wait(()=>cardFocus('Other cut'),'unrelated card focus');
- await press('Open project: Opening');await heading('Opening');
+ await press('Back to source');await wait(()=>cardFocus('Other cut'),'unrelated card focus');
+ await openCard('Opening',openingId);
 
  await wait(()=>{const canvas=document.querySelector('canvas[aria-label="Project picture"]');return canvas?.width && canvas.getContext('2d').getImageData(Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1).data[2]>200},'authorized current blue preview frame');
  const assertSource = async label => {
@@ -165,10 +178,14 @@ runRendererAudit(async()=>{
     check(drawer.width>0 && expanded.width===monitor.width && drawer.bottom<=timeline.top,'media is a bounded overlay without squeezing the monitor');await assertSource(remotionHash?'Local media':'Canvas media');await bridge().capture('editor-light-narrow-media');await press('Media');}
   check(timeline.width>=stage.clientWidth-1 && tracks.length===2 && tracks.every(track=>track.bottom<=innerHeight),'full timeline and first two tracks are visible');await bridge().capture('editor-'+width)}
  await press('Export MP4');await press('Choose location and export');await wait(()=>Array.from(document.querySelectorAll('[role=status], output')).some(item=>item.textContent==='Exported cut.mp4'),'local file confirmation',18000);
- await press('Workbench');await wait(()=>order()[0]==='Camera two','reopen Canvas reads same project');
- const finalOrder=order();await press('Video editing');await wait(()=>document.querySelector('.edit-directory'),'top-level project list');
+ await press('Canvas');await wait(()=>order()[0]==='Camera two','reopen Canvas reads same project');
+ const finalOrder=order();await press('Toolbox');await wait(()=>document.querySelector('.toolbox-directory'),'toolbox loaded');await press('Video editing');await wait(()=>document.querySelector('.edit-directory'),'top-level project list');
  await press('New project');await setAuditValue(document.querySelector('[role=dialog] input'),'Standalone cut');await press('Create project');await heading('Standalone cut');
- await press('Media');await press('Local media');await press('Preview Bed tone');
+ const mediaToggle=button('Media');
+ check(mediaToggle.getAttribute('aria-expanded')==='false' && !document.querySelector('.ve-bin').getClientRects().length,'new narrow editor starts with media closed');
+ await press('Media',mediaToggle);
+ await wait(()=>mediaToggle.getAttribute('aria-expanded')==='true' && document.querySelector('.ve-bin').getClientRects().length,'first Media press opens the narrow drawer');
+ await press('Local media');await press('Preview Bed tone');
  await wait(()=>document.querySelector('.sequence-monitor__header').textContent.includes('Source preview') && document.querySelector('.sequence-monitor audio')?.readyState>=2,'source preview decodes');
  await press('Play preview');await wait(()=>document.querySelector('.sequence-monitor audio')?.currentTime>.1,'source playback advances its own clock');
  check(document.querySelector('[aria-label="Timeline position"]').textContent==='0:00.000','source preview does not move project playhead');

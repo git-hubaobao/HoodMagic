@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createPrimaryWorkflow, type WorkflowDocument } from '@hoodmagic/video-core'
 import { createDefaultLegacyVideoToolSettings } from '@hoodmagic/storage'
+import type { ReactFlowState } from '@xyflow/react'
 import type { ProviderRuntimeCatalogPublicDto, VideoToolApi } from '../../../shared/video'
 
 const harness = vi.hoisted(() => ({
@@ -47,8 +48,8 @@ vi.mock('@xyflow/react', async () => {
   return {
     Background: () => null,
     BackgroundVariant: { Dots: 'dots' },
-    ConnectionLineType: { SmoothStep: 'smoothstep' },
-    ConnectionMode: { Loose: 'loose' },
+    ConnectionLineType: { Bezier: 'default' },
+    ConnectionMode: { Strict: 'strict' },
     Controls: () => null,
     Handle: (props: Record<string, unknown>) => createMockElement('span', props),
     PanOnScrollMode: { Vertical: 'vertical' },
@@ -63,6 +64,7 @@ vi.mock('@xyflow/react', async () => {
       setViewport: vi.fn(async () => true),
     }),
     useNodesInitialized: () => true,
+    useStore: <T,>(select: (state: Pick<ReactFlowState, 'nodeLookup'>) => T) => select({ nodeLookup: new Map() }),
     useUpdateNodeInternals: () => () => undefined,
     useViewport: () => ({ x: 0, y: 0, zoom: 1 }),
   }

@@ -83,3 +83,21 @@ describe('original file format projection', () => {
     await sources.dispose()
   })
 })
+
+it('defers startup and watcher scans until the project binds transferred asset views', async () => {
+  const view = { id: 'board-view', name: 'Imported', localFilePath: 'not-read', librarySelection: undefined as unknown }
+  const readData = vi.fn(async () => ({ assetCache: { items: [view], groups: [] }, tasks: [], imageArtifacts: [] }))
+  const workbench = vi.fn()
+  const sources = new WorkbenchLibrarySources({ dataDirectory: 'unused', managed: {}, store: { workbench }, readData,
+    listCloudConnections: async () => [], listControlledArtifacts: async () => [],
+  } as unknown as LibrarySourceDependencies)
+  sources.beginProjectRestore()
+  await Promise.all([sources.sync(true), sources.sync(), sources.sync(true)])
+  expect(readData).not.toHaveBeenCalled()
+  view.librarySelection = { entryId: 'transferred', placementId: 'local', origin: 'local' }
+  await sources.finishProjectRestore()
+  expect(readData).toHaveBeenCalledOnce()
+  expect(workbench).not.toHaveBeenCalled()
+  expect(() => sources.beginProjectRestore()).toThrow(/already started/)
+  await sources.dispose()
+})

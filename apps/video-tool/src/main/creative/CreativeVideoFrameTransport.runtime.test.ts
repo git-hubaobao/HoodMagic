@@ -1,5 +1,5 @@
 /** D06: actual native MP4 -> controlled original reader -> ffmpeg frames ->
- * official OpenCode -> adapted model request. The endpoint decodes pixels; it
+ * embedded agent -> adapted model request. The endpoint decodes pixels; it
  * is a deterministic local protocol fixture, not autonomous visual reasoning. */
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -10,8 +10,8 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import type { CreativeToolReceipt } from '../../shared/creative/tools'
 import { NATIVE_TOOL_CONTRACT_VERSION } from '../../shared/nativeTools/contracts'
-import { OpenCodeRuntimeAdapter } from './runtime/OpenCodeRuntimeAdapter'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
+import { NativeAgentRuntime } from './runtime/NativeAgentRuntime'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 import type { NativeObservationResult } from './tools/NativeMediaObservation'
 import { createNativeTextVideoAudioChainFixture } from './tools/NativeTextVideoAudioChainFixture'
 // @ts-expect-error Shared deterministic fixture is outside the application TS project.
@@ -26,15 +26,13 @@ function imageUrls(value: unknown): string[] {
   return value && typeof value === 'object' ? Object.values(value).flatMap(imageUrls) : []
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('D06 production native sampled video frames on the official model wire', () => {
+describe('D06 production native sampled video frames on the official model wire', () => {
   it.each(['chat_completions', 'responses'] as const)('%s preserves the original, exact timestamps, frame hashes and observation limits', async protocol => {
     const f = await createNativeTextVideoAudioChainFixture()
     const directory = join(output, `${protocol}-${basename(f.f.root)}`); await mkdir(directory, { recursive: true })
     const wire: Json[] = [], receipts: CreativeToolReceipt[] = [], requests: Json[] = []
-    let runtime: OpenCodeRuntimeAdapter | undefined, model: { origin: string; evidence: unknown[]; close(): Promise<void> } | undefined, failure: unknown
+    let runtime: NativeAgentRuntime | undefined, model: { origin: string; evidence: unknown[]; close(): Promise<void> } | undefined, failure: unknown
     try {
-      const executable = process.env.HOODMAGIC_OPENCODE_EXE!
-      expect(digest(await readFile(executable))).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const initial = await f.getWorkflow(f.canvas.workflowId)
       const creation = (await f.execute('canvas_create_nodes', { workflowId: initial.id, expectedGraphRevision: initial.revision, nodes: [{ key: 'opaque-video', kind: 'video', position: { x: 80, y: 160 }, prompt: 'An opaque local moving subject.' }] }, `d06-create-${protocol}`)).result as CanvasCommandResult
       const nodeId = creation.nodeIdentityAssignments.find(item => item.draftNodeId === 'opaque-video')!.permanentNodeId
@@ -61,7 +59,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('D06 production native samp
           return `DETERMINISTIC_SAMPLED_FRAME_PIXELS_${samples.length && samples.every(sample => sample.color === 'red') ? 'RED' : 'UNAVAILABLE'}; only sampled still frames were inspected; motion, intervening frames and audio were not observed.`
         },
       } }) as typeof model
-      runtime = new OpenCodeRuntimeAdapter({ executablePath: executable, profileDirectory: join(f.f.root, `video-frame-model-${protocol}`),
+      runtime = new NativeAgentRuntime({ profileDirectory: join(f.f.root, `video-frame-model-${protocol}`),
         binding: { providerId: 'local-frame-protocol-fixture', modelId: `frame-${protocol}`, protocol, toolCallingVerified: true, supportsImages: true, maxOutputTokens: 4096, contextTokens: 32000 },
         transport: ({ body, signal }) => { requests.push(body); return fetch(`${model!.origin}/v1/${protocol === 'responses' ? 'responses' : 'chat/completions'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) },
         tools: { definitions: [{ name: descriptor.name, description: descriptor.description, parameters: descriptor.inputSchema, outputSchema: descriptor.outputSchema }],
@@ -91,8 +89,8 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('D06 production native samp
       expect(await f.video.resolveArtifact(artifact.id, artifact.contentIdentity)).toEqual(original)
       expect(f.f.notCalled).not.toHaveBeenCalled()
       await writeFile(join(directory, 'D06-native-video-frame-wire-proof.json'), JSON.stringify({ status: 'Passed', observedAt: new Date().toISOString(), protocol, contractVersion: NATIVE_TOOL_CONTRACT_VERSION,
-        boundary: 'Actual Main business tool, V5 video adapter/native generation scheduler/SQLite, controlled local MP4 original, native ffmpeg extraction at explicit timestamps, official OpenCode and gateway, actual Chat Completions/Responses image bytes decoded by the deterministic local endpoint. No arbitrary file path, invented source, re-generation or upload. This proves sampled-frame transport and limits, not autonomous video understanding or full motion/audio observation.',
-        runtime: { version: OPENCODE_VERSION, sha256: OPENCODE_WINDOWS_EXE_SHA256 }, profileDirectory: f.f.root, projectId: f.created.projectId, input, run, artifact, original,
+        boundary: 'Actual Main business tool, V5 video adapter/native generation scheduler/SQLite, controlled local MP4 original, native ffmpeg extraction at explicit timestamps, embedded agent and gateway, actual Chat Completions/Responses image bytes decoded by the deterministic local endpoint. No arbitrary file path, invented source, re-generation or upload. This proves sampled-frame transport and limits, not autonomous video understanding or full motion/audio observation.',
+        runtime: { version: NATIVE_AGENT_VERSION, source: 'embedded', }, profileDirectory: f.f.root, projectId: f.created.projectId, input, run, artifact, original,
         observation: observed.observation, media: observed.media.map(({ data: _data, ...metadata }) => metadata), wire, receipts: receipts.map(receipt => ({ ...receipt, result: { observation: observed.observation, media: observed.media.map(({ data: _data, ...metadata }) => metadata) } })), messages, providerRequests: f.videoRequests, modelFixtureEvidence: model?.evidence,
         autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun',
       }, null, 2))

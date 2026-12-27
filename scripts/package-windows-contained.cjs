@@ -4,7 +4,6 @@ const childProcess = require('node:child_process')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
-const { prepareRuntimeBundle } = require('./lib/opencode-runtime-bundle.cjs')
 
 const {
   PROJECT_TEMP_ROOT,
@@ -60,8 +59,6 @@ const main = async () => {
   ensureSingleReleaseTarget()
   fs.mkdirSync(PROJECT_TEMP_ROOT, { recursive: true })
 
-  const runtimeBundle = await prepareRuntimeBundle({ repositoryRoot })
-  console.log(`Prepared bundled assistant environment ${runtimeBundle.version}: ${runtimeBundle.source} (${runtimeBundle.bytes} bytes)`)
 
   run('pnpm', ['--filter', 'video-tool', 'build'], repositoryRoot, environment)
   run(
@@ -76,6 +73,10 @@ const main = async () => {
     throw new Error(`Contained package did not create ${WINDOWS_EXECUTABLE}`)
   }
 
+  childProcess.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(repositoryRoot, 'scripts/windows-preview/install-runtime.ps1'), '-PythonOnly',
+    '-Destination', path.join(WINDOWS_UNPACKED_ROOT, 'resources'), '-ArchiveDirectory', path.join(repositoryRoot, 'tmp')],
+    { cwd: repositoryRoot, env: environment, stdio: 'inherit', windowsHide: true })
   const stats = fs.statSync(WINDOWS_EXECUTABLE)
   console.log(`Updated HoodMagic V1 package: ${WINDOWS_UNPACKED_ROOT}`)
   console.log(`HoodMagic.exe SHA-256: ${sha256File(WINDOWS_EXECUTABLE)}`)

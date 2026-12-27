@@ -1,7 +1,9 @@
+import { isProjectFileEditCapture } from '../../editProjects/EditProjectCapture'
 import { portablePortraitReferences } from './PortablePortraitReferences'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   type GenerationArtifact,
+  type GenerationRun,
   generationRunPurpose,
   immutableJsonSnapshot,
   type JsonObject,
@@ -67,7 +69,7 @@ import {
 import { portableAssetUrl } from './PortableProjectIdentityMap'
 import { portableModelHint, portableStandardModelName } from './PortableProjectModelBindings'
 import { parsePortableInputs } from './PortableProjectValidation'
-import { portableHistorySnapshot } from './PortableTransferredHistory'
+import { portableHistorySnapshot, storyboardHistoryReference } from './PortableTransferredHistory'
 
 export type ProjectOriginalSource = Readonly<
   | { kind: 'file'; filePath: string; name: string; expectedHash?: string }
@@ -167,11 +169,18 @@ export class CanvasProjectCollector {
       const workflowId = createPrimaryWorkflow(owner.workflowOwnerId).id
       const workflow = await d.getWorkflow(workflowId),
         projection = await d.getProjection(workflowId)
-      if (workflow.projectId !== owner.workflowOwnerId || workflow.revision !== request.expectedRevision)
+      if (workflow.id !== workflowId || workflow.projectId !== owner.workflowOwnerId || workflow.revision !== request.expectedRevision)
         throw new WorkbenchInputError(
           'project_snapshot_changed',
           'The Canvas changed. Save the current document and retry the export.',
         )
+      // A projection is scoped by Main, not by a node name (which can be
+      // identical in two projects). Old runs may predate explicit owners.
+      if (projection.runs.some(run => run.workflowId !== workflowId || (run.owner &&
+          (run.owner.kind !== 'canvas' || run.owner.workspaceItemId !== workspaceItemId ||
+           run.owner.workflowId !== workflowId))) ||
+          projection.artifacts.some(artifact => artifact.workflowId !== workflowId))
+        throw new WorkbenchInputError('project_history_owner_invalid', 'The generation history belongs to another Canvas.')
       const before = canvasProjectSnapshotSignature(workflow, projection, request.snapshotScope)
       if (request.expectedSnapshotSignature && request.expectedSnapshotSignature !== before)
         throw new WorkbenchInputError(
@@ -369,6 +378,14 @@ export class CanvasProjectCollector {
                     ? 'remote_asset'
                     : 'missing_original',
               )
+
+        // Imported slots have no file or registry record. Never convert a failed
+        // lookup of a real original (including a hash mismatch) into a slot.
+        if (!asset && !locator && content.kind === 'missing' && sourceHint?.status === 'Unknown' &&
+            sourceHint.assetId === assetId && sourceHint.assetUrl === `hoodmagic-project://missing/${encodeURIComponent(assetId)}`) {
+          const dep = external.get(content.dependencyId)!
+          external.set(dep.id, { ...dep, reason: '模板不含原件，请重新绑定。' })
+        }
         materials.set(assetId, {
           id: assetId,
           name: label(asset?.name ?? name),
@@ -948,7 +965,9 @@ export class CanvasProjectCollector {
         },
         descriptor: { inputId: contentId, sourceKind },
       })
-      if (original.content.contentKind === 'image')
+      // Frozen storyboard references use the workbench content store. They
+      // never created an image editor attachment with the same hash.
+      if (original.content.contentKind === 'image' && sourceKind !== 'storyboard_original')
         await attachment('image', original.content.sha256, { contentHash: original.content.sha256 }, nodeId)
     }
     const captureRecipe = async (
@@ -979,7 +998,15 @@ export class CanvasProjectCollector {
         }
       return structuredClone(recipe)
     }
-    const captureHistorySnapshot = async (snapshot: JsonObject, nodeId: string): Promise<JsonObject> => {
+    const shotOwners = new Map<string, string>()
+    const shotOriginals = new Map<string, { nodeId: string; mediaKind: string }>()
+    const retainShot = (snapshotId: string, nodeId: string) => {
+      if (shotOwners.has(snapshotId) && shotOwners.get(snapshotId) !== nodeId)
+        throw new WorkbenchInputError('project_history_owner_invalid', 'A frozen shot cannot belong to two Canvas nodes.')
+      shotOwners.set(snapshotId, nodeId)
+    }
+    const captureHistorySnapshot = async (snapshot: JsonObject, run: GenerationRun): Promise<JsonObject> => {
+      const { nodeId } = run
       let visited = 0
       const visit = async (value: JsonValue, depth = 0): Promise<JsonValue> => {
         if (++visited > 100_000 || depth > 64)
@@ -1033,12 +1060,24 @@ export class CanvasProjectCollector {
           else if (!materials.has(value.assetId))
             throw new WorkbenchInputError('project_input_missing', 'A historical transferred native asset is missing.')
         }
-        if (typeof value.contentId === 'string')
-          await captureContentId(
-            value.contentId,
-            nodeId,
-            typeof value.mediaKind === 'string' ? value.mediaKind : undefined,
-          )
+        const shot = storyboardHistoryReference(value)
+        if (shot) {
+          const graph = run.graphSnapshot, source = graph?.storyboard
+          if (run.mediaKind !== 'video' || shot.ownerNodeId !== nodeId || (run.owner?.kind === 'canvas' && run.owner.nodeId !== nodeId) || (graph &&
+              (graph.workflowId !== workflow.id || graph.targetNodeId !== nodeId || !libraryRecord(source) ||
+               source.snapshotId !== shot.snapshotId || source.bookId !== shot.bookId || source.rowId !== shot.rowId)))
+            throw new WorkbenchInputError('project_history_owner_invalid', 'The storyboard reference differs from the accepted run.')
+          // Results restored from a portable file have no executable graph.
+          // Resolve the immutable snapshot in this store, never a caller-supplied
+          // book ID. Defer reading its original until ownership is established.
+          retainShot(shot.snapshotId, nodeId)
+          const previous = shotOriginals.get(shot.contentId)
+          if (previous && previous.mediaKind !== shot.mediaKind)
+            throw new WorkbenchInputError('project_input_kind_conflict', 'A frozen original has conflicting media kinds.')
+          shotOriginals.set(shot.contentId, { nodeId, mediaKind: shot.mediaKind })
+        } else if (typeof value.contentId === 'string') {
+          await captureContentId(value.contentId, nodeId, typeof value.mediaKind === 'string' ? value.mediaKind : undefined)
+        }
         const result: Record<string, JsonValue> = {}
         for (const [key, child] of Object.entries(value))
           result[key] =
@@ -1096,6 +1135,13 @@ export class CanvasProjectCollector {
       const common = { ...base, ...(selection ? { importedSelection: selection } : {}) }
       let next: WorkflowNode
       switch (node.type) {
+        case 'director_stage':
+        case 'director_scene':
+        case 'photocraft_source':
+        case 'animation_source':
+          if (!isProjectFileEditCapture()) throw new WorkbenchInputError('project_plugin_requires_file', 'Save this board with its source documents in the full project file.')
+          next = { ...common, type: node.type, data: structuredClone(node.data) }
+          break
         case 'storyboard_source':
           next = { ...common, type: 'storyboard_source', data: structuredClone(node.data) }
           break
@@ -1580,8 +1626,8 @@ export class CanvasProjectCollector {
             : run.status) as NonNullable<PortableTransferredHistory['archivedAttempts']>[number]['originalStatus'],
           acceptedAt: run.acceptedAt,
           updatedAt: run.updatedAt,
-          inputSnapshot: await captureHistorySnapshot(run.inputSnapshot, nodeId),
-          configurationSnapshot: await captureHistorySnapshot(run.configurationSnapshot, nodeId),
+          inputSnapshot: await captureHistorySnapshot(run.inputSnapshot, run),
+          configurationSnapshot: await captureHistorySnapshot(run.configurationSnapshot, run),
         })
       }
       const runs = projection.runs
@@ -1623,8 +1669,8 @@ export class CanvasProjectCollector {
           ...(associatedOutputs.length ? { associatedOutputs } : {}),
           submissionSequence: run.submissionSequence,
           originalPurpose,
-          inputSnapshot: await captureHistorySnapshot(run.inputSnapshot, nodeId),
-          configurationSnapshot: await captureHistorySnapshot(run.configurationSnapshot, nodeId),
+          inputSnapshot: await captureHistorySnapshot(run.inputSnapshot, run),
+          configurationSnapshot: await captureHistorySnapshot(run.configurationSnapshot, run),
           outputMetadata: Object.fromEntries(
             outputs.map((artifact) => [
               run.transferSource?.sourceIdentity.kind === 'portable_canvas_import' &&
@@ -1688,17 +1734,39 @@ export class CanvasProjectCollector {
         if (output.mediaKind !== 'text')
           materialForResult({ snapshotId: snapshot.id, outputId: output.id }, output.mediaKind)
     const bookIds = [...new Set(nodes.flatMap(node => node.type === 'storyboard_source' ? [node.data.bookId] : node.type === 'video_generation' && node.data.storyboardInput?.source ? [node.data.storyboardInput.source.bookId] : []))]
-    const snapshotIds = nodes.flatMap(node => node.type === 'video_generation' && node.data.storyboardInput?.retainedSnapshotId ? [node.data.storyboardInput.retainedSnapshotId] : [])
+    for (const node of nodes) {
+      const source = 'materialOrigin' in node && node.materialOrigin ? node.materialOrigin.node : node
+      if (source.type === 'video_generation' && source.data.storyboardInput?.retainedSnapshotId)
+        retainShot(source.data.storyboardInput.retainedSnapshotId, source.id)
+    }
+    const snapshotIds = [...shotOwners.keys()]
     let storyboards = bookIds.length || snapshotIds.length ? await d.store.workbench({ type: 'captureStoryboardPortable', input: { bookIds, snapshotIds, includeHistory: true } }) : undefined
     if (storyboards) {
+      // Other boards can legitimately have shots in the same book. Only the
+      // requested snapshots must be owned by this exact source workflow.
+      for (const book of storyboards.books) for (const shot of book.snapshots) {
+        const nodeId = shotOwners.get(shot.snapshotId)
+        if (!nodeId) continue
+        const owner = shot.snapshot.canvasOwner
+        if (!libraryRecord(owner) || owner.workflowId !== workflow.id || owner.nodeId !== nodeId)
+          throw new WorkbenchInputError('project_history_owner_invalid', 'The frozen shot belongs to another Canvas.')
+        shotOwners.delete(shot.snapshotId)
+      }
+      if (shotOwners.size) throw new WorkbenchInputError('project_input_missing', 'A frozen Canvas shot is missing.')
       for (const item of storyboards.books) for (const version of item.versions) if (version.mediaSource?.director) await attachment('scene', version.mediaSource.director.exportId, { sourceKind: 'director_scene' }, nodes.find(node => node.type === 'storyboard_source' && node.data.bookId === item.document.book.bookId)?.id ?? nodes[0]!.id, true)
       const contents: ImportedResultContent[] = []
       for (const content of storyboards.contents) {
         if (content.kind === 'managed') {
           try {
-            const original = await d.managed.resolve(content.contentId)
-            if (original.content.sha256 !== content.sha256 || original.content.sizeBytes !== content.sizeBytes) throw new WorkbenchInputError('project_source_identity_changed', 'A storyboard original changed.')
-            await freeze({ kind: 'file', filePath: original.filePath, name: original.content.originalName, expectedHash: content.sha256 })
+            const historical = shotOriginals.get(content.contentId)
+            if (historical) {
+              await captureContentId(content.contentId, historical.nodeId, historical.mediaKind, 'storyboard_original')
+              shotOriginals.delete(content.contentId)
+            }
+            const original = historical ? originals.get(content.contentId)! : await d.managed.resolve(content.contentId)
+            if (original.content.sha256 !== content.sha256 || original.content.sizeBytes !== content.sizeBytes || original.content.mimeType !== content.mimeType)
+              throw new WorkbenchInputError('project_source_identity_changed', 'A storyboard original changed.')
+            if (!historical) await freeze({ kind: 'file', filePath: original.filePath, name: original.content.originalName, expectedHash: content.sha256 })
             contents.push(content)
             continue
           } catch (error) { if (!isMissingLibraryContent(error) && (error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error }
@@ -1708,6 +1776,7 @@ export class CanvasProjectCollector {
         external.set(contentId, { id: contentId, kind: 'missing_original', label, reason: 'The storyboard original must be supplied before generation.', references: nodes.filter(node => node.type === 'storyboard_source').map(node => ({ nodeId: node.id, slot: 'storyboard' })) })
         contents.push({kind:'missing',dependencyId:contentId,label})
       }
+      if (shotOriginals.size) throw new WorkbenchInputError('project_input_missing', 'A frozen storyboard original is unavailable.')
       storyboards = {...storyboards,contents}
       for (const item of storyboards.books) {
         const current = await d.store.workbench({ type: 'getStoryboardBookCaptureState', input: { bookId: item.document.book.bookId } })

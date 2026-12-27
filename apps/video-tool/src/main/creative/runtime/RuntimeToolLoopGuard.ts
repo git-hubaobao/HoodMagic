@@ -21,8 +21,8 @@ const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(
 export const runtimeProgressHash = (value: unknown) => createHash('sha256').update(JSON.stringify(canonical(value)) ?? 'undefined').digest('hex')
 const omit = (value: unknown, names: readonly string[]): unknown => record(value) ? Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => !names.includes(key))) : value
 const hostReaders = new Set(['native_modules', 'native_load_modules', 'native_schema_read', 'native_goal_read', 'project_context', 'project_context_page', 'project_context_read', 'project_session_messages', 'project_files', 'harness_work', 'read_decision', 'models_available'])
-const nativeReaders = new Set(['canvas_read', 'canvas_edit_project_read', 'canvas_edit_project_operation', 'director_read', 'director_export_read', 'storyboard_read', 'animation_get', 'animation_versions', 'animation_renders', 'generation_read', 'library_search', 'library_read', 'library_list', 'template_read', 'template_list'])
-const nativeWriters = new Set(['project_document', 'canvas_apply', 'canvas_create_nodes', 'canvas_sequence_create', 'canvas_sequence_patch', 'canvas_edit_project_patch', 'canvas_bind_asset', 'director_edit', 'director_save', 'storyboard_apply', 'animation_save', 'chat_text_write'])
+const nativeReaders = new Set(['canvas_read', 'canvas_edit_project_read', 'canvas_edit_project_operation', 'director_read', 'director_export_read', 'storyboard_read', 'animation_get', 'animation_versions', 'animation_renders', 'generation_read', 'library_search', 'library_read', 'library_list', 'template_read', 'template_list', 'photocraft_list', 'photocraft_read'])
+const nativeWriters = new Set(['project_document', 'canvas_apply', 'canvas_create_nodes', 'canvas_sequence_create', 'canvas_sequence_patch', 'canvas_edit_project_patch', 'canvas_bind_asset', 'director_edit', 'director_save', 'storyboard_apply', 'animation_save', 'photocraft_edit', 'photocraft_import'])
 function projectSnapshot(value: unknown): unknown {
   const snapshot = record(value)
   if (!snapshot) return value

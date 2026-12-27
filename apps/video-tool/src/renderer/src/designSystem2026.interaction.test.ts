@@ -44,10 +44,10 @@ runRendererAudit(async()=>{
   check(selected.matches(':focus-visible')&&css(selected.firstElementChild).backgroundColor===color('focus-bg'),theme+' selected keyboard focus distinct from hover');
   check(css(selected).backgroundColor===color('selection-hover-bg'),theme+' selected semantic surface');
   await key('Down');await settle();check(css(document.activeElement).backgroundColor===color('focus-bg'),theme+' unselected focus neutral');
-  await key('Enter');await settle();check(!!document.querySelector('.select-menu-popover'),theme+' selection remains open');
-  await auditBridge().capture(theme+'-selected-focus');await key('Escape');check(document.activeElement===trigger,theme+' focus returned');
+  await key('Enter');await settle();check(!document.querySelector('.select-menu-popover')&&document.activeElement===trigger,theme+' selection closes and returns focus');
+  await auditBridge().capture(theme+'-selected-focus');check(document.activeElement===trigger,theme+' focus returned');
   // Reset value through the real selector for the next theme.
-  trigger.click();await paint();document.querySelector('[role=option][data-value=a]').click();await key('Escape');
+  trigger.click();await paint();document.querySelector('[role=option][data-value=a]').click();await paint();
   document.querySelector('.date-field > button').click();await settle();await key('Right');await key('Left');await settle();
   const day=document.querySelector('.date-field-grid [aria-pressed=true]');
   check(css(day.firstElementChild).backgroundColor===color('focus-bg'),theme+' calendar selected focus label');

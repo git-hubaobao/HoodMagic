@@ -38,7 +38,7 @@ async function fixture() {
   const internal = service as unknown as {
     runtimes: Map<string, Promise<unknown>>; turnsByRuntimeSession: Map<string, string>
     execute(projectId: string, context: unknown, invocation: RuntimeToolInvocation, signal: AbortSignal): Promise<RuntimeToolReceipt>
-    send(request: unknown, originalRootTurnId?: string): Promise<unknown>
+    send(request: unknown, originalRootTurnId?: string, reanswer?: undefined, followup?: {decisionId:string;revision:number}): Promise<unknown>
     kickQueue(sessionId: string): void
     definitions(): readonly { name: string; parameters: unknown }[]
   }
@@ -50,6 +50,29 @@ async function fixture() {
 }
 
 describe('production Main goal tool and human decision integration', () => {
+  it('assigns only animation requirements to a motion specialist when optional IDs are empty', async () => {
+    const f = await fixture()
+    const proposal: GoalProposal = { purpose:'goal_proposal', intent:'native',
+      slots:[{id:'render',kind:'animation_render',source:'created'},{id:'caption',kind:'chat_message',source:'created'}],
+      requirements:[
+        {id:'render-done',kind:'task_terminal',sourceSlot:'render'},
+        {id:'render-original',kind:'originals',sourceSlot:'render',count:1},
+        {id:'caption-text',kind:'text_exact',targetSlot:'caption',text:'A different assignment'},
+      ],
+    }
+    const pending = (await f.invoke('native_goal_propose', proposal)).result as { decisionId: string; revision: number }
+    await f.service.goals.answerHuman({ projectId:f.created.projectId, operationId: 'confirm-motion', decisionId: pending.decisionId, expectedRevision: pending.revision, answer: 'confirm_complete_checklist' })
+    const enqueue = vi.fn(async (input:{id:string}) => ({id:input.id,state:'queued'}))
+    Object.assign(f.scheduler,{enqueue})
+    await f.invoke('harness_delegate',{role:'animation',objective:'Render',requirementIds:[]},'assigned')
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      goalScope:expect.objectContaining({rootTurnId:f.rootTurnId,requirementIds:['render-done','render-original']}),
+    }))
+    await expect(f.invoke('harness_delegate',{role:'editing',objective:'Edit',requirementIds:null},'unrelated')).rejects.toMatchObject({code:'creative_goal_assignment_invalid'})
+    await expect(f.invoke('harness_delegate',{role:'animation',objective:'Render',requirementIds:['invented']},'unknown')).rejects.toMatchObject({code:'creative_goal_scope_invalid'})
+    await expect(f.invoke('harness_delegate',{role:'editing',objective:'Edit',emptyEditProjectName:'Bypass'},'bypass')).rejects.toMatchObject({code:'delegate_argument_invalid'})
+    expect(enqueue).toHaveBeenCalledOnce()
+  })
   it('derives the exact original input from Main mapping and rejects model-supplied source authority', async () => {
     const f = await fixture()
     expect(f.internal.definitions().some(definition => definition.name === 'native_goal_propose')).toBe(true)
@@ -70,7 +93,8 @@ describe('production Main goal tool and human decision integration', () => {
     await f.service.request(answer)
     expect((await f.service.goals.read(f.created.projectId, f.rootTurnId))!.status).toBe('confirmed')
     expect((await f.projects.get('document', decision.decisionId))!.value).toMatchObject({ answeredBy: 'human', answer: 'confirm_complete_checklist' })
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ sessionId: f.created.sessionId, operationId: `${answer.operationId}:continue` }), f.rootTurnId)
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ sessionId: f.created.sessionId, operationId: `${answer.operationId}:continue` }), f.rootTurnId, undefined,
+      { decisionId: decision.decisionId, revision: decision.revision + 1 })
     expect(await f.service.goals.evaluateRoot(f.created.projectId, f.rootTurnId, true)).toMatchObject({ goal: 'discussion', complete: true, status: 'Passed' })
     expect(f.forbidden).not.toHaveBeenCalled()
   })
@@ -93,7 +117,12 @@ describe('production Main goal tool and human decision integration', () => {
     expect(envelope.admission.source).toMatchObject({ kind: 'goal_followup', sourceTurnId: f.rootTurnId, inputOperationId: input.id, sourceDecisionId: decision.decisionId })
     expect(envelope.admission.executionObjective).toMatchObject({ text: input.value.text, source: { kind: 'input', id: input.id, field: 'text' } })
     expect(envelope.admission.executionObjective.text).not.toBe(f.originalText)
-    expect((await f.projects.session(f.created.sessionId)).value.messages.find(message => message.id === `user-${input.id}`)?.text).toBe(input.value.text)
+    // A saved decision is an internal continuation, not a second user message.
+    // Assert the exact persisted objective and decision identity in their native record.
+    expect(input.value.decisionFollowup).toEqual({ decisionId: decision.decisionId, revision: decision.revision + 1 })
+    expect(input.value.text).toBe(`Continue the original work after reading saved human decision ${decision.decisionId} and the latest objects.`)
+    const users=(await f.projects.session(f.created.sessionId)).value.messages.filter(m=>m.role==='user')
+    expect(users.map(({id,text})=>({id,text}))).toEqual([{id:'exact-original-user-message',text:f.originalText}])
     expect(wake).toHaveBeenCalledExactlyOnceWith(f.created.sessionId); expect(f.forbidden).not.toHaveBeenCalled()
     expect((await f.service.goals.read(f.created.projectId, f.rootTurnId))!.status).toBe(humanAnswer === 'confirm_complete_checklist' ? 'confirmed' : 'needs_revision')
     if (humanAnswer === 'revise_complete_checklist') expect((input.value.frozenInput as Record<string, unknown>).goalScope).toBeUndefined()

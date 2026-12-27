@@ -27,11 +27,13 @@ export function MediaWorkspaceVideoControls({ videoRef, identity, language }: {
   videoRef: RefObject<HTMLVideoElement | null>; identity: string; language: 'zh' | 'en'
 }) {
   const tr = (zh: string, en: string) => language === 'zh' ? zh : en
-  const [state, setState] = useState({ playing: false, time: 0, duration: Number.NaN, muted: false, failed: false })
+  const [state, setState] = useState({ playing: false, time: 0, duration: Number.NaN, muted: false, volume: 1, failed: false })
   const [playFailed, setPlayFailed] = useState(false)
   const [fullscreenFailed, setFullscreenFailed] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const epoch = useRef(0)
+  const lastVolume = useRef(1)
+  const preferred = useRef<{ volume: number; muted: boolean } | undefined>(undefined)
   const attemptPlayback = useCallback(() => {
     const video = videoRef.current, captured = epoch.current
     setPlayFailed(false)
@@ -44,10 +46,18 @@ export function MediaWorkspaceVideoControls({ videoRef, identity, language }: {
     epoch.current += 1
     const video = videoRef.current
     if (!video) return
-    const update = () => setState({
+    if (preferred.current) {
+      video.volume = preferred.current.volume
+      video.muted = preferred.current.muted
+    }
+    const update = () => {
+      if (video.volume > 0) lastVolume.current = video.volume
+      preferred.current = { volume: video.volume, muted: video.muted }
+      setState({
       playing: !video.paused && !video.ended, time: video.currentTime, duration: video.duration,
-      muted: video.muted || video.volume === 0, failed: !!video.error,
-    })
+      muted: video.muted || video.volume === 0, volume: video.volume, failed: !!video.error,
+      })
+    }
     const events = ['loadedmetadata', 'durationchange', 'timeupdate', 'volumechange', 'play', 'pause', 'ended', 'error']
     for (const event of events) video.addEventListener(event, update)
     const keyDown = (event: KeyboardEvent) => handleMediaPreviewPlaybackKey(event, attemptPlayback)
@@ -96,11 +106,20 @@ export function MediaWorkspaceVideoControls({ videoRef, identity, language }: {
             if (!video) return
             if (video.muted || video.volume === 0) {
               video.muted = false
-              if (video.volume === 0) video.volume = 1
+              if (video.volume === 0) video.volume = lastVolume.current
             } else video.muted = true
           }}>
           {state.muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
         </button>
+        <input type="range" min={0} max={100} step={1} value={state.muted ? 0 : Math.round(state.volume * 100)}
+          style={{ width: 'clamp(48px, 10vw, 100px)', minWidth: 32, accentColor: 'currentColor' }}
+          aria-label={tr('视频音量','Video volume')} aria-valuetext={(state.muted ? 0 : Math.round(state.volume * 100)) + '%'}
+          disabled={state.failed} onChange={event => {
+            const video = videoRef.current
+            if (!video) return
+            video.volume = Number(event.currentTarget.value) / 100
+            video.muted = video.volume === 0
+          }}/>
       </div>
       <div className="chat-inline-video__control-row">
         <input type="range" className="chat-inline-video__progress" aria-label={tr('视频播放进度', 'Video playback position')}

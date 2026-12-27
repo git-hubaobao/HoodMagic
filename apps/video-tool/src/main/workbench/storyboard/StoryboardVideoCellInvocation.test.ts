@@ -33,17 +33,17 @@ async function fixture(upstreamModel = 'doubao-seedance-2-5-260628', withAdopted
   const supportsSeed = binding.capabilityValues.supportsSeed === true
   let document: StoryboardDocument = {
     book: { bookId: target.bookId, title: 'Isolated video cell', schemaVersion: 1, revision: 1, structureRevision: 1, defaultsRevision: 1,
-      defaults: { configuration: { modelConfigId: model.id, mode: 'text_only', aspectRatio: '16:9', resolution: '720p', durationSeconds: 5, generateAudio: true, ...(supportsSeed ? { seed: -1 } : {}) } },
+      defaults: { configuration: { modelConfigId: model.id, mode: 'reference', aspectRatio: '16:9', resolution: '720p', durationSeconds: 5, generateAudio: true, ...(supportsSeed ? { seed: -1 } : {}) } },
       globalContext: '', createdAt: '2026-10-17T00:00:00Z', updatedAt: '2026-10-17T00:00:00Z' },
     rows: [{ bookId: target.bookId, rowId: target.rowId, orderKey: 0, shotNumber: '1', title: '', revision: 2 }],
     columns: ['video', 'first', 'last'].map((columnId, index) => ({ bookId: target.bookId, columnId, kind: index ? 'image' : 'video', title: columnId, revision: 1,
       binding: { kind: 'reference' as const, role: index ? index === 1 ? 'first_frame' as const : 'last_frame' as const : 'reference_video' as const, semanticOrder: index },
       options: [], generationDefaults: emptyStoryboardDraft() })),
     cells: [{ ...target, revision: 1, valueRevision: 4, draftRevision: 3, value: withAdoptedTarget ? {kind:'media',slots:[{slotId:'previous-video',selectedVersionId:'previous-video-version',role:'reference_video',order:0,includedInVideoInput:true}]} : { kind: 'empty' },
-      draft: { ...emptyStoryboardDraft(), modelConfigId: model.id, mode: 'text_only', prompt: 'A camera moves through an isolated fictional set.', parameters: { aspectRatio: '16:9', resolution: '720p', durationSeconds: 5, generateAudio: false, ...(supportsSeed ? { seed: 0 } : {}) } } }],
+      draft: { ...emptyStoryboardDraft(), modelConfigId: model.id, mode: 'reference', prompt: 'A camera moves through an isolated fictional set.', parameters: { aspectRatio: '16:9', resolution: '720p', durationSeconds: 5, generateAudio: false, ...(supportsSeed ? { seed: 0 } : {}) } } }],
   }
   const originals = new Map<string, ManagedWorkbenchContent>()
-  const versions = new Map<string, { cellId: string; mediaSource: { contentId: string; mediaKind: 'image'; availability: 'available' } }>()
+  const versions = new Map<string, { versionId: string; cellId: string; mediaSource: { contentId: string; mediaKind: 'image'; availability: 'available' } }>()
   const workbench = vi.fn(async (call: { type: string; input: Record<string, unknown> }): Promise<unknown> => {
     if (call.type === 'getStoryboardBook') return document
     if (call.type === 'getStoryboardVersion') return versions.get(String(call.input.versionId))
@@ -61,7 +61,7 @@ async function fixture(upstreamModel = 'doubao-seedance-2-5-260628', withAdopted
     originals.set(id, content)
     await writeFile(join(managed.directory, content.relativePath), bytes, { flag: 'wx' })
     const cellId = slotId + '-cell'
-    versions.set(slotId + '-version', { cellId, mediaSource: { contentId: id, mediaKind: 'image', availability: 'available' } })
+    versions.set(slotId + '-version', { versionId: slotId + '-version', cellId, mediaSource: { contentId: id, mediaKind: 'image', availability: 'available' } })
     document = { ...document, cells: [...document.cells, { ...target, columnId: slotId, cellId, revision: 1, valueRevision: 6 + index, draftRevision: 0,
       draft: emptyStoryboardDraft(), value: { kind: 'media', slots: [{ slotId, selectedVersionId: slotId + '-version', role: slotId === 'first' ? 'first_frame' : 'last_frame', includedInVideoInput: true, order: 0 }] } }] }
   }
@@ -91,11 +91,12 @@ describe('standalone storyboard video cells use exact Main model bindings', () =
       f.noNetwork()
     } finally { await f.close() }
   },30000)
-  it.each(['doubao-seedance-1-5-Pro-251215', 'doubao-seedance-2-5-260628'])('prepares %s through public admission without network, credentials, or a Canvas graph in snapshots', async upstreamModel => {
+  it.each(['doubao-seedance-2-0-260128', 'doubao-seedance-2-5-260628'])('prepares %s through public admission without network, credentials, or a Canvas graph in snapshots', async upstreamModel => {
     const f = await fixture(upstreamModel)
     try {
       const prepared = await f.factory.prepare(target)
       expect(prepared.mediaKind).toBe('video')
+      expect(prepared.videoProductMode).toBe('reference')
       expect(prepared.configurationSnapshot).toMatchObject({ modelConfigId: f.model.id, modelId: upstreamModel, generationMode: 'text_only', ratio: '16:9', duration: 5, generateAudio: false })
       if (f.supportsSeed) expect(prepared.configurationSnapshot.seed).toBe(0)
       else expect(prepared.configurationSnapshot).not.toHaveProperty('seed')
@@ -108,14 +109,16 @@ describe('standalone storyboard video cells use exact Main model bindings', () =
     } finally { await f.close() }
   }, 30000)
 
-  it('freezes exact adopted first/last originals in canonical order and guards their source revisions', async () => {
+  it('freezes exact adopted reference originals in selection order and guards their source revisions', async () => {
     const f = await fixture()
     try {
-      f.setDraft({ mode: 'first_last_frame', mediaSelections: ['last', 'first'], parameters: { ...f.currentDraft().parameters, aspectRatio: 'adaptive' } })
+      f.setRole('first', 'reference_image'); f.setRole('last', 'reference_image')
+      f.setDraft({ mode: 'reference', mediaSelections: ['last', 'first'] })
       const prepared = await f.factory.prepare(target)
       const references = prepared.inputSnapshot.references as Array<Record<string, unknown>>
       expect(references).toHaveLength(2)
-      expect(references.map(item => item.role)).toEqual(['first_frame', 'last_frame'])
+      expect(references.map(item => item.role)).toEqual(['reference_image', 'reference_image'])
+      expect(references.map(item => item.contentId)).toEqual([...f.originals.keys()].reverse())
       for (const [order, reference] of references.entries()) {
         expect(reference).toMatchObject({ kind: 'storyboard_cell_content', origin: 'storyboard', ...target, order })
         const original = f.originals.get(String(reference.contentId))!
@@ -134,19 +137,25 @@ describe('standalone storyboard video cells use exact Main model bindings', () =
     const f = await fixture()
     try {
       const base = f.currentDraft()
+      for (const mode of ['text_only','first_frame','last_frame','first_last_frame','extend','multi_reference','edit']) {
+        f.setDraft({ ...base, mode })
+        await expect(f.factory.prepare(target)).rejects.toMatchObject({ code: 'storyboard_mode_unsupported' })
+      }
+      f.setDraft(base)
       f.setDraft({ parameters: { ...base.parameters, seed: 0 } })
       await expect(f.factory.prepare(target)).rejects.toMatchObject({ code: 'storyboard_parameter_invalid', message: expect.stringContaining('does not support seed') })
       f.setDraft({ ...base, mode: 'first_frame', mediaSelections: ['first'], parameters: { ...base.parameters, aspectRatio: '16:9' } })
-      await expect(f.factory.prepare(target)).rejects.toMatchObject({ code: 'storyboard_parameter_invalid', message: expect.stringContaining('follows the first frame aspect ratio') })
+      await expect(f.factory.prepare(target)).rejects.toMatchObject({ code: 'storyboard_mode_unsupported' })
+      f.setDraft({ ...base, mode: 'first_last_frame', mediaSelections: ['first', 'last'] })
+      await expect(f.factory.prepare(target)).rejects.toMatchObject({ code: 'storyboard_mode_unsupported' })
       for (const patch of [{ mode: 'edit' }, { parameters: { ...base.parameters, durationSeconds: 0 } }, { parameters: { ...base.parameters, seed: 2147483648 } },
         { parameters: { ...base.parameters, resolution: 'imaginary' } }, { parameters: { ...base.parameters, primarySource: 'not-an-authorized-source' } }]) {
         f.setDraft({ ...base, ...patch })
         await expect(f.factory.prepare(target)).rejects.toBeDefined()
       }
-      f.setDraft({ ...base, mode: 'first_frame', mediaSelections: ['first'], parameters: { ...base.parameters, aspectRatio: 'adaptive' } })
-      f.setRole('first', 'reference_image')
+      f.setDraft({ ...base, mode: 'reference', mediaSelections: ['first'] })
       await expect(f.factory.prepare(target)).rejects.toMatchObject({ code: 'storyboard_reference_missing' })
-      f.setRole('first', 'first_frame')
+      f.setRole('first', 'reference_image')
       const content = [...f.originals.values()][0]!
       await writeFile(join(f.managed.directory, content.relativePath), Buffer.from('altered fixture only'))
       await expect(f.factory.prepare(target)).rejects.toMatchObject({ code: 'content_integrity_failed' })
@@ -173,7 +182,8 @@ describe('standalone storyboard video cells use exact Main model bindings', () =
   it('retries only the retained video recipe and rejects references owned by another cell', async () => {
     const f = await fixture()
     try {
-      f.setDraft({ mode: 'first_frame', mediaSelections: ['first'], parameters: { ...f.currentDraft().parameters, aspectRatio: 'adaptive' } })
+      f.setRole('first', 'reference_image')
+      f.setDraft({ mode: 'reference', mediaSelections: ['first'] })
       const frozen = await f.factory.prepare(target)
       const run = { id: 'accepted-video-run', commandId: 'accepted-command', workflowId: 'real-cell-execution-scope', nodeId: target.cellId,
         owner: { kind: 'storyboard', ...target }, mediaKind: 'video', status: 'succeeded', inputSnapshot: frozen.inputSnapshot,
@@ -197,6 +207,22 @@ describe('standalone storyboard video cells use exact Main model bindings', () =
       expect(prepared.inputSnapshot).toEqual(frozen.inputSnapshot)
       expect(prepared.configurationSnapshot).toEqual(frozen.configurationSnapshot)
       expect(prepared.videoBindingIdentity).toEqual(frozen.videoBindingIdentity)
+      const current = frozen.configurationSnapshot
+      for (const generationMode of ['text_only','first_frame','last_frame','first_last_frame','extend','edit']) {
+        const configurationSnapshot = { ...current, generationMode }
+        Object.assign(frozen, { configurationSnapshot })
+        Object.assign(run, { configurationSnapshot })
+        await expect(service.preview({ target, versionId: 'generated-version' })).rejects.toMatchObject({ code: 'storyboard_mode_unsupported' })
+      }
+      Object.assign(frozen, { configurationSnapshot: current })
+      Object.assign(run, { configurationSnapshot: current })
+      const original = frozen.inputSnapshot
+      const framed = { ...original, references: [{ ...(original.references as Array<Record<string, unknown>>)[0], role: 'first_frame' }] }
+      Object.assign(frozen, { inputSnapshot: framed })
+      Object.assign(run, { inputSnapshot: framed })
+      await expect(service.preview({ target, versionId: 'generated-version' })).rejects.toMatchObject({ code: 'storyboard_snapshot_mismatch' })
+      expect(startPrepared).toHaveBeenCalledTimes(1)
+      Object.assign(frozen, { inputSnapshot: original })
       const forged = { ...frozen.inputSnapshot, references: [{ ...(frozen.inputSnapshot.references as Array<Record<string, unknown>>)[0], cellId: 'another-cell' }] }
       Object.assign(frozen, { inputSnapshot: forged }); Object.assign(run, { inputSnapshot: forged })
       await expect(service.preview({ target, versionId: 'generated-version' })).rejects.toMatchObject({ code: 'storyboard_snapshot_mismatch' })

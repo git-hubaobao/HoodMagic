@@ -3,22 +3,16 @@ import { registerEditProjectIpc } from '../editProjects/registerEditProjectIpc'
 import { registerArkPortraitIpc } from '../media/portrait/registerArkPortraitIpc'
 import { createCreativeMainComposition } from '../creative/CreativeMainComposition'
 import { ChatTextService } from '../workbench/chatText/ChatTextService'
-import { createMainChatTextGeneration } from '../workbench/chatText/createMainChatTextGeneration'
 import { CanvasStoryboardInputService, type CanvasStoryboardDependencies } from '../features/generation/canvas/CanvasStoryboardInputService'
 import { resolveGenerationCatalogCapability } from '../features/generation/GenerationCatalogCapabilityResolver'
-import {registerMainH3Regeneration} from './MainH3RegenerationComposition'
-import {registerMainKlingEditSessions} from './MainKlingEditSessionComposition'
-import {registerMainH3Context} from './MainH3ContextComposition'
 import { registerArkAssetDraftServices } from './ArkAssetDraftServicesComposition'
 import { CanvasRecoveryRepository } from '../workflows/CanvasRecoveryRepository'
-import { createChatMediaWindowRuntime } from '../media/windows/ChatMediaWindowRuntime'
 import { createCanvasMediaWindowRuntime } from '../media/windows/CanvasMediaWindowRuntime'
 import { createMediaPreviewFullscreenPolicy } from '../media/windows/MediaPreviewFullscreenPolicy'
 import { registerCanonicalUsageIpc } from '../usage/registerCanonicalUsageIpc'
 import { registerWorkbenchLibraryIpc } from '../workbench/library/registerWorkbenchLibraryIpc'
 import { registerWorkbenchProjectIpc } from '../workbench/projects/registerWorkbenchProjectIpc'
 import { registerWorkbenchTemplateIpc } from '../workbench/templates/registerWorkbenchTemplateIpc'
-import { registerChatAudioIpc } from '../workbench/chatAudio/registerChatAudioIpc'
 import { registerAssociatedAudioVideoIpc } from '../features/generation/audio/registerAssociatedAudioVideoIpc'
 import { registerStoryboardIpc } from '../workbench/storyboard/registerStoryboardIpc'
 import { registerDirectorIpc } from '../workbench/director/registerDirectorIpc'
@@ -28,11 +22,9 @@ import { createMainCanvasLocalMedia } from './MainCanvasLocalMedia'
 import { registerMainWorkflowInstance } from './MainWorkflowInstance'
 import { migrateCanvasStoryboardBindings } from '../workbench/storyboard/CanvasStoryboardBindingMigration'
 import { storageConfigForAsset } from '../services/objectStorage/objectStorageConnections'
-import { BrowserWindow, clipboard, ipcMain } from 'electron'
+import { app, dialog, ipcMain } from 'electron'
+import { registerCanvasPlugins } from '../canvasPlugins/CanvasPluginHost'
 import { updateElectronMainWindowAppearance } from '../security/ElectronWindowAppearance'
-import { createChatResultCanvasTransferRuntime } from '../workbench/canvasTransfer/ChatResultCanvasTransferRuntime'
-import { registerChatResultCanvasTransferIpc } from '../workbench/canvasTransfer/registerChatResultCanvasTransferIpc'
-import { CHAT_RESULT_CANVAS_TRANSFER_CHANNELS } from '../../shared/ipc/chatResultCanvasTransfer'
 import { CANVAS_ACCEPTANCE_IPC_CHANNEL } from '../../shared/videoIpcChannels'
 
 import { registerVideoGenerationIpc } from '../features/generation/video/registerVideoGenerationIpc'
@@ -63,9 +55,6 @@ export const createMainIpcComposition = (dependencies: {
   mainModuleDirectory: string
   isTrustedRenderer: WorkflowRuntimeSenderTrustPolicy
 }) => {
-  let h3RegenerationRegistration:ReturnType<typeof registerMainH3Regeneration>|undefined
-  let klingEditRegistration:ReturnType<typeof registerMainKlingEditSessions>|undefined
-  let h3ContextRegistration:ReturnType<typeof registerMainH3Context>|undefined
   let arkPortraitRegistration: ReturnType<typeof registerArkPortraitIpc> | undefined
   let arkAssetDraftRegistration: ReturnType<typeof registerArkAssetDraftServices> | undefined
   let deprecatedTextGenerationIpcInvocations = 0
@@ -73,9 +62,9 @@ export const createMainIpcComposition = (dependencies: {
   let generationStorageMaintenanceRegistration: Readonly<{ dispose: () => void }> | undefined
   let canonicalUsageRegistration: Readonly<{ dispose: () => void }> | undefined
   let workbenchLibraryRegistration: Readonly<{ dispose: () => void }> | undefined
+  let canvasPlugins: ReturnType<typeof registerCanvasPlugins> | undefined
   let workbenchProjectRegistration: Readonly<{ dispose: () => void }> | undefined
   let workbenchTemplateRegistration: Readonly<{ dispose: () => void }> | undefined
-  let chatAudioRegistration: Readonly<{ dispose: () => void }> | undefined
   let editProjects: ReturnType<typeof createMainEditProjects> | undefined
   let editProjectRegistration: ReturnType<typeof registerEditProjectIpc> | undefined
   let creative: Awaited<ReturnType<typeof createCreativeMainComposition>> | undefined
@@ -83,36 +72,18 @@ export const createMainIpcComposition = (dependencies: {
   let associatedAudioVideoRegistration: Readonly<{ dispose: () => void }> | undefined
   let storyboardRegistration: Readonly<{ dispose: () => void }> | undefined
   let directorRegistration: Readonly<{ dispose: () => void }> | undefined
-  let chatMediaWindowRegistration: ReturnType<typeof createChatMediaWindowRuntime> | undefined
   let canvasMediaWindowRegistration: ReturnType<typeof createCanvasMediaWindowRuntime> | undefined
-  let chatResultCanvasTransfer: ReturnType<typeof createChatResultCanvasTransferRuntime> | undefined
-  let chatResultCanvasTransferRegistration: Readonly<{ dispose: () => void }> | undefined
   let networkConfigurationRegistration: Readonly<{ dispose: () => void }> | undefined
   let canvasLocalMedia: ReturnType<typeof createMainCanvasLocalMedia> | undefined
   let canvasLocalMediaRegistration: ReturnType<typeof registerCanvasLocalMediaIpc> | undefined
   let workflowInstanceRegistration: ReturnType<typeof registerMainWorkflowInstance> | undefined
-  const getChatResultCanvasTransfer = () => {
-    chatResultCanvasTransfer ??= createChatResultCanvasTransferRuntime({
-    core: dependencies.core,
-    workflows: dependencies.workflows,
-    publish: (event) => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (window.isDestroyed() || window.webContents.isDestroyed() || !dependencies.isTrustedRenderer({ sender: window.webContents, senderFrame: window.webContents.mainFrame })) continue
-        window.webContents.send(CHAT_RESULT_CANVAS_TRANSFER_CHANNELS.transferred, event)
-      }
-      dependencies.workflows.publishWorkflowEvent({ type: 'document_updated', workflow: event.workflow })
-    },
-    })
-    return chatResultCanvasTransfer
-  }
-
   let storyboardExecution: CanvasStoryboardDependencies | undefined
   const initializeStoryboardExecution = (): void => {
     if (storyboardExecution) return
     const { core, workflows } = dependencies
     const storage = core.getGenerationStorageRuntime()
     if (!storage.writable || !storage.workbenchStore) return
-    chatText ??= new ChatTextService({store:storage.workbenchStore,chatExists:async id=>(await core.readVideoToolData()).workspaceItems.some(item=>item.id===id&&item.kind==='chat'),generation:createMainChatTextGeneration(core,workflows)})
+    chatText ??= new ChatTextService({store:storage.workbenchStore,chatExists:async id=>(await core.readVideoToolData()).workspaceItems.some(item=>item.id===id&&item.kind==='chat')})
     const base: CanvasStoryboardDependencies = {
       runtime: core.getStoryboardRuntime(), store: storage.workbenchStore,
       resolveCanvasWorkspace: async (workspaceItemId) => {
@@ -294,38 +265,33 @@ export const createMainIpcComposition = (dependencies: {
       canvasLocalMedia ??= workflows.getCanvasLocalMedia()
       workflowInstanceRegistration ??= registerMainWorkflowInstance(core, workflowRepository, canvasLocalMedia, dependencies.isTrustedRenderer)
       canvasLocalMediaRegistration ??= registerCanvasLocalMediaIpc(ipcMain, workflowInstanceRegistration.canvasLocalMedia, dependencies.isTrustedRenderer)
-      creative ??= await createCreativeMainComposition({core,workflows,canvas:creativeCanvas,trust:dependencies.isTrustedRenderer,chatText:chatText!,canvasLocalMedia:workflowInstanceRegistration.canvasLocalMedia,editProjects:editProjects.projects,getChatResultCanvasTransfer})
+      creative ??= await createCreativeMainComposition({core,workflows,canvas:creativeCanvas,trust:dependencies.isTrustedRenderer,chatText:chatText!,canvasLocalMedia:workflowInstanceRegistration.canvasLocalMedia,editProjects:editProjects.projects,editAssets:editProjects.assets,editMedia:editProjects.media})
     }
     canonicalUsageRegistration ??= registerCanonicalUsageIpc(ipcMain, core.getCanonicalUsageService, dependencies.isTrustedRenderer)
-    chatResultCanvasTransferRegistration ??= registerChatResultCanvasTransferIpc(ipcMain, getChatResultCanvasTransfer, dependencies.isTrustedRenderer)
-    if (core.getGenerationStorageRuntime().writable && core.getGenerationStorageRuntime().workbenchStore) {
-      await getChatResultCanvasTransfer().recover()
-      core.getChatAudioOutputService().setCanvasTransfer((request) => getChatResultCanvasTransfer().add({
-        operationId: request.operationId,
-        source: { kind: 'generation_artifact', workspaceItemId: request.workspaceItemId, messageId: request.messageId, runId: request.runId, artifactId: request.artifactId },
-        target: { kind: 'existing', workspaceItemId: request.targetWorkspaceItemId, expectedGraphRevision: request.expectedGraphRevision },
-      }).then((receipt) => ({ workspaceItemId: receipt.targetWorkspaceItemId, nodeId: receipt.nodeId })))
-    }
     workbenchLibraryRegistration ??= registerWorkbenchLibraryIpc(ipcMain, () => core.getWorkbenchLibraryService(), dependencies.isTrustedRenderer)
+    canvasPlugins ??= registerCanvasPlugins(ipcMain,dependencies.isTrustedRenderer,app.getPath('userData'),{
+      choosePlugin: async () => {
+        const selection = await dialog.showOpenDialog({
+          properties: ['openFile', 'dontAddToRecent'],
+          filters: [{ name: 'HoodMagic (.hmcanvas / plugin.json)', extensions: ['hmcanvas', 'json'] }],
+        })
+        return selection.canceled ? undefined : selection.filePaths[0]
+      },
+      read:id=>workflowRepository.getWorkflow(id), library:()=>core.getWorkbenchLibraryService()
+    })
     workbenchProjectRegistration ??= registerWorkbenchProjectIpc(ipcMain, () => core.getWorkbenchProjectRuntime(), dependencies.isTrustedRenderer)
     workbenchTemplateRegistration ??= registerWorkbenchTemplateIpc(ipcMain, () => core.getWorkbenchTemplateService(), dependencies.isTrustedRenderer)
     storyboardRegistration ??= registerStoryboardIpc(ipcMain, () => core.getStoryboardRuntime(), dependencies.isTrustedRenderer)
     directorRegistration ??= registerDirectorIpc(ipcMain, () => core.getDirectorRuntime(), dependencies.isTrustedRenderer)
     associatedAudioVideoRegistration ??= registerAssociatedAudioVideoIpc(ipcMain, () => core.getAssociatedAudioVideoOutputService(), dependencies.isTrustedRenderer)
-    chatAudioRegistration ??= registerChatAudioIpc(ipcMain, {
-      audio: () => core.getChatAudioService(),
-      auxiliary: () => core.getChatAudioAuxiliaryService(),
-      output: () => core.getChatAudioOutputService(),
-      writeClipboardText: (text) => clipboard.writeText(text),
-    }, dependencies.isTrustedRenderer)
     // A damaged historical usage projection must not prevent the workspace from opening.
     // Reads report the error and retain all original sources; they never present fake zero totals.
     if (core.getGenerationStorageRuntime().canonicalUsageStore && core.getGenerationStorageRuntime().writable) {
       try { await core.getCanonicalUsageService().initialize() } catch { console.warn('[usage] startup_projection_incomplete') }
     }
     registerWorkspaceAndVideoIpc({
+      projectFileWindow: !!creative?.createFileBoard,
       onAppearanceThemeSaved: updateElectronMainWindowAppearance,
-      hasUnsavedVideoAnnotations: (workspaceItemId, source) => chatMediaWindowRegistration?.service.hasUnsavedAnnotations(workspaceItemId, source) ?? false,
       dataStore: core.getVideoToolDataStore(),
       readData: core.readVideoToolData,
       redactSettings: core.redactSettingsForRenderer,
@@ -341,17 +307,12 @@ export const createMainIpcComposition = (dependencies: {
     })
     registerMainAssetIpc(core)
     arkPortraitRegistration ??= registerArkPortraitIpc(core.getArkPortraitService(), dependencies.isTrustedRenderer)
-    h3RegenerationRegistration ??= registerMainH3Regeneration(core, dependencies.isTrustedRenderer, workflows)
-    h3ContextRegistration ??= registerMainH3Context(core, dependencies.isTrustedRenderer, workflows)
-    klingEditRegistration ??= registerMainKlingEditSessions(core, dependencies.isTrustedRenderer, workflows)
     arkAssetDraftRegistration ??= registerArkAssetDraftServices(core, dependencies.isTrustedRenderer)
-    chatMediaWindowRegistration ??= createChatMediaWindowRuntime({
-      core, workflows, mainModuleDirectory: dependencies.mainModuleDirectory, isTrustedMain: dependencies.isTrustedRenderer,
-    })
     canvasMediaWindowRegistration ??= createCanvasMediaWindowRuntime({
       core, workflows, mainModuleDirectory: dependencies.mainModuleDirectory, isTrustedMain: dependencies.isTrustedRenderer,
     })
     registerWorkflowSupportIpc({
+      ...(creative?.createFileBoard ? { createFileBoard: creative.createFileBoard } : {}),
       writeCanvasSaveDiagnostic: (record) => core.getObservabilityComposition().logger.write(record),
       imageReferenceStagingService: core.getImageReferenceStagingService(),
       dataStore: core.getVideoToolDataStore(),
@@ -388,21 +349,16 @@ export const createMainIpcComposition = (dependencies: {
 
   const disposeWorkbenchRegistrations = (): void => {
     editProjectRegistration?.dispose(); editProjectRegistration = undefined
-    h3RegenerationRegistration?.dispose(); h3RegenerationRegistration=undefined
-    h3ContextRegistration?.dispose(); h3ContextRegistration=undefined
-    klingEditRegistration?.dispose(); klingEditRegistration=undefined
     arkPortraitRegistration?.dispose(); arkPortraitRegistration = undefined
     arkAssetDraftRegistration?.dispose(); arkAssetDraftRegistration = undefined
-    chatResultCanvasTransferRegistration?.dispose(); chatResultCanvasTransferRegistration = undefined
-    chatMediaWindowRegistration?.dispose(); chatMediaWindowRegistration = undefined
     canvasMediaWindowRegistration?.dispose(); canvasMediaWindowRegistration = undefined
     storyboardRegistration?.dispose(); storyboardRegistration = undefined
     directorRegistration?.dispose(); directorRegistration = undefined
-    chatAudioRegistration?.dispose(); chatAudioRegistration = undefined
     associatedAudioVideoRegistration?.dispose(); associatedAudioVideoRegistration = undefined
     workbenchTemplateRegistration?.dispose(); workbenchTemplateRegistration = undefined
     workbenchProjectRegistration?.dispose(); workbenchProjectRegistration = undefined
     workbenchLibraryRegistration?.dispose(); workbenchLibraryRegistration = undefined
+    canvasPlugins?.dispose(); canvasPlugins=undefined
     canonicalUsageRegistration?.dispose(); canonicalUsageRegistration = undefined
     generationStorageMaintenanceRegistration?.dispose(); generationStorageMaintenanceRegistration = undefined
     networkConfigurationRegistration?.dispose(); networkConfigurationRegistration = undefined
@@ -410,16 +366,15 @@ export const createMainIpcComposition = (dependencies: {
   return {
     canFullscreenVideoPreview: createMediaPreviewFullscreenPolicy({
       isTrustedMain: dependencies.isTrustedRenderer,
-      chatSessions: () => chatMediaWindowRegistration?.service,
       canvasSessions: () => canvasMediaWindowRegistration?.service,
     }),
     registerIpc,
     initializeStoryboardExecution,
-    disposeChatResultCanvasTransfer: async () => {
+    disposeCreativeRuntime: async () => {
       workflowInstanceRegistration?.dispose(); workflowInstanceRegistration = undefined
       await canvasLocalMediaRegistration?.dispose(); canvasLocalMediaRegistration = undefined; canvasLocalMedia = undefined
       dependencies.workflows.clearCanvasLocalMedia()
-      await creative?.dispose(); creative = undefined; await chatResultCanvasTransfer?.dispose(); chatResultCanvasTransfer = undefined
+      await creative?.dispose(); creative = undefined
     },
     disposeWorkflowRuntime: () => {
       workflowRuntimeRegistration?.dispose()

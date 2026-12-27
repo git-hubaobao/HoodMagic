@@ -240,6 +240,10 @@ export class CreativeCanvasHistoryService {
     const { scope, ...command } = input
     return this.run(command, scope, 'apply')
   }
+  /** A Main-built assistant draft may contain pinned original identities, never raw IPC operations. */
+  async applyIntent(command: CanvasCommandEnvelope, scope: CreativeToolScope, authorize: () => Promise<void>): Promise<CanvasCommandResult> {
+    return this.run(command, scope, 'apply', undefined, false, authorize, true)
+  }
   async applyPreparedSequence(command: CanvasCommandEnvelope, scope: CreativeToolScope, authorize: () => Promise<void>): Promise<CanvasCommandResult> {
     return this.run(command, scope, 'apply', undefined, false, authorize)
   }
@@ -299,7 +303,7 @@ export class CreativeCanvasHistoryService {
     const operations = localInverse(applied, current, source.value.inverse)
     return this.run({ commandId: input.commandId, workflowId: input.workflowId, expectedGraphRevision: current.revision, operations }, input.scope, action, input.sourceOperationId, false, authorize)
   }
-  private async run(command: CanvasCommandEnvelope, scope: CreativeToolScope, action: History['action'], sourceOperationId?: string, humanPreparedRetry = false, authorizePrepared?: () => Promise<void>): Promise<CanvasCommandResult> {
+  private async run(command: CanvasCommandEnvelope, scope: CreativeToolScope, action: History['action'], sourceOperationId?: string, humanPreparedRetry = false, authorizePrepared?: () => Promise<void>, validateConnections = false): Promise<CanvasCommandResult> {
     const project = await this.d.projects.requireProject(scope.projectId), session = await this.d.projects.session(scope.sessionId)
     if (project.id !== session.projectId || command.commandId !== scope.operationId) throw new WorkbenchInputError('canvas_history_scope_invalid', 'Main must supply the matching project and command scope.')
     const current = await this.d.repository.getWorkflow(command.workflowId)
@@ -339,7 +343,7 @@ export class CreativeCanvasHistoryService {
         if (hasOutputIntent) preparedSequenceInverse = invertCanvasOperations(current, prepared.operations)
         const validation = validateWorkflowArchiveDocument(prospective)
         if (!validation.ok) throw new Error(validation.issues.map(issue => `${issue.code}: ${issue.message}`).join('; '))
-        if (action === 'apply' && !authorizePrepared) assertCreativeCanvasConnections(command.operations, prospective)
+        if (action === 'apply' && (!authorizePrepared || validateConnections)) assertCreativeCanvasConnections(command.operations, prospective)
       } catch (error) {
         if (error instanceof KnownToolRejectionError) throw error
         throw new KnownToolRejectionError('creative_canvas_command_invalid', `画板操作无效，尚未执行。请修正节点、连线或目标后重新操作。 Invalid Canvas command; no graph or history was written. ${error instanceof Error ? error.message : 'Invalid native operation.'}`)

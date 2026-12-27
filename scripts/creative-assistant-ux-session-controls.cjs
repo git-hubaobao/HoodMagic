@@ -119,7 +119,7 @@ async function publicEvents(t, id) {
 }
 async function run(t) {
   const h = holds(t), suffix = randomUUID().slice(0, 8), aGate = h.add('A_' + suffix), bGate = h.add('B_' + suffix), qGate = h.add('Q_' + suffix)
-  const result = { boundary: 'Actual packaged App + official OpenCode + production Main/preload/SQLite; local scripted single fixture-agent model, zero paid provider requests', modelSwitchToDifferentModel: 'Unrun' }
+  const result = { boundary: 'Actual packaged App + native agent + production Main/preload/SQLite; local scripted single fixture-agent model, zero paid provider requests', modelSwitchToDifferentModel: 'Unrun' }
   let a, b, aTurn, bTurn, kept, withdrawn
   try {
     await assistant(t)

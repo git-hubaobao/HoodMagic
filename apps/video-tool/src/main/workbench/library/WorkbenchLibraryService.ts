@@ -70,10 +70,21 @@ export class WorkbenchLibraryService {
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   /** Main-only acknowledgement from another verified original publisher, never an IPC mutation. */
   notifyContentPublished(): void { this.changed() }
+  private project?: () => Promise<{ id: string; title: string }>
+  bindProject(identity: () => Promise<{ id: string; title: string }>, sync: () => Promise<void>) {
+    this.sources.bindProject(sync)
+    this.project = identity
+  }
+  projectChanged() {
+    if (!this.disposed && this.project) {
+      this.track(this.initialize().then(() => this.sources.sync(true)).then(() => this.changed()), 'library_project_refresh_failed')
+    }
+  }
   async status(): Promise<LibraryRuntimeStatus> {
     await this.initialize()
     const [connections, batches] = await Promise.all([this.dependencies.listCloudConnections(), this.batches.list()])
     return {
+      ...(this.project ? { project: await this.project() } : {}),
       connections: connections.filter((item) => item.connectionId).map((item) => ({ id: item.connectionId!, name: item.name?.trim() || item.bucket, bucket: item.bucket, enabled: item.enabled, archived: Boolean(item.archived) })),
       interruptedBatchCount: batches.filter((batch) => batch.state === 'interrupted').length,
       publicationWarnings: this.publicationWarnings,
@@ -125,6 +136,31 @@ export class WorkbenchLibraryService {
     return this.catalogMutation(async () => { await authorize(); return publish() })
   }
   async folderImpact(folderId: string) { await this.initialize(); return this.dependencies.store.workbench({ type: 'folderImpact', input: { folderId: libraryIdentity(folderId) } }) }
+  async usage(input:{entryId:string;placementId:string}) {
+    await this.initialize()
+    return this.dependencies.store.workbench({type:'libraryUsage',input})
+  }
+  async changeOriginal(input:import('../../../shared/workbench/libraryContracts').LibraryChange) {
+    if (!libraryRecord(input) || !['replace','relink'].includes(input.action)) throw new WorkbenchInputError('invalid_library_selection','Select an original.')
+    const {selection,writable,fingerprint}=await this.usage(input)
+    if (!writable || input.fingerprint!==fingerprint || input.expectedEntryRevision!==selection.expectedEntryRevision || input.expectedPlacementRevision!==selection.expectedPlacementRevision)
+      throw new WorkbenchInputError('library_revision_conflict','Refresh the library.')
+    const choice=await this.dependencies.dialog.showOpenDialog({title:input.action==='relink'?'重新关联相同原件 / Relink identical original':'替换库中原件 / Replace library original',properties:['openFile']})
+    if(choice.canceled || !choice.filePaths[0]) return {cancelled:true}
+    return this.catalogMutation(async()=>{
+      const check=await this.usage(input)
+      if(check.fingerprint!==fingerprint || !check.writable) throw new WorkbenchInputError('library_revision_conflict','Refresh the library.')
+      const current=await this.dependencies.store.workbench({type:'getEntry',input:{entryId:selection.entryId}})
+      if (!current || current.entry.source.kind!=='managed_file' || current.entry.revision!==selection.expectedEntryRevision)
+        throw new WorkbenchInputError('library_revision_conflict','Refresh the library.')
+      const {content}=await this.managed.importFile(choice.filePaths[0]!,{
+        expectedKind:current.entry.contentKind,...(input.action==='relink'?{expectedId:current.entry.source.fileId}:{})
+      })
+      await this.dependencies.store.workbench({type:'changeLibraryOriginal',input:{request:input,contentId:content.id}})
+      this.changed()
+      return {cancelled:false}
+    })
+  }
   async preview(entryId: string, placementId: string) { await this.initialize(); return this.sources.preview(libraryIdentity(entryId), libraryIdentity(placementId)) }
   /** Main protocol entry only; no URL, path or network authority crosses IPC. */
   async thumbnail(capture: LibraryThumbnailLocator) { await this.initialize(); return this.sources.cloudThumbnail(capture) }

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { AnimationEnvironment, AnimationEnvironmentComponent, AnimationEnvironmentLog, AnimationEnvironmentManagement, AnimationEnvironmentManagementResult } from '../../shared/animation/contracts'
 import { animationIdentity, AnimationError } from '../../shared/animation/model'
+import { ANIMATION_MAX_DIMENSION, ANIMATION_MAX_SECONDS } from '../../shared/animation/limits'
 import { bundledVideoTranscoder } from '../videos/videoPreviewProxy'
 import { compileAnimation } from './AnimationCompiler'
 import { runAnimationFfmpeg } from './AnimationAudio'
@@ -34,7 +35,7 @@ export async function inspectAnimationEnvironment(cache: Cache): Promise<Animati
   let snapshot: AnimationEnvironment['snapshot']
   if (compilerAvailable && rendererAvailable && encoderAvailable && fonts.length === 2) { try { snapshot = await captureAnimationEnvironment() } catch { /* A readable, verified fingerprint is required before claiming readiness. */ } }
   const available = Boolean(snapshot)
-  return { compiler, renderer: `Electron ${process.versions.electron ?? 'unavailable'}/Chromium ${process.versions.chrome ?? 'unavailable'}/Canvas2D`, encoder: snapshot?.encoder.version ?? 'bundled FFmpeg/libx264/AAC', fonts, libraries: ['Canvas2D', 'HoodMagic AnimationContext v1'], components, ...(snapshot ? { snapshot } : {}), cache, maxDimension: 1920, maxSeconds: 60, available, ...(available ? {} : { error: 'animation_environment_reinstall_required' }) }
+  return { compiler, renderer: `Electron ${process.versions.electron ?? 'unavailable'}/Chromium ${process.versions.chrome ?? 'unavailable'}/Canvas2D`, encoder: snapshot?.encoder.version ?? 'bundled FFmpeg/libx264/AAC', fonts, libraries: ['Canvas2D', 'HoodMagic AnimationContext v1'], components, ...(snapshot ? { snapshot } : {}), cache, maxDimension: ANIMATION_MAX_DIMENSION, maxSeconds: ANIMATION_MAX_SECONDS, available, ...(available ? {} : { error: 'animation_environment_reinstall_required' }) }
 }
 
 /** Maintenance never installs packages, invokes a shell, changes global state,

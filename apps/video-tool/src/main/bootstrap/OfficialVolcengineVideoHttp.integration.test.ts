@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { getReviewedVideoModelCapabilities, type VideoGenerationRequest } from '@hoodmagic/video-core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import {
   createOfficialVolcengineVideoHttpClient,
@@ -14,12 +14,23 @@ import { standardSeedanceValues, additionalOfficialSeedancePresets } from '../me
 import { createPublicAdmissionFixture } from '../media/ProviderPublicAdmissionFixture'
 import { seedHistoricalSeedanceStore, seedanceRevisionTwoFixtures } from '../media/testFixtures/seedanceRevisionTwo'
 
+// Reproduce the enrollment policy used to save SD1.5, as in ArkModelPersistenceReadiness.
+// VideoProductHistory separately verifies that current policy blocks new use of this model.
+vi.mock('../media/registry/VideoProductPolicy', async importOriginal => {
+  const policy = await importOriginal<typeof import('../media/registry/VideoProductPolicy')>()
+  return { ...policy, reviewedVideoProduct: (identity: import('../media/registry/VideoProductPolicy').VideoProductIdentity) =>
+    identity.providerDefinitionId === 'volcengine' && identity.adapterId === 'volcengine.seedance' &&
+    identity.upstreamModel === 'doubao-seedance-1-5-Pro-251215' && identity.contractVersion === 1
+      ? { ...identity, promptOnly: true, sourceEdit: false, annotationEdit: false }
+      : policy.reviewedVideoProduct(identity) }
+})
+
 // A real independent HTTP receiver sits AFTER the official production wrapper.
 // Only this test's injected fetch rewrites the already-approved destination.
 describe('official Ark final HTTP JSON contract (offline receiver)', () => {
   it.each(seedanceRevisionTwoFixtures.flatMap(historical => [false, true].map(legacyV4Identity => ({ historical, legacyV4Identity }))))(
     'submits and polls $historical.upstreamModel (V4: $legacyV4Identity) using its real migrated Store -> Facade -> Resolver binding', async ({ historical, legacyV4Identity }) => {
-    const evidenceRoot = resolve(process.cwd(), '../../output/storyboard-ui-implementation-20261017/seedance')
+    const evidenceRoot = resolve(process.cwd(), '../../output/qa-chains/seedance')
     await mkdir(evidenceRoot, { recursive: true })
     const directory = await mkdtemp(join(evidenceRoot, 'migrated-http-'))
     const seeded = await seedHistoricalSeedanceStore(directory, historical, { legacyV4Identity })
@@ -147,7 +158,8 @@ describe('official Ark final HTTP JSON contract (offline receiver)', () => {
       expect(fixture.providerFetch).not.toHaveBeenCalled()
       expect(fixture.forbidden).not.toHaveBeenCalled()
       await writeFile(join(directory, 'http-evidence.json'), JSON.stringify({
-        sourceCommit: '2015609229a36a5d50e915357cb7a24ef538aa93', upstreamModel: historical.upstreamModel,
+        fixtureSourceCommit: '2015609229a36a5d50e915357cb7a24ef538aa93', upstreamModel: historical.upstreamModel,
+        enrollmentPolicy: historical.upstreamModel === 'doubao-seedance-1-5-Pro-251215' ? 'historical' : 'current',
         modelId: seeded.modelId, legacyV4Identity, bindingSource: 'Store -> Facade -> Resolver', requests,
         submittedBodies: bodies, pollStates: ['running', 'succeeded'], basicModes, operations,
         actualProviderRequests: 0, uploadedRealMedia: false,

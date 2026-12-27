@@ -18,8 +18,14 @@ const key=kind=>kind.audioIntent??kind.mediaKind;
 const model=(kind,suffix,extra={})=>({id:key(kind)+'-'+suffix,providerInstallationId:'provider',displayName:'Long '+key(kind)+' model '+suffix+' with a readable provider name '+('catalog label beyond the widest single-column field '.repeat(2)),upstreamModel:key(kind)+'-'+suffix,...kind,enabled:true,runtimeReadiness:'ready',availability:'available',catalogSource:'manual',supportState:'supported',lifecycle:'managed',isDefault:suffix==='current',...extra});
 let models=kinds.flatMap(kind=>[model(kind,'current'),model(kind,'next'),model(kind,'disabled',{enabled:false,availability:'disabled'}),model(kind,'candidate',{lifecycle:'candidate'}),model(kind,'not-ready',{runtimeReadiness:'unavailable'})]);
 models.push(model({mediaKind:'audio',audioIntent:'sound'},'other-intent'));
-let failNext=false;
+let failNext=false,reads=0;
+const readiness={runtime:{state:'ready'},model:{state:'ready'},run:{state:'idle'},queue:[],blockers:[],canSubmit:true,models:[
+ {modelConfigId:'text-current',state:'untested'},{modelConfigId:'text-next',state:'ready'},
+ {modelConfigId:'text-disabled',state:'ready'},{modelConfigId:'text-not-ready',state:'retest_required'},
+ {modelConfigId:'image-current',state:'ready'}
+]};
 const api={
+ creative:async request=>{check(request.type==='readiness','unexpected assistant request');reads++;return reads===1?{result:readiness}:{error:'unavailable'}},
  listProviderInstallationDefinitions:async()=>({registryFingerprint:fingerprint,definitions:[{id:'fixture',displayNameKey:'provider.openaiCompatible.label',vendorGroupId:'openai',vendorGroupLabelKey:'provider.openaiCompatible.label',classification:'custom',mediaKinds:['text','image','video','audio'],setupFields:[]}]}),
  listProviderInstallations:async()=>[{id:'provider',providerDefinitionId:'fixture',connectionKind:'custom',vendorGroupId:'openai',displayName:'Fixture provider with a long name',mediaKinds:['text','image','video','audio'],enabled:true,modelCount:models.length,fieldStatuses:[],configurationStatus:{state:'ready'}}],
  listManagedProviderModels:async()=>structuredClone(models),
@@ -41,7 +47,7 @@ const click=async element=>{
 const closeMenu=async()=>{for(const type of ['keyDown','keyUp'])await auditBridge().input({type,keyCode:'Escape'});await wait(()=>!visible('[role=listbox]'),'default menu closed');};
 const choose=async(index,value)=>{
  await click(fields()[index]);const option=await wait(()=>visible('[role=option][data-value="'+value+'"]'),'default option '+value);await click(option);
- await wait(()=>host.querySelector('.media-catalog-settings').getAttribute('aria-busy')==='false','default write settled');await closeMenu();
+ await wait(()=>host.querySelector('.media-catalog-settings').getAttribute('aria-busy')==='false','default write settled');check(!visible('[role=listbox]'),'select must close on commit');
 };
 const expectedLabels=language==='zh'?['文本','图片','视频','音频','音乐']:['Text','Image','Video','Audio','Music'];
 runRendererAudit(async()=>{
@@ -85,6 +91,20 @@ runRendererAudit(async()=>{
  await choose(0,'text-current');await wait(()=>!visible('[role=alert]',host),'default retry clears failure');
  check(fields()[0].dataset.value==='text-current','Default retry did not update the value');
  await auditBridge().capture('default-models-retried-'+language+'-'+Math.round(zoom*100));
+ check(reads===0,'assistant status loaded without filter');
+ await click(host.querySelector('.media-model-filter-toolbar > button[aria-expanded]'));
+ const filter=await wait(()=>visible('.media-model-filter-advanced input[type=checkbox]',host),'tool calling filter');
+ const results=()=>[...host.querySelectorAll('.settings-model-management-body .media-model-list .media-model-row')];
+ const total=results().length;
+ await click(filter);await wait(()=>results().length===1,'verified model only');
+ check(results()[0].textContent.includes('text-next')&&reads===1,'unverified model shown');
+ check(host.scrollWidth<=host.clientWidth+1,'assistant tool filter overflow');
+ await auditBridge().capture('tool-calling-filter-'+language+'-'+Math.round(zoom*100));
+ await click(filter);await wait(()=>results().length===total,'clear filter');
+ await click(filter);await wait(()=>visible('.media-model-empty-state [role=alert]'),'verification unavailable');
+ check(results().length===0,'stale verified model after failure');
+ await click(host.querySelector('.media-model-empty-state button'));await wait(()=>results().length===models.length&&!filter.checked,'recover list');
+ check(models.every(model=>results().some(row=>row.querySelector('summary').textContent.trim()===model.displayName.trim() && row.querySelector('code')?.textContent===model.upstreamModel)),'clear filters lost model identities');
  root.unmount();return {labels,columns:columns.length,aligned:true,compactFields:true,fullTitles:true,nativeClicks:true,defaultWrites:requests.length,ipcUnchanged:true,eligibleModelsOnly:true,audioMusicIsolated:true,failureRetry:true,realProviderCalls:0};
 });
 `

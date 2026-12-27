@@ -9,6 +9,39 @@ import {
 } from './ProviderInstallationConnectionScopes'
 
 describe('resolveProviderInstallationConnectionScopeForUrl', () => {
+  it('projects usable official Bailian media roots and keeps explicit services separate', () => {
+    const scopes = projectProviderInstallationConnectionScopes('bailian')
+    for (const id of ['bailian.image', 'bailian.video', 'bailian.audio', 'bailian.hosted-speech']) {
+      const root = scopes.find(scope => scope.id === id)?.officialUrlPreset
+      expect(root, id).toBeDefined()
+      expect(providerInstallationConnectionScopeAcceptsUrl('bailian', id, root!)).toBe(true)
+      expect(providerInstallationConnectionScopeAcceptsUrl('bailian', id, 'https://dashscope.aliyuncs.com/compatible-mode/v1')).toBe(false)
+    }
+    expect(resolveProviderInstallationConnectionScopeForUrl('bailian', 'https://dashscope.aliyuncs.com/api/v1')?.id).toBe('bailian.video')
+  })
+
+  it('does not select a different speech service from a pasted operation or nonstandard port', () => {
+    for (const suffix of [':8443', '/api/v3/tts/unidirectional', '/api/v3/tts/create', '/api/v3']) {
+      const value = 'https://openspeech.bytedance.com' + suffix
+      expect(resolveProviderInstallationConnectionScopeForUrl('volcengine', value)).toBeUndefined()
+      expect(providerInstallationConnectionScopeAcceptsUrl('volcengine', 'volcengine.seed-tts', value)).toBe(false)
+    }
+    expect(resolveProviderInstallationConnectionScopeForUrl('volcengine', 'https://openspeech.bytedance.com')?.id).toBe('volcengine.seed-audio')
+    expect(providerInstallationConnectionScopeAcceptsUrl('volcengine', 'volcengine.seed-tts', 'https://ark.cn-beijing.volces.com/api/v3')).toBe(false)
+  })
+
+  it('rejects a video port outside the official Bailian service', () => {
+    expect(resolveProviderInstallationConnectionScopeForUrl('bailian', 'https://dashscope.aliyuncs.com:444/api/v1')).toBeUndefined()
+  })
+
+  it('does not infer image support from a text-only workspace or a case-mismatched API path', () => {
+    const root = 'https://workspace.cn-hongkong.maas.aliyuncs.com'
+    expect(providerInstallationConnectionScopeAcceptsUrl('bailian', 'bailian.text', root + '/compatible-mode/v1')).toBe(true)
+    expect(providerInstallationConnectionScopeAcceptsUrl('bailian', 'bailian.image', root + '/api/v1')).toBe(false)
+    expect(providerInstallationConnectionScopeAcceptsUrl('bailian', 'bailian.image', 'https://dashscope.aliyuncs.com/API/V1')).toBe(false)
+    expect(providerInstallationConnectionScopeAcceptsUrl('bailian', 'bailian.image', 'https://workspace.eu-central-1.maas.aliyuncs.com/api/v1')).toBe(true)
+  })
+
   it('exposes explicit official Google text without reinterpreting existing image connections', () => {
     expect(projectProviderInstallationConnectionScopes('google')).toEqual(expect.arrayContaining([
       { id: 'google.text', labelKey: 'provider.connection.textGeneration', mediaKinds: ['text'] },

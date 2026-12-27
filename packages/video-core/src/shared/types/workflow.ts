@@ -133,6 +133,7 @@ export type WorkflowReferenceAssetNode = WorkflowImageAssetNode | WorkflowVideoA
 export type WorkflowPromptNode = WorkflowNodeBase & {
   type: 'prompt'
   data: {
+    plugin?: import('../../workflowCanvasPlugin').WorkflowPluginData
     label: string
     text: string
   }
@@ -340,7 +341,33 @@ export type WorkflowLocalMediaRecipeNode = WorkflowNodeBase & {
   type: 'local_media_recipe'
   data: { name: string; recipe: import('../../localMediaRecipe').LocalMediaRecipe }
 }
+/** A local document binding, not the document body, a render or a generation selection. */
+type WorkflowDocumentSourceData = {
+  documentId: string
+  label: string
+  sourceRevision: number
+}
+export type WorkflowDirectorSceneNode = WorkflowNodeBase & {
+  type: 'director_scene'
+  data: WorkflowDocumentSourceData
+}
+export type WorkflowDirectorStageNode = WorkflowNodeBase & {
+  type: 'director_stage'
+  data: WorkflowDocumentSourceData
+}
+export type WorkflowPhotoEditorSourceNode = WorkflowNodeBase & {
+  type: 'photocraft_source'
+  data: WorkflowDocumentSourceData
+}
+export type WorkflowAnimationSourceNode = WorkflowNodeBase & {
+  type: 'animation_source'
+  data: WorkflowDocumentSourceData
+}
 export type WorkflowNode =
+  | WorkflowDirectorSceneNode
+  | WorkflowDirectorStageNode
+  | WorkflowAnimationSourceNode
+  | WorkflowPhotoEditorSourceNode
   | WorkflowLocalMediaRecipeNode
   | WorkflowEditSequenceNode
   | import('../../workflowStoryboard').WorkflowStoryboardSourceNode

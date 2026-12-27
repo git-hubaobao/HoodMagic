@@ -11,11 +11,11 @@ import {
 } from '../../test-support/rendererAuditClient'
 import App from './App'
 import { bounded, bounds, key, realClick, settle, viewport, dismissTaskPanelOverlay, applyLightEnglishPreferences } from './uiOptimizationAuditHelpers'
-import { fixtureApi, fixtureControl } from './uiOptimizationFixtures'
+import { appFixture, openCanvas, openComposer } from './uiOptimizationAppFixture'
 import './styles/renderer.css'
 import '@xyflow/react/dist/style.css'
 
-Object.assign(window, { videoTool: fixtureApi })
+const { state, assertReadOnlyProviders } = appFixture('audio')
 const host = document.createElement('div')
 host.id = 'root'
 document.body.append(host)
@@ -24,215 +24,111 @@ createRoot(host).render(h(StrictMode, null, h(App)))
 runRendererAudit(async () => {
   await wait(() => visible('.app-shell .app-workspace > .workspace-content') && !visible('.loading-pane'), 'complete App')
   await settle()
-  await realClick(button('生成模式'))
-  await realClick(button('音频生成', visible('.media-composer__menu')!))
-  await wait(() => visible('.chat-audio-composer-dock'), 'Audio Chat in AppShell')
-  const modelButton = () => visible<HTMLElement>('.chat-audio-toolbar button[aria-label^="模型:"]')!
-  await wait(() => modelButton() && !(modelButton() as HTMLButtonElement).disabled, 'audio model controls')
-  fixtureControl.audioSaveFailure = true
-  await realClick(modelButton())
-  await realClick(button('speech 本地模拟', visible('.workflow-compact-control__menu')!))
-  await wait(() => visible('.chat-audio-status-area [role=alert]'), 'draft save failure')
-  const retry = button('重试保存'),
-    slot = retry.closest<HTMLElement>('.dream-composer-status-slot')!
-  check(getComputedStyle(slot).pointerEvents !== 'none', 'Status slot intercepts retry clicks')
-  const writes = fixtureControl.calls.filter((value) => value === 'saveChatAudioDraft').length
-  fixtureControl.audioSaveFailure = false
-  await realClick(retry)
-  await wait(
-    () =>
-      fixtureControl.calls.filter((value) => value === 'saveChatAudioDraft').length > writes &&
-      !visible('.chat-audio-status-area [role=alert]'),
-    'native retry saves same Chat draft',
-  )
-  const messageGeometry: unknown[] = []
-  const checkThreeMessages = async (mode: 'speech' | 'music') => {
-    for (const width of [1264, 1329]) {
-      await viewport(width, 781)
-      await dismissTaskPanelOverlay()
-      const history = visible<HTMLElement>('.dream-message-area')!
-      history.scrollTop = 0
+  const messageGeometry = [], geometry = []
+  const history = await wait(() => visible<HTMLElement>('.creative-messages'), 'Audio history')
+  for (const width of [1264, 1329, 980]) {
+    await viewport(width, 781)
+    const cards = [...history.querySelectorAll<HTMLElement>('.creative-message.assistant')]
+    check(cards.length === 3, 'Expected three audio replies')
+    for (const [index, card] of cards.entries()) {
+      card.scrollIntoView({ block: 'center' })
+      const media = await wait(() => card.querySelector<HTMLAudioElement>('audio[controls]'), 'Native audio controls')
+      await wait(() => media.readyState >= 1 && Number.isFinite(media.duration) && media.duration > 0, 'Local WAV metadata')
+      check(media.src === 'hoodmagic-media://artifact/ui-audio-' + index, 'Wrong audio source')
       await settle()
-      const cards = [...history.querySelectorAll<HTMLElement>('.chat-audio-message')]
-      check(cards.length === 3, 'Expected three folded audio records')
-      // Players load only while visible; reveal each actual result instead of requiring offscreen decoding.
-      for (const card of cards) {
-        card.scrollIntoView({ block: 'nearest' })
-        await settle()
-        await wait(() => {
-          const audio = card.querySelector<HTMLAudioElement>('audio')
-          return audio && audio.readyState >= 1 && Number.isFinite(audio.duration) && audio.duration > 0
-        }, 'controlled WAV metadata for revealed audio result')
-        check(
-          card.querySelector('header')!.getBoundingClientRect().bottom <=
-            card.querySelector('.chat-audio-results')!.getBoundingClientRect().top,
-          'Audio prompt must precede media',
-        )
-      }
-      history.scrollTop = 0
-      await settle()
-      const area = history.getBoundingClientRect(),
-        boxes = cards.map((card) => card.getBoundingClientRect())
-      check(
-        boxes.every(
-          (r, index) =>
-            r.width <= area.width + 1 &&
-            Math.abs(r.left - boxes[0]!.left) < 1 &&
-            (index === 0 || r.top >= boxes[index - 1]!.bottom),
-        ),
-        `Audio messages are not in the shared scrollable single column: ${JSON.stringify({ mode, width, area: bounds(history), cards: cards.map(bounds) })}`,
-      )
-      check(
-        cards.every((card) =>
-          [...card.querySelectorAll<HTMLElement>('button')]
-            .filter((action) => !action.closest('details:not([open])'))
-            .every((action) => {
-              const r = action.getBoundingClientRect(),
-                parent = card.getBoundingClientRect()
-              return r.width >= 24 && r.height >= 24 && r.bottom <= parent.bottom + 1 && r.right <= parent.right + 1
-            }),
-        ),
-        'Audio message actions are clipped or too small: ' +
-          JSON.stringify(
-            cards.flatMap((card) =>
-              [...card.querySelectorAll<HTMLElement>('button')].map((action) => ({
-                label: action.getAttribute('aria-label') || action.textContent,
-                rect: bounds(action),
-                parent: bounds(card),
-              })),
-            ),
-          ),
-      )
-      for (const card of cards) {
-        card.scrollIntoView({ block: 'nearest' })
-        await settle()
-        const rect = card.getBoundingClientRect(),
-          frame = history.getBoundingClientRect()
-        check(
-          rect.top >= frame.top - 1 && rect.bottom <= frame.bottom + 1,
-          'Shared history cannot reveal a complete audio message',
-        )
-      }
-      history.scrollTop = 0
-      await settle()
-      messageGeometry.push({ mode, width, history: bounds(history), cards: cards.map(bounds) })
-      await auditBridge().capture(`audio-three-${mode}-${width}`)
+      card.scrollIntoView({ block: 'nearest' })
+      const box = card.getBoundingClientRect(), frame = history.getBoundingClientRect()
+      check(box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1, 'Cannot reveal complete record')
+      check(card.querySelector('.creative-markdown')!.getBoundingClientRect().bottom <= media.getBoundingClientRect().top, 'Audio prompt must precede media')
+      const actions = [...card.querySelectorAll<HTMLElement>('.creative-artifact-card button, audio')]
+      check(actions.length >= 2 && actions.every(action => {
+        const r = action.getBoundingClientRect()
+        return r.width >= 24 && r.height >= 24 && r.bottom <= box.bottom + 1 && r.right <= box.right + 1
+      }), 'Audio actions clipped or too small')
     }
+    const boxes = cards.map(card => card.getBoundingClientRect())
+    check(boxes.every((r, index) => r.width <= history.clientWidth + 1 && Math.abs(r.left - boxes[0]!.left) < 1 && (!index || r.top >= boxes[index - 1]!.bottom)), 'Audio messages overlap or wrap')
+    messageGeometry.push({ width, history: bounds(history), cards: cards.map(bounds) })
+    await auditBridge().capture('audio-three-' + width)
   }
-  await checkThreeMessages('speech')
-  const firstPlayer = visible<HTMLElement>('.chat-audio-message .compact-audio-player')!
-  firstPlayer.scrollIntoView({ block: 'center' })
-  await settle()
-  await wait(
-    () => firstPlayer.querySelector<HTMLAudioElement>('audio')!.readyState >= 1,
-    'visible first player metadata',
-  )
-  const play = firstPlayer.querySelector<HTMLButtonElement>('button[aria-label="播放"]')!
-  const media = firstPlayer.querySelector<HTMLAudioElement>('audio')!
-  await realClick(play)
-  await wait(() => !media.paused, 'native audio playback')
-  await realClick(firstPlayer.querySelector<HTMLElement>('button[aria-label="暂停"]')!)
-  await wait(() => media.paused, 'native audio pause')
-  const prompt = visible<HTMLTextAreaElement>('textarea[aria-label="朗读内容"]')!
-  await realClick(prompt)
-  await setValue(prompt, '完整应用内的模拟草稿；不会发送生成请求。')
-  await realClick(visible<HTMLElement>('.chat-audio-toolbar .workflow-parameter-control__trigger')!)
-  const panel = await wait(() => visible<HTMLElement>('.workflow-parameter-panel'), 'compact audio parameter panel')
-  bounded(panel, 'Audio parameter panel')
-  const format =
-    panel.querySelector<HTMLElement>('button[aria-label^="输出格式"]') ??
-    panel.querySelector<HTMLElement>('button[aria-label^="格式"]') ??
-    panel.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')!
-  await realClick(format)
-  const formatListId = format.getAttribute('aria-controls')
-  check(formatListId, 'Audio format selector has no owned listbox')
-  const formatMenu = await wait(() => document.getElementById(formatListId), 'owned audio format listbox')
-  await realClick(button('OPUS', formatMenu))
-  await wait(() => panel.innerText.includes('48'), 'Opus sample rate synchronization')
-  const sample = panel.querySelector<HTMLButtonElement>('button[aria-label^="采样率:"]')!
-  check(sample.disabled, 'Opus sample rate is not locked to 48 kHz')
-  check(document.getElementById(formatListId) === formatMenu, 'Selecting a format closed its persistent value menu')
-  await key('Escape')
-  await wait(() => !document.getElementById(formatListId), 'native Escape closes only the format listbox')
-  check(visible('.workflow-parameter-panel') === panel, 'Format Escape also closed the parent parameter panel')
-  check(document.activeElement === format, 'Format Escape did not restore focus to its own trigger')
-  await key('Escape')
-  await wait(() => !visible('.workflow-parameter-panel'), 'native Escape closes parameters')
-  await realClick(visible<HTMLElement>('.chat-audio-toolbar button[aria-label^="音频生成:"]')!)
-  await realClick(button('音乐', visible('.workflow-compact-control__menu')!))
-  await realClick(modelButton())
-  await realClick(button('music 本地模拟', visible('.workflow-compact-control__menu')!))
-  await realClick(visible<HTMLElement>('.chat-audio-toolbar .workflow-parameter-control__trigger')!)
-  const musicPanel = await wait(() => visible<HTMLElement>('.workflow-parameter-panel'), 'Music output parameter panel')
-  check(Boolean(musicPanel.querySelector('.chat-audio-expanded-parameters')), 'Music output parameters lost their secondary panel')
-  check(!musicPanel.querySelector('.chat-audio-music-controls'), 'Primary music authoring options remain hidden among output parameters')
-  await key('Escape')
-  await wait(() => !visible('.workflow-parameter-panel'), 'Music output parameters close independently')
-  await wait(() => visible('.chat-audio-music-controls'), 'Primary music authoring options remain visible')
-  await checkThreeMessages('music')
-  const geometry: unknown[] = []
-  for (const size of [
-    { width: 1264, height: 781, zoom: 1 as const },
-    { width: 1329, height: 781, zoom: 1 as const },
-    { width: 980, height: 640, zoom: 1 as const },
-    { width: 1264, height: 781, zoom: 1.25 as const },
-    { width: 1264, height: 781, zoom: 1.5 as const },
-  ]) {
-    await viewport(size.width, size.height, size.zoom)
-    await dismissTaskPanelOverlay()
-    const composer = visible<HTMLElement>('.chat-audio-composer-dock')!,
-      toolbar = visible<HTMLElement>('.chat-audio-toolbar')!,
-      music = visible<HTMLElement>('.chat-audio-music-controls')!
-    bounded(composer, 'Audio composer')
-    bounded(toolbar, 'Audio controls')
-    bounded(music, 'Music option row')
-    check(music.closest('.chat-audio-writing') !== null && !music.closest('.workflow-parameter-panel'), 'Music authoring options must be first-level controls above writing')
-    check(Boolean(music.querySelector('button[aria-label^="创作方式:"]')), 'Music creation mode is missing from the primary row')
-    check(!visible('.workflow-parameter-panel'), 'First-level authoring requires opening output parameters')
-    const checkbox = music.querySelector<HTMLInputElement>('input[type=checkbox]')!
-    const r = checkbox.getBoundingClientRect()
-    check(
-      r.width >= 14 && r.width <= 18 && r.height >= 14 && r.height <= 18,
-      'Music checkbox polluted by text-field dimensions',
-    )
-    const originalChecked = checkbox.checked
-    await realClick(checkbox)
-    check(checkbox.checked !== originalChecked, 'Music checkbox native click failed')
-    await realClick(checkbox)
-    check(checkbox.checked === originalChecked, 'Music checkbox native toggle back failed')
-    check(composer.scrollWidth <= composer.clientWidth + 1, 'Audio composer horizontally overflows')
-    geometry.push({
-      ...size,
-      composer: bounds(composer),
-      music: bounds(music),
-      toolbar: bounds(toolbar),
-      checkbox: bounds(checkbox),
-    })
-    await auditBridge().capture(`audio-shell-${size.width}-${Math.round(size.zoom * 100)}`)
-  }
-  await key('Escape')
   await viewport(1264, 781)
-  await applyLightEnglishPreferences()
-  await wait(() => visible('.chat-audio-toolbar')?.textContent?.includes('Audio generation'), 'English Audio')
-  await viewport(1264, 781, 1.25)
-  bounded(visible('.chat-audio-toolbar')!, 'English light audio controls')
-  await auditBridge().capture('audio-shell-light-en-125')
-  check(
-    fixtureControl.calls.every((value) => !/submit|generateAudio/i.test(value)),
-    'Audit submitted generation',
-  )
-  return {
-    checks: [
-      'complete-app-audio',
-      'native-status-retry',
-      'compact-audio-parameters',
-      'native-nested-parameter-escape',
-      'three-single-column-audio-messages',
-      'native-audio-playback',
-    ],
-    geometry,
-    messageGeometry,
-    generationRequests: 0,
-    bridge: 'in-memory fixture with controlled synthetic WAV bytes',
+  const media = history.querySelector('audio')!
+  media.scrollIntoView({ block: 'center' })
+  media.focus()
+  await key('Space')
+  await wait(() => !media.paused && media.currentTime > 0, 'Native audio playback')
+  await key('Space')
+  await wait(() => media.paused && !media.ended, 'Native audio pause')
+  await openCanvas()
+  const speech = await openComposer('speech')
+  const prompt = speech.querySelector('textarea')!
+  const draft = '模拟朗读草稿'
+  state.fail = true
+  await realClick(prompt)
+  await setValue(prompt, draft)
+  const failure = await wait(() => visible<HTMLButtonElement>('button.canvas-save-indicator[data-status=error]'), 'Canvas draft save failure')
+  check(getComputedStyle(failure).pointerEvents !== 'none', 'Save status blocks retry')
+  const attempts = state.attempts
+  await realClick(failure)
+  const retry = button('重试本次保存')
+  await auditBridge().capture('audio-draft-save-retry')
+  state.fail = false
+  await realClick(retry)
+  await wait(() => visible('.canvas-save-indicator[data-status=idle]') && !retry.isConnected, 'Canvas retry saved')
+  check(state.attempts === attempts + 1 && state.workflow.nodes.some(node => node.id === 'speech' && node.type === 'audio_generation' && node.data.prompt === draft), 'Retry did not save original speech draft')
+  const restored = await openComposer('speech')
+  check(restored.querySelector('textarea')?.value === draft, 'Speech draft lost')
+  await realClick(restored.querySelector<HTMLElement>('.workflow-parameter-control__trigger')!)
+  const panel = await wait(() => visible<HTMLElement>('.workflow-parameter-panel'), 'Audio parameter panel')
+  bounded(panel, 'Speech parameters')
+  const format = panel.querySelector<HTMLButtonElement>('button[aria-label^="输出格式"],button[aria-label^="格式"]')!
+  await realClick(format)
+  const listId = format.getAttribute('aria-controls')
+  check(listId, 'Format missing owned listbox')
+  const menu = await wait(() => document.getElementById(listId), 'Audio format listbox')
+  await realClick(button('OPUS', menu))
+  await wait(() => panel.innerText.includes('48'), 'Opus sample rate synchronization')
+  check(panel.querySelector<HTMLButtonElement>('button[aria-label^="采样率:"]')?.disabled, 'Opus sample rate not locked')
+  await wait(() => !menu.isConnected && document.activeElement === format, 'Selection closes menu and restores trigger')
+  await realClick(format)
+  await wait(() => visible('[role=listbox]'), 'Reopened format menu')
+  await key('Escape')
+  check(!visible('[role=listbox]') && visible('.workflow-parameter-panel') === panel && document.activeElement === format, 'Nested Escape lost parent or focus')
+  await key('Escape')
+  await wait(() => !visible('.workflow-parameter-panel'), 'Native Escape closes parameters')
+  const music = await openComposer('music')
+  await realClick(music.querySelector<HTMLElement>('.workflow-parameter-control__trigger')!)
+  const musicPanel = await wait(() => visible('.workflow-parameter-panel'), 'Music output parameters')
+  check(musicPanel.querySelector('.audio-shared-parameter-fields') && !musicPanel.querySelector('.audio-creation-methods'), 'Music creation controls mixed with output parameters')
+  await key('Escape')
+  for (const [width, height, zoom] of [[1264,781,1],[1329,781,1],[980,640,1],[1264,781,1.25],[1264,781,1.5]] as const) {
+    await viewport(width, height, zoom)
+    await dismissTaskPanelOverlay()
+    await settle()
+    const composer = await wait(() => visible<HTMLElement>('.canvas-node-composer[data-audio-intent=music]'), 'Music controls')
+    const controls = composer.querySelector<HTMLElement>('.audio-creation-methods')!
+    const checkbox = controls.querySelector<HTMLInputElement>('.audio-shared-parameter-toggle input')!
+    check(controls.querySelector('button[aria-haspopup=listbox]') && !visible('.workflow-parameter-panel'), 'Missing primary music authoring options')
+    bounded(composer, 'Music composer')
+    bounded(controls, 'Creation method')
+    const r = bounds(checkbox)
+    check(r.width >= 14 && r.width <= 18 && r.height >= 14 && r.height <= 18, 'Music checkbox dimensions changed')
+    const initial = checkbox.checked
+    await realClick(checkbox)
+    check(checkbox.checked !== initial, 'Native music checkbox toggle failed')
+    await realClick(checkbox)
+    check(checkbox.checked === initial, 'Could not restore checkbox')
+    check(composer.scrollWidth <= composer.clientWidth + 1, 'Music composer horizontal overflow')
+    geometry.push({ width, height, zoom, composer: bounds(composer), controls: bounds(controls), checkbox: r })
+    await auditBridge().capture('music-' + width + '-' + zoom * 100)
   }
+  await key('Escape')
+  await viewport(1264,781)
+  await applyLightEnglishPreferences()
+  await viewport(1264,781,1.25)
+  const english = await openComposer('music')
+  check(english.innerText.includes('Music description'), 'Music labels did not switch to English')
+  bounded(english, 'English light audio controls')
+  await auditBridge().capture('audio-light-english')
+  return { checks: ['native-status-retry', 'native-nested-parameter-escape', 'three-single-column-audio-messages', 'native-audio-playback'], generationRequests: assertReadOnlyProviders(), messageGeometry, geometry }
 })

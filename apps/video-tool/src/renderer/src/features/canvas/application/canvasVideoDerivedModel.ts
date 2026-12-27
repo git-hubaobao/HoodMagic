@@ -13,10 +13,8 @@ export function canvasVideoDerivedModel(
 ) {
   const eligible = flattenReadyRuntimeCatalogModels(catalog, 'video', 'canvas').filter((item) => {
     const capabilities = runtimeCatalogVideoCapabilities(item)
-    if (!capabilities) return false
-    return kind === 'extend' ? capabilities.operations?.extend === 'ready' : kind === 'annotation'
-      ? capabilities.annotationEditing === true
-      : capabilities.supportsOmniReference && (capabilities.inputRules?.videoMax ?? 0) > 0
+    if (!capabilities || capabilities.operations?.reference !== 'ready') return false
+    return kind === 'reference' || (kind === 'annotation' && capabilities.operations.edit === 'ready' && capabilities.annotationEditing === true)
   })
   return (
     eligible.find((item) => item.model.modelConfigId === selectedId) ??

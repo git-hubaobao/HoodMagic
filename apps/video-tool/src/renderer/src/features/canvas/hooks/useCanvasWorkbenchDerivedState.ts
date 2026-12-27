@@ -66,14 +66,11 @@ export const useCanvasWorkbenchDerivedState = ({
     for (const view of videoGenerationViews.values()) for (const run of view.runs) add(run)
     return [...runsById.values()]
   }, [audioGenerationViews, imageGenerationViews, runs, textGenerationViews, videoGenerationViews])
-  const activeRunsLabel = formatLocalizedCount(
-    generationRunsForDeletion.filter((run) => {
-      const textRun = textGenerationViews.get(run.nodeId)?.runs.find(candidate => candidate.id === run.id)
+  const activeCount = generationRunsForDeletion.filter((run) => {
+      const textRun = textGenerationViews.get(run.nodeId)?.runs.find((candidate) => candidate.id === run.id)
       return textRun ? textNodeRunPresentation([textRun]).active : !terminalGenerationStatuses.has(run.status)
-    }).length,
-    language,
-    activeGenerationCount,
-  )
+    }).length
+  const activeRunsLabel = activeCount ? formatLocalizedCount(activeCount, language, activeGenerationCount) : ''
 
   const runsByNodeId = useMemo(() => {
     const grouped = new Map<string, WorkflowNodeRun[]>()
@@ -105,25 +102,18 @@ export const useCanvasWorkbenchDerivedState = ({
   const modifiedNodeIds = useMemo(() => {
     const modified = new Set<string>()
     for (const node of workflow.nodes) {
-      if (
-        node.type === 'text_generation' &&
-        isTextGenerationViewStale(
-          node,
-          connectedTextInput(workflow, node.id, node.data.prompt, textGenerationViews),
-          textGenerationViews.get(node.id),
-        )
-      ) {
-        modified.add(node.id)
+      // Without a selected run there is no snapshot to compare against. Avoid resolving its upstream input.
+      if (node.type === 'text_generation') {
+        const view = textGenerationViews.get(node.id)
+        if (!view?.selection?.runId) continue
+        const input = connectedTextInput(workflow, node.id, node.data.prompt, textGenerationViews)
+        if (isTextGenerationViewStale(node, input, view)) modified.add(node.id)
       }
-      if (
-        node.type === 'audio_generation' &&
-        isAudioGenerationViewStale(
-          node,
-          connectedTextInput(workflow, node.id, node.data.prompt, textGenerationViews),
-          audioGenerationViews.get(node.id),
-        )
-      ) {
-        modified.add(node.id)
+      if (node.type === 'audio_generation') {
+        const view = audioGenerationViews.get(node.id)
+        if (!view?.selection?.runId) continue
+        const input = connectedTextInput(workflow, node.id, node.data.prompt, textGenerationViews)
+        if (isAudioGenerationViewStale(node, input, view)) modified.add(node.id)
       }
       if (node.type === 'video_generation' && videoGenerationViews.get(node.id)?.stale === true) {
         modified.add(node.id)

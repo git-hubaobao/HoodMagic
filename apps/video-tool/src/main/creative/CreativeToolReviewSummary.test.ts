@@ -23,4 +23,14 @@ describe('safe actionable tool review summaries', () => {
     expect(safeCreativeReviewTitle(' Normal\nTitle ')).toBe('Normal Title')
     expect(creativeToolReviewSummary('project_create_task', { kind: 'canvas', title: 'C:\\private\\work.txt' }).zh).toBe('创建画板。')
   })
+  it('distinguishes placing, replacing, painting and erasing without including arbitrary layer data', () => {
+    const target = { targetTitle: '海报' }
+    expect(creativeToolReviewSummary('photocraft_import', { mode: 'place' }, target).zh).toContain('新图层')
+    expect(creativeToolReviewSummary('photocraft_import', {}, target).zh).toContain('替换')
+    const edit = { type: 'stroke', layer: 0, text: 'sensitive text' }
+    const review = (erase: boolean) => creativeToolReviewSummary('photocraft_edit', { expectedRevision: 4, edit: { ...edit, erase } }, target)
+    expect(review(false).zh).toBe('海报 · v4 · 画笔绘制 #0')
+    expect(review(true).en).toBe('海报 · v4 · Erase #0')
+    expect(JSON.stringify(review(true))).not.toContain('sensitive text')
+  })
 })

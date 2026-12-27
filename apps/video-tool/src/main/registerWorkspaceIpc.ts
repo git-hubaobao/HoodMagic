@@ -2,15 +2,10 @@ import {
   createVideoFolder,
   createWorkspaceItem,
   deleteVideoFolder,
-  getVideoSessionState,
   moveWorkspaceItem,
   renameVideoFolder,
   renameWorkspaceItem,
   setActiveWorkspaceItem,
-  isChatGenerationMode,
-  setChatGenerationMode,
-  setChatVideoDraft,
-  sanitizeChatVideoDraft,
   type CreateWorkspaceItemOptions,
   type VideoToolData,
 } from '@hoodmagic/storage'
@@ -28,6 +23,7 @@ export type WorkspaceIpcRegistrar = {
 export type WorkspaceIpcDependencies = {
   dataStore: Pick<VideoToolDataStore, 'read' | 'transact'>
   draftReferences?: Pick<ImageReferenceStagingService, 'projectChatDraftReferences' | 'releaseUnusedDraftReferences'>
+  createFileBoard?: (title: string) => Promise<VideoToolData>
   deleteItem: (itemId: string) => Promise<VideoToolData>
 }
 
@@ -39,30 +35,13 @@ export class WorkspaceIpcValidationError extends TypeError {
 }
 
 export const toVideoToolSessionState = (data: VideoToolData): VideoToolSessionState => ({
-  ...getVideoSessionState(data),
-  folders: data.folders,
-  workspaceItems: data.workspaceItems.map((item) => {
-    if (item.kind !== 'chat') return item
-    const { videoDraftReceipts: _mainOnlyReceipts, ...publicItem } = item
-    return publicItem
-  }),
-  ...(data.activeWorkspaceItem ? { activeWorkspaceItem: data.activeWorkspaceItem } : {}),
+  projects: [], conversations: [], folders: data.folders,
+  workspaceItems: data.workspaceItems.filter(item => item.kind === 'canvas'),
+  ...(data.activeWorkspaceItem?.kind === 'canvas' ? { activeWorkspaceItem: data.activeWorkspaceItem } : {}),
 })
 
-/** Read-only rehydration. Ephemeral preview descriptors never enter persisted workspace data. */
-export const projectVideoToolSessionState = async (
-  data: VideoToolData,
-  references?: Pick<ImageReferenceStagingService, 'projectChatDraftReferences'>,
-): Promise<VideoToolSessionState> => {
-  const session = structuredClone(toVideoToolSessionState(data))
-  if (references) await Promise.all(session.workspaceItems.map(async (item) => {
-    if (item.kind !== 'chat' || !item.videoDraft?.composer) return
-    item.videoDraft.composer.image.references = await references.projectChatDraftReferences(
-      item.videoDraft.composer.image.references,
-    )
-  }))
-  return session
-}
+export const projectVideoToolSessionState = async (data: VideoToolData): Promise<VideoToolSessionState> =>
+  structuredClone(toVideoToolSessionState(data))
 
 const assertName = (value: unknown, field: string): string => {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 120) {
@@ -95,8 +74,8 @@ const parseCreateWorkspaceItemRequest = (value: unknown): CreateWorkspaceItemOpt
   if (unexpectedKey) {
     throw new WorkspaceIpcValidationError(`unexpected field "${unexpectedKey}".`)
   }
-  if (request.kind !== 'chat' && request.kind !== 'canvas') {
-    throw new WorkspaceIpcValidationError('kind must be chat or canvas.')
+  if (request.kind !== 'canvas') {
+    throw new WorkspaceIpcValidationError('Only canvas items can be created.')
   }
   return {
     kind: request.kind,
@@ -109,8 +88,8 @@ export const registerWorkspaceIpc = (
   registrar: WorkspaceIpcRegistrar,
   dependencies: WorkspaceIpcDependencies,
 ): void => {
-  const { dataStore, deleteItem, draftReferences } = dependencies
-  const projectSession = (data: VideoToolData) => projectVideoToolSessionState(data, draftReferences)
+  const { dataStore, deleteItem } = dependencies
+  const projectSession = (data: VideoToolData) => projectVideoToolSessionState(data)
 
   registrar.handle(WORKSPACE_IPC_CHANNELS.createFolder, async (_event, ...args) => {
     assertArgumentCount(args, 1)
@@ -137,9 +116,12 @@ export const registerWorkspaceIpc = (
 
   registrar.handle(WORKSPACE_IPC_CHANNELS.createWorkspaceItem, async (_event, ...args) => {
     assertArgumentCount(args, 1)
-    return projectSession(
-      await dataStore.transact((data) => createWorkspaceItem(data, parseCreateWorkspaceItemRequest(args[0])).data),
-    )
+    const request = parseCreateWorkspaceItemRequest(args[0])
+    if (dependencies.createFileBoard) {
+      if (request.kind !== 'canvas' || request.folderId) throw new WorkspaceIpcValidationError('Select a project board.')
+      return projectSession(await dependencies.createFileBoard(request.title))
+    }
+    return projectSession(await dataStore.transact((data) => createWorkspaceItem(data, request).data))
   })
 
   registrar.handle(WORKSPACE_IPC_CHANNELS.setActiveWorkspaceItem, async (_event, ...args) => {
@@ -147,7 +129,7 @@ export const registerWorkspaceIpc = (
     const itemId = assertIdentifier(args[0], 'itemId')
     return projectSession(
       await dataStore.transact((data) => {
-        if (!data.workspaceItems.some((item) => item.id === itemId)) {
+        if (!data.workspaceItems.some((item) => item.id === itemId && item.kind === 'canvas')) {
           throw new Error('Workspace item not found.')
         }
         return setActiveWorkspaceItem(data, itemId)
@@ -164,39 +146,6 @@ export const registerWorkspaceIpc = (
     )
   })
 
-  registrar.handle(WORKSPACE_IPC_CHANNELS.setChatVideoDraft, async (_event, ...args) => {
-    assertArgumentCount(args, 2)
-    const itemId = assertIdentifier(args[0], 'itemId')
-    const draft = sanitizeChatVideoDraft(args[1])
-    if (!draft) throw new WorkspaceIpcValidationError('Invalid video draft.')
-    if (draft.composer && draftReferences)
-      draft.composer.image.references = await draftReferences.projectChatDraftReferences(
-        draft.composer.image.references,
-        { retainForDraft: true },
-      )
-    let previousIds: string[] = []
-    await dataStore.transact((data) => {
-      const previous = data.workspaceItems.find((item) => item.id === itemId)
-      previousIds =
-        previous?.kind === 'chat'
-          ? (previous.videoDraft?.composer?.image.references ?? []).map((ref) => ref.referenceId)
-          : []
-      return setChatVideoDraft(data, itemId, draft)
-    })
-    if (draftReferences) await draftReferences.releaseUnusedDraftReferences(previousIds)
-    return draft
-  })
-
-  registrar.handle(WORKSPACE_IPC_CHANNELS.setChatGenerationMode, async (_event, ...args) => {
-    assertArgumentCount(args, 2)
-    const itemId = assertIdentifier(args[0], 'itemId')
-    const mode = args[1]
-    if (!isChatGenerationMode(mode)) {
-      throw new WorkspaceIpcValidationError('mode must be image, video or audio.')
-    }
-    await dataStore.transact((data) => setChatGenerationMode(data, itemId, mode))
-  })
-
   registrar.handle(WORKSPACE_IPC_CHANNELS.moveWorkspaceItem, async (_event, ...args) => {
     assertArgumentCount(args, 1, 2)
     const folderId = args[1] === undefined ? undefined : assertIdentifier(args[1], 'folderId')
@@ -207,14 +156,10 @@ export const registerWorkspaceIpc = (
 
   registrar.handle(WORKSPACE_IPC_CHANNELS.deleteWorkspaceItem, async (_event, ...args) => {
     assertArgumentCount(args, 1)
+    if (dependencies.createFileBoard) throw new WorkspaceIpcValidationError('Cannot delete a bound project board.')
     const itemId = assertIdentifier(args[0], 'itemId')
     const previous = (await dataStore.read()).workspaceItems.find((item) => item.id === itemId)
-    const previousIds =
-      previous?.kind === 'chat'
-        ? (previous.videoDraft?.composer?.image.references ?? []).map((ref) => ref.referenceId)
-        : []
-    const updated = await deleteItem(itemId)
-    if (draftReferences) await draftReferences.releaseUnusedDraftReferences(previousIds)
-    return projectSession(updated)
+    if (previous?.kind !== 'canvas') throw new WorkspaceIpcValidationError('Unknown board.')
+    return projectSession(await deleteItem(itemId))
   })
 }

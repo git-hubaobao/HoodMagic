@@ -84,7 +84,7 @@ export const createMainVideoTaskRuntime = (dependencies: MainVideoTaskRuntimeDep
           directTaskRuntime: true,
           resolveRuntimeBinding: async (id, mediaKind) => {
             const binding = await getMediaConfigurationV5Service().resolveRuntimeBinding(id, mediaKind)
-            dependencies.generationAdapterRegistry?.assertRuntimeBinding(binding, 'chat')
+            dependencies.generationAdapterRegistry?.assertRuntimeBinding(binding, 'canvas')
             return binding
           },
         }),

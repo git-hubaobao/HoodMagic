@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { markAuthoritativePreflightRefusal } from '../persistence/AuthoritativePreflightRefusal'
 import { nativeDomainPreflight } from '../persistence/NativeDomainPreflight'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import type { LibraryFolderImpact, LibraryListQuery, LibraryPage, LibrarySourceRef } from '../../shared/workbench/libraryContracts'
+import type { LibraryUsage, LibraryChange, LibraryFolderImpact, LibraryListQuery, LibraryPage, LibrarySourceRef } from '../../shared/workbench/libraryContracts'
 import { libraryContentKind, libraryIdentity, libraryName, libraryScopeKey, librarySearchText, librarySourceKey, parseLibraryListQuery, WorkbenchInputError } from '../../shared/workbench/libraryValidation'
 import type { WorkbenchCloudObject, WorkbenchSourceProjection, WorkbenchStoredEntry } from './WorkbenchStoreContracts'
 import { bumpLibraryRevision, canonicalWorkbenchJson, managedContentFromRow, entryFromRow, folderFromRow, getLibraryRevision, normalizedLibrarySource, placementFromRow, safeLibraryMetadata, safeWorkbenchCloudObject, workbenchFingerprint, workbenchJson, type WorkbenchRow } from './SqliteWorkbenchRecords'
@@ -32,6 +32,52 @@ export class SqliteWorkbenchLibrary {
     const descendants = this.database.prepare(`SELECT id,parent_id,position,revision FROM workbench_library_folders WHERE id IN (${placeholders}) ORDER BY id`).all(...ids)
     const fingerprint = workbenchFingerprint({ scope: folder.scope_key, descendants, placements })
     return { folderId, revision: Number(folder.revision), childFolderCount: ids.length - 1, placementCount: placements.length, activePlacementCount: placements.filter((row) => row.deleted_at === null).length, fingerprint }
+  }
+  usage(input:{entryId:string;placementId:string}):LibraryUsage {
+    const stored=this.get(libraryIdentity(input.entryId))
+    const placement=stored?.placements.find(row=>row.id===libraryIdentity(input.placementId))
+    if (!stored || !placement || placement.deletedAt) throw new WorkbenchInputError('entry_missing','Refresh the library.')
+    const {entry}=stored, source=entry.source
+    const selection={entryId:entry.id,placementId:placement.id,expectedEntryRevision:entry.revision,expectedPlacementRevision:placement.revision}
+    const locations:Array<{kind:string;ownerId:string;referenceId:string}>=[]
+    const db=this.database
+    const roots=db.prepare("SELECT DISTINCT content_id FROM workbench_content_roots WHERE owner_kind='library' AND owner_id=? AND reference_id IN ('source','original:local','retained-original')").all(entry.id)
+    for(const root of roots){
+      for(const row of db.prepare("SELECT owner_kind,owner_id,reference_id FROM workbench_content_roots WHERE content_id=? AND owner_kind NOT IN ('library','operation') ORDER BY 1,2,3").all(root.content_id!)){
+        locations.push({kind:String(row.owner_kind),ownerId:String(row.owner_id),referenceId:String(row.reference_id)})
+      }
+    }
+    // Only search document fields in this open database, never the user's entire disk.
+    for(const [table,owner,field] of [['animation_documents','id','content_json'],['director_scenes','id','content_json'],['storyboard_cells','book_id','value_json']] as const){
+      if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table)) continue
+      const sql='SELECT d.'+owner+' AS owner,d.id,j.fullkey FROM '+table+' d, json_tree(d.'+field+') j WHERE j.key IN (\'entryId\',\'libraryEntryId\') AND j.atom=? ORDER BY 1,2,3'
+      for(const row of db.prepare(sql).all(entry.id)) locations.push({kind:table,ownerId:String(row.owner),referenceId:String(row.id)+' '+String(row.fullkey)})
+    }
+    const writable=source.kind==='managed_file' && placement.scope.kind==='local' && stored.placements.length===1 &&
+      !db.prepare('SELECT 1 FROM workbench_legacy_source_mappings WHERE entry_id=? AND source_key<>?').get(entry.id,librarySourceKey(source))
+    return {selection,writable,locations,fingerprint:workbenchFingerprint([selection,locations,source])}
+  }
+  changeOriginal(request:LibraryChange, contentId:string) {
+    const {selection,writable,fingerprint}=this.usage(request)
+    const stored=this.get(selection.entryId)!
+    const old=stored.entry.source
+    if (!writable || old.kind!=='managed_file' || fingerprint!==request.fingerprint ||
+      request.expectedEntryRevision!==selection.expectedEntryRevision || request.expectedPlacementRevision!==selection.expectedPlacementRevision)
+      throw new WorkbenchInputError('library_revision_conflict','Refresh the source before changing it.')
+    const row=this.database.prepare('SELECT * FROM workbench_managed_content WHERE id=?').get(libraryIdentity(contentId))
+    if(!row) throw new WorkbenchInputError('content_missing','Missing original.')
+    const content=managedContentFromRow(row)
+    if(content.contentKind!==stored.entry.contentKind || (request.action==='relink' && old.fileId!==content.id) ||
+      !['replace','relink'].includes(request.action)) throw new WorkbenchInputError('content_identity_conflict','Choose an original of the same kind and identity.')
+    const source={kind:'managed_file' as const,fileId:content.id},key=librarySourceKey(source)
+    if(this.database.prepare('SELECT 1 FROM workbench_legacy_source_mappings WHERE source_key=? AND entry_id<>?').get(key,selection.entryId))
+      throw new WorkbenchInputError('source_alias_conflict','That original already has a library entry.')
+    const metadata=canonicalWorkbenchJson(safeLibraryMetadata({availability:'available',sizeBytes:content.sizeBytes,mimeType:content.mimeType,previewUrl:'hoodmagic-workbench://content/'+encodeURIComponent(content.id)}))
+    this.database.prepare('UPDATE workbench_library_entries SET source_key=?,source_json=?,metadata_json=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?')
+      .run(key,canonicalWorkbenchJson(source),metadata,this.now(),selection.entryId,selection.expectedEntryRevision)
+    this.database.prepare('UPDATE workbench_legacy_source_mappings SET source_key=? WHERE entry_id=? AND source_key=?').run(key,selection.entryId,librarySourceKey(old))
+    this.database.prepare("UPDATE workbench_content_roots SET content_id=? WHERE owner_kind='library' AND owner_id=? AND reference_id IN ('source','original:local')").run(content.id,selection.entryId)
+    bumpLibraryRevision(this.database)
   }
   get(id: string): WorkbenchStoredEntry | undefined {
     const row = this.database.prepare('SELECT * FROM workbench_library_entries WHERE id=?').get(libraryIdentity(id)) as WorkbenchRow | undefined
@@ -117,8 +163,12 @@ export class SqliteWorkbenchLibrary {
         }
         // Re-sync never moves a user's placement or resurrects a trashed item.
       }
-      if (source.kind === 'managed_file') {
+      if (source.kind === 'managed_file' || source.kind === 'creative_text') {
         this.database.prepare("INSERT INTO workbench_content_roots(owner_kind,owner_id,reference_id,content_id) VALUES('library',?,'source',?) ON CONFLICT(owner_kind,owner_id,reference_id) DO NOTHING").run(id, source.fileId)
+      }
+      if (source.kind === 'managed_file' && projection.creativeOutput) {
+        const mark = this.database.prepare("INSERT OR IGNORE INTO workbench_content_roots(owner_kind,owner_id,reference_id,content_id) VALUES('library',?,'creative-output',?)").run(id,source.fileId)
+        if (mark.changes) changed = true
       }
       result.push(this.get(id)!)
     }
@@ -143,6 +193,11 @@ export class SqliteWorkbenchLibrary {
     }
     const filters = ['p.scope_key=?', query.trash ? 'p.deleted_at IS NOT NULL' : 'p.deleted_at IS NULL']
     const parameters: SQLInputValue[] = [scopeKey]
+    if (query.collection === 'outputs') filters.push(`e.id IN (
+      SELECT entry_id FROM workbench_legacy_source_mappings
+      WHERE json_extract(source_key,'$[0]') IN ('creative_text','generation_artifact','legacy_image_artifact','legacy_video_task','director_export','imported_result')
+      UNION SELECT owner_id FROM workbench_content_roots WHERE owner_kind='library' AND reference_id='creative-output'
+    )`)
     if (query.collection === 'portrait') filters.push("EXISTS (SELECT 1 FROM workbench_library_categories c WHERE c.entry_id=e.id AND c.category='portrait')")
     if (query.category && query.category !== 'all') {
       if (query.category === 'other') filters.push("e.content_kind IN ('audio','file')")

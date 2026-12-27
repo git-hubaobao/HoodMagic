@@ -23,10 +23,11 @@ async function createAssistantEnvironmentSession(electronLauncher, options = {})
   // absent; callers cannot clean up a session that was never returned.
   const executable = path.join(root, 'apps/video-tool/release/win-unpacked/HoodMagic.exe')
   const resources = path.join(path.dirname(executable), 'resources')
-  const packageIdentity = Object.fromEntries(['HoodMagic.exe', 'resources/app.asar', 'resources/creative-runtime/opencode-windows-x64.zip', 'resources/creative-runtime/runtime-manifest.json', 'resources/creative-runtime/LICENSE.txt'].map(relative => {
+  const packageIdentity = Object.fromEntries(['HoodMagic.exe', 'resources/app.asar'].map(relative => {
     const file = path.join(path.dirname(executable), relative)
     return [relative, { bytes: fs.statSync(file).size, sha256: hash(file) }]
   }))
+  packageIdentity.engines = require('./lib/native-engines.cjs').verifyNativeBuild(root, { resources })
   const networkRequests = []
   const proxy = http.createServer((request, response) => {
     networkRequests.push({ at: new Date().toISOString(), method: request.method, target: request.url })
@@ -48,17 +49,17 @@ async function createAssistantEnvironmentSession(electronLauncher, options = {})
     assetCache: { groups: [], items: [] },
     providerConfigurationV5: { version: 5, providerProfiles: [], providerConnections: [], mediaModelConfigs: [], retiredModelBindings: [], defaults: {} },
   }, null, 2))
-  const runtimeDirectory = path.join(profile, 'video-tool/creative/environment/1.19.5')
+  const verifyEngines = () => require('./lib/native-engines.cjs').verifyNativeBuild(root, { resources })
   const environment = { ...process.env, TEMP: temporary, TMP: temporary, TMPDIR: temporary }
-  for (const name of ['ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'HOODMAGIC_CREATIVE_FIXTURE_URL', 'HOODMAGIC_OPENCODE_EXE', 'HOODMAGIC_PROVIDER_CHAIN_FIXTURE', 'HOODMAGIC_OPENCODE_ZIP']) delete environment[name]
+  for (const name of ['ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'HOODMAGIC_CREATIVE_FIXTURE_URL', 'HOODMAGIC_PROVIDER_CHAIN_FIXTURE']) delete environment[name]
   const report = {
     status: 'Unrun', startedAt: new Date().toISOString(), profile, temporary, output,
-    evidenceClass: 'Production packaged Windows App/Main/preload/storage; official bundled OpenCode; task-owned empty profile and deny-only application proxy. No model or media fixture configured.',
+    evidenceClass: 'Production packaged Windows App/Main/preload/storage; native agent; task-owned empty profile and deny-only application proxy. No model or media fixture configured.',
     realPaidRequests: 0, externalRuntimeDownload: 'Unrun', network, networkRequests,
     packageIdentity,
     checks: [], captures: [], launches: [], runtimeObservations: [], errors: [],
   }
-  const s = { profile, temporary, output, executable, resources, runtimeDirectory, environment, report, app: undefined, page: undefined }
+  const s = { profile, temporary, output, executable, resources, environment, report, app: undefined, page: undefined }
   s.save = () => fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2))
   s.check = async (id, run) => {
     const row = { id, status: 'Unrun', startedAt: new Date().toISOString() }; report.checks.push(row); s.save()
@@ -71,10 +72,7 @@ async function createAssistantEnvironmentSession(electronLauncher, options = {})
     const response = await s.page.evaluate(() => window.videoTool.creative({ type: 'readiness' }))
     assert(!response.error, JSON.stringify(response.error)); return response.result
   }
-  s.runtimeFiles = () => Object.fromEntries(['opencode.exe', 'installation.json', 'LICENSE.txt'].map(name => {
-    const file = path.join(runtimeDirectory, name), stat = fs.statSync(file)
-    return [name, { sha256: hash(file), bytes: stat.size, mtimeMs: stat.mtimeMs }]
-  }))
+  s.runtimeFiles = verifyEngines
   s.launch = async () => {
     try {
     const began = Date.now()

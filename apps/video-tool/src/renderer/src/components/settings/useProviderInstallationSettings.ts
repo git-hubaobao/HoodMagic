@@ -127,6 +127,7 @@ export const useProviderInstallationSettings = ({ api, copy, onError, onToast }:
         // owns the configuration state.
         const result = await operation()
         await refresh()
+        announceModelChange()
         return result
       } catch (error) {
         const message =
@@ -165,6 +166,7 @@ export const useProviderInstallationSettings = ({ api, copy, onError, onToast }:
         try {
           const result = await operation()
           await refresh()
+          if (result) announceModelChange()
           return result
         } catch (error) {
           const message =
@@ -197,6 +199,7 @@ export const useProviderInstallationSettings = ({ api, copy, onError, onToast }:
       try {
         await operation()
         await refresh()
+        announceModelChange()
         onToast?.(copy.modelRemoved, undefined, 'success')
         return true
       } catch (error) {
@@ -234,4 +237,9 @@ export const useProviderInstallationSettings = ({ api, copy, onError, onToast }:
     runModelRemoval,
     removingModelIds,
   }
+}
+
+function announceModelChange() {
+  window.dispatchEvent(new Event('hoodmagic:provider-models-changed'))
+  window.dispatchEvent(new Event('hoodmagic:creative-readiness-changed'))
 }

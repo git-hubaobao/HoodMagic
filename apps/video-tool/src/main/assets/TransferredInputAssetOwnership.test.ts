@@ -14,6 +14,7 @@ import {
   VideoGenerationRequestPreparer,
 } from '../features/generation/video/VideoGenerationRequestPreparer'
 import { VideoToolDataStore } from '../videoToolDataStore'
+import { builtInModelPresets } from '../media/registry/builtInProviderPresets'
 import { createLocalAssetUploadService } from './LocalAssetUploadService'
 
 const electron = vi.hoisted(() => ({ ipcMain: { handle: vi.fn() } }))
@@ -210,6 +211,8 @@ describe('transferred input owner deletion boundaries', () => {
     // supplier execution -> SQLite V2/selection. Never register a fake success
     // directly or reinterpret the failed packaged run as passing.
     const now = '2026-10-05T08:00:00.000Z'
+    const model = 'doubao-seedance-2-0-260128'
+    const preset = builtInModelPresets().find(p => p.providerDefinitionId === 'volcengine' && p.upstreamModel === model)!
     const base = createPrimaryWorkflow(f.target, now)
     const template = base.nodes.find((node) => node.type === 'video_generation')
     if (!template || template.type !== 'video_generation') throw new Error('Video node template missing')
@@ -225,7 +228,7 @@ describe('transferred input owner deletion boundaries', () => {
             ...template.data,
             prompt: 'Use the exact retained five inputs',
             provider: 'volcengine',
-            model: 'doubao-seedance-2-0-260128',
+            model,
             modelConfigId: 'configured-video',
             generationMode: 'reference',
             duration: 5,
@@ -254,6 +257,23 @@ describe('transferred input owner deletion boundaries', () => {
     const host = new GenerationRuntimeHost({
       dataDirectory: f.root,
       store: database,
+      getRuntimeCatalog: async () => ({
+        version: 5,
+        providerProfiles: [{ id: 'volcengine', name: 'Test Ark', providerDefinitionId: 'volcengine', enabled: true }],
+        providerConnections: [{
+          id: 'test-connection', providerProfileId: 'volcengine', slotId: 'generation', enabled: true,
+          endpoint: { status: 'configured' }, credential: { fields: [], complete: true, usable: true },
+          configurationStatus: { state: 'complete' },
+        }],
+        mediaModelConfigs: [{
+          id: 'configured-video', providerConnectionId: 'test-connection', mediaKind: 'video',
+          upstreamModel: model, label: model, adapterId: preset.adapterId, contractVersion: 1,
+          capabilitySchemaId: preset.capabilitySchemaId, capabilityValues: preset.capabilityValues,
+          enabled: true, buildStatus: { state: 'supported' }, configurationStatus: { state: 'complete' },
+          connectionTestSupport: { mode: 'unsupported', reasonCode: 'not_required' }, runtimeReadiness: { state: 'ready' },
+        }],
+        defaults: {}, retiredModelBindings: [],
+      }),
       getWorkflow: async () => workflow,
       resolveVideoStaticAssetContentIdentity: createMainVideoStaticAssetContentIdentityResolver(() =>
         restarted.readStrict(),
@@ -299,24 +319,12 @@ describe('transferred input owner deletion boundaries', () => {
           adapterId: 'volcengine.seedance',
           contractVersion: 1,
           mediaKind: 'video',
-          upstreamModel: 'doubao-seedance-2-0-260128',
+          upstreamModel: model,
           endpointSchemaId: 'endpoint.volcengine-ark.v1',
           endpointConfig: { region: 'cn-beijing' },
           credentials: { apiKey: 'local-simulation-only' },
           capabilitySchemaId: 'capability.volcengine.seedance.v1',
-          capabilityValues: {
-            supportedResolutions: ['720p'],
-            supportedRatios: ['16:9'],
-            durationMin: 4,
-            durationMax: 15,
-            allowSmartDuration: false,
-            supportsAudio: true,
-            supportsWebSearch: false,
-            supportsLastFrame: true,
-            supportsOmniReference: true,
-            supportsFirstFrame: true,
-            supportsFirstLastFrame: true,
-          },
+          capabilityValues: preset.capabilityValues,
         }),
       })
       const generated = Buffer.from('simulated Canvas V2 output'),

@@ -49,6 +49,7 @@ export class DirectorEditorViewport {
   private readonly bounds = new THREE.Box3()
   private readonly selection = new THREE.Box3Helper(this.bounds, '#ed9b45')
   private readonly cameraHelper: THREE.CameraHelper
+  private readonly actorPath = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#216cb5', depthTest: false }))
   private readonly path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#dc8c36', depthTest: false }))
   private readonly raycaster = new THREE.Raycaster()
   private readonly observer: ResizeObserver
@@ -86,7 +87,7 @@ export class DirectorEditorViewport {
     this.selection.visible = false
     this.path.renderOrder = 1
     this.grid.position.y = 0.008
-    this.helpers.add(this.grid, this.axes, this.selection, this.cameraHelper, this.path, this.cameraBody, this.transform.getHelper())
+    this.helpers.add(this.grid, this.axes, this.selection, this.cameraHelper, this.actorPath, this.path, this.cameraBody, this.transform.getHelper())
     this.graph.scene.add(this.helpers)
     this.orbit.addEventListener('change', this.invalidate)
     this.transform.addEventListener('change', this.changeGizmo)
@@ -116,9 +117,14 @@ export class DirectorEditorViewport {
     }
     if (!this.drag && !this.cameraDrag) this.graph.sampleObjects(state.content, state.frame)
     this.syncTextures(state.content)
-    const camera = directorActiveCamera(state.content), pathKey = JSON.stringify([camera.id, camera.keyframes, state.content.objects, camera.targetObjectId, camera.targetOffset])
+    const camera = directorActiveCamera(state.content), pathKey = JSON.stringify([camera, state.selectedId, state.content.timeline, state.content.objects.map(o => [o.id,o.position,o.positionKeys])])
     if (this.cameraPathKey !== pathKey) {
       this.cameraPathKey = pathKey
+      const keys = state.content.objects.find(o => o.id === state.selectedId)?.positionKeys
+      this.actorPath.geometry.dispose()
+      this.actorPath.geometry = new THREE.BufferGeometry().setFromPoints(keys?.map(k => new THREE.Vector3(...k.position)) ?? [])
+      this.actorPath.visible = !!keys?.length
+      this.actorPath.renderOrder = 2
       this.path.geometry.dispose()
       this.path.geometry = new THREE.BufferGeometry().setFromPoints(Array.from({ length: state.content.timeline.frameCount }, (_, frame) => new THREE.Vector3(...evaluateDirectorCamera(camera, frame, state.content).position)))
     }
@@ -237,6 +243,7 @@ export class DirectorEditorViewport {
     this.cameraOrbit.dispose(); this.cameraBody.geometry.dispose(); this.cameraBody.material.dispose()
     this.orbit.dispose(); this.transform.dispose(); this.cameraHelper.dispose(); this.grid.dispose(); this.axes.dispose()
     this.selection.geometry.dispose(); (this.selection.material as THREE.Material).dispose()
+    this.actorPath.geometry.dispose(); this.actorPath.material.dispose()
     this.path.geometry.dispose(); this.path.material.dispose(); this.helpers.removeFromParent()
     this.transform.detach(); this.graph.dispose(); this.textureSet?.dispose(); this.pendingTextureSet?.dispose(); this.renderer.dispose(); if (loseContext) this.renderer.forceContextLoss()
   }

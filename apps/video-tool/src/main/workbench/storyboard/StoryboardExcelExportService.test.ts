@@ -13,7 +13,7 @@ import type {
 import { emptyStoryboardDraft } from '../../../shared/workbench/storyboardDefaults'
 import { StoryboardExcelExportService } from './StoryboardExcelExportService'
 
-const evidence = resolve(process.cwd(), '../../output/storyboard-ui-2026-10-18/excel')
+const evidence = resolve(process.cwd(), '../../output/storyboard-core/excel')
 async function fixture() {
   await mkdir(evidence, { recursive: true })
   const root = await mkdtemp(join(evidence, 'case-')),
@@ -183,6 +183,7 @@ describe('Storyboard native Excel export', () => {
     expect(sheet.getCell('E2').value).toBe(4.5)
     const link = (sheet.getCell('F2').value as ExcelJS.CellHyperlinkValue).hyperlink
     expect(link).toBe(body.hyperlink)
+    expect(decodeURIComponent(link)).toContain('/视频/运镜.mp4')
     expect(link).not.toMatch(/^[a-z]+:|^\//iu)
     const moved = join(f.root, 'camera-moved')
     await mkdir(moved)
@@ -190,12 +191,12 @@ describe('Storyboard native Excel export', () => {
     await rename(result.mediaDirectoryPath!, join(moved, result.mediaDirectoryPath!.split(/[\\/]/u).at(-1)!))
     expect(await readFile(join(moved, decodeURIComponent(link)))).toEqual(bytes)
   })
-  it('writes an actual workbook with complete strings, numeric seconds, images and movable relative audio links', async () => {
+  it('writes an actual workbook with complete strings, numeric seconds, movable image and audio links without embedded bytes', async () => {
     const f = await fixture(),
       result = await f.service.export({ bookId: 'book', columnOrder: ['audio', 'text', 'image', 'duration'] })
     expect(result.status).toBe('exported')
     if (result.status !== 'exported') return
-    expect(result.warnings).toContain('原件缺失：缺失声音.wav')
+    expect(result.warnings).toContain('镜头 001 / 音频参考 原件缺失：缺失声音.wav')
     const workbook = new ExcelJS.Workbook()
     await workbook.xlsx.readFile(result.filePath)
     const sheet = workbook.getWorksheet('分镜本')!
@@ -203,9 +204,16 @@ describe('Storyboard native Excel export', () => {
     expect(sheet.getCell('C2').value).toBe('=不是公式\n完整中文和第二行')
     expect(sheet.getCell('E2').value).toBe(30)
     expect(sheet.getCell('E2').numFmt).toBe('0" 秒"')
-    expect(sheet.getCell('F2').value).toBe('旧值保留')
-    expect(sheet.columnCount).toBe(6)
-    expect(sheet.getImages()).toHaveLength(2)
+    expect(sheet.columnCount).toBe(5)
+    expect(JSON.stringify(sheet.getSheetValues())).not.toContain('旧值保留')
+    expect(sheet.getImages()).toHaveLength(0)
+    expect(workbook.model.media?.length ?? 0).toBe(0)
+    const images = workbook.getWorksheet('图片素材')!
+    expect(images.rowCount).toBe(3)
+    const picture = (images.getCell('F2').value as ExcelJS.CellHyperlinkValue).hyperlink
+    expect(images.getCell('F3').value).toEqual(images.getCell('F2').value)
+    expect(sheet.getCell('D2').value).toMatchObject({ hyperlink: picture })
+    expect(decodeURIComponent(picture)).toContain('/图片/示意.png')
     expect(sheet.views[0]).toMatchObject({ state: 'frozen', xSplit: 1, ySplit: 1 })
     const audio = workbook.getWorksheet('音频素材')!
     expect(audio.getCell('E2').value).toBe(2.125)
@@ -215,8 +223,45 @@ describe('Storyboard native Excel export', () => {
     await mkdir(moved)
     await rename(result.filePath, join(moved, '导出检查.xlsx'))
     await rename(result.mediaDirectoryPath!, join(moved, result.mediaDirectoryPath!.split(/[\\/]/u).at(-1)!))
+    expect(decodeURIComponent(hyperlink)).toContain('/音频/声音.wav')
+    expect(await readFile(join(moved, decodeURIComponent(picture)))).toEqual(await readFile(f.files.get('image.png')!.filePath))
     expect(await readFile(join(moved, decodeURIComponent(hyperlink)), 'utf8')).toBe('verified local audio fixture')
     expect((await readFile(join(moved, '导出检查.xlsx'))).subarray(0, 2).toString()).toBe('PK')
+  })
+  it('exports the full manual order or an explicit selection without drafts or inactive versions', async () => {
+    const f = await fixture()
+    const base = f.document.cells[0]!
+    const row = { ...f.document.rows[0]!, rowId: 'selected', shotNumber: '01', orderKey: -1 }
+    const body: StoryboardCell = {
+      ...base, rowId: row.rowId, cellId: 'selected-text',
+      value: { kind: 'text', text: '当前正文' },
+      draft: { ...emptyStoryboardDraft(), prompt: '私有草稿' },
+    }
+    Object.assign(f.document, { rows: [...f.document.rows, row], cells: [...f.document.cells, body] })
+    f.versions.push({ cellId: body.cellId, versionId: 'unused', text: '未采用结果', origin: 'manual', createdAt: 'now' })
+    for (const selected of [true, false]) {
+      const result = await f.service.export({ bookId: 'book', columnOrder: ['duration'], ...(selected ? { rowIds: ['selected'] } : {}) })
+      if (result.status !== 'exported') throw Error('unexpected cancellation')
+      const book = new ExcelJS.Workbook()
+      await book.xlsx.readFile(result.filePath)
+      const sheet = book.getWorksheet('分镜本')!
+      expect(sheet.rowCount).toBe(selected ? 2 : 3)
+      expect(sheet.getCell('A2').value).toBe('01')
+      expect(sheet.getCell('C2').value).toBe('当前正文')
+      expect(JSON.stringify(sheet.getSheetValues())).not.toMatch(/私有草稿|未采用结果/)
+      if (selected) {
+        expect(result.mediaDirectoryPath).toBeUndefined()
+        expect(f.library.managed.resolve).not.toHaveBeenCalled()
+      } else expect(sheet.getCell('A3').value).toBe('001')
+    }
+  })
+  it('cleans staged media when the source hash no longer matches', async () => {
+    const f = await fixture()
+    await writeFile(f.destination, 'old')
+    await writeFile(f.files.get('image.png')!.filePath, 'changed')
+    await expect(f.service.export({ bookId: 'book' })).rejects.toMatchObject({ code: 'storyboard_original_changed' })
+    expect(await readFile(f.destination, 'utf8')).toBe('old')
+    expect((await readdir(f.root)).sort()).toEqual(['private', '导出检查.xlsx'])
   })
   it('returns a clear cancellation without publishing files', async () => {
     const f = await fixture()
@@ -298,6 +343,8 @@ describe('Storyboard native Excel export', () => {
     expect(digest(parts[0]!)).toBe(digest(prefix))
     expect(ordinals).toEqual(parts.map((_, index) => index + 1))
     expect(parts.every((part) => part.length <= 32000 && !part.includes('\uFFFD'))).toBe(true)
-    expect(digest(String(workbook.getWorksheet('分镜本')!.getCell('B2').value))).toBe(digest(prefix + '\n[完整内容见「长文本」工作表]'))
+    const sheet = workbook.getWorksheet('分镜本')!
+    expect(sheet.getCell('B2').value).toBe(30)
+    expect(digest(String(sheet.getCell('C2').value))).toBe(digest(prefix + '\n[完整内容见「长文本」工作表]'))
   })
 })

@@ -13,7 +13,7 @@ import { CreativeContinuations } from './CreativeContinuations'
 
 // Only the runtime adapter is a fixture. The Main-created scheduler store,
 // goal/decision services, continuation registration and SQLite CAS are real.
-vi.mock('./runtime/OpenCodeRuntimeAdapter', () => ({ OpenCodeRuntimeAdapter: class {
+vi.mock('./runtime/NativeAgentRuntime', () => ({ NativeAgentRuntime: class {
   async start() {} async health() { return { healthy: true, version: 'fixture-only' } }
   async listSessions() { return [] } async messages() { return [] }
   async createSession(): Promise<never> { throw new Error('This admission regression must not start a worker.') }

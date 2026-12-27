@@ -16,6 +16,7 @@ export type CreativeGoalReaderPorts = Readonly<{
   workflow(id: string): Promise<WorkflowDocument>
   storyboard(id: string): Promise<StoryboardDocument>
   director(id: string): Promise<DirectorScene>
+  photocraft?(context: GoalReadContext, id: string): Promise<{ value: import('../../shared/photo-editor').PhotoDocument; action: string }>
   animation(id: string): Promise<AnimationDocument>
   text(context: GoalReadContext, ref: GoalNativeRef): Promise<Readonly<{ ref: GoalNativeRef; revision: number; text: string }>>
   /** Template data must come from the actual published template version. */
@@ -61,6 +62,12 @@ export function createCreativeGoalReader(ports: CreativeGoalReaderPorts): GoalNa
         if (value.id !== ref.id || value.deletedAt) throw new Error('native_director_identity_mismatch')
         return { kind: 'director', ref: { ...ref, revision: value.revision }, token: creativeFingerprint(value), value }
       }
+      case 'photocraft': {
+        if (!ports.photocraft || ref.parentId !== undefined) throw new Error('native_photocraft_unavailable')
+        const { value, action } = await ports.photocraft(context, ref.id)
+        if (value.id !== ref.id) throw new Error('native_photocraft_identity_mismatch')
+        return { kind: 'photocraft', ref: { ...ref, revision: value.revision }, token: creativeFingerprint({ value, action }), value, action }
+      }
       case 'animation': {
         const value = await ports.animation(ref.id)
         if (value.id !== ref.id || value.deletedAt) throw new Error('native_animation_identity_mismatch')
@@ -94,7 +101,7 @@ export function createCreativeGoalReader(ports: CreativeGoalReaderPorts): GoalNa
       if (mediaIdentity) {
         if (identity(mediaIdentity) !== identity(ref)) throw new Error('native_media_identity_mismatch')
         resolved = mediaIdentity
-      } else if (['workflow', 'canvas_node', 'storyboard', 'director_scene', 'animation', 'chat_message', 'library_entry', 'template'].includes(ref.kind)) resolved = (await readDocument(context, ref)).ref
+      } else if (['workflow', 'canvas_node', 'storyboard', 'director_scene', 'animation', 'photocraft', 'chat_message', 'library_entry', 'template'].includes(ref.kind)) resolved = (await readDocument(context, ref)).ref
       else if (ref.kind === 'storyboard_cell') {
         if (!ref.parentId) throw new Error('native_storyboard_cell_owner_required')
         const d = await ports.storyboard(ref.parentId), cell = d.cells.find(cell => cell.cellId === ref.id)

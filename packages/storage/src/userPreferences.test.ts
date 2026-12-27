@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parseDesktopPreferences } from './desktopPreferences'
 import { createDefaultVideoToolData } from './videoToolDataDefaults'
 import { sanitizeVideoToolData } from './videoToolData'
 import { applyUserPreferencesPatch, parsePatchUserPreferencesRequest, userPreferenceReceipt, type UserPreferencePatch } from './userPreferences'
@@ -6,6 +7,37 @@ import { applyUserPreferencesPatch, parsePatchUserPreferencesRequest, userPrefer
 const request = (sequence: number, patch: UserPreferencePatch) => ({ operationId: `client:${sequence}`, clientId: 'client', sequence, patch })
 
 describe('atomic preference patches', () => {
+  it('restores the agent send shortcut across restarts and rejects unsafe or conflicting bindings', () => {
+    expect(parseDesktopPreferences({}).agentSendKey).toBe('EnterOrCtrlEnter')
+    for (const agentSendKey of ['Enter','Ctrl+Enter','Ctrl+Shift+Enter','Alt+G','Ctrl+Alt+2']) {
+      const desktopPreferences = parseDesktopPreferences({agentSendKey})
+      const changed = applyUserPreferencesPatch(createDefaultVideoToolData(),request(1,{desktopPreferences}))
+      expect(sanitizeVideoToolData(JSON.parse(JSON.stringify(changed))).settings.desktopPreferences?.agentSendKey).toBe(agentSendKey)
+    }
+    for (const agentSendKey of ['Ctrl+Shift+T','Ctrl+Shift+J','Shift+Enter','Ctrl+V','g','Enter+Enter']) {
+      expect(()=>parseDesktopPreferences({agentSendKey})).toThrow(TypeError)
+    }
+  })
+  it('preserves old send bindings and validates workspace shortcuts across reloads', () => {
+    const legacy = parseDesktopPreferences({agentSendKey:'Ctrl+1',zoom:125})
+    expect(legacy).toMatchObject({assistantKey:'None',agentSendKey:'Ctrl+1',zoom:125})
+    const desktopPreferences = parseDesktopPreferences({...legacy,tasksKey:'None',modelsKey:'Alt+M',assetsKey:'Ctrl+Shift+3'})
+    const saved = applyUserPreferencesPatch(createDefaultVideoToolData(), request(1,{desktopPreferences}))
+    expect(sanitizeVideoToolData(JSON.parse(JSON.stringify(saved))).settings.desktopPreferences).toEqual(desktopPreferences)
+    for (const canvasKey of ['Ctrl+1','Alt+M','Ctrl+C','Shift+Enter','Enter','A']) {
+      expect(() => parseDesktopPreferences({...desktopPreferences,canvasKey})).toThrow(TypeError)
+    }
+  })
+  it('upgrades old defaults and persists independent image and video selections', () => {
+    const legacy = parseDesktopPreferences({ aspect: '9:16', resolution: 720 })
+    expect(legacy).toMatchObject({ imageAspect: 'smart', imageResolution: '2k' })
+    const desktopPreferences = parseDesktopPreferences({ ...legacy, imageAspect: '4:3', imageResolution: '4k' })
+    const changed = applyUserPreferencesPatch(createDefaultVideoToolData(), request(1, { desktopPreferences }))
+    const reopened = sanitizeVideoToolData(JSON.parse(JSON.stringify(changed)))
+    expect(reopened.settings.desktopPreferences).toMatchObject({ aspect: '9:16', resolution: 720, imageAspect: '4:3', imageResolution: '4k' })
+    expect(() => parseDesktopPreferences({ imageAspect: '0:1' })).toThrow(TypeError)
+    expect(() => parseDesktopPreferences({ imageResolution: '32k' })).toThrow(TypeError)
+  })
   it('merges disjoint fields against the latest data without overwriting unrelated settings', () => {
     const initial = createDefaultVideoToolData()
     initial.settings.downloadDirectory = 'C:/output/chosen'

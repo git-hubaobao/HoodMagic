@@ -35,6 +35,19 @@ async function fixture() {
   return { service, store, db, doc, publish, captureEnvironment, createFrames, hanging, disposed }
 }
 describe('native animation cancellation, snapshots and independent receipts', () => {
+  it('shares a serial Remotion surface only inside a single revision, then disposes it',async()=>{
+    const f=await fixture()
+    const scene=await f.service.create({operationId:'preview-scene',template:'remotion-title',title:'First'})
+    const target={animationId:scene.id,expectedRevision:scene.revision}
+    await Promise.all([0,1,3].map(frame=>f.service.preview({...target,frame})))
+    expect(f.createFrames).toHaveBeenCalledTimes(1)
+    const changed=await f.service.save({...target,operationId:'change-scene',content:{...scene.content,title:'Second'}})
+    await f.service.preview({...target,expectedRevision:changed.revision,frame:0})
+    expect(f.disposed).toEqual(['First'])
+    expect(f.createFrames).toHaveBeenCalledTimes(2)
+    await f.service.dispose()
+    expect(f.disposed).toEqual(['First','Second'])
+  })
   it('publishes explicit compile, diagnostics, preview and retained versions through the shared result schemas',async()=>{
     const f=await fixture()
     for(const [name,result] of [
@@ -86,4 +99,16 @@ describe('native animation cancellation, snapshots and independent receipts', ()
     expect(f.publish).toHaveBeenCalledTimes(2); expect(f.createFrames).toHaveBeenCalledTimes(2); expect(f.captureEnvironment).toHaveBeenCalledTimes(2)
     expect(() => f.store.execute({ type: 'renderPut', input: { requestFingerprint: String(f.db.prepare('SELECT request_fingerprint FROM animation_renders WHERE id=?').get(one.id)!.request_fingerprint), render: { ...resultOne, environmentSnapshot: { ...resultOne.environmentSnapshot!, fingerprint: 'changed' } } } })).toThrow('accepted source, environment or frame')
   })
+})
+
+it('previews a frozen frame without restoring or publishing the old version', async () => {
+  const f = await fixture()
+  const current = await f.service.save({operationId:'advance',animationId:f.doc.id,expectedRevision:f.doc.revision,content:{...f.doc.content,title:'Updated',frameCount:1}})
+  const input = {animationId:f.doc.id,expectedRevision:current.revision,sourceRevision:f.doc.revision,frame:1}
+  expect(await f.service.preview(input)).toMatchObject({revision:f.doc.revision,frame:1})
+  expect(f.createFrames.mock.calls[0]![0]).toEqual(f.doc.content)
+  await expect(f.service.preview({...input, sourceRevision:99999})).rejects.toThrow()
+  await expect(f.service.preview({...input, expectedRevision:f.doc.revision})).rejects.toThrow()
+  expect(await f.service.get(f.doc.id)).toEqual(current)
+  expect(f.publish).not.toHaveBeenCalled()
 })

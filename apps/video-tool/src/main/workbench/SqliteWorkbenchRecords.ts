@@ -31,7 +31,7 @@ export function normalizedLibrarySource(source: LibrarySourceRef): LibrarySource
     case 'text_item': return { kind: source.kind, textItemId: source.textItemId }
     case 'generation_artifact': case 'legacy_image_artifact': return { kind: source.kind, artifactId: source.artifactId }
     case 'legacy_video_task': return { kind: source.kind, taskId: source.taskId }
-    case 'managed_file': return { kind: source.kind, fileId: source.fileId }
+    case 'creative_text': case 'managed_file': return { kind: source.kind, fileId: source.fileId }
     case 'director_export': return { kind: source.kind, exportId: source.exportId }
     case 'imported_result': return { kind: source.kind, snapshotId: source.snapshotId, outputId: source.outputId }
   }

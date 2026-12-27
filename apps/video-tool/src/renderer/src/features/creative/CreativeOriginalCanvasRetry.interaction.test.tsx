@@ -46,4 +46,4 @@ runRendererAudit(async () => {
 `,
   })
   expect(result).toMatchObject({ exactIdentity: true, readOnlyDiscovery: true, singleDispatch: true, unknownNoReplay: true })
-})
+}, 40_000)

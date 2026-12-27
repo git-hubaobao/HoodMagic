@@ -20,6 +20,11 @@ const session={projects:[],conversations:[],folders:[],workspaceItems:[]},listen
 const subscribe=listener=>{listeners.add(listener);return()=>listeners.delete(listener)};
 const api=new Proxy({
  async getSettings(){return settings},
+ async creative(request){
+  if(request.type==='canvasPlugin'&&request.action==='list')return{result:{available:['director'],boards:[],documents:[]}}
+  throw new Error('Unexpected creative operation: '+request.type)
+ },
+ async listCanvasPlugins(){return {plugins:[],statuses:[]}},
  async getSessionState(){return session},
  async listProviderRuntimeCatalog(){return{schemaVersion:1,models:[],retiredModels:[],defaults:{}}},
  async listAssets(){return{items:[],rejectedItems:[],pageNumber:1,pageSize:60,totalCount:0}},
@@ -50,8 +55,8 @@ async function click(element){
 const relative=(element,origin)=>{const r=element.getBoundingClientRect();return{x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height}};
 const close=(a,b)=>Math.abs(a-b)<.6;
 const names={
- zh:{director:'导演台',library:'素材库',templates:'模板库',local:'本地',cloud:'云端',portrait:'火山人像资产',prompt:'提示词',canvas:'画板',trash:'回收站',allScenes:'全部场景'},
- en:{director:'Director',library:'Assets',templates:'Templates',local:'Local',cloud:'Cloud',portrait:'Volcengine portraits',prompt:'Prompts',canvas:'Canvases',trash:'Recycle bin',allScenes:'All scenes'},
+ zh:{toolbox:'工具箱',director:'3D 导演台',library:'素材库',templates:'模板库',local:'本地',cloud:'云端',portrait:'火山人像资产',prompt:'提示词',canvas:'画板',trash:'回收站',allScenes:'全部'},
+ en:{toolbox:'Toolbox',director:'3D director',library:'Assets',templates:'Templates',local:'Local',cloud:'Cloud',portrait:'Volcengine portraits',prompt:'Prompts',canvas:'Canvases',trash:'Trash',allScenes:'All'},
 };
 const selectors={
  director:['.director-workspace','.director-catalog-heading'],
@@ -61,12 +66,16 @@ const selectors={
 function inspect(page,variant,configuration){
  const [pageSelector,headingSelector]=selectors[page],surface=visible(pageSelector),heading=visible(headingSelector),workspace=visible('.app-workspace > .workspace-content'),origin=workspace.getBoundingClientRect();
  check(surface&&heading,'Missing owned page heading: '+page);
- const icon=heading.querySelector('svg'),title=heading.querySelector('h1'),headingRect=relative(heading,origin),iconRect=relative(icon,origin),titleRect=relative(title,origin),pageRect=relative(surface,origin),css=getComputedStyle(title);
+ const icon=heading.querySelector(':scope > svg'),title=heading.querySelector('h1'),headingRect=relative(heading,origin),iconRect=relative(icon,origin),titleRect=relative(title,origin),pageRect=relative(surface,origin),css=getComputedStyle(title);
  const value={...configuration,page,variant,heading:headingRect,icon:iconRect,title:titleRect,container:pageRect,fontSize:css.fontSize,lineHeight:css.lineHeight};
  check(surface.querySelectorAll('h1').length===1&&heading.classList.contains('workspace-page-heading'),'Page added a duplicate or unshared title: '+page);
  check(close(pageRect.x,0)&&close(pageRect.y,0),'Page moved its function space: '+JSON.stringify(value));
- check(close(iconRect.x,20)&&close(iconRect.y,19)&&close(titleRect.x,48)&&close(titleRect.y,16),'Page heading moved from the common 20/16 origin: '+JSON.stringify(value));
- check(close(iconRect.width,20)&&close(iconRect.height,20)&&close(titleRect.height,26)&&css.fontSize==='18px'&&css.lineHeight==='26px','Heading icon or typography changed: '+JSON.stringify(value));
+ // Tool directories now start with a Back to toolbox action. Library pages have no back button.
+ if(page==='director'){
+  const back=relative(heading.querySelector('.director-back'),origin);
+  check(close(back.x,20)&&close(iconRect.x,back.x+back.width+8),'Director heading no longer follows its back action: '+JSON.stringify(value));
+ }else check(close(iconRect.x,20)&&close(iconRect.y,22)&&close(titleRect.x,48)&&close(titleRect.y,16),'Page heading moved from the common 20/16 origin: '+JSON.stringify(value));
+ check(close(iconRect.width,20)&&close(iconRect.height,20)&&close(titleRect.height,32)&&css.fontSize==='24px'&&css.lineHeight==='32px','Heading icon or typography changed: '+JSON.stringify(value));
  check(getComputedStyle(heading).gap==='8px'&&close(titleRect.x-iconRect.x-iconRect.width,8),'Heading icon-title gap changed');
  check(close(iconRect.y+iconRect.height/2,titleRect.y+titleRect.height/2),'Heading icon and title are not vertically centered');
  const probe=document.createElement('span');probe.style.background='var(--surface-app)';document.body.append(probe);const appSurface=getComputedStyle(probe).backgroundColor;probe.remove();
@@ -81,7 +90,12 @@ function inspect(page,variant,configuration){
  measurements.push(value);return value;
 }
 async function navigate(page,language){
- await click(button(names[language][page],visible('.nav-list')));
+ await click(button(names[language][page==='director'?'toolbox':page],visible('.nav-list')));
+ if(page==='director'){
+  const toolbox=await wait(()=>visible('.toolbox:has(.toolbox-directory)'),'toolbox loaded');
+  check(!toolbox.querySelector('.toolbox-plugins,.toolbox-scope'),'Empty plugin or project group');
+  await click(button(names[language].director,toolbox));
+ }
  const selector=selectors[page][0];
  await wait(()=>visible(selector),'page '+page);
  if(page==='director')await wait(()=>visible(selector).getAttribute('aria-busy')==='false','director catalog loaded');
@@ -114,7 +128,7 @@ runRendererAudit(async()=>{
     }
     await auditBridge().capture('heading-'+language+'-'+theme+'-'+viewport.width+'-'+Math.round(zoom*100)+'-'+page);
    }
-   for(const value of baseline.slice(1))for(const element of ['icon','title'])for(const axis of ['x','y'])check(close(value[element][axis],baseline[0][element][axis]),'Page switching shifted '+element+' '+axis);
+   for(const element of ['icon','title'])for(const axis of ['x','y'])check(close(baseline[1][element][axis],baseline[2][element][axis]),'Library switching shifted '+element+' '+axis);
    await navigate('director',language);const returned=inspect('director','returned',configuration);
    check(close(returned.icon.x,baseline[0].icon.x)&&close(returned.icon.y,baseline[0].icon.y),'Round-trip navigation shifted the catalog heading');
    switches.push({configuration,pages:baseline.map(value=>value.page),icon:{x:returned.icon.x,y:returned.icon.y},title:{x:returned.title.x,y:returned.title.y}});
@@ -125,7 +139,7 @@ runRendererAudit(async()=>{
 });
 `
 
-it('keeps catalog, asset library and templates at the same heading origin while switching real pages', async () => {
+it('keeps library headings aligned and the director heading next to its toolbox return action when switching pages', async () => {
   const { result, directory } = await runElectronRendererAudit<{
     measurements: unknown[]
     switches: unknown[]
@@ -134,6 +148,7 @@ it('keeps catalog, asset library and templates at the same heading origin while 
     providerCalls: number
   }>({
     label: 'workspace-page-heading-alignment',
+    graphics: 'warp',
     module,
     width: 1329,
     height: 813,

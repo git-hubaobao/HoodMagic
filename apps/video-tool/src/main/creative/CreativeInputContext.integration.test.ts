@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
-import { createPrimaryWorkflow, type CanvasGenerationArtifact, type WorkflowNode } from '@hoodmagic/video-core'
+import { createCanvasPrimaryWorkflow, createPrimaryWorkflow, type CanvasGenerationArtifact, type WorkflowNode } from '@hoodmagic/video-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import type { AnimationApi, AnimationDocument } from '../../shared/animation/contracts'
@@ -46,6 +46,39 @@ function previewService(f:Awaited<ReturnType<typeof fixture>>){
 }
 
 describe('assistant controlled native input context',()=>{
+  it('binds same-title works on distinct canvases to the chosen project, workflow and permanent node', async () => {
+    const f = await fixture()
+    const context = createCreativeInputContext({
+      ...f, animation:{} as AnimationApi, storyboard:f.network, director:f.network,
+      photoEditor:{assertProject:()=>{},get:async(id:string)=>({id,title:'Portrait',revision:1})} as never,
+    })
+    const createBoard = async (name:string) => {
+      const {workspaceItemId} = await f.projects.createTask({operationId:'board-'+name,projectId:f.projectId,kind:'canvas',title:'Board '+name}) as {workspaceItemId:string}
+      const graph = await f.workflows.getPrimaryWorkflow(await f.projects.canvasWorkflowOwnerId(workspaceItemId), createCanvasPrimaryWorkflow)
+      if(name!=='empty')await f.workflows.applyCanvasCommand({workflowId:graph.id,commandId:(name==='A'?'toolbox-source-':'seed-')+name,expectedGraphRevision:graph.revision,
+        operations:[{type:'add_nodes',nodes:[{id:'source',type:'photocraft_source',position:{x:0,y:0},data:{documentId:'photo-'+name,sourceRevision:1,label:'Portrait'}}]}]})
+      return {workspaceItemId,workflowId:graph.id,nodeId:(await f.workflows.getWorkflow(graph.id)).nodes[0]?.id}
+    }
+    const a=await createBoard('A'), b=await createBoard('B'), empty=await createBoard('empty')
+    const legacy=await context.list(f.projectId)
+    expect(legacy.some(ref=>ref.id==='photo-B')).toBe(false)
+    expect(legacy.find(ref=>ref.id==='photo-A')).toMatchObject({label:'Portrait · Board A'})
+    await f.projects.commit('file-fixture',{},[{kind:'settings',id:'project-file-root-v2',expectedRevision:0,value:{projectId:f.projectId}}],{})
+    const {service,preview}=previewService({...f,context})
+    const refs=(await service.request({type:'inputReferences',projectId:f.projectId})).result as CreativeInputReference[]
+    expect(refs.find(r=>r.id===empty.workspaceItemId)).toMatchObject({objectKind:'task',contentKind:'canvas'})
+    expect(refs.find(r=>r.id==='photo-A')).toMatchObject({label:'Portrait · Board A'})
+    const photo=refs.find(r=>r.id==='photo-B')!,board=refs.find(r=>r.id===b.workspaceItemId)!
+    expect(photo).toMatchObject({label:'Portrait · Board B',objectKind:'photocraft',revision:1})
+    expect(await preview(photo)).toMatchObject({target:{id:'photo-B',kind:'photocraft'}})
+    const prompt=await context.prepare(f.projectId,[board,photo])
+    for(const id of [b.workspaceItemId,b.workflowId,b.nodeId!,'photo-B'])expect(prompt).toContain(id)
+    expect(prompt).not.toContain(a.workflowId)
+    const other=await f.projects.createProject({operationId:'other',title:'Other',creationMode:'mixed'}) as {projectId:string}
+    await expect(context.prepare(other.projectId,[photo])).rejects.toThrow()
+    await expect(context.prepare(f.projectId,[{...photo,id:'photo-A'}])).rejects.toThrow()
+    expect(f.network).not.toHaveBeenCalled()
+  })
   it('limits applying an installed Canvas template to its exact attached version and active built-in input', async () => {
     const templateId = 'five-second-template', otherId = 'unselected-template'
     const template = (id: string, version: number, deletedAt?: string): WorkbenchTemplateSummary => ({

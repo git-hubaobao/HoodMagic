@@ -1,18 +1,17 @@
 import type { InterfaceLanguage, VideoFolder, WorkspaceItem } from '@hoodmagic/storage'
-import { ArrowRight, Folder, MessageSquare, X } from 'lucide-react'
-import type { FormEvent, JSX, KeyboardEvent, RefObject } from 'react'
+import { ArrowRight, Folder, X } from 'lucide-react'
+import type { FormEvent, JSX, RefObject } from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CreateWorkspaceItemRequest } from '../../../../shared/video'
 
 import { getCopy } from '../../i18n'
 import { ModalSurface } from '../ModalSurface'
-import { CanvasTaskIcon } from '../CanvasTaskIcon'
 import { SelectMenu } from '../SelectMenu'
 
 const UNGROUPED_FOLDER_VALUE = '__workspace-ungrouped__'
 
 export type NewTaskDraft = Readonly<{
-  kind: WorkspaceItem['kind']
+  kind: 'canvas'
   title: string
   folderId?: string
 }>
@@ -27,26 +26,17 @@ export const createDefaultNewTaskDraft = (
       ? activeItem.folderId
       : undefined
   return {
-    kind: 'chat',
+    kind: 'canvas',
     title: getCopy(language).workspace.defaultTaskTitle,
     ...(folderId ? { folderId } : {}),
   }
 }
 
 export const createNewTaskRequest = (draft: NewTaskDraft, language: InterfaceLanguage): CreateWorkspaceItemRequest => ({
-  kind: draft.kind,
+  kind: 'canvas',
   title: draft.title.trim() || getCopy(language).workspace.defaultTaskTitle,
   ...(draft.folderId ? { folderId: draft.folderId } : {}),
 })
-
-export const nextNewTaskKindForKey = (current: WorkspaceItem['kind'], key: string): WorkspaceItem['kind'] => {
-  if (key === 'Home') return 'chat'
-  if (key === 'End') return 'canvas'
-  if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(key)) {
-    return current === 'chat' ? 'canvas' : 'chat'
-  }
-  return current
-}
 
 export const submitNewTaskDraft = async (
   draft: NewTaskDraft,
@@ -59,6 +49,7 @@ export const submitNewTaskDraft = async (
 }
 
 export type NewTaskDialogProps = Readonly<{
+  boardOnly?: boolean
   open: boolean
   language: InterfaceLanguage
   folders: readonly VideoFolder[]
@@ -70,6 +61,7 @@ export type NewTaskDialogProps = Readonly<{
 
 export const NewTaskDialog = ({
   open,
+  boardOnly = false,
   language,
   folders,
   activeItem,
@@ -83,10 +75,6 @@ export const NewTaskDialog = ({
   const dialogTitleId = useId()
   const composingRef = useRef(false)
   const nameInputRef = useRef<HTMLInputElement | null>(null)
-  const radioRefs = useRef<Record<WorkspaceItem['kind'], HTMLInputElement | null>>({
-    chat: null,
-    canvas: null,
-  })
   const [draft, setDraft] = useState<NewTaskDraft>(() => createDefaultNewTaskDraft(language, activeItem, folders))
   const [submitting, setSubmitting] = useState(false)
   const folderIdentity = folders.map((folder) => folder.id).join('\u0000')
@@ -98,12 +86,12 @@ export const NewTaskDialog = ({
     const folderId =
       activeFolderId && folderIdentity.split('\u0000').includes(activeFolderId) ? activeFolderId : undefined
     setDraft({
-      kind: 'chat',
+      kind: 'canvas',
       title: getCopy(language).workspace.defaultTaskTitle,
-      ...(folderId ? { folderId } : {}),
+      ...(!boardOnly && folderId ? { folderId } : {}),
     })
     setSubmitting(false)
-  }, [activeFolderId, folderIdentity, language, open])
+  }, [activeFolderId, boardOnly, folderIdentity, language, open])
 
   const folderOptions = useMemo(
     () => [
@@ -115,14 +103,6 @@ export const NewTaskDialog = ({
     ],
     [copy.ungrouped, folders],
   )
-
-  const chooseKindFromKeyboard = (event: KeyboardEvent<HTMLInputElement>): void => {
-    const nextKind = nextNewTaskKindForKey(draft.kind, event.key)
-    if (nextKind === draft.kind) return
-    event.preventDefault()
-    setDraft((current) => ({ ...current, kind: nextKind }))
-    window.requestAnimationFrame(() => radioRefs.current[nextKind]?.focus())
-  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
@@ -174,7 +154,7 @@ export const NewTaskDialog = ({
           </button>
         </header>
         <label className="field workspace-dialog-field">
-          <span>{copy.taskName}</span>
+          <span>{copy.boardName}</span>
           <input
             disabled={submitting}
             onChange={(event) =>
@@ -187,48 +167,7 @@ export const NewTaskDialog = ({
             value={draft.title}
           />
         </label>
-        <fieldset className="workspace-kind-fieldset">
-          <legend>{copy.kindLabel}</legend>
-          <div className="workspace-kind-grid">
-            {(['chat', 'canvas'] as const).map((kind) => {
-              const selected = draft.kind === kind
-              return (
-                <label
-                  className="workspace-kind-card"
-                  data-kind={kind}
-                  data-selected={selected ? 'true' : 'false'}
-                  key={kind}
-                >
-                  <input
-                    aria-labelledby={`new-task-kind-${kind}-title`}
-                    checked={selected}
-                    disabled={submitting}
-                    name="workspace-task-kind"
-                    onChange={() => setDraft((current) => ({ ...current, kind }))}
-                    onKeyDown={chooseKindFromKeyboard}
-                    ref={(element) => {
-                      radioRefs.current[kind] = element
-                    }}
-                    type="radio"
-                    value={kind}
-                  />
-                  <span className="workspace-kind-icon">
-                    {kind === 'chat' ? (
-                      <MessageSquare aria-hidden="true" size={20} />
-                    ) : (
-                      <CanvasTaskIcon aria-hidden="true" size={20} />
-                    )}
-                  </span>
-                  <span className="workspace-kind-copy">
-                    <span className="workspace-kind-title">
-                      <strong id={`new-task-kind-${kind}-title`}>{kind === 'chat' ? copy.chat : copy.canvas}</strong>
-                    </span>
-                  </span>
-                </label>
-              )
-            })}
-          </div>
-        </fieldset>
+        {!boardOnly && <>
         <div className="field workspace-dialog-field">
           <span className="workspace-dialog-field-label">
             <Folder aria-hidden="true" size={14} />
@@ -247,6 +186,7 @@ export const NewTaskDialog = ({
             value={draft.folderId ?? UNGROUPED_FOLDER_VALUE}
           />
         </div>
+        </>}
         <footer>
           <button className="secondary-button" disabled={submitting} onClick={onClose} type="button">
             {common.cancel}

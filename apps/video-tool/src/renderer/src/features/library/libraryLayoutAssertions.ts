@@ -16,9 +16,10 @@ export function assertLibraryColumns(label: string): void {
   assertAudit(Math.abs(left.top - page.top) < 1 && Math.abs(right.top - page.top) < 1, `${label}: columns must start at the top of the page`)
   assertAudit(Math.abs(left.bottom - page.bottom) < 1 && Math.abs(right.bottom - page.bottom) < 1, `${label}: both columns must fill the page height`)
   assertAudit(Math.abs(left.right - right.left) < 1, `${label}: columns have an unnecessary gap`)
-  assertAudit(root.querySelectorAll('h1').length === 1 && Boolean(heading.querySelector('svg')), `${label}: missing compact page title and icon`)
+  assertAudit(root.querySelectorAll('h1').length === 1 && Boolean(heading.querySelector('svg')), `${label}: missing page title and icon`)
   const title = getComputedStyle(heading.querySelector('h1')!)
-  assertAudit(title.fontSize === '18px' && title.lineHeight === '26px', `${label}: page title must use the shared compact heading`)
+  assertAudit(title.fontSize === '24px' && title.lineHeight === '32px' && title.fontWeight === '600',
+    `${label}: expected workspace heading 24px/32px at 600, got ${title.fontSize}/${title.lineHeight} at ${title.fontWeight}`)
   const tabs = [...root.querySelectorAll<HTMLElement>('[data-library-tab]')]
   assertAudit(tabs.length === 3 && tabs.every((tab) => sidebar.contains(tab)), `${label}: all three sources belong to the left column`)
   tabs.forEach((tab, index) => {
@@ -26,10 +27,13 @@ export function assertLibraryColumns(label: string): void {
     if (index) assertAudit(tab.getBoundingClientRect().top >= tabs[index - 1]!.getBoundingClientRect().bottom, `${label}: source navigation must be vertical`)
   })
   const appBackground = getComputedStyle(root).backgroundColor
-  const navigationBackground = document.documentElement.dataset.theme === 'light' ? 'rgb(230, 230, 230)' : 'rgb(24, 24, 24)'
+  const navigationBackground = document.documentElement.dataset.theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(25, 25, 25)'
   assertAudit(getComputedStyle(sidebar).backgroundColor === navigationBackground && navigationBackground !== appBackground, `${label}: source navigation needs its distinct theme surface`)
   assertAudit(getComputedStyle(content).backgroundColor === appBackground, `${label}: workspace must retain the app surface`)
   for (const surface of root.querySelectorAll<HTMLElement>('.library-folder-sidebar')) {
+    const trash = surface.querySelector<HTMLElement>('.library-trash-nav')!
+    const folders = surface.querySelector<HTMLElement>('.library-folder-nav')!
+    assertAudit(!folders.contains(trash) && Math.abs(trash.getBoundingClientRect().bottom - surface.getBoundingClientRect().bottom) < 1, `${label}: trash must stay below the scrolling folder list`)
     const css = getComputedStyle(surface)
     assertAudit(css.backgroundColor === 'rgba(0, 0, 0, 0)' || css.backgroundColor === navigationBackground, `${label}: folder sidebar covers the navigation surface`)
   }

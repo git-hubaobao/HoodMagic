@@ -1,6 +1,5 @@
 /** Test-only process host. Production Harness owns all model/tool execution. */
 import { createHash } from 'node:crypto'
-import type { ChildProcess } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,13 +12,13 @@ import { CreativeHarnessService } from '../../CreativeHarnessService'
 import { CreativeEffectGateService } from '../../CreativeEffectGate'
 import { creativeRuntimeProgressPort } from '../../CreativeRuntimeProgressStore'
 import { creativeFingerprint } from '../../CreativeStore'
-import type { OpenCodeRuntimeAdapter } from '../OpenCodeRuntimeAdapter'
+import type { NativeAgentRuntime } from '../NativeAgentRuntime'
 import { RUNTIME_NO_PROGRESS_CORRECTION } from '../RuntimeToolLoopGuard'
-import { OPENCODE_WINDOWS_EXE_SHA256, type RuntimeProgressState } from '../contracts'
+import { NATIVE_AGENT_VERSION, type RuntimeProgressState } from '../contracts'
 
 type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
-type Context = { runtime: OpenCodeRuntimeAdapter; runtimeKey: string }
+type Context = { runtime: NativeAgentRuntime; runtimeKey: string }
 type Fixture = { origin: string; diagnostics: { firstError: unknown }; evidence: Json[]; close(): Promise<void> }
 type Identity = { projectId: string; sessionId: string; inputOperationId: string; runtimeSessionId: string; runtimeKey: string; inputId: string }
 type Boundary = 'before-correction-commit' | 'after-correction-commit' | 'before-stop-proof-commit' | 'after-stop-proof-commit'
@@ -31,12 +30,11 @@ const pause = (milliseconds: number) => new Promise(done => setTimeout(done, mil
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw Error(message) }
 
 async function main() {
-  const [mode, directory, output, repo, executable, rawBoundary] = process.argv.slice(2)
+  const [mode, directory, output, repo, rawBoundary] = process.argv.slice(2)
   assert(mode === 'run' || mode === 'recover', 'official_crash_mode_invalid')
-  assert(directory && output && repo && executable && rawBoundary, 'official_crash_arguments_missing')
+  assert(directory && output && repo && rawBoundary, 'official_crash_arguments_missing')
   const boundary = rawBoundary as Boundary
   assert(['before-correction-commit', 'after-correction-commit', 'before-stop-proof-commit', 'after-stop-proof-commit'].includes(boundary), 'official_crash_boundary_invalid')
-  assert(createHash('sha256').update(await readFile(executable)).digest('hex') === OPENCODE_WINDOWS_EXE_SHA256, 'official_crash_executable_hash_mismatch')
   const database = join(directory, 'generation.sqlite'), dataFile = join(directory, 'data.json')
   const repository = new SqliteGenerationRepository(database), data = new VideoToolDataStore(dataFile)
   await data.read()
@@ -51,7 +49,7 @@ async function main() {
   }
   const makeService = () => new CreativeHarnessService({ projects, directory: join(directory, 'creative'), ports: {}, animation: {} as AnimationApi,
     extensions: new CreativeExtensions({ projects, root: join(directory, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }),
-    runtimeExecutable: async () => executable, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
+    runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }),
     resolveModel: async () => ({ binding, configurationFingerprint: fingerprint, transport: async ({ body, signal, runtimeInput }) => {
       const record = { index: requests.length + 1, body: structuredClone(body), runtimeInput, corrected: JSON.stringify(body).includes(RUNTIME_NO_PROGRESS_CORRECTION), requestSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex'), submittedAt: new Date().toISOString() } as Json
       requests.push(record)
@@ -72,16 +70,15 @@ async function main() {
     try {
       await service.initialize()
       // This is the production owning-runtime factory and the original binding.
-      // It starts a fresh official process on precisely the existing profile.
+      // It starts a fresh Main process on precisely the existing profile.
       const owner = service as unknown as { runtime(projectId: string, sessionId: string): Promise<Context> }
       const current = await owner.runtime(identity.projectId, identity.sessionId)
       assert(current.runtimeKey === identity.runtimeKey, 'official_crash_recovery_changed_runtime_binding')
       const sessions = await current.runtime.listSessions(), messages = await current.runtime.messages(identity.runtimeSessionId)
       assert(sessions.some(item => item.id === identity.runtimeSessionId), 'official_crash_original_runtime_session_missing')
       assert(messages.some(message => message.role === 'user' && message.id === identity.inputId), 'official_crash_original_runtime_input_missing')
-      const child = (current.runtime as unknown as { child?: ChildProcess; options: { profileDirectory: string } }).child
       const options = (current.runtime as unknown as { options: { profileDirectory: string } }).options
-      assert(child?.pid && child.pid !== saved.runtime.pid, 'official_crash_fresh_official_process_missing')
+      assert(process.pid !== saved.runtime.pid, 'official_crash_fresh_official_process_missing')
       assert(options.profileDirectory === saved.runtime.profileDirectory, 'official_crash_recovery_changed_profile')
       const port = creativeRuntimeProgressPort({ projects, gates: new CreativeEffectGateService(projects), projectId: identity.projectId, runtimeKey: identity.runtimeKey, serialize: async <T>(_id: string, run: () => Promise<T>) => run(), pendingMedia: async () => false })
       const restored = await port.restore!(identity.runtimeSessionId, identity.inputId)
@@ -94,7 +91,7 @@ async function main() {
       assert(creativeFingerprint(afterBudget) === creativeFingerprint(budgetBefore), 'official_crash_restart_reset_root_budget')
       assert(creativeFingerprint(afterDocuments) === creativeFingerprint(documentsBefore), 'official_crash_restart_changed_or_recreated_native_document')
       assert(requests.length === 0, 'official_crash_restart_issued_model_request')
-      result = { status: 'Passed', boundary, identity, pid: process.pid, runtime: { pid: child.pid, profileDirectory: options.profileDirectory, diagnostics: current.runtime.diagnostics, health: await current.runtime.health() }, sessions, messages, duplicateReadback, restored, operationsBeforeStartup, budgetBefore, afterBudget, documentsBefore, afterDocuments, afterInput: await projects.get('operation', identity.inputOperationId), gates: await service.gates.list(identity.projectId), operationsAfterReadback: await projects.list('operation', identity.projectId), sessionAfter: await projects.session(identity.sessionId), modelRequestsAfterRestart: requests, semanticBudgetReset: false, automaticResubmissions: 0, explicitOriginalIdentityAdmissionWasReadOnly: true }
+      result = { status: 'Passed', boundary, identity, pid: process.pid, runtime: { pid: process.pid, profileDirectory: options.profileDirectory, diagnostics: current.runtime.diagnostics, health: await current.runtime.health() }, sessions, messages, duplicateReadback, restored, operationsBeforeStartup, budgetBefore, afterBudget, documentsBefore, afterDocuments, afterInput: await projects.get('operation', identity.inputOperationId), gates: await service.gates.list(identity.projectId), operationsAfterReadback: await projects.list('operation', identity.projectId), sessionAfter: await projects.session(identity.sessionId), modelRequestsAfterRestart: requests, semanticBudgetReset: false, automaticResubmissions: 0, explicitOriginalIdentityAdmissionWasReadOnly: true }
       await writeFile(join(output, 'actual-official-restart-readback.json'), JSON.stringify(result, null, 2), { flag: 'wx' })
     } finally { await service.close(); repository.close() }
     process.send?.({ type: 'official_crash_recovered', status: result?.status, boundary, pid: process.pid })
@@ -143,15 +140,15 @@ async function main() {
       if (Date.now() - began > 3000) throw Error('official_crash_correction_wire_not_confirmed')
       await pause(5)
     }
-    const active = await context(), runtimeOwned = active.runtime as unknown as { child?: ChildProcess; options: { profileDirectory: string; executablePath: string } }
-    assert(runtimeOwned.child?.pid && runtimeOwned.child.exitCode === null, 'official_crash_owned_runtime_not_running_at_boundary')
+    const active = await context(), runtimeOwned = active.runtime as unknown as { options: { profileDirectory: string } }
+    assert(active.runtime.diagnostics.running && !('child' in runtimeOwned), 'official_crash_owned_runtime_not_running_at_boundary')
     const original = await projects.get('operation', originalTurn)
     assert(original, 'official_crash_main_original_input_missing')
     const identity: Identity = { ...created, inputOperationId: originalTurn, inputId: String(original.value.inputId), runtimeSessionId: String(original.value.runtimeSessionId), runtimeKey: String(original.value.runtimeKey) }
     const snapshot = { input: original, progress: await projects.get('operation', progressMutation?.id ?? `runtime-progress:${creativeFingerprint({ runtimeKey: identity.runtimeKey, sessionId: identity.runtimeSessionId, inputId: identity.inputId })}`), rootBudget: await projects.get('operation', `goal-progress:${originalTurn}`), documents: await projects.list('document', created.projectId), session: await projects.session(created.sessionId), gates: await service.gates.list(created.projectId), operations: await projects.list('operation', created.projectId) }
-    const payload = { status: 'Passed', boundary, where: boundary.startsWith('after-') ? 'after-production-sqlite-commit-before-ack' : 'before-production-sqlite-commit', pid: process.pid, identity, database, dataFile, runtime: { pid: runtimeOwned.child.pid, executablePath: runtimeOwned.options.executablePath, profileDirectory: runtimeOwned.options.profileDirectory, diagnostics: active.runtime.diagnostics, executableSha256: OPENCODE_WINDOWS_EXE_SHA256 }, candidateState, candidateStopProof: stopMutation?.value.proof, interceptedCommitId: args[0], snapshot, requests, linked, fixtureDiagnostics: fixture.diagnostics, fixtureEvidence: fixture.evidence, domainCreates: linked.filter(row => row.tool === 'project_document').length, realGenerations: 0, gracefulCloseCalled: false }
+    const payload = { status: 'Passed', boundary, where: boundary.startsWith('after-') ? 'after-production-sqlite-commit-before-ack' : 'before-production-sqlite-commit', pid: process.pid, identity, database, dataFile, runtime: { pid: process.pid, profileDirectory: runtimeOwned.options.profileDirectory, diagnostics: active.runtime.diagnostics, runtimeVersion: NATIVE_AGENT_VERSION }, candidateState, candidateStopProof: stopMutation?.value.proof, interceptedCommitId: args[0], snapshot, requests, linked, fixtureDiagnostics: fixture.diagnostics, fixtureEvidence: fixture.evidence, domainCreates: linked.filter(row => row.tool === 'project_document').length, realGenerations: 0, gracefulCloseCalled: false }
     await writeFile(join(output, 'boundary-before-process-kill.json'), JSON.stringify(payload, null, 2), { flag: 'wx' })
-    process.send?.({ type: 'official_crash_boundary', boundary, pid: process.pid, runtimePid: runtimeOwned.child.pid, directory, where: payload.where })
+    process.send?.({ type: 'official_crash_boundary', boundary, pid: process.pid, runtimePid: process.pid, directory, where: payload.where })
     // The parent kills exactly this owned process tree. No close(), abort(),
     // repository shutdown or synthetic recovery runs in this original process.
     await new Promise<never>(() => {})

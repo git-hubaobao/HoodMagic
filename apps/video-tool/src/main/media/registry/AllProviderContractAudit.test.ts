@@ -3,7 +3,7 @@ import { isOfficialModelRetired } from './officialModelRetirements'
 import { builtInModelPresets } from './builtInProviderPresets'
 import { builtInAdapterDefinitions, builtInProviderDefinitions } from './builtInProviderDefinitions'
 import { createBuiltInProviderGenerationAdapterRegistrations } from '../runtime/builtInProviderGenerationAdapters'
-import { createBuiltInModelSupportDescriptors, findExactModelSupportDescriptor } from '../discovery/ModelSupportRegistry'
+import { createBuiltInModelSupportDescriptors, findExactProtocolDescriptor } from '../discovery/ModelSupportRegistry'
 
 describe('all provider exact operation contracts', () => {
   const presets = builtInModelPresets()
@@ -21,26 +21,26 @@ describe('all provider exact operation contracts', () => {
     const provider = providers.find(value => value.id === preset.providerDefinitionId)!
     expect(provider.connectionSlots.some(slot => slot.allowedAdapterIds.includes(preset.adapterId) && slot.mediaKinds.includes(preset.mediaKind))).toBe(true)
     if (isOfficialModelRetired(preset.providerDefinitionId, preset.upstreamModel)) {
-      expect(findExactModelSupportDescriptor(descriptors, preset)).toBeUndefined()
+      expect(findExactProtocolDescriptor(descriptors, preset)).toBeUndefined()
       expect(descriptors.find(descriptor => descriptor.id === 'support.' + preset.id)?.evidence).toEqual(preset.evidence)
-    } else expect(findExactModelSupportDescriptor(descriptors, preset)?.evidence).toEqual(preset.evidence)
+    } else expect(findExactProtocolDescriptor(descriptors, preset)?.evidence).toEqual(preset.evidence)
     for (const mediaKind of ['text', 'image', 'video', 'audio'] as const) {
-      if (mediaKind !== preset.mediaKind) expect(findExactModelSupportDescriptor(descriptors, { ...preset, mediaKind })).toBeUndefined()
+      if (mediaKind !== preset.mediaKind) expect(findExactProtocolDescriptor(descriptors, { ...preset, mediaKind })).toBeUndefined()
     }
-    expect(findExactModelSupportDescriptor(descriptors, { ...preset, upstreamModel: `${preset.upstreamModel}(按次)` })).toBeUndefined()
-    expect(findExactModelSupportDescriptor(descriptors, { ...preset, upstreamModel: `namespace/${preset.upstreamModel}` })).toBeUndefined()
+    expect(findExactProtocolDescriptor(descriptors, { ...preset, upstreamModel: `${preset.upstreamModel}(按次)` })).toBeUndefined()
+    expect(findExactProtocolDescriptor(descriptors, { ...preset, upstreamModel: `namespace/${preset.upstreamModel}` })).toBeUndefined()
   })
 
   it.each(providers)('$id does not acquire generation capability from neutral or non-generative IDs', provider => {
     for (const upstreamModel of ['candidate-742', 'embedding-742', 'rerank-742', 'asr-742']) {
-      expect(findExactModelSupportDescriptor(descriptors, { providerDefinitionId: provider.id, upstreamModel })).toBeUndefined()
+      expect(findExactProtocolDescriptor(descriptors, { providerDefinitionId: provider.id, upstreamModel })).toBeUndefined()
     }
   })
 
   it('does not reclassify speech and music because both produce audio', () => {
     for (const upstreamModel of ['music-3.0', 'music-2.6', 'music-cover']) {
-      expect(findExactModelSupportDescriptor(descriptors, { providerDefinitionId: 'minimax', upstreamModel, adapterId: 'minimax.speech', mediaKind: 'audio' })).toBeUndefined()
-      expect(findExactModelSupportDescriptor(descriptors, { providerDefinitionId: 'minimax', upstreamModel, adapterId: 'minimax.music', mediaKind: 'audio' })).toBeDefined()
+      expect(findExactProtocolDescriptor(descriptors, { providerDefinitionId: 'minimax', upstreamModel, adapterId: 'minimax.speech', mediaKind: 'audio' })).toBeUndefined()
+      expect(findExactProtocolDescriptor(descriptors, { providerDefinitionId: 'minimax', upstreamModel, adapterId: 'minimax.music', mediaKind: 'audio' })).toBeDefined()
     }
   })
 })

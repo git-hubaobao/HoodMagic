@@ -14,6 +14,7 @@ import {
   WorkbenchInputError,
 } from '../../../shared/workbench/libraryValidation'
 import type { PortableProjectBundle, PortableTransferredHistory } from '../../../shared/workbench/portableProject'
+import { parseVideoInputReference } from '../../features/generation/video/VideoGenerationInputReferences'
 import { portableAudioParameters } from './PortableAudioParameters'
 
 function fail(): never {
@@ -217,6 +218,17 @@ export function parsePortableTransferredHistories(value: unknown): readonly Port
   })
 }
 
+// Canonical video inputs are flat; a generic workbench attachment has no
+// Canvas shot identity. Do not let a changed discriminator mask that identity.
+export function storyboardHistoryReference(value: Record<string, unknown>) {
+  if (value.kind !== 'workbench_content' && value.origin !== 'storyboard') return undefined
+  if (value.kind === 'storyboard_cell_content' && !('snapshotId' in value) && !('ownerNodeId' in value)) return undefined
+  if (value.origin !== 'storyboard' && !['snapshotId', 'bookId', 'rowId', 'ownerNodeId'].some(key => Object.hasOwn(value, key))) return undefined
+  const ref = parseVideoInputReference(value)
+  if (ref?.kind !== 'workbench_content' || !ref.contentId.startsWith(`${ref.contentHash}.`)) return fail()
+  return ref
+}
+
 /** Content IDs/hash descriptors remain byte identities; mutable asset IDs are remapped. */
 export function rewritePortableHistorySnapshot(
   value: JsonObject,
@@ -228,6 +240,10 @@ export function rewritePortableHistorySnapshot(
   ) => {
     annotationDocument: VideoAnnotationDocumentRef
     annotationPrompt?: VideoAnnotationPrompt
+  },
+  storyboard?: {
+    nodeId: string | undefined
+    map?: (reference: { ownerNodeId: string; snapshotId: string; rowId: string; bookId: string }) => Record<string, string>
   },
 ): JsonObject {
   const contents = [
@@ -246,6 +262,16 @@ export function rewritePortableHistorySnapshot(
         if (typeof item !== 'string') return fail()
         result[key] = mapAsset(item)
       } else result[key] = visit(item as JsonValue, depth + 1)
+    }
+    const ref = storyboardHistoryReference(value)
+    if (ref) {
+      const { ownerNodeId, snapshotId, rowId, bookId, contentId } = ref
+      const shot = bundle.storyboards?.books.find(b => b.document.book.bookId === bookId)?.snapshots.find(s => s.snapshotId === snapshotId)
+      const owner = shot?.snapshot.canvasOwner
+      if ((storyboard && storyboard.nodeId !== ownerNodeId) || !shot || shot.bookId !== bookId || shot.rowId !== rowId ||
+          shot.compilerVersion === 'storyboard-cell/1' || !shot.contentIds.includes(contentId) || !libraryRecord(owner) ||
+          owner.nodeId !== ownerNodeId || typeof owner.workflowId !== 'string' || !owner.workflowId) return fail()
+      if (storyboard?.map) Object.assign(result, storyboard.map({ ownerNodeId, snapshotId, rowId, bookId }))
     }
     if (mapAnnotation && value.annotationDocument !== undefined) {
       const parsed = parseVideoOperationParameters({
@@ -293,13 +319,11 @@ export function validatePortableTransferredHistories(bundle: PortableProjectBund
     const node = owner && 'materialOrigin' in owner && owner.materialOrigin ? owner.materialOrigin.node : owner
     if (!node || !['text_generation', 'image_generation', 'audio_generation', 'video_generation'].includes(node.type))
       fail()
-    for (const attempt of history.archivedAttempts ?? []) {
-      rewritePortableHistorySnapshot(attempt.inputSnapshot, bundle, (id) =>
-        bundle.materials.some((material) => material.id === id) ? id : fail(),
-      )
-      rewritePortableHistorySnapshot(attempt.configurationSnapshot, bundle, (id) =>
-        bundle.materials.some((material) => material.id === id) ? id : fail(),
-      )
+    const checkAsset = (id: string) => bundle.materials.some(material => material.id === id) ? id : fail()
+    const storyboard = { nodeId: node.type === 'video_generation' ? node.id : undefined }
+    for (const item of [...history.versions, ...(history.archivedAttempts ?? [])]) {
+      rewritePortableHistorySnapshot(item.inputSnapshot, bundle, checkAsset, undefined, storyboard)
+      rewritePortableHistorySnapshot(item.configurationSnapshot, bundle, checkAsset, undefined, storyboard)
     }
     for (const version of history.versions) {
       const result: ImportedResultSnapshot | undefined = bundle.results.find(
@@ -318,12 +342,6 @@ export function validatePortableTransferredHistories(bundle: PortableProjectBund
           !snapshot || snapshot.sourceNodeId !== node.id || snapshot.mediaKind !== 'video' || output?.mediaKind !== 'video' ||
           associated.role !== 'soundtrack_video' || (version.associatedOutputs ?? []).filter(item => item.parentOutputId === associated.parentOutputId).length > 4) fail()
       }
-      rewritePortableHistorySnapshot(version.inputSnapshot, bundle, (id) =>
-        bundle.materials.some((material) => material.id === id) ? id : fail(),
-      )
-      rewritePortableHistorySnapshot(version.configurationSnapshot, bundle, (id) =>
-        bundle.materials.some((material) => material.id === id) ? id : fail(),
-      )
     }
     const selected = history.selection
     if (

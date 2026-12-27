@@ -4,23 +4,77 @@ import { runElectronRendererAudit } from '../../../../test-support/runElectronRe
 const module = `
 import '/src/renderer/src/styles/renderer.css';
 import {createElement as h,useState} from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
-import {VideoGenerationComposer} from '/src/renderer/src/views/generation/VideoGenerationComposer.tsx';
 import {CanvasVideoOperationComposer} from '/src/renderer/src/features/canvas/components/CanvasVideoOperationComposer.tsx';
 import {WorkflowNodeActionsProvider} from '/src/renderer/src/components/workflow/workflowNodeActions.tsx';
 import {useCanvasNodeUpdateActions} from '/src/renderer/src/features/canvas/hooks/useCanvasNodeUpdateActions.ts';
 import {createPrimaryWorkflow} from '@hoodmagic/video-core';import {createHistory} from '/src/renderer/src/workflow/history.ts';
-import {auditBridge,assertAudit as check,nextPaint as paint,runRendererAudit} from '/src/test-support/rendererAuditClient.ts';
+import {auditBridge,setAuditValue as fill,assertAudit as check,nextPaint as paint,runRendererAudit} from '/src/test-support/rendererAuditClient.ts';
 const noop=()=>{};const host=document.createElement('main');host.style.cssText='position:fixed;left:80px;bottom:70px;width:650px';document.body.append(host);const root=createRoot(host);
 window.videoTool={listAssets:async()=>({items:[]})};
-const base={supportsFirstFrame:true,supportedResolutions:['720p'],supportedRatios:['adaptive'],durationMin:4,durationMax:12,operations:{edit:'ready',extend:'ready'},annotationEditing:true,outputFormats:['mp4']};
+const base={supportedResolutions:['720p'],supportedRatios:['adaptive'],durationMin:4,durationMax:12,operations:{reference:'ready',edit:'ready'},annotationEditing:true,outputFormats:['mp4']};
 const models=Array.from({length:40},(_,i)=>({...base,id:'model-'+i,model:'provider-'+i,label:'Video Model '+i}));
-let selected='model-39',calls=[],revision=noop;let seed=createPrimaryWorkflow('borderless-callers');const original=seed.nodes.find(n=>n.type==='video_generation');seed={...seed,nodes:[{...original,data:{...original.data,modelConfigId:selected,generationMode:'text_only'}}],edges:[]};const historyRef={current:createHistory(seed)};
-function Harness({canvas}){const [,tick]=useState(0);revision=()=>tick(n=>n+1);const commitDocument=next=>{historyRef.current=createHistory(next);revision();return true};const updates=useCanvasNodeUpdateActions({historyRef,persistenceRef:{current:{status:'idle'}},imageModelOptions:[],videoModelOptions:models,commitDocument});
- if(canvas){const node=historyRef.current.present.nodes[0];const actions={language:'zh',workflow:historyRef.current.present,mutationsDisabled:false,runsByNodeId:new Map(),runningNodeIds:new Set(),modifiedNodeIds:new Set(),videoModelOptions:models,getMentionCandidates:()=>[],hasMentionConsumers:()=>false,onPromptChange:noop,onPromptMentionSelect:()=>false,getRunDisabledReason:()=>undefined,onRunNode:noop,onUpdateVideo:(id,patch)=>{calls.push(patch.modelConfigId);updates.updateVideo(id,patch)}};return h(WorkflowNodeActionsProvider,{value:actions},h(CanvasVideoOperationComposer,{node,disabled:false,onError:m=>{throw Error(m)}}))}
- const c={language:'en',selectedVideoCapabilities:base,videoGenerationMode:'text_only',selectedMedia:[],assets:[],duration:'5',resolution:'720p',ratio:'adaptive',prompt:'Real Chat composer',videoPromptRef:{current:null},text:{guidance:'Video prompt',submit:'Generate'},videoModelSelectionValue:selected,videoModelSelectOptions:models.map(m=>({value:m.id,label:m.label})),videoModelOptions:models,videoRatioOptions:['adaptive'],selectVideoModel:id=>{selected=id;calls.push(id);revision()},setMediaKind:noop,setVideoGenerationMode:noop,handlePromptChange:noop,handleKeyDown:noop,handlePaste:noop,canSubmit:false,videoTemplateTarget:{},setGenerateAudio:noop,setWatermark:noop,setSeed:noop,setUseWebSearch:noop,setReturnLastFrame:noop};return h(VideoGenerationComposer,{controller:c})}
-runRendererAudit(async()=>{const records=[];for(const route of ['chat-text','canvas-text','canvas-first-frame']){const canvas=route!=='chat-text';calls=[];selected='model-39';if(canvas)historyRef.current=createHistory({...seed,nodes:seed.nodes.map(n=>({...n,data:{...n.data,modelConfigId:'model-39',generationMode:route==='canvas-first-frame'?'first_frame':'text_only'}}))});flushSync(()=>root.render(h(Harness,{key:route,canvas})));await paint();const trigger=host.querySelector('.media-composer__model button');trigger.click();await paint();await new Promise(r=>setTimeout(r,120));const panel=document.querySelector('.select-menu-popover');check(!panel.querySelector('input')&&!panel.querySelector('.select-menu-search-header'),'Video caller exposed search');check(panel.querySelectorAll('[role=option]').length===40,'Caller dropped models');const current=panel.querySelector('[aria-selected=true]'),list=panel.querySelector('.select-menu-options');check(current?.dataset.value==='model-39','Current model identity');const a=current.getBoundingClientRect(),b=list.getBoundingClientRect();check(a.top>=b.top-1&&a.bottom<=b.bottom+1,'Current item was not scrolled into view');await auditBridge().capture(route+'-forty-models');panel.querySelector('[data-value="model-17"]').click();await paint();check(calls.join()==='model-17','Wrong caller selection callback');check((canvas?historyRef.current.present.nodes[0].data.modelConfigId:selected)==='model-17','Caller failed to store selected model');if(canvas)historyRef.current=createHistory({...historyRef.current.present,nodes:historyRef.current.present.nodes.map(n=>({...n,data:{...n.data,modelConfigId:'missing-historical'}}))});else selected='missing-historical';flushSync(()=>revision());await paint();host.querySelector('.media-composer__model button').click();await paint();check(!document.querySelector('[role=option][aria-selected=true]'),'Invalid current silently selected another option');check(calls.length===1,'Invalid current generated callback');check((canvas?historyRef.current.present.nodes[0].data.modelConfigId:selected)==='missing-historical','Invalid historical ID mutated');document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await paint();records.push({route,generationMode:route==='canvas-first-frame'?'first_frame':'text_only',caller:canvas?'CanvasVideoOperationComposer':'VideoGenerationComposer',count:40,noSearch:true,currentScrolled:true,selected:'model-17',invalidRetained:true});}return {records};});
+const seed=createPrimaryWorkflow('borderless-callers');
+const original=seed.nodes.find(n=>n.type==='video_generation');
+const historyRef={current:createHistory(seed)};
+let calls=[],revision=noop;
+function Harness(){
+  const [,tick]=useState(0);
+  revision=()=>tick(n=>n+1);
+  const commitDocument=next=>{historyRef.current=createHistory(next);revision();return true};
+  const updates=useCanvasNodeUpdateActions({historyRef,persistenceRef:{current:{status:'idle'}},imageModelOptions:[],videoModelOptions:models,commitDocument});
+  const node=historyRef.current.present.nodes[0];
+  const actions={language:'zh',workflow:historyRef.current.present,mutationsDisabled:false,runsByNodeId:new Map(),runningNodeIds:new Set(),modifiedNodeIds:new Set(),
+    videoModelOptions:models,getMentionCandidates:()=>[],hasMentionConsumers:()=>false,onPromptChange:noop,onPromptMentionSelect:()=>false,
+    getRunDisabledReason:()=>undefined,onRunNode:noop,onUpdateVideo:(id,patch)=>{calls.push(patch.modelConfigId);updates.updateVideo(id,patch)}};
+  return h(WorkflowNodeActionsProvider,{value:actions},h(CanvasVideoOperationComposer,{node,disabled:false,onError:m=>{throw Error(m)}}));
+}
+runRendererAudit(async()=>{
+  const records=[];
+  for(const generationMode of ['reference','edit']){
+    calls=[];
+    const route='canvas-'+generationMode;
+    historyRef.current=createHistory({...seed,nodes:[{...original,data:{...original.data,modelConfigId:'model-39',generationMode}}],edges:[]});
+    flushSync(()=>root.render(h(Harness,{key:route})));
+    await paint();
+    host.querySelector('.media-composer__model button').click();
+    await paint();await new Promise(r=>setTimeout(r,120));
+    const panel=document.querySelector('.select-menu-popover');
+    const search=panel.querySelector('input[type=search]');
+    check(search&&document.activeElement===search,'Long model list must open with search focused');
+    check(panel.querySelectorAll('[role=option]').length===40,'Caller dropped models');
+    const current=panel.querySelector('[aria-selected=true]'),list=panel.querySelector('.select-menu-options');
+    check(current?.dataset.value==='model-39','Current model identity');
+    const a=current.getBoundingClientRect(),b=list.getBoundingClientRect();
+    check(a.top>=b.top-1&&a.bottom<=b.bottom+1,'Current item was not scrolled into view');
+    await auditBridge().capture(route+'-forty-models');
+    await fill(search,'No matching model');
+    const clear=panel.querySelector('.select-menu-empty button');
+    check(clear&&!panel.querySelector('[role=option]')&&!calls.length,'Empty search implicitly selected a model');
+    clear.click();await paint();
+    check(search.value===''&&document.activeElement===search&&panel.querySelector('[aria-selected=true]')===panel.querySelector('[data-value="model-39"]')&&panel.querySelectorAll('[role=option]').length===40,'Clearing search lost selection or focus');
+    await fill(search,'Video Model 17');
+    const match=panel.querySelector('[role=option]');
+    check(panel.querySelectorAll('[role=option]').length===1&&match.dataset.value==='model-17'&&!calls.length,'Search changed model identity');
+    match.click();await paint();
+    check(!panel.isConnected&&document.activeElement===host.querySelector('.media-composer__model button'),'Model selection must close and restore focus');
+    check(calls.join()==='model-17','Wrong caller selection callback');
+    const updated=historyRef.current.present;
+    check(updated.nodes[0].data.modelConfigId==='model-17','Caller failed to store selected model');
+    check(updated.nodes[0].data.generationMode===generationMode,'Model selection changed the video mode');
+    historyRef.current=createHistory({...updated,nodes:updated.nodes.map(n=>({...n,data:{...n.data,modelConfigId:'missing-historical'}}))});
+    flushSync(()=>revision());await paint();
+    host.querySelector('.media-composer__model button').click();await paint();
+    check(document.querySelectorAll('[role=option]').length===40&&document.querySelector('.select-menu-search').value==='','Search was not cleared on reopen');
+    check(!document.querySelector('[role=option][aria-selected=true]'),'Invalid current silently selected another option');
+    check(calls.length===1,'Invalid current generated callback');
+    check(historyRef.current.present.nodes[0].data.modelConfigId==='missing-historical','Invalid historical ID mutated');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await paint();
+    records.push({route,generationMode,caller:'CanvasVideoOperationComposer',count:40,searchFiltered:true,currentScrolled:true,selected:'model-17',invalidRetained:true});
+  }
+  root.unmount();host.remove();return {records};
+});
 `
-it('keeps actual Chat and Canvas video callers search-free while preserving selected model identity', async () => {
- const {result}=await runElectronRendererAudit<{records:unknown[]}>({label:'borderless-video-callers',module,width:1266,height:813,evidenceDirectory:'borderless'})
- expect(result.records).toHaveLength(3)
+it('searches long lists in both Canvas video modes while preserving selected model identity', async () => {
+  const {result}=await runElectronRendererAudit<{records:{generationMode:string}[]}>({label:'borderless-video-callers',module,width:1266,height:813,evidenceDirectory:'borderless'})
+  expect(result.records.map(record => record.generationMode)).toEqual(['reference', 'edit'])
 },90000)

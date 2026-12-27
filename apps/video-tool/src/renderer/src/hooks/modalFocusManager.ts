@@ -31,6 +31,7 @@ type ModalFocusManagerOptions = Readonly<{
   initialFocus?: FocusTarget | null
   onClose: () => void
   getActiveElement?: () => FocusTarget | null
+  canRestoreFocus?: () => boolean
   schedule?: (callback: () => void) => undefined | (() => void)
 }>
 
@@ -94,6 +95,7 @@ export const createModalFocusManager = ({
   initialFocus,
   onClose,
   getActiveElement = () => null,
+  canRestoreFocus,
   schedule = scheduleFocusReturn,
 }: ModalFocusManagerOptions): Readonly<{
   activate: () => void
@@ -113,7 +115,15 @@ export const createModalFocusManager = ({
       if (!opener || opener.isConnected === false) {
         return
       }
-      return schedule(() => focusWithoutScroll(opener))
+      return schedule(() => {
+        if (
+          opener.isConnected === false ||
+          opener.matches(':disabled') ||
+          opener.closest('[hidden], [inert], [aria-hidden="true"]')
+        )
+          return
+        if (!canRestoreFocus || canRestoreFocus()) focusWithoutScroll(opener)
+      })
     },
     handleKeyDown: (event) => {
       if (event.isComposing || event.keyCode === 229) return

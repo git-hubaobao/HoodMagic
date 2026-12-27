@@ -293,6 +293,120 @@ describe('CanvasQueryClient', () => {
     })
   })
 
+  it('bounds a large audio refresh while preserving all distinct views in request order', async () => {
+    const ids = Array.from({ length: 500 }, (_, index) => `audio-${index}`)
+    const first = deferred<void>()
+    const views = new Map(ids.map((id) => [id, audioView()]))
+    let active = 0
+    let peak = 0
+    const getAudioGenerationNodeView = vi.fn(async ({ nodeId }: { nodeId: string }) => {
+      peak = Math.max(peak, ++active)
+      try {
+        if (nodeId === ids[0]) await first.promise
+        await Promise.resolve()
+        const view = views.get(nodeId)
+        if (!view) throw new Error('Unexpected audio node')
+        return view
+      } finally {
+        active--
+      }
+    })
+    const client = new CanvasQueryClient(queryApi({ getAudioGenerationNodeView }))
+    const pending = client.loadAudioRuntime({
+      workflowId: 'large',
+      nodeIds: [...ids, ...ids],
+      afterSequence: 7,
+      limit: 200,
+    })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    first.resolve()
+    const outcome = await pending
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(4)
+    expect(getAudioGenerationNodeView).toHaveBeenCalledTimes(ids.length)
+    if (outcome.status !== 'ready') throw new Error('Missing audio snapshot')
+    expect(outcome.value.views.map(([id]) => id)).toEqual(ids)
+    for (const [id, view] of outcome.value.views) expect(view).toBe(views.get(id))
+  })
+
+  it('retains occupied audio slots across replacements, caller cancellation and remounts', async () => {
+    const held = deferred<AudioGenerationNodeViewDto>()
+    const api = queryApi({ getAudioGenerationNodeView: vi.fn(async () => held.promise) })
+    const first = new CanvasQueryClient(api)
+    const second = new CanvasQueryClient(api)
+    const request = {
+      workflowId: 'first',
+      nodeIds: Array.from({ length: 100 }, (_, i) => `old-${i}`),
+      afterSequence: 0,
+      limit: 200,
+    }
+    const original = first.loadAudioRuntime(request)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const caller = new AbortController()
+    const replacement = first.loadAudioRuntime(request, { signal: caller.signal })
+    await expect(original).resolves.toEqual({ status: 'cancelled' })
+    caller.abort()
+    await expect(replacement).resolves.toEqual({ status: 'cancelled' })
+    const unmounted = first.loadAudioRuntime(request)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    first.cancelAll()
+    await expect(unmounted).resolves.toEqual({ status: 'cancelled' })
+    const current = second.loadAudioRuntime({ ...request, workflowId: 'second', nodeIds: ['new'] })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const issued = vi.mocked(api.getAudioGenerationNodeView).mock.calls.length
+    const availabilityReads = vi.mocked(api.getAudioGenerationAvailability).mock.calls.length
+    const eventReads = vi.mocked(api.readAudioGenerationEvents).mock.calls.length
+    held.resolve(audioView())
+    await expect(current).resolves.toMatchObject({ status: 'ready', value: { views: [['new', audioView()]] } })
+    expect(issued).toBe(4)
+    expect(availabilityReads).toBe(1)
+    expect(eventReads).toBe(1)
+    expect(api.getAudioGenerationNodeView).toHaveBeenCalledTimes(5)
+    expect(api.getAudioGenerationNodeView).toHaveBeenLastCalledWith({ workflowId: 'second', nodeId: 'new' })
+  })
+
+  it('stops pending audio reads on failure and releases slots for the next snapshot', async () => {
+    const failed = deferred<AudioGenerationNodeViewDto>()
+    const held = deferred<AudioGenerationNodeViewDto>()
+    const api = queryApi({
+      getAudioGenerationNodeView: vi.fn(async () => held.promise).mockImplementationOnce(() => failed.promise),
+    })
+    const request = {
+      workflowId: 'failed',
+      nodeIds: Array.from({ length: 100 }, (_, i) => `audio-${i}`),
+      afterSequence: 3,
+      limit: 200,
+    }
+    const client = new CanvasQueryClient(api)
+    const pending = client.loadAudioRuntime(request)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    failed.reject(new Error('Audio read failed'))
+    await expect(pending).rejects.toThrow('Audio read failed')
+    held.resolve(audioView())
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(api.getAudioGenerationNodeView).toHaveBeenCalledTimes(4)
+    vi.mocked(api.getAudioGenerationNodeView).mockResolvedValue(audioView())
+    await expect(client.loadAudioRuntime(request)).resolves.toMatchObject({ status: 'ready' })
+    expect(api.getAudioGenerationNodeView).toHaveBeenCalledTimes(104)
+  })
+
+  it('still refreshes availability and the event cursor without audio nodes, but skips superseded reads', async () => {
+    const api = queryApi()
+    const client = new CanvasQueryClient(api)
+    const request = { workflowId: 'empty', nodeIds: [], afterSequence: 11, limit: 200 }
+    const stale = client.loadAudioRuntime({ ...request, nodeIds: ['stale'] })
+    const current = client.loadAudioRuntime(request)
+    await expect(stale).resolves.toEqual({ status: 'cancelled' })
+    await expect(current).resolves.toMatchObject({ status: 'ready', value: { views: [], events: [] } })
+    expect(api.getAudioGenerationNodeView).not.toHaveBeenCalled()
+    expect(api.getAudioGenerationAvailability).toHaveBeenCalledOnce()
+    expect(api.readAudioGenerationEvents).toHaveBeenCalledExactlyOnceWith({
+      workflowId: 'empty',
+      afterSequence: 11,
+      limit: 200,
+    })
+  })
+
   it('keeps audio reads behind the query client instead of calling the bridge from the React controller', () => {
     expect(audioControllerSource).toMatch(/queryClient\.loadAudioRuntime\(\s*\{/u)
     expect(audioControllerSource).not.toMatch(

@@ -27,11 +27,11 @@ import { creativeFingerprint } from './CreativeStore'
 import { confirmedSessionToolCandidates, createCreativeSessionTools } from './CreativeSessionTools'
 import { AGENT_CONTEXT_POLICY, AGENT_REQUEST_OUTPUT_TOKEN_BUDGET } from './runtime/AgentModelPolicy'
 import { RUNTIME_RECOVERY_CONTEXT_BEGIN, RUNTIME_RECOVERY_CONTEXT_END } from './runtime/RuntimeRecoveryContext'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 // @ts-expect-error The shared local HTTP model fixture is JavaScript.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error The shared parser for OpenCode tool outputs is JavaScript.
+// @ts-expect-error The shared parser for embedded agent tool outputs is JavaScript.
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
@@ -76,7 +76,6 @@ function recoveryEntries(body: Json): RecoveryEntry[] {
     }
   ).entries
 }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const emptyCatalog: ProviderRuntimeCatalogPublicDto = { schemaVersion: 1, defaults: {}, models: [], retiredModels: [] }
 const requestText = '连接已有图片和视频节点，再创建十个空白图片节点。只编辑画布，不生成图片或视频。'
 const draftNodes = Array.from({ length: 10 }, (_, index) => ({
@@ -96,15 +95,10 @@ async function waitForTurn(projects: CreativeProjectService, id: string, modelEr
   throw new Error(`Canvas regression timed out: ${id}`)
 }
 
-describe.skipIf(!executable)('existing Canvas editing with official OpenCode and a simulated model', () => {
+describe('existing Canvas editing with embedded agent and a simulated model', () => {
   it.each(['complete', 'incompatible', 'lost-ack'] as const)(
     '%s: edits the existing Canvas with ten blank drafts and no generation',
     async (mode) => {
-      expect(
-        createHash('sha256')
-          .update(await readFile(executable!))
-          .digest('hex'),
-      ).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const f = await templateServiceTestFixture()
       const out = resolve('../../output/creative-agent-canvas-regression', basename(f.root))
       let service: CreativeHarnessService | undefined
@@ -272,11 +266,10 @@ describe.skipIf(!executable)('existing Canvas editing with official OpenCode and
                   return [result]
                 }
                 if (!emitted.includes('native_modules')) return emit('native_modules', {})
-                if (!tools.some((tool) => (tool.function?.name ?? tool.name) === 'canvas_apply'))
-                  return emit('native_load_modules', {
-                    modules: ['canvas'],
-                    toolNames: ['canvas_read', 'canvas_apply', 'canvas_create_nodes'],
-                  })
+                // Keep the full Canvas schemas within the production selection budget.
+                // Replace the read/connect selection before requesting the draft write.
+                if (!emitted.includes('native_load_modules'))
+                  return emit('native_load_modules', { modules: ['canvas'], toolNames: ['canvas_read', 'canvas_apply'] })
                 if (!emitted.includes('canvas_read')) {
                   expect(selections).toMatchObject([
                     { workflowId, nodeId: imageId, sourceGraphRevision: baseline.revision },
@@ -311,6 +304,8 @@ describe.skipIf(!executable)('existing Canvas editing with official OpenCode and
                     ],
                   })
                 }
+                if (emitted.at(-1) === 'canvas_apply')
+                  return emit('native_load_modules', { modules: ['canvas'], toolNames: ['canvas_create_nodes'] })
                 if (!emitted.includes('canvas_create_nodes')) {
                   const attempt = current.get('canvas_apply')
                   if (mode === 'incompatible') {
@@ -418,8 +413,8 @@ describe.skipIf(!executable)('existing Canvas editing with official OpenCode and
                 signal,
               }),
           }),
-          runtimeExecutable: async () => executable!,
-          runtimeCheck: async () => ({ installed: true, state: 'ready', version: OPENCODE_VERSION }),
+
+          runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }),
         })
         await service.initialize()
         const settings = await service.settings()
@@ -459,6 +454,7 @@ describe.skipIf(!executable)('existing Canvas editing with official OpenCode and
           'native_load_modules',
           'canvas_read',
           'canvas_apply',
+          'native_load_modules',
           'canvas_create_nodes',
           ...(mode === 'lost-ack' ? ['project_context'] : []),
         ])

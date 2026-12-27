@@ -1,3 +1,4 @@
+import { ToolAgentButton } from '../creative/ToolAgent'
 import './video-editing.css'
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { DEFAULT_EDIT_SETTINGS, type AssetItem, type EditSequencePatch, type EditTimelineIntent } from '@hoodmagic/video-core'
@@ -45,7 +46,7 @@ function ProjectEditor({ api, id, language, assets, canvasReader, onBack, backTo
   useLayoutEffect(() => { if (error) back.current?.focus({ preventScroll: true }) }, [error])
   if (!project) return <section className="video-editing-projects">
     <div className="ve-open-recovery-actions">
-      <button type="button" ref={back} onClick={onBack}>{backToCanvas ? t('Back to canvas', '返回画板') : t('Back to projects', '返回工程列表')}</button>
+      <button type="button" ref={back} onClick={onBack}>{backToCanvas ? t('Back to canvas', '返回画板') : t('Back to source', '返回来源')}</button>
       {backToCanvas && onOpenDirectory && <button type="button" onClick={() => { void onOpenDirectory() }}>{t('Project list', '工程列表')}</button>}
     </div>
     {error ? <><p role="alert">{error}</p><button type="button" onClick={refresh}>{t('Retry reading', '重试读取')}</button></> : <output>{t('Opening editing project…', '正在打开剪辑工程…')}</output>}
@@ -66,6 +67,7 @@ function EditingSurface({ api, project, language, assets, canvasReader, onBack, 
   const [selection, setSelection] = useState<readonly string[]>([])
   const [trackId, setTrackId] = useState<string>()
   const [range, setRange] = useState<TimelineRange>()
+  const [dragAsset, setDragAsset] = useState<WorkspaceAsset>()
   const [mode, setMode] = useState<PlaceMode>('move')
   const [gesture, setGesture] = useState(false)
   const [source, setSource] = useState<(SequenceMonitorSource & { id: string })>()
@@ -121,6 +123,9 @@ function EditingSurface({ api, project, language, assets, canvasReader, onBack, 
     heading.current?.focus({ preventScroll: true })
     const surface = root.current
     if (!surface) return
+    // Use the actual container before the first paint so the first Media click
+    // in a narrow editor toggles the drawer, not the desktop column.
+    setBounds({ width: surface.clientWidth, height: surface.clientHeight })
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setBounds({ width: entry.contentRect.width, height: entry.contentRect.height })
     })
@@ -216,10 +221,11 @@ function EditingSurface({ api, project, language, assets, canvasReader, onBack, 
     }}>
     <header className="ve-topbar">
       <button className="ve-back" type="button" disabled={pending} onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" />{backToCanvas ? t('Back to canvas', '返回画板') : t('Back to projects', '返回工程列表')}
+        <ArrowLeft size={16} aria-hidden="true" />{backToCanvas ? t('Back to canvas', '返回画板') : t('Back to source', '返回来源')}
       </button>
       {backToCanvas && onOpenDirectory && <button type="button" disabled={pending} onClick={() => { void onOpenDirectory() }}>{t('Project list', '工程列表')}</button>}
       <h2 tabIndex={-1} ref={heading} title={project.name}>{project.name}</h2>
+      <ToolAgentButton work={{kind:'edit_project',id:project.id}} revision={()=>revisions.current} disabled={disabled}/>
       <output className="ve-save">{unknown ? t('Check required', '待核对') : pending ? t('Saving…', '正在保存…') : t('Saved', '已保存')}</output>
       <span className="ve-spacer" />
       <button type="button" disabled={disabled || !project.canUndo} onClick={() => history('undo')}>{t('Undo', '撤销')}</button>
@@ -229,7 +235,11 @@ function EditingSurface({ api, project, language, assets, canvasReader, onBack, 
         await run(async () => { await apply(project.revision, { type: 'timeline', edit: { kind: 'settings', settings } }); saved = true })
         return saved
       }} />
-      <WorkspaceExport {...{ api, project, language, disabled }} />
+      <WorkspaceExport {...{ api, project, language, disabled }} onClassicChange={async ({ revision, change }) => {
+        if (disabled || revision !== revisions.current) throw Error('edit_project_revision_conflict')
+        if (change.kind === 'mute') await apply(revision, { type: 'timeline', edit: { kind: 'track', trackId: change.trackId, muted: change.muted } })
+        else await apply(revision, { type: 'patch', edits: [{ clipId: change.clipId, outMs: change.outMs }] })
+      }} />
     </header>
     <div className="ve-feedback">
       {unknown && <div className="video-editing-recovery"><output>{t('The edit outcome is unknown. New edits are paused.', '保存结果未知，已暂停新的修改。')}</output>
@@ -248,7 +258,7 @@ function EditingSurface({ api, project, language, assets, canvasReader, onBack, 
         }}><PanelRight size={15} aria-hidden="true" />{t('Properties', '属性')}</button>}
       </div>
       <div className="ve-bin-column" hidden={!mediaOpen}>
-        <WorkspaceAssetBin language={language} items={bin.items} library={bin.library} readThumbnail={readThumbnail} disabled={disabled} importing={importing}
+        <WorkspaceAssetBin onDragAsset={setDragAsset} language={language} items={bin.items} library={bin.library} readThumbnail={readThumbnail} disabled={disabled} importing={importing}
           {...(source ? { activeId: source.id } : {})} onImport={importMedia} onPreview={localPreview}
           onPlace={item => place(item)}
           onLibraryOpen={() => { void run(() => bin.loadLibrary()) }}
@@ -279,7 +289,7 @@ function EditingSurface({ api, project, language, assets, canvasReader, onBack, 
     </div>
     <EditorPanelSeparator className="ve-timeline-separator" label={t('Resize timeline', '调整时间线高度')}
       orientation="horizontal" direction={-1} value={actualTimelineHeight} min={184} max={timelineMax} onChange={setTimelineHeight} />
-    <WorkspaceTimeline readThumbnail={readThumbnail} sequence={seq} {...{ language, cursor, frame, selection, disabled, mode, name }} revision={project.revision} readWaveform={getEditProjectWaveform ? waveform : undefined}
+    <WorkspaceTimeline dragAsset={dragAsset} readThumbnail={readThumbnail} sequence={seq} {...{ language, cursor, frame, selection, disabled, mode, name }} revision={project.revision} readWaveform={getEditProjectWaveform ? waveform : undefined}
       {...(trackId ? { selectedTrack: trackId } : {})} {...(range ? { range } : {})} onSeek={seek} onSelection={select} onMode={setMode}
       onGesture={setGesture} onRange={setRange} onEdit={edit} onPatch={patch}
       onDropAsset={(id, track, at) => { const item = [...bin.items, ...bin.library].find(item => item.id === id); if (item) place(item, at, track) }}
@@ -293,16 +303,17 @@ function EditingSurface({ api, project, language, assets, canvasReader, onBack, 
     }} />}
   </section>
 }
-export function VideoEditingWorkspace({ api, language, assets, canvasReader, projectId, onOpen, onBack, backToCanvas, onOpenDirectory }: EditorNavigation & Readonly<{
+export function VideoEditingWorkspace({ api, language, assets, canvasReader, projectId, onOpen, onReturn, onBack, backToCanvas, onOpenDirectory }: EditorNavigation & Readonly<{
   api: EditProjectIpcApi
   language: Language
   assets: readonly AssetItem[]
   canvasReader?: EditProjectCanvasReader | undefined
+  onReturn?: (() => void) | undefined
   projectId: string | undefined
   onOpen: (id: string) => void
 }>) {
   return <div className="video-editing-workspace">
-    <VideoEditingDirectory {...{ api, language, onOpen }} active={!projectId} currentProjectId={projectId} />
+    <VideoEditingDirectory {...{ api, language, onOpen, onReturn }} active={!projectId} currentProjectId={projectId} />
     {projectId && <ProjectEditor key={projectId} {...{ api, id: projectId, language, assets, canvasReader, onBack, backToCanvas, onOpenDirectory }} />}
   </div>
 }

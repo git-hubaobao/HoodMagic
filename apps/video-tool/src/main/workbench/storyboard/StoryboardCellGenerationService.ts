@@ -1,3 +1,6 @@
+import type { StoryboardCanvasSubmission } from '../../workflows/StoryboardCanvasIntent'
+import type { StoryboardCanvasBinding, StoryboardGenerationRecord } from './StoryboardStoreContracts'
+import { matchesCanvasRun, type StoryboardCanvasJournal } from './StoryboardCanvasOwnership'
 import { publishTextStageTiming } from '../../features/generation/text/TextRequestContractEvidence'
 import { nativeDomainPreflight } from '../../persistence/NativeDomainPreflight'
 import {
@@ -45,18 +48,23 @@ export type StoryboardPreparedInvocation = Readonly<{
   dependencyGuard: StoryboardWriteGuard
   contextToken: string
   contentIds: readonly string[]
+  imageContentIds?: readonly string[]
   diagnostics: readonly StoryboardDiagnostic[]
   /** Column meaning is relevant to placement; presentation order and row labels are not. */
   adoptionColumnSemantics?: readonly Readonly<{ columnId: string; fingerprint: string }>[]
+  previousRowId?: string | null
+  promptAssets?: readonly Readonly<{ columnId: string; cellId: string; slotId: string; versionId: string; role: string }>[]
   historySource?: Readonly<{ sourceVersionId: string; sourceRunId: string }>
   videoBindingIdentity?: StoryboardVideoBindingIdentity
+  videoProductMode?: 'reference'
 }>
 export type StoryboardCellGenerationDependencies = Readonly<{
   store: WorkbenchStorePort
   host: GenerationRuntimeHost
   prepare(target: StoryboardCellAddress): Promise<StoryboardPreparedInvocation>
-  bindForSubmission?(command: StartGenerationCommand): Promise<void>
-  materialize(run: GenerationRun, artifact: GenerationArtifact): Promise<StoryboardCellVersion>
+  submitCanvas?(submission: StoryboardCanvasSubmission): Promise<GenerationRun>
+  bindForSubmission?(command: StartGenerationCommand, canvas?: { binding: StoryboardCanvasBinding; assetId?: string }): Promise<void>
+  materialize(run: GenerationRun, artifact: GenerationArtifact, record: StoryboardGenerationRecord): Promise<StoryboardCellVersion>
   changed(view: StoryboardGenerationView): void
   adopted(receipt: import('../../../shared/workbench/storyboardContracts').StoryboardCommandReceipt): void
   reportFailure?(code: string): void
@@ -69,7 +77,7 @@ export class StoryboardCellGenerationService {
   private readonly unsubscribe: () => void
   constructor(private readonly dependencies: StoryboardCellGenerationDependencies) {
     this.unsubscribe = dependencies.host.registerRunUpdatedListener((run) => {
-      if (run.owner?.kind !== 'storyboard') return
+      if (run.owner?.kind !== 'storyboard' && run.owner?.kind !== 'canvas') return
       void this.synchronize(run).catch(() => dependencies.reportFailure?.('storyboard_result_sync_pending'))
     })
   }
@@ -153,8 +161,10 @@ export class StoryboardCellGenerationService {
           'The acknowledged cell inputs changed during preparation.',
         )
     }, '$.expectedContextToken')
+    const submitCanvas = prepared.mediaKind !== 'text' ? d.submitCanvas : undefined
     const frozenInput = {
       ...prepared,
+      ...(submitCanvas ? { canvasPending: true } : {}),
       resultPlacement: prepared.historySource ? 'history' : 'cell',
       requestFingerprint: fingerprint,
       inputSnapshot: immutableJsonSnapshot({ ...prepared.inputSnapshot, ...(request.coverPreparationOperationId ? { coverPreparationOperationId: request.coverPreparationOperationId } : {}) }),
@@ -181,9 +191,24 @@ export class StoryboardCellGenerationService {
     let submitting = false
     try {
       if (request.coverPreparationOperationId && !d.bindForSubmission) throw new StoryboardInputError('storyboard_cover_unavailable', 'Cover preprocessing is unavailable in this runtime.')
-      await d.bindForSubmission?.(command)
-      submitting = true
-      const run = await d.host.startStoryboard(command)
+      let run: GenerationRun
+      if (submitCanvas) {
+        run = await submitCanvas({ command, target: request.target, recipe: prepared,
+          bind: async (binding, references) => {
+            await d.store.workbench({ type: 'updateStoryboardGeneration', input: {
+              commandId: request.commandId, target: request.target, state: 'preparing', canvasBinding: binding,
+            } })
+            await d.bindForSubmission?.(command, { binding, ...(references.length === 1 ? { assetId: references[0]!.assetId } : {}) })
+          },
+          dispatching: () => { submitting = true },
+        })
+        const accepted = await d.store.workbench({ type: 'getStoryboardGenerationRecord', input: { commandId: request.commandId, target: request.target } })
+        if (!accepted || !matchesCanvasRun(accepted, run)) throw new Error('Canvas acceptance was not confirmed for the original cell.')
+      } else {
+        await d.bindForSubmission?.(command)
+        submitting = true
+        run = await d.host.startStoryboard(command)
+      }
       const view = await d.store.workbench({
         type: 'updateStoryboardGeneration',
         input: { commandId: request.commandId, target: request.target, runId: run.id, state: this.state(run) },
@@ -198,7 +223,7 @@ export class StoryboardCellGenerationService {
         input: { commandId: request.commandId, target: request.target },
       })
       if (current?.view.runId) return current.view
-      const rejectedLocally = error instanceof StoryboardInputError || error instanceof Error && error.message === 'provider_configuration_changed' ||
+      const rejectedLocally = Boolean(submitCanvas && !submitting) || error instanceof StoryboardInputError || error instanceof Error && error.message === 'provider_configuration_changed' ||
         Boolean(error && typeof error === 'object' && (error as { code?: unknown }).code === 'model_removed')
       const view = await d.store.workbench({
         type: 'updateStoryboardGeneration',
@@ -206,7 +231,7 @@ export class StoryboardCellGenerationService {
           commandId: request.commandId,
           target: request.target,
           state: submitting && !rejectedLocally ? 'submission_unknown' : 'failed',
-          errorCode: error instanceof StoryboardInputError ? error.code : rejectedLocally ? 'storyboard_model_unavailable' : submitting ? 'storyboard_acceptance_unknown' : 'storyboard_cover_unavailable',
+          errorCode: error instanceof StoryboardInputError ? error.code : submitCanvas && !submitting ? 'storyboard_canvas_unavailable' : rejectedLocally ? 'storyboard_model_unavailable' : submitting ? 'storyboard_acceptance_unknown' : 'storyboard_cover_unavailable',
         },
       })
       d.changed(view)
@@ -220,10 +245,10 @@ export class StoryboardCellGenerationService {
     const run = record.view.runId
       ? await this.dependencies.host.queries.requireRun(record.view.runId)
       : ['preparing', 'submission_unknown'].includes(record.view.state)
-        ? await this.dependencies.host.queries.getCommandRun(record.executionScopeId, record.view.commandId)
+        ? await this.dependencies.host.queries.getCommandRun((record.frozenInput as StoryboardCanvasJournal).canvasBinding?.workflowId ?? record.executionScopeId, record.view.commandId)
         : undefined
     if (run) {
-      this.assertOwner(run, target.target)
+      this.assertOwner(run, record)
       await this.synchronize(run)
       return this.publicView((await this.dependencies.store.workbench({ type: 'getStoryboardGenerationRecord', input: target }))!.view, run)
     }
@@ -243,7 +268,7 @@ export class StoryboardCellGenerationService {
     return Promise.all(records.map(async record => {
       const run = record.view.runId ? await this.dependencies.host.queries.getRun(record.view.runId) : undefined
       if (!run) return record.view
-      this.assertOwner(run, record.view.target)
+      this.assertOwner(run, record)
       return this.publicView(record.view, run)
     }))
   }
@@ -255,7 +280,7 @@ export class StoryboardCellGenerationService {
     return Promise.all(records.map(async (record, index) => {
       const run = runs[index]
       if (!run) return record.view
-      this.assertOwner(run, target)
+      this.assertOwner(run, record)
       return recoveredSources.has(run.id) ? record.view : this.publicView(record.view, run)
     }))
   }
@@ -268,7 +293,7 @@ export class StoryboardCellGenerationService {
         'Query the original accepted task before stopping it.',
       )
     const run = await this.dependencies.host.queries.requireRun(record.view.runId)
-    this.assertOwner(run, target.target)
+    this.assertOwner(run, record)
     await this.dependencies.host.cancel({
       type: 'cancel_generation',
       commandId: 'sb-cancel-' + workbenchFingerprint(target),
@@ -283,7 +308,7 @@ export class StoryboardCellGenerationService {
     if (!record?.view.runId)
       throw new StoryboardInputError('storyboard_acceptance_unknown', 'No accepted result is available to recover.')
     const run = await this.dependencies.host.queries.requireRun(record.view.runId)
-    this.assertOwner(run, target.target)
+    this.assertOwner(run, record)
     if (run.mediaKind === 'text' && ['submission_unknown', 'finalizing', 'failed'].includes(run.status)) {
       const actions = await this.dependencies.host.executionActionsFor(run)
       if (!actions.canRecoverLocal) throw new StoryboardInputError('storyboard_result_save_pending', 'No complete local text checkpoint is available.')
@@ -306,7 +331,9 @@ export class StoryboardCellGenerationService {
         sourceRunId: run.id,
         commandId: 'sb-save-' + workbenchFingerprint({ runId: run.id, revision: run.revision }),
       })
-      this.assertOwner(recovered, target.target)
+      const recovery = await this.dependencies.store.workbench({ type: 'getStoryboardGenerationRecord', input: { commandId: recovered.commandId, target: target.target } })
+      if (!recovery) throw new StoryboardInputError('storyboard_owner_invalid', 'No recovery was accepted for this cell.')
+      this.assertOwner(recovered, recovery)
       await this.synchronize(recovered)
       return (await this.get({ commandId: recovered.commandId, target: target.target }))!
     }
@@ -343,12 +370,20 @@ export class StoryboardCellGenerationService {
       try {
         if (record.view.runId) {
           const run = await this.dependencies.host.queries.requireRun(record.view.runId)
-          this.assertOwner(run, record.view.target)
+          this.assertOwner(run, record)
           await this.synchronize(run)
         } else if (['preparing', 'submission_unknown'].includes(record.view.state)) {
-          const run = await this.dependencies.host.queries.getCommandRun(record.executionScopeId, record.view.commandId)
+          const run = await this.dependencies.host.queries.getCommandRun((record.frozenInput as StoryboardCanvasJournal).canvasBinding?.workflowId ?? record.executionScopeId, record.view.commandId)
           if (run) {
-            this.assertOwner(run, record.view.target)
+            let accepted = record
+            if ((record.frozenInput as StoryboardCanvasJournal).canvasBinding) {
+              const identity = { commandId: record.view.commandId, target: record.view.target }
+              await this.dependencies.store.workbench({ type: 'updateStoryboardGeneration', input: {
+                ...identity, runId: run.id, state: 'queued', recoverCanvasReceipt: true,
+              } })
+              accepted = (await this.dependencies.store.workbench({ type: 'getStoryboardGenerationRecord', input: identity }))!
+            }
+            this.assertOwner(run, accepted)
             await this.synchronize(run)
           } else {
             // Claim and run are committed atomically before scheduling any external effect.
@@ -392,15 +427,16 @@ export class StoryboardCellGenerationService {
   }
   private async synchronizeOnce(run: GenerationRun): Promise<void> {
     const owner = generationOwnerForExecution(run.owner, run)
-    if (owner.kind !== 'storyboard') return
-    const target = { bookId: owner.bookId, rowId: owner.rowId, columnId: owner.columnId, cellId: owner.cellId },
-      d = this.dependencies
-    const record = await d.store.workbench({
-      type: 'getStoryboardGenerationRecord',
-      input: { commandId: run.commandId, target },
-    })
+    const d = this.dependencies
+    if (owner.kind === 'chat') return
+    const record = await d.store.workbench({ type: 'getStoryboardGenerationRecord', input: owner.kind === 'canvas'
+      ? { commandId: run.commandId, canvasRunId: run.id }
+      : { commandId: run.commandId, target: { bookId: owner.bookId, rowId: owner.rowId, columnId: owner.columnId, cellId: owner.cellId } } })
+    if (!record && owner.kind === 'canvas') return
     if (!record || record.executionScopeId !== run.workflowId || (record.view.runId && record.view.runId !== run.id))
       throw new StoryboardInputError('generation_owner_invalid', 'The result does not belong to this cell invocation.')
+    this.assertOwner(run, record)
+    const target = record.view.target
     const nextState = this.state(run)
     // A terminal run with already saved candidates stays terminal while its
     // idempotent reconciliation checks the originals again. A real save failure
@@ -419,7 +455,7 @@ export class StoryboardCellGenerationService {
         if (artifact.runId !== run.id || artifact.nodeId !== run.nodeId || artifact.workflowId !== run.workflowId)
           throw new StoryboardInputError('generation_owner_invalid', 'An output belongs to another invocation.')
         try {
-          versions.push(await d.materialize(run, artifact))
+          versions.push(await d.materialize(run, artifact, record))
         } catch {
           failed = true
         }
@@ -473,10 +509,12 @@ export class StoryboardCellGenerationService {
     storyboardRecord(input, ['commandId', 'target'])
     return { commandId: storyboardIdentity(input.commandId), target: parseStoryboardAddress(input.target) }
   }
-  private assertOwner(run: GenerationRun, target: StoryboardCellAddress): void {
+  private assertOwner(run: GenerationRun, record: StoryboardGenerationRecord): void {
+    if (matchesCanvasRun(record, run)) return
+    const target = record.view.target
     const owner = generationOwnerForExecution(run.owner, run)
     if (
-      owner.kind !== 'storyboard' ||
+      (record.frozenInput as StoryboardCanvasJournal).canvasPending || owner.kind !== 'storyboard' ||
       owner.bookId !== target.bookId ||
       owner.rowId !== target.rowId ||
       owner.columnId !== target.columnId ||

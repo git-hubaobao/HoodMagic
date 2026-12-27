@@ -62,7 +62,7 @@ runRendererAudit(async()=>{
    check(button.classList.contains('ghost-button'),'Companion must reuse shared ghost actions');
    check(s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===colorToken('--text-secondary'),'Default action must remain neutral and transparent');
    check(s.borderTopWidth==='0px'&&s.boxShadow==='none'&&s.outlineStyle==='none','Companion action must be borderless');
-   check(b.height>=32&&s.fontSize==='13px'&&s.lineHeight==='20px'&&s.borderRadius==='6px','Compact action geometry changed');
+   check(b.height>=32&&s.fontSize==='14px'&&s.lineHeight==='20px'&&s.borderRadius==='4px','Compact action geometry changed');
   }
   const neutral=getComputedStyle(exportButton).color,r=exportButton.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);
   await auditBridge().input({type:'mouseMove',x,y});

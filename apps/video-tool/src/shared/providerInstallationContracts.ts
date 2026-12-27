@@ -358,6 +358,8 @@ export type SyncProviderModelsRequest = Readonly<{
 
 export type PreviewProviderModelsRequest = Readonly<{ providerInstallationId: string }>
 export type ProviderModelPreviewItemPublicDto = Readonly<{
+  /** Display name derived from the locally bound protocol. Never supplied by the directory. */
+  protocolLabel?: string
   textCompatibility?: 'unverified'
   /** Main permits these templates for this exact candidate only. */
   allowedTemplates?: readonly string[]

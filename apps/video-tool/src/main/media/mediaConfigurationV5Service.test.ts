@@ -25,7 +25,7 @@ import {
   createProviderCapabilityRegistry,
   type ProviderCapabilityRegistry,
 } from './registry/ProviderCapabilityRegistry'
-import { standardSeedanceValues } from './registry/volcengineVideoContract'
+import { additionalOfficialSeedancePresets, standardSeedanceValues } from './registry/volcengineVideoContract'
 
 const privateBaseUrl = 'https://private.provider.example.test/v1'
 const privateCredential = 'credential-value-that-must-not-be-projected'
@@ -340,7 +340,7 @@ describe('MediaConfigurationV5Service', () => {
           accountScope: binding.providerConnectionId, capabilities: resolveTextModelCapabilities(binding.upstreamModel, binding.capabilityValues as Parameters<typeof resolveTextModelCapabilities>[1]) }
       } })
       const projected = await service.listRuntimeCatalog()
-      expect(projected.defaults.defaultTextModelId).toBeUndefined()
+      expect(projected.defaults.defaultTextModelId).toBe('valid')
       expect(projected.mediaModelConfigs.find(m => m.id === 'valid')?.runtimeReadiness.state).toBe('ready')
       expect(projected.mediaModelConfigs.filter(m => m.id !== 'valid').every(m => m.runtimeReadiness.state === 'unavailable')).toBe(true)
       for (const model of before.mediaModelConfigs.filter(m => m.id !== 'valid')) {
@@ -622,7 +622,7 @@ describe('MediaConfigurationV5Service', () => {
         supportsFirstLastFrame: true,
       },
       readiness: 'ready',
-      surfaces: { chat: 'ready', canvas: 'ready' },
+      surfaces: { chat: 'not_applicable', canvas: 'ready' },
     })
     assertNoRendererTopology(catalog)
     const serialized = JSON.stringify(catalog)
@@ -791,7 +791,7 @@ describe('MediaConfigurationV5Service', () => {
   })
 
   it('replaces bindings atomically, preserves unavailable default identity, and resolves secrets only for ready models', async () => {
-    const { service, credentialStore } = createService()
+    const { service, credentialStore, catalogStore } = createService()
     const profile = await service.createProviderProfile({
       providerDefinitionId: 'volcengine',
       name: 'Volcengine account',
@@ -823,8 +823,9 @@ describe('MediaConfigurationV5Service', () => {
     await expect(service.resolveRuntimeBinding(model.id, 'audio')).rejects.toMatchObject({
       code: 'model_runtime_unavailable',
     })
+    expect(catalogStore.catalog.defaults.defaultAudioModelId).toBe(model.id)
+    expect((await service.listRuntimeCatalog()).defaults).toEqual({})
     await expect(service.listRuntimeCatalog()).resolves.toMatchObject({
-      defaults: { defaultAudioModelId: model.id },
       mediaModelConfigs: [
         expect.objectContaining({
           id: model.id,
@@ -1047,7 +1048,7 @@ describe('MediaConfigurationV5Service', () => {
     })
     // V5 catalogs saved before mode defaults still have a single audio key.
     store.catalog = { ...store.catalog, defaults: { defaultAudioModelId: sound.id } }
-    expect((await service.listRendererGenerationRuntimeCatalog()).defaults).toEqual({ audio: sound.id, speech: sound.id })
+    expect((await service.listRendererGenerationRuntimeCatalog()).defaults).toEqual({ audio: sound.id, speech: sound.id, music: music.id })
     await service.setDefaultMediaModel('audio', undefined, undefined, 'sound')
     expect(store.catalog.defaults).toEqual({})
     store.catalog = { ...store.catalog, defaults: { defaultAudioModelId: sound.id } }
@@ -1654,7 +1655,7 @@ it('upgrades a saved official SD2 on first catalog read and preserves its bindin
       supportsWatermark: true,
       supportsSeed: false,
     },
-    surfaces: { chat: 'ready', canvas: 'ready' },
+    surfaces: { chat: 'not_applicable', canvas: 'ready' },
   })
   expect(catalogStore.catalog.mediaModelConfigs[0]?.capabilityValues).toEqual(standardSeedanceValues())
   expect(catalogStore.catalog.providerConnections).toEqual(before.providerConnections)
@@ -1672,7 +1673,7 @@ it.each([
   ['preset.volcengine.seedance-2.0.260128.v1', ['480p', '720p', '1080p', '4k'], 15, true, true, false],
   ['preset.volcengine.seedance-1.5-pro.251215.v1', ['480p', '720p', '1080p'], 12, false, false, true],
 ] as const)(
-  'projects the exact reviewed %s contract identically to Chat and Canvas',
+  'preserves the exact %s protocol, but exposes only product-qualified video to Canvas',
   async (preset, resolutions, durationMax, omni, search, seed) => {
     const { service } = createService()
     const profile = await service.createProviderProfile({ providerDefinitionId: 'volcengine', name: 'Official' })
@@ -1682,16 +1683,7 @@ it.each([
       endpointConfig: { baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
       credentialValues: { apiKey: privateCredential },
     })
-    const model = await service.createMediaModel({
-      providerProfileId: profile.id,
-      providerConnectionId: connection.id,
-      adapterId: 'volcengine.seedance',
-      modelPresetId: preset,
-    })
-    await service.setDefaultMediaModel('video', model.id)
-    const catalog = await service.listRendererGenerationRuntimeCatalog()
-    expect(catalog.models.find((entry) => entry.modelConfigId === model.id)).toMatchObject({
-      capabilities: {
+    const capabilities = {
         supportedResolutions: resolutions,
         durationMin: 4,
         durationMax,
@@ -1704,9 +1696,29 @@ it.each([
         supportsOmniReference: omni,
         supportsWebSearch: search,
         supportsSeed: seed,
-      },
+      }
+    const add = () => service.createMediaModel({
+      providerProfileId: profile.id,
+      providerConnectionId: connection.id,
+      adapterId: 'volcengine.seedance',
+      modelPresetId: preset,
+    })
+    if (!omni) {
+      expect(additionalOfficialSeedancePresets().find(item => item.id === preset)?.capabilityValues).toMatchObject(capabilities)
+      await expect(add()).rejects.toMatchObject({ code: 'model_policy_invalid' })
+      const catalog = await service.listRendererGenerationRuntimeCatalog()
+      expect(catalog.defaults.video).toBeUndefined()
+      expect(catalog.models).toEqual([])
+      assertNoRendererTopology(catalog)
+      return
+    }
+    const model = await add()
+    await service.setDefaultMediaModel('video', model.id)
+    const catalog = await service.listRendererGenerationRuntimeCatalog()
+    expect(catalog.models.find((entry) => entry.modelConfigId === model.id)).toMatchObject({
+      capabilities,
       readiness: 'ready',
-      surfaces: { chat: 'ready', canvas: 'ready' },
+      surfaces: { chat: 'not_applicable', canvas: 'ready' },
     })
     expect(catalog.defaults.video).toBe(model.id)
     assertNoRendererTopology(catalog)
@@ -1782,5 +1794,62 @@ describe('Main-only read-only runtime binding inspection', () => {
     const unavailable = await f.service.inspectRuntimeBindings('audio')
     expect(unavailable.bindings.size).toBe(0); expect(unavailable.catalog.mediaModelConfigs).toHaveLength(40)
     await expect(f.service.resolveRuntimeBinding('inspection-1', 'audio')).rejects.toMatchObject({ code: 'model_runtime_unavailable' })
+  })
+})
+
+describe('V5 video write and default admission', () => {
+  const preset = 'preset.volcengine.seedance-2.0.260128.v1'
+  const official = 'https://ark.cn-beijing.volces.com/api/v3'
+  const relay = 'https://relay.invalid/api/v3'
+  async function setup(baseUrl = official) {
+    const fixture = createService()
+    const profile = await fixture.service.createProviderProfile({ providerDefinitionId: 'volcengine', name: 'Test Ark' })
+    const connection = await fixture.service.createProviderConnection({
+      providerProfileId: profile.id, slotId: 'video-generation', endpointConfig: { baseUrl },
+      credentialValues: { apiKey: privateCredential },
+    })
+    return { ...fixture, profile, connection }
+  }
+
+  it('rejects manual preset saves on a relay, including disabled rows, before publication', async () => {
+    const { service, catalogStore, connection } = await setup(relay)
+    for (const enabled of [true, false]) {
+      await expect(service.createMediaModelFromPreset(connection.id, preset, enabled))
+        .rejects.toMatchObject({ code: 'model_policy_invalid' })
+    }
+    expect(catalogStore.catalog.mediaModelConfigs).toEqual([])
+  })
+
+  it('rechecks the service scope at save time if the endpoint changed after validation', async () => {
+    const { service, catalogStore, connection } = await setup()
+    const transact = catalogStore.transact.bind(catalogStore)
+    vi.spyOn(catalogStore, 'transact').mockImplementationOnce(mutator => {
+      catalogStore.catalog = { ...catalogStore.catalog, providerConnections: catalogStore.catalog.providerConnections.map(
+        item => ({ ...item, endpointConfig: { baseUrl: relay } }),
+      ) }
+      return transact(mutator)
+    })
+    await expect(service.createMediaModelFromPreset(connection.id, preset)).rejects.toMatchObject({ code: 'model_policy_invalid' })
+    expect(catalogStore.catalog.mediaModelConfigs).toEqual([])
+  })
+
+  it('refuses re-enabling a saved binding after the official endpoint is replaced', async () => {
+    const { service, catalogStore, profile, connection } = await setup()
+    const model = await service.createMediaModelFromPreset(connection.id, preset, false)
+    await service.updateProviderConnectionEndpoint(profile.id, connection.id, { baseUrl: relay })
+    await expect(service.setMediaModelEnabled(profile.id, model.id, true)).rejects.toMatchObject({ code: 'model_policy_invalid' })
+    expect(catalogStore.catalog.mediaModelConfigs[0]?.enabled).toBe(false)
+  })
+
+  it('hides a temporarily uncredentialed default without rewriting the stored preference', async () => {
+    const { service, catalogStore, credentialStore, connection } = await setup()
+    const model = await service.createMediaModelFromPreset(connection.id, preset)
+    await service.setDefaultMediaModel('video', model.id)
+    const restarted = createService(catalogStore).service
+    expect((await restarted.listRuntimeCatalog()).defaults.defaultVideoModelId).toBeUndefined()
+    expect((await restarted.listRendererGenerationRuntimeCatalog()).defaults.video).toBeUndefined()
+    await expect(restarted.setDefaultMediaModel('video', model.id)).rejects.toMatchObject({ code: 'model_runtime_unavailable' })
+    expect(catalogStore.catalog.defaults.defaultVideoModelId).toBe(model.id)
+    expect((await createService(catalogStore, credentialStore).service.listRuntimeCatalog()).defaults.defaultVideoModelId).toBe(model.id)
   })
 })

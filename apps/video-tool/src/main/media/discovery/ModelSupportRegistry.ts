@@ -1,3 +1,4 @@
+import { reviewedVideoProduct } from '../registry/VideoProductPolicy'
 import { isOfficialModelRetired } from '../registry/officialModelRetirements'
 import type { MediaKind, ModelCapabilityValue, ModelPreset } from '../registry/ProviderCapabilityRegistry.types'
 
@@ -56,17 +57,19 @@ const isNonBlankUnpaddedString = (value: string): boolean => value.length > 0 &&
  * preset. A family rule may only become runnable after its exact upstream ID
  * is registered in a reviewed descriptor.
  */
-export const findExactModelSupportDescriptor = <
-  T extends Readonly<{
-    providerDefinitionId: string
-    upstreamModelIds: readonly string[]
-    adapterId: string
-    contractVersion: 1
-    mediaKind: MediaKind
-  }>,
->(
-  descriptors: readonly T[],
-  candidate: ExactModelSupportIdentity,
+type ProtocolDescriptor = Pick<ModelSupportDescriptor, 'providerDefinitionId' | 'upstreamModelIds' | 'adapterId' | 'contractVersion' | 'mediaKind'>
+
+export const findExactModelSupportDescriptor = <T extends ProtocolDescriptor>(
+  descriptors: readonly T[], candidate: ExactModelSupportIdentity,
+): T | undefined => {
+  const descriptor = findExactProtocolDescriptor(descriptors, candidate)
+  if (descriptor?.mediaKind === 'video' && !reviewedVideoProduct({ ...descriptor, upstreamModel: candidate.upstreamModel })) return undefined
+  return descriptor
+}
+
+/** Protocol metadata for audits and old receipts only. Not an admission decision. */
+export const findExactProtocolDescriptor = <T extends ProtocolDescriptor>(
+  descriptors: readonly T[], candidate: ExactModelSupportIdentity,
 ): T | undefined => {
   if (isOfficialModelRetired(candidate.providerDefinitionId, candidate.upstreamModel)) return undefined
   const matches = descriptors.filter(
@@ -191,7 +194,7 @@ export class ModelSupportRegistry {
 }
 
 const requiredSurfacesFor = (mediaKind: MediaKind): readonly ExecutionSurface[] =>
-  mediaKind === 'text' ? ['canvas'] : ['chat', 'canvas']
+  mediaKind === 'text' || mediaKind === 'video' ? ['canvas'] : ['chat', 'canvas']
 
 /**
  * Existing reviewed presets are the only initial builtin descriptor source.

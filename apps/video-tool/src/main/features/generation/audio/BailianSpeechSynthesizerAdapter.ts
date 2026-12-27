@@ -47,6 +47,7 @@ export class BailianSpeechSynthesizerAdapter implements AudioProviderAdapter {
     const format = formatOf(values)
     if (
       typeof values.voiceId !== 'string' ||
+      values.voiceId === '__none__' ||
       values.voiceId === '__voice_unavailable__' ||
       values.voiceId.length > 128
     )

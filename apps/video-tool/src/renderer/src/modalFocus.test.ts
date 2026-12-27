@@ -533,7 +533,7 @@ describe('production modal wiring', () => {
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
       .join('\\n')
     const newTaskSource = readFileSync(new URL('./components/workspace/NewTaskDialog.tsx', import.meta.url), 'utf8')
-    const generateSource = readFileSync(new URL('./views/generation/AssetReferenceDialog.tsx', import.meta.url), 'utf8')
+    const generateSource = readFileSync(new URL('./features/creative/LegacyMigrationDialog.tsx', import.meta.url), 'utf8')
     const assetsSource = ['./views/AssetLibraryView.tsx', './views/AssetUploadDialog.tsx']
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
       .join('\n')
@@ -546,7 +546,7 @@ describe('production modal wiring', () => {
     expect(newTaskSource).toContain('initialFocusRef={nameInputRef}')
     expect(appSource).toContain('openerRef={newTaskDialogTriggerRef}')
     expect(appSource).toContain('initialFocusRef={settingsInitialFocusRef}')
-    expect(generateSource).toContain('initialFocusRef={mentionInitialFocusRef}')
+    expect(generateSource).toContain('labelledBy={id}')
     expect(assetsSource).toContain('initialFocusRef={state.uploadInitialFocusRef}')
     expect(`${appSource}\n${newTaskSource}\n${generateSource}\n${assetsSource}`).not.toContain('key={language}')
   })

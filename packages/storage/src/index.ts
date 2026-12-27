@@ -1,3 +1,4 @@
+export * from './desktopPreferences'
 export { reconcileProviderConfigurationV5Defaults } from './mediaCatalogDefaults'
 export type {
   ProviderConfigurationV5MigrationResult,

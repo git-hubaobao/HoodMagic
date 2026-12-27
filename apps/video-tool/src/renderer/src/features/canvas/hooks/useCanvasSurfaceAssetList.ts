@@ -56,6 +56,18 @@ export const useCanvasSurfaceAssetList = ({
     [assetBindingTarget, assetFilter, assetSearch, legacyAssets],
   )
   const registeredMedia = useMemo(() => libraryItems.filter(item => ['image', 'video', 'audio'].includes(item.entry.contentKind)), [libraryItems])
+  // Text saved from a Canvas also has a catalog projection. Keep its existing drag identity.
+  const registeredText = useMemo(() => {
+    const legacyIds = new Set(textLibraryItems.map(item => item.id))
+    return libraryItems.filter(({ entry, placement }) =>
+      entry.contentKind === 'text' && placement.scope.kind === 'local' && !placement.deletedAt &&
+      !(entry.source.kind === 'text_item' && legacyIds.has(entry.source.textItemId)))
+  }, [libraryItems, textLibraryItems])
+  const visibleRegisteredText = useMemo(() => {
+    if (assetBindingTarget || (assetFilter !== 'All' && assetFilter !== 'Text')) return []
+    const search = assetSearch.trim().toLocaleLowerCase()
+    return registeredText.filter(({ entry }) => entry.title.toLocaleLowerCase().includes(search))
+  }, [assetBindingTarget, assetFilter, assetSearch, registeredText])
   const visibleRegistered = useMemo(() => registeredMedia.filter(item => {
     const type = item.entry.contentKind === 'image' ? 'Image' : item.entry.contentKind === 'video' ? 'Video' : 'Audio'
     const search = assetSearch.trim().toLocaleLowerCase()
@@ -75,8 +87,9 @@ export const useCanvasSurfaceAssetList = ({
       ...visibleAssets.map((asset) => ({ kind: 'asset' as const, asset })),
       ...visibleRegistered.map(item => ({ kind: 'library' as const, item, cachedAsset: cachedByPlacement.get(item.placement.id) ?? (item.entry.source.kind === 'legacy_asset' ? cachedById.get(item.entry.source.assetId) : undefined) })),
       ...visibleTextLibraryItems.map((text) => ({ kind: 'text' as const, text })),
+      ...visibleRegisteredText.map(item => ({ kind: 'library' as const, item })),
     ],
-    [cachedById, cachedByPlacement, visibleAssets, visibleTextLibraryItems, visibleRegistered],
+    [cachedById, cachedByPlacement, visibleAssets, visibleTextLibraryItems, visibleRegistered, visibleRegisteredText],
   )
   const libraryCounts = useMemo<Record<CanvasLibraryFilter, number>>(() => {
     const mediaCounts = Object.fromEntries(
@@ -85,13 +98,13 @@ export const useCanvasSurfaceAssetList = ({
         filterCanvasLibraryAssets(legacyAssets, filter).length + registeredMedia.filter(item => item.entry.contentKind.toLowerCase() === filter.toLowerCase()).length,
       ]),
     ) as Record<'Image' | 'Video' | 'Audio', number>
-    const textCount = textLibraryItems.length
+    const textCount = textLibraryItems.length + registeredText.length
     return {
       All: mediaCounts.Image + mediaCounts.Video + mediaCounts.Audio + textCount,
       ...mediaCounts,
       Text: textCount,
     }
-  }, [legacyAssets, registeredMedia, textLibraryItems])
+  }, [legacyAssets, registeredMedia, registeredText, textLibraryItems])
 
   return { libraryCounts, visibleLibraryItems }
 }

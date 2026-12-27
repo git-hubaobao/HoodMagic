@@ -1,8 +1,9 @@
+import { ToolAgentButton } from '../creative/ToolAgent'
 // biome-ignore-all lint/a11y/useSemanticElements: This fixed-height virtual spreadsheet uses explicit ARIA grid roles rather than invalid table children for positioned windows.
 import { activeStoryboardGeneration, useStoryboardGenerationProjection } from './StoryboardGenerationProjection'
 import { storyboardPlainText } from './storyboardPlainText'
 import { memo, useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowLeft, Plus, Redo2, Undo2, MoreHorizontal, X, Download, SlidersHorizontal, Expand, LoaderCircle } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, Plus, Redo2, Undo2, MoreHorizontal, X, Download, SlidersHorizontal, Expand, LoaderCircle } from 'lucide-react'
 import type {
   StoryboardApi,
   StoryboardCell,
@@ -12,7 +13,7 @@ import type {
   StoryboardShotPreview,
   StoryboardViewPreferences,
 } from '../../../../shared/workbench/storyboardContracts'
-import { isStoryboardCompatibilityColumn, storyboardColumnCategory } from '../../../../shared/workbench/storyboardColumnCategories'
+import { isStoryboardCompatibilityColumn, isStoryboardGeneratedColumn } from '../../../../shared/workbench/storyboardColumnCategories'
 import { StoryboardArrangementPanel } from './StoryboardArrangementPanel'
 import { StoryboardColumnEditor } from './StoryboardColumnEditor'
 import type { ProviderRuntimeCatalogPublicDto } from '../../../../shared/providerConfigurationV5Contracts'
@@ -45,6 +46,7 @@ type BaseSheetProps = Readonly<{
   bookId: string
   language: StoryboardLanguage
   catalog: ProviderRuntimeCatalogPublicDto
+  backToSource?: boolean
   onBack?: (() => Promise<void>) | undefined
   targets?: readonly StoryboardCanvasTarget[] | undefined
   onOpenCanvas?: ((id: string) => Promise<void>) | undefined
@@ -82,7 +84,7 @@ export function StoryboardSheet(props:BaseSheetProps) {
 }
 
 /** Shared cells and view state. The Canvas host supplies its own card title and port rail. */
-export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=[],onOpenCanvas,focus,hostId,variant='main',zoom=1,rowScope,rowIds,selectedRowIds,onSelectionChange,onRowGeometryChange,onGeometryChange}:StoryboardTableHostProps) {
+export function StoryboardTableHost({api,bookId,language,catalog,onBack,backToSource,targets=[],onOpenCanvas,focus,hostId,variant='main',zoom=1,rowScope,rowIds,selectedRowIds,onSelectionChange,onRowGeometryChange,onGeometryChange}:StoryboardTableHostProps) {
   const host = useMemo(()=>editorHost(api,bookId,hostId,variant),[api,bookId,hostId,variant])
   const controller=host.controller, preferenceQueue=host.preferences
   const [state, setState] = useState(controller.state),
@@ -91,7 +93,7 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
     [openCellId, setOpenCellId] = useState<string>(),
     [editingGridId, setEditingGridId] = useState<string>()
   const pendingGridFocus = useRef<string | undefined>(undefined)
-  const addColumnButton = useRef<HTMLButtonElement>(null)
+  const previewEpoch = useRef(0)
   const previewTitleId = useId()
   const cellPanelId = useId()
   const [textPreviewId, setTextPreviewId] = useState<string>()
@@ -99,7 +101,7 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
   const [bodyUploadRequest, setBodyUploadRequest] = useState<{ cellId: string; sequence: number }>()
   const bodyUploadSequence = useRef(0)
   const [selectedRows, setSelectedRows] = useState<readonly string[]>([]),
-    [columnEditor, setColumnEditor] = useState<StoryboardColumn | 'new'>()
+    [columnEditor, setColumnEditor] = useState<StoryboardColumn>()
   const [preferences, setPreferences] = useState(preferenceQueue.state.preferences)
   const [preferencesReady,setPreferencesReady]=useState(preferenceQueue.state.loaded)
   const [preferenceSaveState,setPreferenceSaveState]=useState(preferenceQueue.state)
@@ -117,8 +119,8 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
     [showDefaults, setShowDefaults] = useState(false)
   const [canvasTarget, setCanvasTarget] = useState(false),
     focusHandled = useRef<number | undefined>(undefined)
-  const [exportOpen, setExportOpen] = useState(false), [excelOpen, setExcelOpen] = useState(false), [excelScope, setExcelScope] = useState('all'), [exportBusy, setExportBusy] = useState(false), [exportResult, setExportResult] = useState<string>()
-  const exportAnchor = useRef<HTMLButtonElement>(null), exportGate = useRef(false)
+  const [excelOpen, setExcelOpen] = useState(false), [excelScope, setExcelScope] = useState('all'), [exportBusy, setExportBusy] = useState(false), [exportResult, setExportResult] = useState<string>()
+  const exportGate = useRef(false)
   const [viewOptions, setViewOptions] = useState(false),
     grid = useRef<HTMLDivElement>(null),
     t = storyboardText(language)
@@ -142,6 +144,10 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
   const hideCell=useCallback(()=>{cellPanelEpoch.current++;suppressFocusOpen.current=undefined;setOpenCellId(undefined);setCellHistoryView(false);setBodyUploadRequest(undefined)},[])
   const closeCellToBody=useCallback(async(id:string)=>{const epoch=cellPanelEpoch.current;await controller.flush();if(epoch!==cellPanelEpoch.current)return;hideCell();setEditingGridId(undefined);grid.current?.querySelector<HTMLElement>('[data-grid-address="'+id+'"]')?.focus({preventScroll:true})},[controller,hideCell])
   const openCell = useCallback(async (id: string, reason?:'pointer'|'focus'|'keyboard') => {
+    const target = controller.getCell(id)
+    const field = controller.state.document?.columns.find(item => item.columnId === target?.columnId && !item.deletedAt)
+    if (!field || isStoryboardCompatibilityColumn(field) || field.binding.kind === 'parameter' || field.kind === 'select') return
+    previewEpoch.current++
     if(reason==='focus'&&suppressFocusOpen.current===id){suppressFocusOpen.current=undefined;return}
     suppressFocusOpen.current=undefined
     if (controller.state.composing && openCellId !== id) return
@@ -174,6 +180,9 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
   }, [])
   const beginTextEditing = (id: string) => {
     if (controller.state.composing && selectedCell !== id) return
+    const target = controller.getCell(id)
+    const field = controller.state.document?.columns.find(item => item.columnId === target?.columnId && !item.deletedAt)
+    if (!target || !field || !canEditText(field, target)) { void closeCellToBody(id).catch(fail); return }
     hideCell(); setSelectedCell(id); setEditingGridId(id)
     requestAnimationFrame(() => grid.current?.querySelector<HTMLTextAreaElement>('[data-grid-address="'+id+'"] textarea')?.focus({ preventScroll: true }))
   }
@@ -232,7 +241,7 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
     grid.current?.scrollTo({ top })
     if (focus.cellId) {
       setSelectedCell(focus.cellId)
-      requestAnimationFrame(()=>{const target=[...(grid.current?.querySelectorAll<HTMLElement>('[data-grid-address]')??[])].find(element=>element.dataset.gridAddress===focus.cellId);if(target){cellAnchor.current=target;cellPanelEpoch.current++;setOpenCellId(focus.cellId)}})
+      requestAnimationFrame(()=>{const target=[...(grid.current?.querySelectorAll<HTMLElement>('[data-grid-address]')??[])].find(element=>element.dataset.gridAddress===focus.cellId);if(target){void openCell(focus.cellId!, 'focus')}})
     }
   }, [focus, document, preferences.rowHeight,preferences.rowHeights])
   useEffect(() => {
@@ -290,7 +299,8 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
   const range=variant==='canvas'?{start:0,end:rows.length}:storyboardVisibleRows(geometry,scrollTop,viewportHeight)
   const start=range.start
   const visibleIndices=new Set(Array.from({length:range.end-range.start},(_,index)=>range.start+index))
-  const activeRow=controller.getCell(editingGridId??'')?.rowId??(editingGridId?.startsWith('row:')?editingGridId.slice(4):undefined)
+  const focused = editingGridId ?? selectedCell
+  const activeRow=controller.getCell(focused??'')?.rowId??(focused?.startsWith('row:')?focused.slice(4):undefined)
   const pin=rows.findIndex(row=>row.rowId===activeRow)
   if(pin>=0)visibleIndices.add(pin)
   const openRowIndex=rows.findIndex(row=>row.rowId===controller.getCell(openCellId??'')?.rowId)
@@ -301,8 +311,8 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
   const column=editingCell?document.columns.find(c=>c.columnId===editingCell.columnId&&!c.deletedAt):undefined
   const widths=columns.map(c=>dimensionPreview?.kind==='column'&&dimensionPreview.id===c.columnId?dimensionPreview.value:preferences.columns.find(p=>p.columnId===c.columnId)?.width??storyboardDefaultColumnWidth(c,variant))
   const shotWidth=variant==='canvas'?88:112
-  const template=shotWidth+'px '+widths.map(width=>width+'px').join(' ')+' 32px'
-  const selectRows=(ids:readonly string[])=>{setSelectedRows(ids);onSelectionChange?.(ids)}
+  const template=shotWidth+'px '+widths.map(width=>width+'px').join(' ')
+  const selectRows=(ids:readonly string[])=>{previewEpoch.current++;setSelectedRows(ids);onSelectionChange?.(ids)}
   const changeDimension=(kind:'column'|'row',id:string,value:number|undefined)=>{
     setDimensionPreview(undefined)
     const current=preferenceQueue.state.preferences
@@ -340,14 +350,18 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
     }
   }
   const apply = (operation: StoryboardOperation) => perform(async () => {
-    if (['deleteRows','deleteColumn','moveRows','batchSetValues'].includes(operation.kind)) await flushStoryboardBookHosts(bookId)
+    if (['deleteRows','moveRows','batchSetValues'].includes(operation.kind)) await flushStoryboardBookHosts(bookId)
     await controller.apply(operation)
   })
   const history = (direction:'undo'|'redo') => perform(async()=>{await flushStoryboardBookHosts(bookId);await controller.history(direction)})
   const showShot = (rowId: string) =>
     perform(async () => {
+      const epoch = ++previewEpoch.current
       await flushStoryboardBookHosts(bookId)
-      const result=await api.previewStoryboardShot({ bookId, rowId });moreAnchor.current?.focus({preventScroll:true});setPreview(result)
+      const result = await api.previewStoryboardShot({ bookId, rowId })
+      if (epoch !== previewEpoch.current || !grid.current || result.rowId !== rowId || result.bookId !== bookId) return
+      moreAnchor.current?.focus({preventScroll:true})
+      setPreview(result)
     })
   const moveRows = (direction: 'up' | 'down') => {
     const ordered = document.rows
@@ -383,7 +397,15 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
     requestAnimationFrame(() => {
       const target = [...(root?.querySelectorAll<HTMLElement>('[data-grid-address]') ?? [])]
         .find((element) => element.dataset.gridAddress === id)
-      if (target) { pendingGridFocus.current = undefined; target.focus({ preventScroll: true }) }
+      if (target && root) {
+        pendingGridFocus.current = undefined
+        target.focus({ preventScroll: true })
+        if (!id.startsWith('row:') && id !== 'corner') {
+          const bounds = root.getBoundingClientRect(), box = target.getBoundingClientRect()
+          if (box.left < bounds.left + shotWidth) root.scrollLeft += box.left - bounds.left - shotWidth
+          else if (box.right > bounds.left + root.clientWidth) root.scrollLeft += Math.min(box.right - bounds.left - root.clientWidth, box.left - bounds.left - shotWidth)
+        }
+      }
     })
   }
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -454,7 +476,7 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
       if (id) void perform(async () => { await controller.flush(); focusGrid(id, next[0]) })
       return
     }
-    if (current && !isStoryboardCompatibilityColumn(columns[ci]!) && ['Delete', 'Backspace'].includes(event.key)) {
+    if (current && columns[ci] && !isStoryboardCompatibilityColumn(columns[ci]!) && !isStoryboardGeneratedColumn(columns[ci]!) && ['Delete', 'Backspace'].includes(event.key)) {
       event.preventDefault()
       void apply({ kind: 'batchSetValues', values: [{ cellId: current.cellId, value: { kind: 'empty' } }] })
       return
@@ -463,13 +485,13 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
     if ((event.key === 'Enter' || event.key === 'F2' || event.key === ' ') && targetElement === owner) {
       if (current && !isStoryboardCompatibilityColumn(columns[ci]!)) {
         event.preventDefault()
-        if (event.key === 'F2' && ['text', 'motion'].includes(columns[ci]?.kind ?? '')) beginTextEditing(current.cellId)
-        else if (columns[ci]?.binding.kind !== 'parameter') void openCell(current.cellId, 'keyboard')
+        if (event.key === 'F2' && canEditText(columns[ci]!, current)) beginTextEditing(current.cellId)
+        else if (columns[ci]?.binding.kind !== 'parameter' && columns[ci]?.kind !== 'select') void openCell(current.cellId, 'keyboard')
         else { setEditingGridId(address); const control = owner?.querySelector<HTMLElement>('button,input,select'); control?.focus(); if(control?.tagName === 'BUTTON') control.click() }
       } else { const control = owner?.querySelector<HTMLElement>('button,input'); if (control) { event.preventDefault();setEditingGridId(address);control.focus() } }
     } else if (current && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const col = columns[ci]
-      if (col && !isStoryboardCompatibilityColumn(col) && (col.kind === 'text' || col.kind === 'motion')) {
+      if (col && canEditText(col, current)) {
         event.preventDefault()
         controller.editValue(current.cellId, col.kind === 'motion'
           ? { kind: 'motion', text: event.key, slots: current.value.kind === 'motion' ? current.value.slots : [] }
@@ -481,10 +503,12 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
   return (
     <section className={'storyboard-sheet storyboard-table-'+variant+' nodrag nowheel'} data-storyboard-host={hostId} onPointerDown={event=>event.stopPropagation()} onKeyDown={event=>{event.stopPropagation();if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();if(!controller.state.composing)void perform(save)}}}>
       {variant==='main'?<header className="storyboard-header">
-        <button type="button" aria-label={t('返回分镜列表','Back to storyboards')} onClick={()=>{void onBack?.().catch(fail)}}><ArrowLeft size={18}/></button>
+        <button type="button" onClick={()=>{void onBack?.().catch(fail)}}><ArrowLeft size={18}/>{backToSource ? t('返回来源','Back to source') : t('返回分镜列表','Back to storyboards')}</button>
+        <ToolAgentButton work={{kind:'storyboard',id:bookId}} revision={()=>controller.state.document?.book.revision}/>
         <div className="storyboard-heading">
         <input className="storyboard-title" value={controller.getBookTitle()??document.book.title} maxLength={256} aria-label={t('分镜本名称','Storyboard title')} onCompositionStart={()=>controller.setComposing('book:title',true)} onCompositionEnd={event=>{controller.editMetadata({kind:'renameBook',title:event.currentTarget.value});controller.setComposing('book:title',false)}} onChange={event=>controller.editMetadata({kind:'renameBook',title:event.target.value})}/>
         <output className="storyboard-save-state" aria-live="polite" aria-label={t('保存状态','Save status')} data-save-state={saveState}>{saveState==='saving'?t('保存中…','Saving…'):saveState==='unconfirmed'?t('待确认','Unconfirmed'):saveState==='error'?t('未保存','Not saved'):saveState==='editing'?t('编辑中','Editing'):t('已保存','Saved')}</output>
+        <button type="button" onClick={()=>setShowDefaults(true)}>{t('全本说明','Book notes')}</button>
         </div>
         <div className="storyboard-actions">
           {selectedRows.length?<span className="storyboard-selection-count">{t('已选 ','Selected ')}{selectedRows.length}</span>:null}
@@ -492,27 +516,27 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
           <button type="button" aria-label={t('重做','Redo')} disabled={!state.canRedo||state.saving} onClick={()=>{void history('redo')}}><Redo2 size={16}/></button>
           <input className="storyboard-filter" aria-label={t('筛选镜头','Filter shots')} placeholder={t('搜索镜头','Search shots')} value={preferences.search} disabled={!preferencesReady||state.composing} onChange={event=>{setScrollTop(0);grid.current?.scrollTo({top:0});updatePreferences({...preferences,search:event.target.value})}}/>
           <button type="button" disabled={state.saving} onClick={()=>{void apply({kind:'insertRows',count:1})}}><Plus size={16}/>{t('镜头','Shot')}</button>
+          <SelectMenu ariaLabel={t('视图预设','View preset')} disabled={!preferencesReady || state.composing} value={preferences.rowHeight}
+            options={[{value:'compact',label:t('紧凑','Compact')},{value:'media',label:t('媒体','Media')}]}
+            onChange={value=>updatePreferences({...preferences,rowHeight:value==='compact'?'compact':'media'})}/>
           <button type="button" disabled={!preferencesReady || state.composing} onClick={()=>setViewOptions(true)}><SlidersHorizontal size={16}/>{t('排列','Arrange')}</button>
-          <button ref={exportAnchor} type="button" className="primary-button storyboard-export-button" aria-expanded={exportOpen} disabled={exportBusy || state.composing} onClick={()=>setExportOpen(!exportOpen)}><Download size={16}/>{t('导出','Export')}</button>
+          <button type="button" className="primary-button storyboard-export-button" disabled={exportBusy || state.composing} onClick={()=>{setExcelScope('all');setExcelOpen(true)}}><Download size={16}/>{t('导出 Excel','Export Excel')}</button>
           <button ref={moreAnchor} type="button" aria-label={t('更多','More')} aria-expanded={moreOpen} onClick={()=>setMoreOpen(!moreOpen)}><MoreHorizontal size={18}/></button>
         </div>
       </header>:null}
       {moreOpen?<PopoverSurface anchor={moreAnchor} label={t('分镜本操作','Storyboard actions')} className="storyboard-menu" onClose={()=>setMoreOpen(false)}>
 <label className="storyboard-more-search">{t('筛选镜头','Filter shots')}<input aria-label={t('搜索镜头','Search shots')} value={preferences.search} onChange={event=>updatePreferences({...preferences,search:event.target.value})}/></label>
-        <button type="button" onClick={()=>{setShowDefaults(true);setMoreOpen(false)}}>{t('全本说明','Book notes')}</button>
+        {onOpenCanvas && <button type="button" onClick={()=>{setMoreOpen(false);setCanvasTarget(true)}}>{t('添加到画板','Add to Canvas')}</button>}
         {selectedRows.length?<><button type="button" onClick={()=>{void showShot(selectedRows[0]!);setMoreOpen(false)}}>{t('输入预览','Input preview')}</button><button type="button" onClick={()=>{void apply({kind:'copyRows',rowIds:selectedRows});setMoreOpen(false)}}>{t('复制镜头','Duplicate shots')}</button><button type="button" onClick={()=>{void moveRows('up');setMoreOpen(false)}}>{t('上移','Move up')}</button><button type="button" onClick={()=>{void moveRows('down');setMoreOpen(false)}}>{t('下移','Move down')}</button><button type="button" onClick={()=>{void apply({kind:'deleteRows',rowIds:selectedRows});setMoreOpen(false)}}>{t('移除镜头','Remove shots')}</button></>:null}
-      </PopoverSurface>:null}
-      {exportOpen?<PopoverSurface anchor={exportAnchor} label={t('导出','Export')} className="storyboard-menu" onClose={()=>setExportOpen(false)}>
-        <button type="button" disabled={!onOpenCanvas} onClick={()=>{setExportOpen(false);setCanvasTarget(true)}}>{t('添加进画板','Add to Canvas')}</button>
-        <button type="button" onClick={()=>{setExportOpen(false);setExcelScope('all');setExcelOpen(true)}}>{t('导出 Excel 表格','Export Excel spreadsheet')}</button>
       </PopoverSurface>:null}
       {exportResult?<output className="storyboard-export-status" role="status">{exportResult}</output>:null}
       {excelOpen?<ModalSurface open portal labelledBy={previewTitleId+'-excel'} backdropClassName="modal-backdrop" surfaceClassName="storyboard-dialog" onClose={()=>{if(!exportGate.current)setExcelOpen(false)}}>
         <header><h2 id={previewTitleId+'-excel'}>{t('导出 Excel 表格','Export Excel spreadsheet')}</h2><button type="button" disabled={exportBusy} aria-label={t('关闭','Close')} onClick={()=>setExcelOpen(false)}><X size={18}/></button></header>
         <label>{t('导出范围','Export range')}<SelectMenu ariaLabel={t('导出范围','Export range')} value={excelScope} options={[{value:'all',label:t('整本','Entire book')},{value:'selected',label:t('已选镜头','Selected shots'),disabled:!selectedRows.length}]} onChange={setExcelScope}/></label>
-        <p>{t('音频会保存到与表格相邻的素材文件夹，请一并交付。','Audio is saved in an adjacent media folder; keep it with the spreadsheet.')}</p>
+        <p>{t('图片、音频和视频会保存到表格旁的素材文件夹，请一并交付。','Keep the adjacent image, audio and video folder with the spreadsheet.')}</p>
         <footer><button type="button" disabled={exportBusy} onClick={()=>setExcelOpen(false)}>{t('取消','Cancel')}</button><button type="button" className="primary-button" disabled={exportBusy} onClick={()=>{if(exportGate.current)return;exportGate.current=true;setExportBusy(true);void perform(async()=>{await flushStoryboardBookHosts(bookId);const result=await api.exportStoryboardExcel({bookId,...(excelScope==='selected'?{rowIds:selectedRows}:{}),columnOrder:orderedViewColumns.map(item=>item.columnId)});if(result.status==='exported'){setExportResult(t('已导出：','Exported: ')+result.filePath+(result.warnings.length?' · '+result.warnings.join('；'):''));setExcelOpen(false)}}).finally(()=>{exportGate.current=false;setExportBusy(false)})}}>{exportBusy?t('导出中…','Exporting…'):t('导出','Export')}</button></footer>
       </ModalSurface>:null}
+      {document.migrationDiagnostic && <div role="alert" className="storyboard-error">{document.migrationDiagnostic.message}</div>}
       {error || state.error ? (
         <div role="alert" className="storyboard-error">
           {error ?? storyboardError({ code: state.error }, language)}
@@ -634,8 +658,14 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
           }}
         >
           <div className="storyboard-grid-header" role="row" aria-rowindex={1} tabIndex={-1} style={{ gridTemplateColumns: template }}>
-            <div tabIndex={selectedCell === 'corner' ? 0 : -1} role="columnheader" aria-colindex={1} data-grid-address="corner" className="storyboard-row-heading" onFocus={() => setSelectedCell('corner')}>
-              <input type="checkbox" tabIndex={-1} aria-label={t('选择全部镜头','Select all shots')} checked={rows.length>0&&rows.every(row=>selectedRows.includes(row.rowId))} onChange={event=>selectRows(event.target.checked?rows.map(row=>row.rowId):[])}/><span>{t('镜头','Shot')}</span>
+            <div tabIndex={selectedCell === 'corner' ? 0 : -1} role="columnheader" aria-sort={variant==='canvas'||preferences.sort==='manual'?'none':preferences.sort==='shot_ascending'?'ascending':'descending'} aria-colindex={1} data-grid-address="corner" className="storyboard-row-heading" onFocus={() => setSelectedCell('corner')}>
+              <input type="checkbox" tabIndex={-1} aria-label={t('选择全部镜头','Select all shots')}
+                ref={input => { if (input) input.indeterminate = rows.some(row => selectedRows.includes(row.rowId)) && !input.checked }}
+                checked={rows.length>0&&rows.every(row=>selectedRows.includes(row.rowId))} onChange={event=>selectRows(event.target.checked?rows.map(row=>row.rowId):[])}/>{variant==='canvas'?<span>{t('镜头','Shot')}</span>:
+                <button type="button" aria-label={t('镜号排序','Sort by shot number')} title={t('镜号排序','Sort by shot number')} disabled={!preferencesReady || state.composing}
+                  onClick={()=>updatePreferences({...preferences,sort:preferences.sort==='manual'?'shot_ascending':preferences.sort==='shot_ascending'?'shot_descending':'manual'})}>
+                  {t('镜号','Shot')}{preferences.sort==='manual'?<ArrowUpDown size={14}/>:preferences.sort==='shot_ascending'?<ArrowUp size={14}/>:<ArrowDown size={14}/>}
+                </button>}
             </div>
             {columns.map((column,columnIndex)=>(
               <div role="columnheader" aria-colindex={columnIndex+2} data-grid-address={'column:'+column.columnId} tabIndex={selectedCell==='column:'+column.columnId?0:-1} onFocus={()=>setSelectedCell('column:'+column.columnId)} key={column.columnId} className="storyboard-column-header">
@@ -643,12 +673,11 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
                 {resize('column',column.columnId,widths[columnIndex]!,t('调整列宽：','Resize column: ')+column.title)}
               </div>
             ))}
-            <button ref={addColumnButton} type="button" tabIndex={-1} aria-label={variant==='canvas'?t('显示列与尺寸','Columns and dimensions'):t('加列','Add column')} onClick={()=>variant==='canvas'?setViewOptions(true):setColumnEditor('new')}>{variant==='canvas'?<MoreHorizontal size={16}/>:<Plus size={16}/>}</button>
           </div>
           <div
             style={{
               height: geometry.totalHeight+(variant==='main'&&openCellId?360:0),
-              minWidth: widths.reduce((sum, width) => sum + width, shotWidth+32),
+              minWidth: widths.reduce((sum, width) => sum + width, shotWidth),
               position: 'relative',
             }}
           >
@@ -714,17 +743,17 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
                       aria-selected={current?.cellId === selectedCell}
                       className="storyboard-grid-cell"
                       onClick={(event) => {
-                        if (!current || isStoryboardCompatibilityColumn(col) || col.binding.kind === 'parameter' || editingGridId === current.cellId || (event.target as HTMLElement).closest('button')) return
+                        if (!current || isStoryboardCompatibilityColumn(col) || col.binding.kind === 'parameter' || col.kind === 'select' || editingGridId === current.cellId || (event.target as HTMLElement).closest('button')) return
                         void openCell(current.cellId, 'pointer')
                       }}
                       onDoubleClick={(event) => {
                         if (!current || isStoryboardCompatibilityColumn(col)) return
                         const target = event.target as HTMLElement
-                        if (target.closest('button') && !target.closest('.storyboard-media-empty')) return
+                        if (target.closest('button')) return
                         if (['image','audio','video'].includes(col.kind)) {
                           event.preventDefault()
                           openCellUpload(current.cellId)
-                        } else if (['text', 'motion'].includes(col.kind)) {
+                        } else if (canEditText(col, current)) {
                           event.preventDefault()
                           beginTextEditing(current.cellId)
                         }
@@ -747,7 +776,7 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
                           catalog={catalog}
                           onOpen={openCell}
                           editing={editingGridId === current.cellId}
-                          onPreview={() => { hideCell();setTextPreviewId(current.cellId) }}
+                          onPreview={() => { if (!controller.state.composing) { hideCell(); setEditingGridId(undefined); setTextPreviewId(current.cellId) } }}
                           onRemoveSlot={async slotId => { await controller.flush(); const latest = controller.getCell(current.cellId);if (!latest || (latest.value.kind !== 'media' && latest.value.kind !== 'motion')) return; await controller.apply({kind: 'setCellValue', cellId: latest.cellId, value: {...latest.value, slots: latest.value.slots.filter(slot => slot.slotId !== slotId)}}) }}
                         />
                       ) : missingRows.has(row.rowId)&&columnIndex===0?<span className="storyboard-missing-row">{t('来源镜头缺失','Missing source shot')}</span>:null}
@@ -773,7 +802,7 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
             onNextCell={()=>{const ri=rows.findIndex(row=>row.rowId===editingCell.rowId),ci=columns.findIndex(col=>col.columnId===editingCell.columnId);const next=ci+1<columns.length?cellsByAddress.get(JSON.stringify([editingCell.rowId,columns[ci+1]!.columnId])):rows[ri+1]&&columns[0]?cellsByAddress.get(JSON.stringify([rows[ri+1]!.rowId,columns[0].columnId])):undefined;hideCell();if(next)focusGrid(next.cellId,ri+(ci+1<columns.length?0:1))}}
           />
           </PopoverSurface>
-          {(['image','audio','video'].includes(column.kind) || storyboardColumnCategory(column) === 'camera') ? <PopoverSurface anchor={cellAnchor} panelRef={cellUploadPanel} getAnchorRect={uploadAnchorRect} placement="top" maxHeight={160} className="storyboard-cell-upload" label={t('单元格上传','Cell upload')} dataAttributes={{'data-parameter-panel-owner':cellPanelId}} returnFocusOnEscape={false} canDismiss={()=>!controller.state.composing} onClose={reason=>{if(reason==='escape')void perform(()=>closeCellToBody(editingCell.cellId))}}>
+          {['image','audio','video','motion'].includes(column.kind) ? <PopoverSurface anchor={cellAnchor} panelRef={cellUploadPanel} getAnchorRect={uploadAnchorRect} placement="top" maxHeight={160} className="storyboard-cell-upload" label={t('单元格上传','Cell upload')} dataAttributes={{'data-parameter-panel-owner':cellPanelId}} returnFocusOnEscape={false} canDismiss={()=>!controller.state.composing} onClose={reason=>{if(reason==='escape')void perform(()=>closeCellToBody(editingCell.cellId))}}>
             <StoryboardCellUploadToolbar key={editingCell.cellId} api={api} cell={editingCell} column={column} controller={controller} hostId={hostId} language={language} openRequest={bodyUploadRequest?.cellId === editingCell.cellId ? bodyUploadRequest.sequence : undefined}/>
           </PopoverSurface> : null}</CanvasComposerModalScope>
         ) : null}
@@ -787,19 +816,27 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
           portal
           labelledBy={previewTitleId}
           backdropClassName="modal-backdrop"
-          surfaceClassName="storyboard-shot-preview"
+          surfaceClassName="storyboard-dialog storyboard-shot-preview"
           onClose={() => setPreview(undefined)}
           dismissOnBackdrop
         >
           <header>
             <h2 id={previewTitleId}>
-              {t('有效镜头输入', 'Effective shot input')} · {preview.state}
+              {t('有效镜头输入', 'Effective shot input')} · {storyboardStateLabel(preview.state, language)}
             </h2>
             <button type="button" onClick={() => setPreview(undefined)}>
               {t('关闭', 'Close')}
             </button>
           </header>
-          <p>{preview.prompt}</p>
+          <section><h3>{t('分镜视频提示词', 'Video prompt')}</h3>
+            <p>{preview.prompt || t('尚未生成', 'Not generated yet')}</p>
+          </section>
+          {preview.segments.length > 0 && <section><h3>{t('编排来源', 'Prompt sources')}</h3>
+            <dl>{preview.segments.map((segment, index) => <div key={segment.columnId + ':' + index}>
+              <dt>{columnMap.get(segment.columnId)?.title ?? storyboardColumnLabel(segment.role, language)}</dt>
+              <dd>{segment.text}</dd>
+            </div>)}</dl>
+          </section>}
           <dl>
             {Object.entries(preview.configuration).map(([key, value]) => (
               <div key={key}>
@@ -808,6 +845,7 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
               </div>
             ))}
           </dl>
+          {preview.references.length > 0 && <h3>{t('已采用参考', 'Adopted references')}</h3>}
           {preview.references.map((ref) => (
             <p key={ref.slotId}>
               {storyboardReferenceLabel(ref.role,language)} · {ref.source.name} · {storyboardStateLabel(ref.source.availability,language)}
@@ -839,46 +877,35 @@ export function StoryboardTableHost({api,bookId,language,catalog,onBack,targets=
         <StoryboardColumnEditor
           hostId={hostId}
           controller={controller}
-          document={document}
-          onLocate={id=>{const target=grid.current?.querySelector<HTMLElement>('[data-grid-address="column:'+id+'"]');target?.scrollIntoView({block:"nearest",inline:"center"});target?.focus()}}
-          key={columnEditor === 'new' ? 'new' : columnEditor.columnId}
-          column={columnEditor === 'new' ? undefined : columnEditor}
+          key={columnEditor.columnId}
+          column={columnEditor}
           language={language}
           onClose={() => setColumnEditor(undefined)}
           onSave={async (definition) => {
-            await controller.apply(
-              columnEditor === 'new'
-                ? { kind: 'insertColumn', column: definition }
-                : {
-                    kind: 'updateColumn',
-                    columnId: columnEditor.columnId,
-                    column: definition,
-                    preserveIncompatible: true,
-                  },
-            )
+            await controller.apply({ kind: 'updateColumn', columnId: columnEditor.columnId, column: definition, preserveIncompatible: true })
             setColumnEditor(undefined)
           }}
-          onDelete={
-            columnEditor === 'new'
-              ? undefined
-              : async () => {
-                  await controller.apply({ kind: 'deleteColumn', columnId: columnEditor.columnId })
-                  setColumnEditor(undefined)
-                  // The column header opener no longer exists after deletion.
-                  requestAnimationFrame(() => addColumnButton.current?.focus({ preventScroll: true }))
-                }
-          }
         />
       ) : null}
     </section>
   )
 }
+function canEditText(column: StoryboardColumn, cell: StoryboardCell): boolean {
+  return !isStoryboardCompatibilityColumn(column) && (column.kind === 'text' || column.kind === 'motion') &&
+    (!isStoryboardGeneratedColumn(column) || cell.value.kind === 'text')
+}
+
 const SheetCell = memo(function SheetCell({ api, cell, column, controller, language, catalog, onOpen, editing, onPreview, onRemoveSlot }: Readonly<{
   api: StoryboardApi; cell: StoryboardCell; column: StoryboardColumn; controller: StoryboardEditorController; language: StoryboardLanguage; catalog: ProviderRuntimeCatalogPublicDto
   onOpen(cellId: string, reason?: 'pointer' | 'focus'): Promise<void>; editing: boolean; onPreview(): void; onRemoveSlot(slotId: string): Promise<void>
 }>) {
   const t = storyboardText(language)
   if (isStoryboardCompatibilityColumn(column)) return <div className="storyboard-compatibility-cell"><small>{t('兼容只读','Legacy · read only')}</small>{['image','audio','video'].includes(column.kind)?<StoryboardMediaCell api={api} cell={cell} language={language} readOnly onOpen={async()=>{}}/>:<p>{storyboardValueText(cell.value)}</p>}</div>
+  if (isStoryboardGeneratedColumn(column) && !canEditText(column, cell)) {
+    return <button type="button" tabIndex={-1} className="storyboard-prompt-generate"
+      aria-label={t('生成', 'Generate ') + column.title}
+      onClick={() => { void onOpen(cell.cellId, 'pointer') }}>{t('生成', 'Generate')}</button>
+  }
   if (column.kind === 'text' || column.kind === 'motion') return <>
     <button className="storyboard-text-preview" type="button" tabIndex={-1} aria-label={column.title + t(' · 预览与编辑',' · Preview and edit')} onClick={onPreview}><Expand size={14}/></button>
     <textarea tabIndex={editing ? 0 : -1} aria-label={column.title} readOnly={!editing} value={storyboardValueText(cell.value)}

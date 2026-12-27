@@ -8,7 +8,7 @@ import { DirectorEditorViewport, fitDirectorViewport, type DirectorViewportCallb
 export type DirectorViewportHandle = Readonly<{ finishGesture(): void; cancelGesture(): void; focus(id?: string): void; groundOffset(id: string): number; objectCenter(id: string): import('../../../../shared/workbench/director').DirectorVector3; placementPoint(): import('../../../../shared/workbench/director').DirectorVector3; captureThumbnail(content: import('../../../../shared/workbench/director').DirectorSceneContent, frame: number, width?: number): string; captureView(): DirectorViewPose }>
 export const DirectorViewport = forwardRef<DirectorViewportHandle, { state: DirectorViewportState; callbacks: DirectorViewportCallbacks; language: DirectorLanguage }>(function DirectorViewport({ state, callbacks, language }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null), engine = useRef<DirectorEditorViewport | undefined>(undefined)
-  const preview = true
+  const [preview,setPreview] = useState(true)
   const current = useRef({ state: { ...state, preview }, callbacks }); current.current = { state: { ...state, preview }, callbacks }
   const effectEpoch = useRef(0)
   const [generation, setGeneration] = useState(0), [failure, setFailure] = useState<string>(), [size, setSize] = useState({ width: 1, height: 1 })
@@ -68,7 +68,7 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, { state: Dire
   return <div className="director-viewport" data-view={state.view} data-frame={state.frame} data-graphics-state={failure ? 'failed' : 'ready'}>
     <canvas key={generation} ref={canvas} tabIndex={0} aria-label={t('三维场景视口', '3D scene viewport')} aria-describedby="director-viewport-controls" />
     <div className="director-view-label">{state.view === 'camera' ? directorActiveCamera(state.content).name : t('观察视角', 'Editor view')}<small>{t('米', 'meters')} · {t('第', 'Frame')} {state.frame}</small></div>
-    {state.view === 'editor' && !failure ? <button type="button" className="director-preview-toggle" onClick={() => callbacks.adjustCamera?.()}><span className="selection-label">{t('放大拍摄预览', 'Enlarge camera preview')}</span></button> : null}
+    {state.view === 'editor' && !failure ? <div className="director-preview-toggle"><button type="button" aria-pressed={preview} onClick={()=>setPreview(!preview)}>{preview?t('收起预览','Hide preview'):t('显示预览','Show preview')}</button>{preview && <button type="button" onClick={() => callbacks.adjustCamera?.()}><span className="selection-label">{t('放大拍摄预览', 'Enlarge camera preview')}</span></button>}</div> : null}
     {(state.view === 'camera' || preview && size.width >= 320 && size.height >= 240) && !failure ? <div className={`director-composition-frame ${state.helpers ? 'has-thirds' : ''}`} style={guides} aria-hidden="true"><span>{directorActiveCamera(state.content).name} · {compositionAspect.toFixed(3)}:1</span>{state.helpers ? <><i /><i /><i /><i /></> : null}</div> : null}
     <p id="director-viewport-controls" className="director-viewport-hint">{state.view === 'editor' ? t('拖动空白处环绕 · 右键平移 · 滚轮缩放 · F 聚焦 · W/E/R 变换', 'Drag to orbit · Right drag to pan · Scroll to zoom · F focus · W/E/R transform') : t('调整镜头：拖动改变机位 · 滚轮推近拉远 · 松手后记录', 'Adjust camera: drag to move · scroll to dolly · release then record')}</p>
     {failure ? <div className="director-graphics-error" role="alert"><p>{directorError(failure, language)}</p><button type="button" onClick={() => setGeneration((value) => value + 1)}><RefreshCw size={14} />{t('重试视口', 'Retry viewport')}</button></div> : null}

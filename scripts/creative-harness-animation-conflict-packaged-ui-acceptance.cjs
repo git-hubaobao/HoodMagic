@@ -1,6 +1,6 @@
 'use strict'
 
-// Reuse the caller's sole packaged App and native OpenCode runtime. The model
+// Reuse the caller's sole packaged App and native agent runtime. The model
 // fixture delays a response after an actual animation_get. Business writes are
 // actual UI actions or native Agent tools; all public-bridge probes are reads.
 const fs = require('node:fs')
@@ -46,7 +46,7 @@ async function runCreativeHarnessAnimationConflictPackagedAcceptance({ s, scenar
   output ??= path.join(s.output, 'animation-conflict')
   requireWithin(path.join(root, 'output/creative-harness'), output, 'Conflict evidence'); fs.mkdirSync(output, { recursive: true })
   const reportFile = path.join(output, 'animation-conflict-ui-report.json')
-  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Unique caller packaged App / production Main + preload + SQLite / real native OpenCode / deterministic local model protocol fixture / actual human UI edits', modelEvidence: 'Native expected CAS rejection, reread and merge; not real-model creative quality', paidRequests: 0, businessPublicApiWrites: 0, animationId, projectId, checks: [], actions: [], captures: [] }
+  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Unique caller packaged App / production Main + preload + SQLite / real native agent / deterministic local model protocol fixture / actual human UI edits', modelEvidence: 'Native expected CAS rejection, reread and merge; not real-model creative quality', paidRequests: 0, businessPublicApiWrites: 0, animationId, projectId, checks: [], actions: [], captures: [] }
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
   const step = async (id, run) => { const row = { id, status: 'Running', startedAt: new Date().toISOString() }; report.checks.push(row); save(); try { Object.assign(row, await run()); row.status = 'Passed' } catch (error) { row.status = 'Failed'; row.error = String(error.stack || error); throw error } finally { row.finishedAt = new Date().toISOString(); save() } }
   const click = async (locator, label) => { await s.click(locator, 'animation conflict: ' + label); report.actions.push({ via: 'actual UI pointer', label }); save() }

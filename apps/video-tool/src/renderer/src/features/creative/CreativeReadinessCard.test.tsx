@@ -58,6 +58,10 @@ describe('assistant preparation card represents setup independently from chat ex
     expect(html).not.toContain('Configured model')
   })
 
+  it.each(['untested', 'retest_required'] as const)('does not interrupt an available chat for %s', state => {
+    expect(render({ ...ready, model: { state }, canSubmit: true }, 'zh')).toBe('')
+  })
+
   it('still exposes the actual model test when the environment is ready and the chat is paused', () => {
     const html = render({ ...ready, model: { state: 'untested' }, canSubmit: false, blockers: [modelBlocker, sessionBlocker], run: { state: 'paused' } }, 'en')
     expect(html).toContain('Configured model')

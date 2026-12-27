@@ -1,3 +1,4 @@
+import { useMediaNodeInternals } from './nodeInternalsBatcher'
 import type { CanvasAssetSaveTarget } from '../../workflow/canvasAssetSaveTarget'
 import { WorkflowNodeName } from './WorkflowNodeName'
 import { FormSelect } from '../FormSelect'
@@ -7,12 +8,11 @@ import type {
   WorkflowVideoAssetNode,
 } from '@hoodmagic/video-core'
 import { resolveArtifactPreview } from '@hoodmagic/video-core'
-import { useUpdateNodeInternals } from '@xyflow/react'
 import { resolveCanvasAssetGeometry } from '../../workflow/canvasNodeGeometry'
 import type { CSSProperties } from 'react'
 import type { Node, NodeProps } from '@xyflow/react'
 import { FolderOpen, Image as ImageIcon, type LucideIcon, Upload, Video as VideoIcon, Volume2 } from 'lucide-react'
-import { type JSX, useEffect, useId, useState } from 'react'
+import { type JSX, useId, useState } from 'react'
 import { assetStatusLabel, assetTypeLabel, formatMessage, getCopy } from '../../i18n'
 import { CANVAS_ASSET_DRAG_MIME } from '../../workflow/canvasCommandModel'
 import { isMissingCanvasAssetOriginal } from '../../workflow/canvasAssetBindings'
@@ -45,12 +45,11 @@ const handleClassForMediaType = (mediaType: AssetCardProps['mediaType']): string
 
 const AssetWorkflowNodeCard = ({ id, data, selected, mediaType, Icon }: AssetCardProps): JSX.Element => {
   const actions = useWorkflowNodeActions(id)
-  const updateNodeInternals = useUpdateNodeInternals()
   const mediaIdentity = `${data.assetId}:${data.assetUrl}:${data.previewUrl ?? ''}`
   const [measured, setMeasured] = useState<{ identity: string; width: number; height: number }>()
   const facts = measured?.identity === mediaIdentity ? measured : data
   const geometry = resolveCanvasAssetGeometry(mediaType.toLowerCase() as 'image' | 'video' | 'audio', facts, data.placeholder)
-  useEffect(() => { updateNodeInternals(id) }, [id, geometry.node.width, geometry.node.height, updateNodeInternals])
+  useMediaNodeInternals(id, geometry.node.width, geometry.node.height)
   const [targetLibrary, setTargetLibrary] = useState<CanvasAssetSaveTarget>('local')
   const targetLibraryControlId = useId()
   const { language } = actions

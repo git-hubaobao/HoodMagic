@@ -1,0 +1,59 @@
+.photo-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+  background: var(--surface-app);
+}
+.photo-stage:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px }
+.photo-stage > * { position: absolute; pointer-events: none }
+.photo-sheet {
+  --photo-grid-dark: #bbb;
+  --photo-grid-light: #ddd;
+  overflow: hidden;
+  background: repeating-conic-gradient(var(--photo-grid-light) 0% 25%, var(--photo-grid-dark) 0% 50%) 0 0 / 16px 16px;
+  outline: 1px solid var(--border-subtle);
+}
+.photo-sheet img, .photo-stroke { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.photo-crop, .photo-move-outline {
+  position: absolute;
+  outline: 1px solid var(--media-control-fg);
+  outline-offset: -1px;
+}
+.photo-move-outline { outline: 2px solid var(--handle-interactive); outline-offset: -2px }
+.photo-crop {
+  box-shadow: 0 0 0 150vmax var(--overlay-scrim);
+  color: var(--media-control-fg);
+}
+.photo-crop::before, .photo-crop::after { content: ''; position: absolute; opacity: 0.65 }
+.photo-crop::before { inset: 0 33.333%; border-inline: 1px solid currentColor }
+.photo-crop::after { inset: 33.333% 0; border-block: 1px solid currentColor }
+.photo-crop i { position: absolute; width: 12px; height: 12px; border: 0 solid currentColor; filter: drop-shadow(0 1px 1px var(--media-control-bg)) }
+.photo-crop i:nth-child(1) { top: 0; left: 0; border-width: 3px 0 0 3px }
+.photo-crop i:nth-child(2) { top: 0; right: 0; border-width: 3px 3px 0 0 }
+.photo-crop i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 3px 3px }
+.photo-crop i:nth-child(4) { bottom: 0; right: 0; border-width: 0 3px 3px 0 }
+.photo-brush-ring, .photo-caret {
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--media-control-fg);
+  box-shadow: 0 0 0 1px var(--media-control-bg);
+  box-sizing: border-box;
+}
+.photo-brush-ring { border-radius: 50%; min-width: 3px; min-height: 3px }
+.photo-caret { position: absolute; width: 2px; height: 20px }
+.photo-drag-info {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  color: var(--media-control-fg);
+  background: var(--media-control-bg);
+  border-radius: var(--radius-sm);
+  font: var(--type-meta)/var(--line-meta) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

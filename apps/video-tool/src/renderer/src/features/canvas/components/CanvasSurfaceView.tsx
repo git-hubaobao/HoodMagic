@@ -1,9 +1,14 @@
+import { DirectorStageContext } from '../../toolbox/DirectorStageOutput'
+import { defaultCanvasNodeSize } from '../../../workflow/canvasNodeGeometry'
+import { CanvasPluginSurface, CanvasPluginPicker } from '../plugins/CanvasPluginSurface'
+import { CanvasStartActions } from './CanvasStartActions'
 import { applyCanvasWorkflowDocumentEvent } from '../hooks/useCanvasWorkflowEvents'
 import { CanvasReferenceRemovalContext } from './CanvasReferenceRemovalContext'
 import { CanvasNodePickingLayer } from './CanvasNodePickingLayer'
 import { reduceCanvasOperations, resolveWorkflowGroups, type CanvasOperation, type LocalMediaRecipe, type WorkflowEdge, type WorkflowLocalMediaRecipeNode } from '@hoodmagic/video-core'
 import { useCanvasGroupNameActions } from '../hooks/useCanvasGroupNameActions'
-import { type JSX, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { PluginNavigation } from '../../toolbox/PluginSourceNode'
+import { useContext, type JSX, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CreativeInputReference, CreativeInputReferencePreview } from '../../../../../shared/creative/contracts'
 import { assertCanvasSelectionRevision, CanvasAssistantSelectionContext, type CanvasSelectionIntent, resolveAcknowledgedSelectionNode, sameCanvasSelectionIds, selectionScopeKey } from '../hooks/canvasAssistantSelection'
 import { PopoverBoundaryProvider } from '../../../components/PopoverBoundaryContext'
@@ -95,6 +100,23 @@ export const CanvasSurfaceView = ({
     nodeCapacityAvailable,
     workflow,
   } = runtimeModel
+  const navigation = useContext(PluginNavigation)
+  useEffect(()=>{
+    const target = navigation?.focus
+    if (!navigation || !target || target.boardId !== itemId) return
+    const source = workflow.nodes.find(node => node.id === target.nodeId)
+    if (!source) return
+    const frame = requestAnimationFrame(()=>{
+      foundation.selectCanvasNodes([target.nodeId],target.nodeId)
+      if (source.type === 'photocraft_source') {
+        // The loading placeholder is shorter than the loaded image and can push the editor button offscreen.
+        const bounds = { ...source.position, ...defaultCanvasNodeSize(source) }
+        void foundation.reactFlow.fitBounds(bounds, { padding: 0.24, duration: 150 })
+      } else void foundation.reactFlow.fitView({nodes:[{id:target.nodeId}],duration:150})
+      navigation.clearFocus()
+    })
+    return ()=>cancelAnimationFrame(frame)
+  },[navigation?.focus,itemId,workflow.id,workflow.revision])
   const { audioGenerationActions, disabledReasonFor, nodeActions } = runActions
   const {
     arrangeCanvasNodes,
@@ -309,10 +331,12 @@ export const CanvasSurfaceView = ({
         data-panel-resizing={resizingPanel ?? 'false'}
         style={canvasPanelStyle}
       >
+        <CanvasPluginSurface key={workflow.id} api={api} language={language} disabled={mutationsDisabled}
+          read={()=>historyRef.current.present} commit={documentView.commitDocument} flush={runtimeModel.flushCanvasWorkflow} error={onError} notify={onToast}>
         <CanvasToolbar
           activeRunsLabel={activeRunsLabel}
           assistantAction={assistantAction}
-          projectActions={<>{assistantSelectionScope && onAttachAssistantSelection && <button
+          projectActions={<><CanvasPluginPicker/>{assistantSelectionScope && onAttachAssistantSelection && <button
             className="secondary-button"
             type="button"
             disabled={attachingSelection || selectedFlowNodeCount < 1 || selectedFlowNodeCount > CANVAS_SELECTION_BATCH_LIMIT ||
@@ -393,7 +417,40 @@ export const CanvasSurfaceView = ({
           ? { api, workflow, itemId, language, disabled: mutationsDisabled || Boolean(assetActions.referencePickerIntent), updateRecipe: updateLocalMediaRecipe } : null}>
         <CanvasSequenceHost workspaceItemId={itemId} onSaveRecipe={addLocalMediaRecipe} workflow={workflow} history={history} foundation={foundation} documentView={documentView} mediaApi={api}
           disabled={mutationsDisabled || Boolean(assetActions.referencePickerIntent)}>
+        <DirectorStageContext.Provider value={{
+          api, workspaceItemId:itemId, disabled:mutationsDisabled,
+          capture: async () => {
+            const stamp = scopeStamp.current
+            const saved = await prepareAssistantSelection()
+            if (mutationsDisabled || !foundation.mountedRef.current || stamp!==scopeStamp.current ||
+                saved.workflow.id!==workflow.id || saved.editEpoch!==readAssistantSelectionEpoch()) throw new Error('canvas_changed')
+            return saved.workflow.revision
+          },
+          refresh: async (stageId, assetId) => {
+            const fresh = await api.getWorkflowForCanvasItem(itemId)
+            if (!foundation.mountedRef.current || fresh.id!==workflow.id || fresh.id!==historyRef.current.present.id) return
+            applyCanvasWorkflowDocumentEvent(fresh, { ...foundation.persistenceActions, historyRef, languageRef: foundation.languageRef, onError, reconcileSelection: foundation.selection.reconcileSelection, replaceHistory: foundation.replaceHistory })
+            // Offscreen assets are virtualized and have no DOM measurements yet.
+            const stage = fresh.nodes.find(n => n.id === stageId)
+            const asset = fresh.nodes.find(n => n.id === assetId)
+            if (stage?.type !== 'director_stage' || (asset?.type !== 'image_asset' && asset?.type !== 'video_asset')) return
+            const measured = foundation.reactFlow.getNode(stageId)?.measured
+            const size = defaultCanvasNodeSize(asset)
+            const x = Math.min(stage.position.x, asset.position.x)
+            const y = Math.min(stage.position.y, asset.position.y)
+            void foundation.reactFlow.fitBounds({ x, y,
+              width: Math.max(stage.position.x + (measured?.width ?? 320), asset.position.x + size.width) - x,
+              height: Math.max(stage.position.y + (measured?.height ?? 320), asset.position.y + size.height) - y,
+            }, { padding: 0.22, duration: 220 })
+          }
+        }}>
         <CanvasFlowStage {...flowStageProps} {...(assetActions.referencePickerIntent ? { nodesDraggable: false, nodesConnectable: false, elementsSelectable: false, selectionOnDrag: false, onPaneClick: () => {}, onNodeClick: () => {} } : {})}>
+          {!workflow.nodes.length && !assetDrawerOpen && !assetActions.referencePickerIntent && <CanvasStartActions
+            key={workflow.id} language={language} api={api} disabled={mutationsDisabled || !nodeCapacityAvailable}
+            onAdd={button => assetActions.showCanvasMenu({ kind: 'pane' }, assetActions.stageCenterClientPoint(), button)}
+            onImport={() => graphActions.executeCanvasCommand({ type: 'open-assets', position: assetActions.centerPosition() })}
+            onPublished={onProjectPublished} onOpenCanvas={onOpenCanvas}
+          />}
           <CanvasNodePickingLayer actions={assetActions} stageRef={canvasElementRef} workflow={workflow} />
           <CanvasStageOverlays
             assetDrawer={
@@ -524,12 +581,14 @@ export const CanvasSurfaceView = ({
 
           />
         </CanvasFlowStage>
+        </DirectorStageContext.Provider>
         </CanvasSequenceHost>
         </LocalMediaRecipeContext.Provider>
         <CanvasSurfaceInspector
           controller={{ assetActions, documentView, foundation, graphActions, presentation, runActions, runtimeModel }}
         />
         </PopoverBoundaryProvider>
+        </CanvasPluginSurface>
       </section>
       </CanvasVideoEditorHost>
     </CanvasWorkflowNodeActionsProvider>

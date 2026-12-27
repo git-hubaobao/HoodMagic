@@ -51,7 +51,7 @@ async function fixture() {
   const director = new DirectorSceneService(f.store, () => {})
   const templateRead = vi.spyOn(f.service, 'getWorkbenchTemplate')
   const core = {
-    readVideoToolData: () => f.data.readStrict(), getVideoToolDataStore: () => f.data,
+    getVideoToolDataDir: () => f.dataDirectory, readVideoToolData: () => f.data.readStrict(), getVideoToolDataStore: () => f.data,
     getWorkbenchLibraryService: () => f.library, getWorkbenchTemplateService: () => f.service, getWorkbenchProjectRuntime: () => f.projects,
     getMediaConfigurationV5Service: () => ({ listRendererGenerationRuntimeCatalog: async () => ({ schemaVersion: 1, retiredModels: [], defaults: {}, models: [] }) }),
     getStoryboardRuntime: () => ({ api: { listStoryboardBooks: storyboard.list, getStoryboardBook: storyboard.get, createStoryboardBook: storyboard.create, applyStoryboardCommand: storyboard.apply } }),
@@ -89,16 +89,17 @@ async function fixture() {
 }
 
 describe('A07 empty native discovery and A09 original identity across schema evolution', () => {
-  it('discovers exact six-module schemas from a blank Main profile and creates editable originals with real restricted scope', async () => {
+  it('discovers exact standalone-module schemas from a blank Main profile and creates editable originals with real restricted scope', async () => {
     const f = await fixture(), receipts: Record<string, CreativeToolReceipt> = {}, schemas: Record<string, unknown>[] = []
     expect((await f.f.data.readStrict()).workspaceItems).toEqual([])
     expect((await f.projects.list('task', f.created.projectId))).toEqual([])
     const modules = await f.host('native_modules', {})
-    expect((modules.result as { modules: { module: string; toolCount: number }[] }).modules.map(item => item.module)).toEqual(NATIVE_TOOL_MODULES)
-    const loaded = await f.host('native_load_modules', { modules: [...NATIVE_TOOL_MODULES] })
+    const available = NATIVE_TOOL_MODULES.filter(module => module !== 'photocraft') // Standalone profile, no file-project photo service.
+    expect((modules.result as { modules: { module: string; toolCount: number }[] }).modules.map(item => item.module)).toEqual(available)
+    const loaded = await f.host('native_load_modules', { modules: available })
     const discovery = loaded.result as { modules: string[]; guides: string[]; tools: { name: string; schemaHash: string }[] }
-    expect(discovery.modules).toEqual(NATIVE_TOOL_MODULES); expect(discovery.guides).toHaveLength(6)
-    for (const name of ['chat_text_write', 'canvas_create_nodes', 'storyboard_apply', 'director_edit', 'animation_save', 'library_text', 'template_save_prepare']) {
+    expect(discovery.modules).toEqual(available); expect(discovery.guides).toHaveLength(available.length)
+    for (const name of ['canvas_create_nodes', 'storyboard_apply', 'director_edit', 'animation_save', 'library_text', 'template_save_prepare']) {
       const found = discovery.tools.find(tool => tool.name === name)!, descriptor = f.harness.nativeCatalog().find(tool => tool.name === name)!
       expect(found).toBeDefined()
       for (const schemaType of ['input', 'output'] as const) {
@@ -114,11 +115,7 @@ describe('A07 empty native discovery and A09 original identity across schema evo
       }
       await expect(f.host('native_schema_read', { toolName: name, schemaType: 'input', expectedSchemaHash: '0'.repeat(64) })).rejects.toMatchObject({ code: 'native_schema_changed', outcome: 'not_executed' })
     }
-    receipts.chat = await f.call('blank-chat', 'project_create_task', { kind: 'chat', title: 'Editable empty Chat' })
-    const chat = receipts.chat.result as { workspaceItemId: string }
-    receipts.text = await f.call('blank-chat-text', 'chat_text_write', { workspaceItemId: chat.workspaceItemId, expectedRevision: 0, text: 'Native editable text from public schema.' })
-    const text = receipts.text.result as { id: string; revision: number }
-    expect((await f.call('read-chat-text', 'chat_text_read', { workspaceItemId: chat.workspaceItemId, messageId: text.id })).result).toMatchObject({ id: text.id, revision: text.revision, text: 'Native editable text from public schema.' })
+    await expect(f.call('blank-retired-chat', 'project_create_task', { kind: 'chat', title: 'Retired Chat' })).rejects.toMatchObject({ outcome: 'not_executed' })
     receipts.canvas = await f.call('blank-canvas', 'project_create_task', { kind: 'canvas', title: 'Editable native Canvas' })
     const canvas = receipts.canvas.result as { workflowId: string; workflowRevision: number }
     receipts.nodes = await f.call('blank-canvas-nodes', 'canvas_create_nodes', { workflowId: canvas.workflowId, expectedGraphRevision: canvas.workflowRevision, nodes: [{ key: 'public-prompt', kind: 'prompt', position: { x: 10, y: 20 }, text: 'Persisted native prompt' }] })
@@ -140,16 +137,15 @@ describe('A07 empty native discovery and A09 original identity across schema evo
     receipts.assetEdit = await f.call('blank-library-rename', 'library_mutate', { type: 'rename_entry', entryId: asset.id, expectedRevision: asset.revision, title: 'Edited managed original' })
     receipts.templates = await f.call('blank-template-search', 'template_search', { kind: 'canvas', limit: 20 })
     const denied = [
-      ['chat_text_read', { workspaceItemId: chat.workspaceItemId, messageId: text.id }],
       ['canvas_create_nodes', { workflowId: canvas.workflowId, expectedGraphRevision: (await f.f.repository.getWorkflow(canvas.workflowId)).revision, nodes: [{ key: 'foreign', kind: 'prompt', position: { x: 0, y: 0 }, text: 'Must never persist' }] }],
       ['storyboard_read', { bookId: story.book.bookId }], ['director_read', { sceneId: scene.id }], ['animation_get', { animationId: animation.id }],
       ['library_mutate', { type: 'rename_entry', entryId: asset.id, expectedRevision: 2, title: 'Must never persist' }],
     ] as const
     for (const [name, args] of denied) await expect(f.call(`deny-${name}`, name, args, f.outsider)).rejects.toThrow(/outside the granted project/u)
-    await expect(f.call('scope-injection', 'project_create_task', { kind: 'chat', title: 'Forbidden authority', projectId: f.other.projectId })).rejects.toMatchObject({ outcome: 'not_executed' })
+    await expect(f.call('scope-injection', 'project_create_task', { kind: 'canvas', title: 'Forbidden authority', projectId: f.other.projectId })).rejects.toMatchObject({ outcome: 'not_executed' })
     expect(f.templateRead).not.toHaveBeenCalled(); expect(f.f.notCalled).not.toHaveBeenCalled()
     expect(await f.harness.gates.list(f.created.projectId)).toEqual([])
-    await evidence('a07-blank-six-module', { status: 'Passed', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profile: f.f.dataDirectory, modules, loaded, schemas, receipts, sixScopeNegatives: denied.map(([tool]) => tool), templateReadCalls: f.templateRead.mock.calls.length, autonomousModel: 'Unrun', realSupplier: 'Unrun', note: 'Local native editing/discovery only. This does not prove autonomous planning, generated media, package UI or every catalog operation.' })
+    await evidence('a07-blank-standalone-module', { status: 'Passed', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profile: f.f.dataDirectory, modules, loaded, schemas, receipts, scopeNegatives: denied.map(([tool]) => tool), templateReadCalls: f.templateRead.mock.calls.length, autonomousModel: 'Unrun', realSupplier: 'Unrun', note: 'Local native editing/discovery only. This does not prove autonomous planning, generated media, package UI or every catalog operation.' })
   }, 30000)
 
   it('preserves completed, executing and unknown original receipts across schema changes, reconnect and actual SQLite reopen without resubmission', async () => {
@@ -167,13 +163,13 @@ describe('A07 empty native discovery and A09 original identity across schema evo
     const granted = await mcp.request({ type: 'localMcpCreateClient', operationId: 'upgrade-client', name: 'Original compatibility client', projectId: f.created.projectId }) as NativeMcpClientCreated
     const connect = async () => { const client = new Client({ name: 'Native upgrade compatibility fixture', version: '1' }, { capabilities: {} }); cleanup.push(() => client.close()); await client.connect(new StreamableHTTPClientTransport(new URL(enabled.endpoint!), { requestInit: { headers: { Authorization: `Bearer ${granted.token}` } } })); return client }
     let client = await connect()
-    const write = (token: string, title: string) => client.callTool({ name: 'project_create_task', arguments: { kind: 'chat', title }, _meta: { 'hoodmagic/operationToken': token } })
+    const write = (token: string, title: string) => client.callTool({ name: 'project_create_task', arguments: { kind: 'canvas', title }, _meta: { 'hoodmagic/operationToken': token } })
     const read = (token: string) => client.callTool({ name: 'mcp_operation_read', arguments: { operationToken: token } })
     const oldCatalog = catalog(), oldPage = await client.listTools()
     expect(oldPage.nextCursor).toBeTruthy()
-    const completed = await write('completed-original-token-01', 'Original completed Chat')
+    const completed = await write('completed-original-token-01', 'Original completed Canvas')
     const completedReceipt = completed.structuredContent as CreativeToolReceipt
-    const gate = f.hold(), pending = write('executing-original-token-01', 'Original in-flight Chat')
+    const gate = f.hold(), pending = write('executing-original-token-01', 'Original in-flight Canvas')
     await until(async () => f.nativeCalls.length === 2)
     const executing = await read('executing-original-token-01')
     expect(executing.structuredContent).toMatchObject({ state: 'executing', receipt: null })
@@ -193,9 +189,9 @@ describe('A07 empty native discovery and A09 original identity across schema evo
     expect(settled.structuredContent).toMatchObject({ operationId: originalExecutingId, execution: 'succeeded', effect: 'committed' })
     await client.close(); client = await connect()
     expect((await read('executing-original-token-01')).structuredContent).toMatchObject({ operationId: originalExecutingId, state: 'completed', receipt: settled.structuredContent })
-    expect((await write('completed-original-token-01', 'Original completed Chat')).structuredContent).toEqual(completedReceipt)
+    expect((await write('completed-original-token-01', 'Original completed Canvas')).structuredContent).toEqual(completedReceipt)
     expect(f.nativeCalls).toHaveLength(2)
-    const rejected = await client.callTool({ name: 'project_create_task', arguments: { kind: 'chat', title: 'Unsupported old shape', legacyWorkspace: true }, _meta: { 'hoodmagic/operationToken': 'unsupported-old-shape-01' } })
+    const rejected = await client.callTool({ name: 'project_create_task', arguments: { kind: 'canvas', title: 'Unsupported old shape', legacyWorkspace: true }, _meta: { 'hoodmagic/operationToken': 'unsupported-old-shape-01' } })
     expect(rejected).toMatchObject({ isError: true, structuredContent: { effect: 'none', execution: 'rejected' } })
     await expect(client.callTool({ name: 'animation_read', arguments: { animationId: 'obsolete-name' } })).rejects.toThrow(/unavailable/u)
     expect(f.nativeCalls).toHaveLength(2)
@@ -227,7 +223,7 @@ describe('A07 empty native discovery and A09 original identity across schema evo
     // A stopped process cannot return from its old native boundary. Keep only
     // this controlled local port unresolved; no active timer, model or supplier
     // is involved. Restart reconstructs the real SQLite-backed Main service.
-    void f.call('interrupted-original', 'project_create_task', { kind: 'chat', title: 'Interrupted before native commit' }).catch(() => {})
+    void f.call('interrupted-original', 'project_create_task', { kind: 'canvas', title: 'Interrupted before native commit' }).catch(() => {})
     await until(async () => f.nativeCalls.length === 1)
     const executing = (await f.projects.get('operation', 'interrupted-original'))!
     expect(executing.value.phase).toBe('executing')
@@ -237,8 +233,8 @@ describe('A07 empty native discovery and A09 original identity across schema evo
     expect(recovered.value).toMatchObject({ phase: 'reconciliation_required', fingerprint: executing.value.fingerprint, tool: executing.value.tool, scope: executing.value.scope })
     expect(recovered.value.receipt).toBeUndefined()
     expect(await f.harness.inspectExternalOperation(f.owner, 'interrupted-original')).toMatchObject({ operationId: executing.id, state: 'reconciliation_required', receipt: null })
-    await expect(f.call('interrupted-original', 'project_create_task', { kind: 'chat', title: 'Interrupted before native commit' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
-    await expect(f.call('new-id-after-interruption', 'project_create_task', { kind: 'chat', title: 'Must never replace original' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required', outcome: 'not_executed' })
+    await expect(f.call('interrupted-original', 'project_create_task', { kind: 'canvas', title: 'Interrupted before native commit' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
+    await expect(f.call('new-id-after-interruption', 'project_create_task', { kind: 'canvas', title: 'Must never replace original' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required', outcome: 'not_executed' })
     await expect(f.harness.inspectExternalOperation(f.outsider, 'interrupted-original')).rejects.toMatchObject({ code: 'mcp_operation_scope_invalid' })
     expect(await f.projects.get('operation', 'interrupted-original')).toEqual(recovered)
     expect(await f.projects.list('task', f.created.projectId)).toEqual([])

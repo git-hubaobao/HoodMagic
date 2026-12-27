@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoToolApi } from '../../shared/video'
 import { AssetLibraryView, createGeneratedImageActionController, GeneratedImageSection } from './views/AssetLibraryView'
-import { GenerateView } from './views/GenerateView'
 import { TaskHistoryView } from './views/TaskHistoryView'
 import { NotificationCard } from './app/NotificationHost'
 import { NewTaskDialog } from './components/workspace/NewTaskDialog'
@@ -37,33 +36,6 @@ const pickerSource = readRendererFile('./components/workflow/CanvasReferencePick
 const portCreateMenuSource = readRendererFile('./components/workflow/CanvasPortCreateMenu.tsx')
 const inputBindingsSource = readRendererFile('./components/workflow/InputBindingsPanel.tsx')
 const workflowNodesSource = readRendererFile('./components/workflow/WorkflowNodes.tsx')
-const generationSourceFiles = [
-  './views/GenerateView.tsx',
-  './views/generation/GenerateViewLayout.tsx',
-  './views/generation/GenerationComposerDock.tsx',
-  './views/generation/GenerationTimelinePane.tsx',
-  './views/generation/ImageGenerationComposer.tsx',
-  './views/generation/VideoGenerationComposer.tsx',
-  './views/generation/AssetReferenceDialog.tsx',
-  './views/generation/useGenerateViewController.tsx',
-  './views/generation/useGenerationTimeline.ts',
-  './views/generation/imageComposerRuntimeContracts.ts',
-  './views/generation/useImageComposerRuntime.ts',
-  './views/generation/useImageComposerRuntimeEffects.ts',
-  './views/generation/useImageComposerRuntimeSelection.ts',
-  './views/generation/useImageComposerState.ts',
-  './views/generation/useVideoComposerState.ts',
-  './views/generation/generationDerivedState.ts',
-  './views/generation/generationInputActions.ts',
-  './views/generation/imageComposerActions.ts',
-  './views/generation/imageGenerationActions.ts',
-  './views/generation/imageGenerationModel.ts',
-  './views/generation/imageSubmitLifecycle.ts',
-  './views/generation/videoGenerationActions.ts',
-  './views/generation/videoGenerationModel.ts',
-  './views/generation/generateViewContracts.ts',
-] as const
-const generateSource = generationSourceFiles.map((path) => readRendererFile(path)).join('\n')
 const taskHistorySource = readRendererFile('./views/TaskHistoryView.tsx')
 const assetLibrarySourceFiles = [
   './views/AssetLibraryView.tsx',
@@ -293,36 +265,8 @@ describe('renderer accessibility wiring', () => {
     expect(tableMarkup).toContain('aria-label="Actions"')
   })
 
-  it('keeps Generate history empty without a placeholder while Assets retains its polite status', () => {
+  it('announces the pending asset query', () => {
     const settings = createDefaultVideoToolSettings()
-    const generateMarkup = renderToStaticMarkup(
-      createElement(GenerateView, {
-        api,
-        settings,
-        workspaceItemId: 'chat-a',
-        language: 'en',
-        tasks: [],
-        imageTasks: [],
-        imageArtifacts: [],
-        imageProviderProfiles: [imageProfile],
-        imageReferences: [],
-        assets: [],
-        groups: [],
-        onRefreshTasks: asyncNoop,
-        onRefreshAssets: asyncNoop,
-        onToast: noop,
-        onError: noop,
-        onCopy: asyncNoop,
-        onDownloadTask: asyncNoop,
-        onCancelTask: asyncNoop,
-        onDeleteTask: asyncNoop,
-        onImageTaskCreated: noop,
-        onCancelImageTask: asyncNoop,
-        onDeleteImageTask: asyncNoop,
-        onDownloadImageArtifact: async () => ({ cancelled: false }),
-        onImageReferencesChange: noop,
-      }),
-    )
     const assetsMarkup = renderToStaticMarkup(
       createElement(AssetLibraryView, {
         api,
@@ -337,63 +281,16 @@ describe('renderer accessibility wiring', () => {
         onToast: noop,
         onError: noop,
         onDownloadImageArtifact: async () => ({ cancelled: false }),
-        onUseImageArtifactAsReference: asyncNoop,
       }),
     )
-    expect(generateMarkup).not.toContain('class="empty-card"')
     // The new Main-owned library must announce its pending query instead of
     // presenting an unqueried renderer cache as an authoritative empty library.
     expect(assetsMarkup).toContain('class="library-items" aria-busy="true"')
     expect(assetsMarkup).toMatch(/<p class="library-empty" role="status">/u)
   })
 
-  it('reserves the legacy Quick Generate feedback owner before the composer without inline portal copies', () => {
-    const settings = createDefaultVideoToolSettings()
-    const generateMarkup = renderToStaticMarkup(
-      createElement(GenerateView, {
-        api,
-        settings,
-        workspaceItemId: 'chat-a',
-        language: 'en',
-        tasks: [],
-        imageTasks: [],
-        imageArtifacts: [],
-        imageProviderProfiles: [imageProfile],
-        imageReferences: [],
-        assets: [],
-        groups: [],
-        toastMessage: 'Task submitted.',
-        errorMessage:
-          'Video generation failed. Check the provider configuration and generation settings, then try again.',
-        onRefreshTasks: asyncNoop,
-        onRefreshAssets: asyncNoop,
-        onToast: noop,
-        onError: noop,
-        onCopy: asyncNoop,
-        onDownloadTask: asyncNoop,
-        onCancelTask: asyncNoop,
-        onDeleteTask: asyncNoop,
-        onImageTaskCreated: noop,
-        onCancelImageTask: asyncNoop,
-        onDeleteImageTask: asyncNoop,
-        onDownloadImageArtifact: async () => ({ cancelled: false }),
-        onImageReferencesChange: noop,
-      }),
-    )
-
-    const feedbackIndex = generateMarkup.indexOf('class="generate-feedback-region"')
-    const composerIndex = generateMarkup.indexOf('class="dream-composer-dock"')
-    expect(feedbackIndex).toBeGreaterThan(-1)
-    expect(composerIndex).toBeGreaterThan(feedbackIndex)
-    // NotificationHost portals only after a real document exists. Shared Card
-    // roles and actual display/expiry are verified in Electron interaction tests.
-    expect(generateMarkup).not.toContain('generate-inline-toast')
-  })
-
   it('keeps owned feedback accessible without duplicating global strings in Chat', () => {
     expect(appSource).toContain('<NotificationHost>')
-    expect(appSource).toContain('toastMessage=""')
-    expect(appSource).toContain('errorMessage=""')
     expect(appSource).not.toMatch(/(?:toast|error) && renderedView !== ['"]generate['"]/u)
     const markup = renderToStaticMarkup(createElement(NotificationCard, {
       message: 'Unsaved edits are retained', error: true, closeLabel: 'Close notification', onDismiss: noop,
@@ -404,36 +301,8 @@ describe('renderer accessibility wiring', () => {
     expect(markup).toContain('Unsaved edits are retained')
   })
 
-  it('exposes accessible Task-3 image mode, mixed history, generated assets, and pathless actions', () => {
+  it('exposes accessible mixed history, generated assets, and pathless actions', () => {
     const settings = createDefaultVideoToolSettings()
-    const generateMarkup = renderToStaticMarkup(
-      createElement(GenerateView, {
-        api,
-        settings,
-        workspaceItemId: 'chat-a',
-        language: 'en',
-        tasks: [],
-        imageTasks: [imageTask],
-        imageArtifacts: [imageArtifact],
-        imageProviderProfiles: [imageProfile],
-        imageReferences: [],
-        assets: [],
-        groups: [],
-        onRefreshTasks: asyncNoop,
-        onRefreshAssets: asyncNoop,
-        onToast: noop,
-        onError: noop,
-        onCopy: asyncNoop,
-        onDownloadTask: asyncNoop,
-        onCancelTask: asyncNoop,
-        onDeleteTask: asyncNoop,
-        onImageTaskCreated: noop,
-        onCancelImageTask: asyncNoop,
-        onDeleteImageTask: asyncNoop,
-        onDownloadImageArtifact: async () => ({ cancelled: false }),
-        onImageReferencesChange: noop,
-      }),
-    )
     const historyMarkup = renderToStaticMarkup(
       createElement(TaskHistoryView, {
         tasks: [],
@@ -466,7 +335,6 @@ describe('renderer accessibility wiring', () => {
         onToast: noop,
         onError: noop,
         onDownloadImageArtifact: async () => ({ cancelled: false }),
-        onUseImageArtifactAsReference: asyncNoop,
       }),
     )
     const generatedAssetsMarkup = renderToStaticMarkup(
@@ -485,15 +353,6 @@ describe('renderer accessibility wiring', () => {
       }),
     )
 
-    const modeTriggerTag = generateMarkup.match(/<button(?=[^>]*aria-label="Generation mode")[^>]*>/u)?.[0]
-    expect(modeTriggerTag).toBeDefined()
-    expect(modeTriggerTag).toContain('aria-haspopup="listbox"')
-    expect(modeTriggerTag).toContain('aria-expanded="false"')
-    expect(generateSource).toContain('<ReferenceImageTray')
-    expect(generateSource).toContain('<ImageTaskCard')
-    expect(generateSource).toContain('role="alert"')
-    expect(generateSource).toContain('<output')
-    expect(generateSource).toContain('<NotificationCard')
     expect(historyMarkup).toContain('<table')
     expect(historyMarkup).toContain('Generated 1 image result(s)')
     expect(historyMarkup).not.toContain('hoodmagic-image://artifact/image-artifact')
@@ -514,28 +373,22 @@ describe('renderer accessibility wiring', () => {
     expect(appSource).toContain('openerRef={newTaskDialogTriggerRef}')
     expect(newTaskSource).toContain('<ModalSurface')
     expect(newTaskSource).toContain('initialFocusRef={nameInputRef}')
-    expect(newTaskSource).toContain('<fieldset className="workspace-kind-fieldset">')
-    expect(newTaskSource).toContain('<legend>{copy.kindLabel}</legend>')
-    expect(newTaskSource).not.toContain('aria-describedby')
-    expect(newTaskSource).toMatch(/aria-labelledby=\{`new-task-kind-\$\{kind\}-title`\}/u)
-    expect(newTaskSource).toContain('onKeyDown={chooseKindFromKeyboard}')
-    expect(newTaskSource).toContain('radioRefs.current[nextKind]?.focus()')
     expect(newTaskSource).toMatch(/className="new-task-dialog-close"[\s\S]*?onClick=\{onClose\}[\s\S]*?type="button"/u)
-    for (const icon of ['X', 'MessageSquare', 'CanvasTaskIcon', 'Folder', 'ArrowRight']) {
+    for (const icon of ['X', 'Folder', 'ArrowRight']) {
       expect(newTaskSource).toContain(`<${icon} aria-hidden="true"`)
     }
     const newTaskMarkup = renderToStaticMarkup(createElement(NewTaskDialog, {
       open: true, language: 'en', folders: [], onClose: noop, onCreate: asyncNoop,
     }))
     const decorativeIcons = newTaskMarkup.match(/<svg\b[^>]*>/gu) ?? []
-    expect(decorativeIcons.length).toBeGreaterThanOrEqual(5)
+    expect(decorativeIcons.length).toBeGreaterThanOrEqual(3)
     for (const icon of decorativeIcons) expect(icon).toContain('aria-hidden="true"')
-    expect(newTaskMarkup).toContain('aria-labelledby="new-task-kind-canvas-title"')
-    expect(newTaskMarkup).toMatch(/<strong id="new-task-kind-canvas-title">[^<]+<\/strong>/u)
+    expect(newTaskMarkup).not.toMatch(/type="radio"|new-task-kind|Chat|Mixed/u)
+    expect(newTaskMarkup).toContain('Board name')
     expect(workspaceSidebarSource).toContain('<ItemIcon aria-hidden="true"')
     expect(workspaceSidebarSource).toContain('<WorkspaceItemRow')
     expect(workspaceSidebarSource).toContain('title={item.title}')
-    expect(workspaceSidebarSource).toContain('selected={selected}')
+    expect(workspaceSidebarSource).toContain('selected={activeItem?.id === item.id}')
     expect(workspaceSidebarSource).toContain('<ActionMenu')
     expect(workspaceSidebarSource).toContain('label={copy.moreActions}')
     // The task's accessible name and selected state now belong to the shared
@@ -563,7 +416,8 @@ describe('renderer accessibility wiring', () => {
   })
 
   it('keeps compact Canvas task history meaningful when visible text is hidden', () => {
-    expect(canvasDerivedStateSource).toContain('const activeRunsLabel = formatLocalizedCount(')
+    expect(canvasDerivedStateSource).toContain("const activeRunsLabel = activeCount ? formatLocalizedCount(activeCount, language, activeGenerationCount) : ''")
+    expect(canvasToolbarSource).toContain('{activeRunsLabel && <button')
     expect(canvasToolbarSource).toContain('aria-label={activeRunsLabel}')
     expect(canvasToolbarSource).toContain('title={activeRunsLabel}')
   })
@@ -717,7 +571,7 @@ describe('renderer accessibility wiring', () => {
     // ring. Ordinary Canvas controls retain their independent focus surface.
     const sharedPrimaryStyles = readRendererFile('./components/primary-action.css')
     expect(sharedPrimaryStyles).toMatch(
-      /:focus-visible:not\(:disabled\)\s*\{\s*background:\s*var\(--brand-solid\);\s*color:\s*var\(--brand-on-solid\);\s*outline:\s*2px solid var\(--brand-solid\);\s*outline-offset:\s*3px;/u,
+      /:focus-visible:not\(:disabled\)\s*\{\s*background:\s*var\(--brand-solid\);\s*color:\s*var\(--brand-on-solid\);\s*outline:\s*2px solid var\(--focus-ring\);\s*outline-offset:\s*2px;/u,
     )
     const primaryStyles = readRendererFile('./app-design-system.css')
     expect(ruleBody(primaryStyles, '.primary-button:focus-visible:not(:disabled)')).toMatch(

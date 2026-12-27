@@ -59,7 +59,7 @@ describe('retained transferred video through the production native host/promotio
       })
       const model = 'doubao-seedance-2-5-260628'
       const preparer = new VideoGenerationRequestPreparer({ references, resolveMediaModel: vi.fn(), getMediaProviderCredential: vi.fn(),
-        resolveRuntimeBinding: async () => ({ modelConfigId: 'video-model', providerProfileId: 'profile', providerConnectionId: 'fixture-connection', adapterId: 'volcengine.seedance', contractVersion: 1, mediaKind: 'video', upstreamModel: model,
+        resolveRuntimeBinding: async () => ({ modelConfigId: 'video-model', providerProfileId: 'profile', providerConnectionId: 'fixture-connection', providerDefinitionId: 'volcengine', adapterId: 'volcengine.seedance', contractVersion: 1, mediaKind: 'video', upstreamModel: model,
           endpointSchemaId: 'endpoint.volcengine-ark.v1', endpointConfig: { baseUrl: 'https://ark.cn-beijing.volces.com', region: 'cn-beijing' }, credentials: { apiKey: 'test-api-key' },
           capabilitySchemaId: 'capability.volcengine.seedance.v1', capabilityValues: getReviewedVideoModelCapabilities(model)! }),
       })

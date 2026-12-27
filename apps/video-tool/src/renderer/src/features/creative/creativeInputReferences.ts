@@ -11,7 +11,7 @@ export function creativeInputReferences(input: unknown): readonly CreativeInputR
       if (value[key] !== undefined) { if (typeof value[key] !== 'string') throw new Error('Invalid reference metadata.'); result[key] = value[key] }
     }
     for (const key of ['revision', 'placementRevision', 'focusRevision'] as const) {
-      if (value[key] !== undefined) { if (!Number.isSafeInteger(value[key]) || value[key] < 1) throw new Error('Invalid reference revision.'); result[key] = value[key] }
+      if (value[key] !== undefined) { if (!Number.isSafeInteger(value[key]) || value[key] < (key === 'revision' && value.kind === 'object' && value.objectKind?.trim() ? 0 : 1)) throw new Error('Invalid reference revision.'); result[key] = value[key] }
     }
     if (value.inputSupport !== undefined) {
       if (!['text', 'tool_reference', 'unsupported'].includes(value.inputSupport)) throw new Error('Invalid reference capability.')

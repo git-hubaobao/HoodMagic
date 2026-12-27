@@ -218,7 +218,7 @@
 .asset-group-cache-status {
   justify-content: flex-start;
   padding: 0 2px 8px;
-  font-size: 11px;
+  font-size: var(--type-meta);
   text-align: left;
 }
 
@@ -367,7 +367,7 @@
   color: var(--text-secondary);
   background: transparent;
   text-align: left;
-  font-size: 11px;
+  font-size: var(--type-meta);
   cursor: pointer;
 }
 

@@ -13,10 +13,12 @@ export function suggestedStoryboardContext(
     return { contextSelections: [], mediaSelections: [] }
   const targetRole = target.binding.kind === 'prompt' ? target.binding.role : undefined
   const roles: readonly StoryboardPromptRole[] = target.kind === 'image'
-    ? ['style', 'visual', 'action', 'composition', 'camera']
-    : target.kind === 'video' ? ['style', 'visual', 'action', 'composition', 'camera', 'additional']
-    : target.kind === 'motion' ? ['visual', 'action', 'composition']
-    : target.kind === 'text' && targetRole === 'visual' ? ['style', 'action', 'composition']
+    ? target.binding.kind === 'reference' && target.binding.role === 'scene' ? ['scene_prompt']
+      : target.binding.kind === 'reference' && target.binding.role === 'subject' ? ['subject_prompt']
+      : ['style', 'visual', 'storyboard_visual', 'action', 'composition', 'camera']
+    : target.kind === 'video' ? ['style', 'visual', 'storyboard_video', 'action', 'composition', 'camera', 'additional']
+    : target.kind === 'motion' ? ['visual', 'storyboard_visual', 'action', 'composition']
+    : target.kind === 'text' && (targetRole === 'visual' || targetRole === 'storyboard_visual') ? ['style', 'action', 'composition']
     : target.kind === 'audio' && model?.mediaKind === 'audio'
       ? model.capabilities.audioIntent === 'speech' ? ['dialogue']
         : ['text_to_sound', 'video_to_sound'].includes(model.capabilities.audioIntent) ? ['sound'] : []
@@ -28,7 +30,7 @@ export function suggestedStoryboardContext(
   const contextSelections: string[] = [], mediaSelections: string[] = []
   const acceptsImages = model?.mediaKind === 'image' ? model.capabilities.referenceImage
     : model?.mediaKind === 'text' && model.capabilities.supportsImageInput
-  const suggestImages = acceptsImages && (target.kind === 'image' || target.kind === 'text' && targetRole === 'visual')
+  const suggestImages = acceptsImages && (target.kind === 'image' || target.kind === 'text' && (targetRole === 'visual' || targetRole === 'storyboard_visual'))
   const rowCells = new Map(document.cells.filter(item => item.rowId === cell.rowId && item.cellId !== cell.cellId).map(item => [item.columnId, item]))
   for (const column of ordered) {
     const source = rowCells.get(column.columnId)

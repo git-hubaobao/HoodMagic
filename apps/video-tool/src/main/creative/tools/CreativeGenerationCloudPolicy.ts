@@ -20,14 +20,6 @@ export function requiresCreativeCloudUpload(input: CreativeGenerationTransfer, b
 }
 const entries = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : []
 const record = (value: unknown): Record<string, unknown> => libraryRecord(value) ? value : {}
-const present = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : !!value
-const mediaReference = (value: unknown): boolean => {
-  if (Array.isArray(value)) return value.some(mediaReference)
-  if (!libraryRecord(value)) return typeof value === 'string' && /^(?:hoodmagic|generation|managed|asset):/u.test(value)
-  if (value.type === 'text') return false
-  return ['assetId', 'contentId', 'runId', 'taskId', 'image_url', 'video_url', 'audio_url'].some(key => present(value[key])) || Object.values(value).some(mediaReference)
-}
-
 /** Admission runs inside the durable operation, before any native generation service can submit. */
 export class CreativeGenerationCloudPolicy {
   constructor(private readonly d: { core: MainCoreRuntime; workflows: MainWorkflowRuntime; projects: CreativeProjectService }) {}
@@ -46,18 +38,6 @@ export class CreativeGenerationCloudPolicy {
   private async describe(tool: string, input: Readonly<Record<string, unknown>>): Promise<CreativeGenerationTransfer | undefined> {
     // Canvas transfer authorization runs inside its native start boundary using
     // the actual compiled snapshot, not raw graph containers or a second preflight.
-    if (tool === 'chat_audio_generate') {
-      const state = await this.d.core.getChatAudioService().draft(libraryIdentity(input.workspaceItemId)), draft = state.draft, active = draft[draft.mode]
-      return { kind: 'audio', modelConfigId: active.modelConfigId ?? undefined, hasReferences: active.references.length > 0, hasVideoReferences: draft.mode === 'video_to_sound' && active.references.length > 0 }
-    }
-    if (tool === 'chat_image_generate' || tool === 'chat_video_generate') {
-      const request = record(input.request), kind = tool === 'chat_image_generate' ? 'image' : 'video'
-      const hasReferences = kind === 'image' ? present(request.referenceImages) || present(request.mask)
-        : mediaReference(request.references) || mediaReference(request.content) || present(request.assets) || present(request.primarySource)
-      const modelConfigId = typeof request.modelConfigId === 'string' ? request.modelConfigId
-        : hasReferences ? (await this.d.core.getMediaConfigurationV5Service().listRendererGenerationRuntimeCatalog()).defaults[kind] : undefined
-      return { kind, modelConfigId, hasReferences, hasVideoReferences: false }
-    }
     if (tool === 'storyboard_generate') {
       const target = record(input.target), api = this.d.core.getStoryboardRuntime().api, document = await api.getStoryboardBook(libraryIdentity(target.bookId)), cell = document.cells.find(item => item.cellId === target.cellId), column = document.columns.find(item => item.columnId === target.columnId)
       if (!cell || !column) return undefined

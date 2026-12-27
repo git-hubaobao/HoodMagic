@@ -1,3 +1,5 @@
+import type { CanvasCommandResult } from '@hoodmagic/video-core'
+import { createNativeTextVideoAudioChainFixture } from './tools/NativeTextVideoAudioChainFixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -34,29 +36,25 @@ async function fixture() {
   cleanup.push(() => repository.close())
   const data = new VideoToolDataStore(path.join(directory, 'data.json'))
   const projects = new CreativeProjectService(repository, data)
-  const created = await projects.createProject({ operationId: 'project', title: 'Native external parity', creationMode: 'mixed' }) as { projectId: string; sessionId: string }
+  const created = await projects.createProject({ operationId: 'project', title: 'Native external parity', creationMode: 'canvas' }) as { projectId: string; sessionId: string }
   const second = await projects.createSession({ operationId: 'second', projectId: created.projectId, title: 'Independent external client' }) as { sessionId: string }
   const binding = (sessionId = created.sessionId): NativeMcpClientBinding => ({ clientId: `client-${sessionId}`, projectId: created.projectId, sessionId, revision: 1 })
   for (const sessionId of [created.sessionId, second.sessionId]) {
     const client = binding(sessionId)
     await projects.commit(`grant-${sessionId}`, {}, [{ kind: 'operation', id: client.clientId, projectId: created.projectId, expectedRevision: 0, value: { kind: 'native_mcp_client', name: `Explicit client ${sessionId}`, projectId: created.projectId, sessionId, credentialId: `fixture-local-only-${sessionId}`, revoked: false } }], null)
   }
-  const runtimeExecutable = vi.fn(async () => { throw new Error('External native tools must not start an OpenCode runtime') })
+  const runtimeExecutable = vi.fn(async () => { throw new Error('External native tools must not start an embedded agent') })
   const resolveModel = vi.fn(async () => { throw new Error('External native tools must not resolve an Agent model') })
   let loseAcknowledgement = false
-  const createTask = vi.fn(async (input: { scope: CreativeToolScope; operationId: string; kind: 'canvas' | 'chat'; title: string }) => {
+  const createTask = vi.fn(async (input: { scope: CreativeToolScope; operationId: string; kind: 'canvas'; title: string }) => {
     const result = await projects.createTask({ operationId: `${input.operationId}:native`, projectId: input.scope.projectId, sessionId: input.scope.sessionId, kind: input.kind, title: input.title })
     if (loseAcknowledgement) throw new Error('Fixture acknowledgement lost after the native task was committed')
     return result
   })
-  const submitChatImage = vi.fn(async (input: { commandId: string; workspaceItemId: string; request: { prompt: string } }) => {
-    const taskId = `fixture-image-${input.commandId}`
-    return { workspaceItemId: input.workspaceItemId, taskId, state: 'succeeded', task: { id: taskId, type: 'image_generation', status: 'succeeded', createdAt: '2026-11-12T00:00:00Z', updatedAt: '2026-11-12T00:00:00Z', request: { modelConfigId: 'fixture-native-image-model', origin: { kind: 'chat', workspaceItemId: input.workspaceItemId }, prompt: input.request.prompt, quality: 'auto', outputFormat: 'png', size: '1024x1024', providerProfileId: 'fixture-deny-network', upstreamModelSnapshot: 'fixture-image', configurationFingerprint: 'fixture-frozen-configuration', count: 1 } } }
-  })
   const makeService = () => {
     const service = new CreativeHarnessService({ projects, directory,
       admission: createCreativeProjectAdmissionBarrier({ resolveGenerationProjects: async () => [] }),
-      ports: { createTask, submitChatImage }, animation: {} as AnimationApi,
+      ports: { createTask }, animation: {} as AnimationApi,
       extensions: new CreativeExtensions({ projects, root: path.join(directory, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }),
       runtimeExecutable, resolveModel, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
     })
@@ -65,11 +63,11 @@ async function fixture() {
   }
   const service = makeService()
   const call = (operationId: string, args: unknown, sessionId = created.sessionId) => service.executeExternalTool(binding(sessionId), { operationId, name: 'project_create_task', args }) as Promise<CreativeToolReceipt>
-  return { directory, repository, data, projects, created, second, binding, runtimeExecutable, resolveModel, createTask, submitChatImage, service, makeService, call, loseAck: () => { loseAcknowledgement = true } }
+  return { directory, repository, data, projects, created, second, binding, runtimeExecutable, resolveModel, createTask, service, makeService, call, loseAck: () => { loseAcknowledgement = true } }
 }
 
 describe('production external native Main execution', () => {
-  it.each(['chat', 'canvas'] as const)('constructs the same default %s from equivalent fresh state through business and real MCP, rejecting injected scope without effects', async kind => {
+  it.each(['canvas'] as const)('constructs the same default %s from equivalent fresh state through business and real MCP, rejecting injected scope without effects', async kind => {
     const direct = await fixture(), external = await fixture()
     const credentials = new Map<string, string>()
     const mcp = new LocalNativeMcpService({ projects: external.projects, credentials: {
@@ -122,15 +120,26 @@ describe('production external native Main execution', () => {
       expect(await f.projects.list('task', f.created.projectId)).toHaveLength(1)
       expect(f.createTask).toHaveBeenCalledTimes(1)
       expect(await f.service.gates.list(f.created.projectId)).toEqual([])
-      expect(f.runtimeExecutable).not.toHaveBeenCalled(); expect(f.resolveModel).not.toHaveBeenCalled(); expect(f.submitChatImage).not.toHaveBeenCalled()
+      expect(f.runtimeExecutable).not.toHaveBeenCalled(); expect(f.resolveModel).not.toHaveBeenCalled()
     }
     const evidence = path.resolve('../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/mcp')
     await mkdir(evidence, { recursive: true })
     await writeFile(path.join(evidence, `a02-${kind}-constructor-parity.json`), JSON.stringify({ status: 'Passed', boundary: 'Equivalent fresh logical Main state; actual SQLite/native constructor via business versus official SDK/loopback MCP. No model planning, media generation, supplier defaults or complete deliverable claim.', normalizedDirect, normalizedExternal, scopeInjectionRejected: true, replayedWithoutNativeWork: true, modelRequests: 0, supplierRequests: 0 }, null, 2))
   }, 20000)
 
+  it('rejects an injected legacy task or generation before any native effect', async () => {
+    const f = await fixture()
+    await expect(f.call('old-task', { kind: 'chat', title: 'Retired' })).rejects.toMatchObject({ outcome: 'not_executed' })
+    for (const name of ['chat_text_write', 'chat_image_generate', 'chat_audio_generate', 'chat_video_generate', 'chat_video_recover']) {
+      await expect(f.service.executeExternalTool(f.binding(), { operationId: 'retired-' + name, name, args: {} }))
+        .rejects.toMatchObject({ code: 'native_tool_unsupported' })
+    }
+    expect(f.createTask).not.toHaveBeenCalled()
+    expect((await f.data.readStrict()).workspaceItems.some(item => item.kind === 'chat')).toBe(false)
+  })
+
   it('shares the executable registry and native constructor with built-in business calls, while Main freezes identity and owner', async () => {
-    const f = await fixture(), args = { kind: 'chat', title: 'Editable native Chat' }
+    const f = await fixture(), args = { kind: 'canvas', title: 'Editable native Canvas' }
     const descriptor = f.service.nativeCatalog().find(tool => tool.name === 'project_create_task')!
     expect(descriptor).toMatchObject({ access: 'write', mayCharge: false, idempotency: 'operation_receipt' })
     expect(descriptor.inputSchema).toMatchObject({ additionalProperties: false, required: ['kind', 'title'] })
@@ -141,8 +150,8 @@ describe('production external native Main execution', () => {
       expect(receipt).toMatchObject({ phase: 'completed', effect: 'committed', execution: 'succeeded', projectId: f.created.projectId, tool: 'project_create_task' })
       const result = receipt.result as { taskId: string; workspaceItemId: string }
       const task = await f.projects.get('task', result.taskId)
-      expect(task!.value).toMatchObject({ taskKind: 'chat', phase: 'committed', workspaceItemId: result.workspaceItemId, sessionId: receipt.sessionId })
-      expect((await f.data.read()).workspaceItems.some(item => item.id === result.workspaceItemId && item.kind === 'chat')).toBe(true)
+      expect(task!.value).toMatchObject({ taskKind: 'canvas', phase: 'committed', workspaceItemId: result.workspaceItemId, sessionId: receipt.sessionId })
+      expect((await f.data.read()).workspaceItems.some(item => item.id === result.workspaceItemId && item.kind === 'canvas')).toBe(true)
     }
     expect(f.createTask.mock.calls.map(([input]) => input.operationId)).toEqual(['builtin-native', 'external-native'])
     expect(await f.call('external-native', args, f.second.sessionId)).toEqual(external)
@@ -157,7 +166,7 @@ describe('production external native Main execution', () => {
   it('keeps external manual approvals in their owning conversations and stops one client without admitting its write', async () => {
     const f = await fixture(), settings = await f.service.settings()
     await f.service.request({ type: 'saveSettings', operationId: 'manual', expectedRevision: settings.revision, settings: { ...settings.settings, reviewPolicy: 'manual' } })
-    const a = f.call('client-a-write', { kind: 'chat', title: 'Client A' }).catch(error => error)
+    const a = f.call('client-a-write', { kind: 'canvas', title: 'Client A' }).catch(error => error)
     const b = f.call('client-b-write', { kind: 'canvas', title: 'Client B' }, f.second.sessionId)
     const pending = async (sessionId: string) => (await f.service.request({ type: 'toolApprovals', projectId: f.created.projectId, sessionId })).result as CreativeToolApproval[]
     await until(async () => (await pending(f.created.sessionId)).length === 1 && (await pending(f.second.sessionId)).length === 1)
@@ -179,16 +188,16 @@ describe('production external native Main execution', () => {
 
   it('preserves an unknown native commit under its original identity across restart and blocks new-identity bypass', async () => {
     const f = await fixture(); f.loseAck()
-    await expect(f.call('lost-original', { kind: 'chat', title: 'Committed before lost acknowledgement' })).rejects.toThrow('acknowledgement lost')
+    await expect(f.call('lost-original', { kind: 'canvas', title: 'Committed before lost acknowledgement' })).rejects.toThrow('acknowledgement lost')
     expect(await f.projects.list('task', f.created.projectId)).toHaveLength(1)
     expect(await f.service.inspectExternalOperation(f.binding(), 'lost-original')).toMatchObject({ operationId: 'lost-original', state: 'reconciliation_required', receipt: null })
     await expect(f.service.inspectExternalOperation(f.binding(f.second.sessionId), 'lost-original')).rejects.toMatchObject({ code: 'mcp_operation_scope_invalid' })
-    await expect(f.call('lost-original', { kind: 'chat', title: 'Committed before lost acknowledgement' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
-    await expect(f.call('replacement-id', { kind: 'chat', title: 'Attempted replacement' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
+    await expect(f.call('lost-original', { kind: 'canvas', title: 'Committed before lost acknowledgement' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
+    await expect(f.call('replacement-id', { kind: 'canvas', title: 'Attempted replacement' })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
     await f.service.close()
     const restored = f.makeService(); await restored.initialize()
     expect(await restored.inspectExternalOperation(f.binding(), 'lost-original')).toMatchObject({ operationId: 'lost-original', state: 'reconciliation_required', receipt: null })
-    await expect(restored.executeExternalTool(f.binding(), { operationId: 'post-restart-replacement', name: 'project_create_task', args: { kind: 'chat', title: 'Blocked replacement' } })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
+    await expect(restored.executeExternalTool(f.binding(), { operationId: 'post-restart-replacement', name: 'project_create_task', args: { kind: 'canvas', title: 'Blocked replacement' } })).rejects.toMatchObject({ code: 'creative_effect_reconciliation_required' })
     expect(await f.projects.list('task', f.created.projectId)).toHaveLength(1)
     expect(f.createTask).toHaveBeenCalledTimes(1)
     expect((await restored.gates.list(f.created.projectId))[0]!.value.unknownEffects.map(effect => effect.operationId)).toEqual(['lost-original'])
@@ -239,7 +248,7 @@ describe('production external native Main execution', () => {
     const decision = receipt.result as { decisionId: string; revision: number; state: string }
     expect(decision).toMatchObject({ state: 'waiting_user', revision: 1 })
     expect((await f.service.request({ type: 'toolApprovals', projectId: f.created.projectId, sessionId: f.created.sessionId })).result).toEqual([])
-    await expect(f.call('premature-write', { kind: 'chat', title: 'Wait for the person' })).rejects.toMatchObject({ code: 'human_decision_required' })
+    await expect(f.call('premature-write', { kind: 'canvas', title: 'Wait for the person' })).rejects.toMatchObject({ code: 'human_decision_required' })
     const read = await f.service.executeExternalTool(f.binding(), { operationId: 'question-read', name: 'read_decision', args: { decisionId: decision.decisionId } }) as CreativeToolReceipt
     expect(read.result).toMatchObject({ decisionId: decision.decisionId, state: 'waiting_user' })
     await expect(f.service.executeExternalTool(f.binding(f.second.sessionId), { operationId: 'cross-client-decision', name: 'read_decision', args: { decisionId: decision.decisionId } })).rejects.toMatchObject({ code: 'creative_decision_scope_invalid' })
@@ -247,7 +256,7 @@ describe('production external native Main execution', () => {
     expect(answered.result).toMatchObject({ state: 'answered', answer: '原生可续改作品 / Editable native work' })
     const after = await f.service.executeExternalTool(f.binding(), { operationId: 'question-read-after', name: 'read_decision', args: { decisionId: decision.decisionId } }) as CreativeToolReceipt
     expect(after.result).toMatchObject({ state: 'answered', answer: '原生可续改作品 / Editable native work' })
-    const continuation = f.call('after-human-answer', { kind: 'chat', title: 'Human answered; external client continues' })
+    const continuation = f.call('after-human-answer', { kind: 'canvas', title: 'Human answered; external client continues' })
     if (policy === 'manual') {
       await until(async () => ((await f.service.request({ type: 'toolApprovals', projectId: f.created.projectId, sessionId: f.created.sessionId })).result as CreativeToolApproval[]).length === 1)
       const review = ((await f.service.request({ type: 'toolApprovals', projectId: f.created.projectId, sessionId: f.created.sessionId })).result as CreativeToolApproval[])[0]!
@@ -258,7 +267,7 @@ describe('production external native Main execution', () => {
   })
 
   it('reads the same completed external receipt after manual policy, pause and a later unknown gate without new approval or native work', async () => {
-    const f = await fixture(), args = { kind: 'chat', title: 'Original completed work' }
+    const f = await fixture(), args = { kind: 'canvas', title: 'Original completed work' }
     const receipt = await f.call('completed-original', args)
     const settings = await f.service.settings()
     await f.service.request({ type: 'saveSettings', operationId: 'later-manual', expectedRevision: settings.revision, settings: { ...settings.settings, reviewPolicy: 'manual' } })
@@ -273,30 +282,37 @@ describe('production external native Main execution', () => {
   })
 
   it.each(['builtin', 'external'] as const)('shares one project generation budget when %s admits the first media operation', async first => {
-    const f = await fixture(), settings = await f.service.settings()
-    await f.service.request({ type: 'saveSettings', operationId: 'one-project-budget', expectedRevision: settings.revision, settings: { ...settings.settings, generationBudget: 1, mediaConcurrency: 1 } })
-    const task = await f.call('budget-native-chat', { kind: 'chat', title: 'Budget-owned native Chat' })
-    const workspaceItemId = (task.result as { workspaceItemId: string }).workspaceItemId
+    const f = await createNativeTextVideoAudioChainFixture()
+    cleanup.push(() => f.close())
+    const service = f.harness, settings = await service.settings()
+    const client = { ...f.created, clientId: 'budget-client', revision: 1 }
+    await f.projects.commit('grant-budget-client', {}, [{ kind: 'operation', id: client.clientId, projectId: client.projectId, expectedRevision: 0,
+      value: { kind: 'native_mcp_client', projectId: client.projectId, sessionId: client.sessionId, revoked: false } }], null)
+    await service.request({ type: 'saveSettings', operationId: 'one-project-budget', expectedRevision: settings.revision, settings: { ...settings.settings, generationBudget: 1, mediaConcurrency: 1 } })
+    const graph = await f.getWorkflow(f.canvas.workflowId)
+    const created = (await f.execute('canvas_create_nodes', { workflowId: graph.id, expectedGraphRevision: graph.revision,
+      nodes: [{ key: 'budget', kind: 'video', position: { x: 0, y: 0 }, prompt: 'Budget admission' }] }, 'budget-node')).result as CanvasCommandResult
     const session = await f.projects.session(f.created.sessionId), runtimeSessionId = 'fixture-builtin-session'
     await f.projects.commit('bind-budget-runtime', {}, [{ kind: 'session', id: session.id, projectId: session.projectId, expectedRevision: session.revision, value: { ...session.value, runtimeSessionId } }], null)
     const context = { projectId: f.created.projectId, ownerSessionId: session.id, scheduler: { snapshot: () => ({ works: [], budgets: {}, paused: false }) } }
-    const args = { workspaceItemId, request: { prompt: 'Local deterministic media admission fixture' } }
-    const builtin = () => (f.service as unknown as { execute(projectId: string, context: unknown, invocation: RuntimeToolInvocation, signal: AbortSignal): Promise<RuntimeToolReceipt> }).execute(f.created.projectId, context, { sessionId: runtimeSessionId, messageId: 'budget-message', callId: 'budget-builtin-call', toolName: 'chat_image_generate', args }, new AbortController().signal)
-    const external = () => f.service.executeExternalTool(f.binding(f.second.sessionId), { operationId: 'budget-external-call', name: 'chat_image_generate', args })
+    const args = { workflowId: graph.id, nodeId: created.nodeIdentityAssignments[0]!.permanentNodeId, expectedWorkflowRevision: created.graphRevision }
+    const builtin = () => (service as unknown as { execute(projectId: string, context: unknown, invocation: RuntimeToolInvocation, signal: AbortSignal): Promise<RuntimeToolReceipt> }).execute(f.created.projectId, context, { sessionId: runtimeSessionId, messageId: 'budget-message', callId: 'budget-builtin-call', toolName: 'canvas_generate', args }, new AbortController().signal)
+    const external = () => service.executeExternalTool(client, { operationId: 'budget-external-call', name: 'canvas_generate', args })
     await (first === 'builtin' ? builtin() : external())
     await expect(first === 'builtin' ? external() : builtin()).rejects.toMatchObject({ outcome: 'not_executed' })
-    expect(f.submitChatImage).toHaveBeenCalledTimes(1)
-    const snapshot = await f.service.nativeScheduler.snapshot(f.created.projectId)
+    await f.host.waitForIdle()
+    expect(f.videoRequests.filter(request => request.method === 'POST')).toHaveLength(1)
+    await vi.waitFor(async () => expect((await service.nativeScheduler.snapshot(f.created.projectId))?.budgets.media.completed).toHaveLength(1), { timeout: 4000 })
+    const snapshot = await service.nativeScheduler.snapshot(f.created.projectId)
     expect(snapshot!.budgets.media.completed).toHaveLength(1)
     expect(snapshot!.budgets.media.reservations).toEqual([])
-    expect(await f.service.gates.list(f.created.projectId)).toEqual([])
-    expect(f.runtimeExecutable).not.toHaveBeenCalled(); expect(f.resolveModel).not.toHaveBeenCalled()
+    expect(await service.gates.list(f.created.projectId)).toEqual([])
   })
 
   it('rechecks a live client grant after manual review so revocation cannot admit a delayed native write', async () => {
     const f = await fixture(), settings = await f.service.settings()
     await f.service.request({ type: 'saveSettings', operationId: 'revoke-manual', expectedRevision: settings.revision, settings: { ...settings.settings, reviewPolicy: 'manual' } })
-    const pending = f.call('review-before-revocation', { kind: 'chat', title: 'Must remain uncreated after revoke' }).catch(error => error)
+    const pending = f.call('review-before-revocation', { kind: 'canvas', title: 'Must remain uncreated after revoke' }).catch(error => error)
     const reviews = async () => (await f.service.request({ type: 'toolApprovals', projectId: f.created.projectId, sessionId: f.created.sessionId })).result as CreativeToolApproval[]
     await until(async () => (await reviews()).length === 1)
     const review = (await reviews())[0]!, binding = f.binding(), grant = (await f.projects.get('operation', binding.clientId))!

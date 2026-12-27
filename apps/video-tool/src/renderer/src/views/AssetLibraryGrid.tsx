@@ -98,18 +98,7 @@ export function AssetLibraryGrid({ controller }: Readonly<{ controller: AssetLib
                 <small data-asset-metadata>{assetMetadataLine(asset, language)}</small>
               </div>
               <div className="row-actions asset-card-actions">
-                {libraryKind === 'local' ? (
-                  <button
-                    className="secondary-button local-reference-button"
-                    disabled={!activeChatWorkspaceItemId}
-                    onClick={() => void actions.addLocalAssetAsReference(asset)}
-                    title={activeChatWorkspaceItemId ? libraryCopy.useAsReference : libraryCopy.chatRequired}
-                    type="button"
-                  >
-                    <ImagePlus size={14} />
-                    <span>{libraryCopy.useAsReference}</span>
-                  </button>
-                ) : (
+                {libraryKind !== 'local' && (
                   <button
                     className="icon-button"
                     onClick={() =>

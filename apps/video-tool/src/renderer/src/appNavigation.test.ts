@@ -21,7 +21,7 @@ import { getCopy } from './i18n'
 import { loadLocalAssetCatalog } from './features/library/legacyAssetCatalog'
 
 const appSource = ['./app/AppRuntimeState.ts', './app/AppActions.ts', './app/AppView.tsx']
-  .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
+  .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   .join('\n')
 const rendererHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 
@@ -137,7 +137,7 @@ describe('App navigation decisions', () => {
 
     expect(rendererHtml).toContain('<title>HoodMagic</title>')
     expect(documentEffect).toContain('document.title = getCopy(language).app.product')
-    expect(documentEffect).toContain('}, [language, settings?.appearanceTheme])')
+    expect(documentEffect).toContain('}, [language, settings?.appearanceTheme, settings?.desktopPreferences])')
   })
 
   test('describes HoodMagic as one image and video creation product', () => {
@@ -164,31 +164,28 @@ describe('App navigation decisions', () => {
   })
 
   test('places the assistant and animation around the existing Workspace navigation and resolves its active item kind', () => {
-    expect(DEFAULT_VIEW).toBe('workspace')
+    expect(DEFAULT_VIEW).toBe('assistant')
     expect(APP_NAVIGATION).toEqual([
       { key: 'assistant', labelKey: 'assistant' },
-      { key: 'workspace', labelKey: 'workspace' },
-      { key: 'storyboard', labelKey: 'storyboard' },
-      { key: 'videoEditing', labelKey: 'videoEditing' },
-      { key: 'director', labelKey: 'director' },
-      { key: 'animation', labelKey: 'animation' },
+      { key: 'workspace', labelKey: 'board' },
+      { key: 'toolbox', labelKey: 'toolbox' },
       { key: 'assets', labelKey: 'assets' },
       { key: 'templates', labelKey: 'templates' },
+      { key: 'tasks', labelKey: 'tasks' },
     ])
     expect(getCopy('zh').navigation.workspace).toBe('工作台')
     expect(getCopy('zh').navigation.videoEditing).toBe('视频剪辑')
+    expect(resolveRenderedView('toolbox', undefined)).toBe('toolbox')
     expect(resolveRenderedView('videoEditing', undefined)).toBe('videoEditing')
     expect(APP_NAVIGATION.map((item) => getCopy('en').navigation[item.labelKey])).toEqual([
       'Creative Assistant',
-      'Workbench',
-      'Storyboard',
-      'Video editing',
-      'Director',
-      'Animation',
+      'Canvas',
+      'Toolbox',
       'Assets',
       'Templates',
+      'Generation task history',
     ])
-    expect(resolveRenderedView('workspace', workspaceItem('chat'))).toBe('generate')
+    expect(resolveRenderedView('workspace', workspaceItem('chat'))).toBe('empty')
     expect(resolveRenderedView('workspace', workspaceItem('canvas'))).toBe('canvas')
     expect(resolveRenderedView('workspace', undefined)).toBe('empty')
     expect(resolveRenderedView('assets', workspaceItem('chat'))).toBe('assets')
@@ -197,13 +194,14 @@ describe('App navigation decisions', () => {
     for (const owner of [workspaceItem('chat'), workspaceItem('canvas'), undefined]) {
       expect(resolveRenderedView('assistant', owner)).toBe('assistant')
       expect(resolveRenderedView('animation', owner)).toBe('animation')
+      expect(resolveRenderedView('photocraft', owner)).toBe('photocraft')
       expect(resolveRenderedView('director', owner)).toBe('director')
     }
     // Legacy intents open Settings without replacing the creative surface beneath it.
-    expect(resolveRenderedView('usage', workspaceItem('chat'))).toBe('generate')
-    expect(resolveRenderedView('tasks', workspaceItem('canvas'))).toBe('canvas')
-    expect(resolveRenderedView('usage', undefined)).toBe('empty')
-    expect(APP_NAVIGATION.some((item) => ['tasks', 'usage'].includes(item.key))).toBe(false)
+    expect(resolveRenderedView('usage', workspaceItem('chat'))).toBe('tasks')
+    expect(resolveRenderedView('tasks', workspaceItem('canvas'))).toBe('tasks')
+    expect(resolveRenderedView('usage', undefined)).toBe('tasks')
+    expect(APP_NAVIGATION.some((item) => item.key === ('usage' as string))).toBe(false)
   })
 
   test('never exposes or counts workflow-origin tasks in Quick Generate', () => {

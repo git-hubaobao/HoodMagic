@@ -1,0 +1,183 @@
+.animation-editor .animation-timeline {
+  --rail: clamp(148px, 17cqw, 218px);
+  --gutter: 12px;
+  --cursor: var(--accent-pink);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 12px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.animation-editor .animation-timeline button {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 4px;
+}
+.animation-editor .animation-timeline :is(button, input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+
+.atl-toolbar {
+  display: flex;
+  flex: 0 0 35px;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 12px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.atl-toolbar strong { margin-inline: 4px 16px; font-weight: 600; }
+.atl-hint, .atl-zoom, .atl-empty, .atl-head, .atl-property { font-size: 12px; color: var(--text-secondary); }
+.atl-hint { flex: 1; margin-inline: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-zoom { width: 44px; text-align: center; }
+.atl-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.atl-sheet {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--rail) + (100% - var(--rail) - 2 * var(--gutter)) * var(--zoom) + 2 * var(--gutter));
+  min-height: 100%;
+}
+.atl-body { flex: 1; }
+.atl-row {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 36px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+}
+.atl-label {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  padding-inline: 6px;
+  border-right: 1px solid var(--border-subtle);
+  background-color: var(--surface-1);
+  min-width: 0;
+}
+.atl-indent { width: 28px; }
+.animation-timeline button.atl-name { flex: 1; justify-content: flex-start; min-width: 0; padding-inline: 4px; }
+.atl-name svg { color: var(--text-secondary); flex-shrink: 0; }
+.atl-name span, .atl-move span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.atl-row[data-selected=true] .atl-label { background-color: var(--selection-bg); box-shadow: inset 3px 0 var(--selection-fg); }
+.atl-row[data-muted=true] .atl-name { text-decoration: line-through; color: var(--text-secondary); }
+.atl-head { position: sticky; top: 0; z-index: 5; background-color: var(--surface-1); min-height: 32px; }
+.atl-head .atl-label { padding-inline: 14px; font-weight: 500; }
+.atl-ruler, .atl-lane { position: relative; margin-inline: var(--gutter); }
+.atl-ticks { position: absolute; inset: 0; overflow: hidden; }
+.atl-ticks span { position: absolute; top: 2px; padding-inline-start: 3px; white-space: nowrap; }
+.atl-ticks::before, .atl-ticks::after, .atl-grid::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: linear-gradient(to right, var(--border-control) 1px, transparent 1px) repeat-x;
+  background-size: calc(var(--interval) / 5) 100%;
+}
+.atl-ticks::after { height: 10px; background-size: var(--interval) 100%; }
+.atl-grid { position: absolute; inset: 33px var(--gutter) 0 calc(var(--rail) + var(--gutter)); pointer-events: none; }
+.atl-grid::before { z-index: -1; height: 100%; background-size: var(--interval) 100%; opacity: .18; }
+.atl-playhead { position: absolute; inset-block: 0; z-index: 2; width: 2px; transform: translateX(-1px); background-color: var(--cursor); }
+.animation-editor .atl-ruler input[type=range] {
+  position: absolute;
+  left: -7px;
+  inset-block: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.animation-editor .atl-ruler input[type=range]::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+.animation-editor .atl-ruler input[type=range]::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: 18px;
+  width: 14px;
+  height: 14px;
+  background-color: var(--cursor);
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.atl-empty {
+  position: sticky;
+  left: 0;
+  width: min(100%, 100cqw);
+  padding: 20px 12px;
+  box-sizing: border-box;
+  text-align: center;
+}
+.atl-row { --tint: var(--canvas-group-blue); }
+.atl-row[data-kind=shape] { --tint: var(--canvas-group-purple); }
+.atl-row[data-kind=audio] { --tint: var(--canvas-group-green); }
+.atl-row[data-kind=code] { --tint: var(--canvas-group-amber); }
+.atl-row[data-kind=image] { --tint: var(--canvas-group-rose); }
+.atl-row[data-muted=true] { --tint: var(--border-control); }
+.atl-clip {
+  position: absolute;
+  top: 4px;
+  height: 28px;
+  min-width: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tint) 32%, var(--surface-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 68%, var(--surface-1));
+}
+.atl-row[data-selected=true] .atl-clip { box-shadow: inset 0 0 0 1px var(--text-secondary); }
+.animation-editor .animation-timeline .atl-clip button {
+  position: absolute;
+  inset-block: 0;
+  min-width: 0;
+  touch-action: none;
+  background: transparent;
+  color: var(--text-primary);
+}
+.animation-editor .animation-timeline button.atl-move {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: min(15px, 18%);
+  font-size: 12px;
+  overflow: hidden;
+  cursor: grab;
+}
+.animation-editor .animation-timeline .atl-clip button:hover { background: color-mix(in srgb, var(--tint) 20%, transparent); }
+.animation-editor .animation-timeline button.atl-move:active { cursor: grabbing; }
+.atl-wave { position: absolute; inset: 2px 0; width: 100%; height: 24px; color: var(--status-success); }
+.atl-trim { width: min(12px, 28%); cursor: ew-resize; }
+.atl-trim.start { left: 0; }
+.atl-trim.end { right: 0; }
+.atl-trim::before { content: ""; background: var(--text-secondary); width: 2px; height: 12px; border-radius: 1px; }
+.atl-property { min-height: 28px; }
+.atl-property .atl-label { justify-content: flex-end; padding-right: 12px; }
+.animation-editor .animation-timeline button.atl-key {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--text-secondary);
+  cursor: ew-resize;
+  touch-action: none;
+  min-width: 18px;
+}
+.atl-key[data-current=true] svg { color: var(--cursor); }
+@container (max-width: 600px) {
+  .atl-hint { margin: 0; color: transparent; }
+  .atl-toolbar strong { margin-inline: 0 6px; }
+  .atl-toolbar { padding-inline: 4px; gap: 0; }
+}
+@media (forced-colors: active) {
+  .atl-clip { outline: 1px solid ButtonText; }
+  .atl-playhead, .animation-editor .atl-ruler input[type=range]::-webkit-slider-thumb, .atl-trim::before { background: Highlight; forced-color-adjust: none; }
+  .atl-row[data-selected=true] .atl-label { outline: 2px solid Highlight; outline-offset: -2px; }
+}

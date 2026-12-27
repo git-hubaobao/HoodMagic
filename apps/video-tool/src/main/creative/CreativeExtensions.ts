@@ -39,7 +39,7 @@ export class CreativeExtensions {
     await initializeCreativeBuiltinSkills(this.d.projects,this.d.root)
   }
   private async all():Promise<readonly Installation[]>{return await this.d.projects.list('extension') as Installation[]}
-  async list():Promise<readonly unknown[]>{return Promise.all((await this.all()).map(async x=>({...x,value:{...Object.fromEntries(Object.entries(x.value).filter(([key])=>!['directory','credentialId'].includes(key))),...(x.value.kind==='mcp'?{connectionState:this.connections.get(x.id)?.revision===x.revision?'connected':'disconnected'}:{}),...(x.value.authMode==='oauth'?{oauth:await this.oauth.status(this.oauthBinding(x))}:{})}})))}
+  async list():Promise<readonly unknown[]>{return Promise.all((await this.all()).filter(x=>!x.value.retired).map(async x=>({...x,value:{...Object.fromEntries(Object.entries(x.value).filter(([key])=>!['directory','credentialId'].includes(key))),...(x.value.kind==='mcp'?{connectionState:this.connections.get(x.id)?.revision===x.revision?'connected':'disconnected'}:{}),...(x.value.authMode==='oauth'?{oauth:await this.oauth.status(this.oauthBinding(x))}:{})}})))}
   async installSkill(operationId:string,directory:string,source='local',version='local'):Promise<unknown>{
     const input={directory:resolve(directory),source,version};const replay=await this.d.projects.replay(operationId,input);if(replay)return replay.result
     const root=await realpath(directory);if((await lstat(directory)).isSymbolicLink())throw new Error('Skill directories cannot be symbolic links.')
@@ -170,7 +170,7 @@ export class CreativeExtensions {
   }
   async definitions(projectId:string):Promise<readonly RuntimeToolDefinition[]>{
     const result:RuntimeToolDefinition[]=[]
-    for(const extension of await this.all())if(extension.value.enabled&&extension.value.projectIds.some(id=>id==='*'||id===projectId)&&!extension.value.uninstalledAt){
+    for(const extension of await this.all())if(!extension.value.retired&&extension.value.enabled&&extension.value.projectIds.some(id=>id==='*'||id===projectId)&&!extension.value.uninstalledAt){
       const namespace=createHash('sha256').update(extension.id).digest('hex').slice(0,16)
       if(extension.value.kind==='skill'){
         const name=`skill_${namespace}_${extension.value.hash.slice(0,12)}`,schemaHash=creativeFingerprint(skillParameters)

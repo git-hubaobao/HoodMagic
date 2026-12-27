@@ -59,13 +59,3 @@ export const submitWorkspaceTextDialog = async (
   }
   await callbacks.onRenameItem(request.itemId, value)
 }
-
-export const workspaceChatTextActions = (
-  item: WorkspaceItem,
-  language: WorkspaceSidebarProps['language'],
-  open: WorkspaceSidebarProps['onOpenChatTextRecords'],
-): ActionMenuItem[] => !open || item.kind !== 'chat' ? [] : [{
-  id: 'chat-text-records',
-  label: language === 'zh' ? '文字记录…' : 'Text records…',
-  onSelect: () => open(item.id, document.activeElement instanceof HTMLElement ? document.activeElement : null),
-}]

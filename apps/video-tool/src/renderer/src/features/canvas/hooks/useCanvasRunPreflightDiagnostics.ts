@@ -1,18 +1,16 @@
 import type { WorkflowDocument } from '@hoodmagic/video-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { getCopy } from '../../../i18n'
 import type { WorkflowAutosaveSnapshot } from '../../../workflow/canvasModel'
 import { affectedStoryboardTargetIds, createStoryboardEventSequence } from '../storyboard/storyboardEventInvalidation'
 import { createCanvasPreflightQueue } from './canvasPreflightQueue'
 import type { CanvasRunApi } from './canvasRunCommandContracts'
 
-type PreflightResult = Readonly<{
-  diagnostic?: string
-  workflowRevision: number
-}>
+type PreflightResult = Awaited<ReturnType<CanvasRunApi['preflightCanvasNodeGeneration']>>
 
 type PreflightResults = Readonly<{
-  byNodeId: ReadonlyMap<string, PreflightResult>
+  byNodeId: ReadonlyMap<string, PreflightResult | undefined>
   workflowId: string
   workflowRevision: number
 }>
@@ -29,17 +27,22 @@ export const shouldProjectCanvasPreflightDiagnostics = (
 ): boolean => workflowIsPersisted && generationNodeCount > 0
 
 export const projectCanvasPreflightDiagnostic = (
-  preflight: Awaited<ReturnType<CanvasRunApi['preflightCanvasNodeGeneration']>>,
-): PreflightResult =>
-  Object.freeze({
-    workflowRevision: preflight.workflowRevision,
-    ...(!preflight.ok
-      ? { diagnostic: preflight.diagnostics[0]?.message ?? 'Canvas generation preflight failed.' }
-      : {}),
-  })
+  preflight: PreflightResult,
+  language: 'en' | 'zh' = 'en',
+): Readonly<{ diagnostic?: string; workflowRevision: number }> => {
+  const { workflowRevision } = preflight
+  if (preflight.ok) return Object.freeze({ workflowRevision })
+  const firstDiagnostic = preflight.diagnostics[0]
+  const diagnostic =
+    language === 'zh' && preflight.mediaKind === 'audio' && firstDiagnostic?.code === 'model_unconfigured'
+      ? getCopy(language).canvas.reasons.modelRequired
+      : firstDiagnostic?.message ?? 'Canvas generation preflight failed.'
+  return Object.freeze({ workflowRevision, diagnostic })
+}
 
 type UseCanvasRunPreflightDiagnosticsOptions = Readonly<{
   api: CanvasRunApi & Partial<Pick<import('../../../../../shared/video').VideoToolApi, 'onStoryboardChanged'>>
+  language: 'en' | 'zh'
   persistence: WorkflowAutosaveSnapshot
   workflow: WorkflowDocument
 }>
@@ -50,12 +53,23 @@ const isGenerationNode = (node: WorkflowDocument['nodes'][number]): boolean =>
   node.type === 'audio_generation' ||
   node.type === 'video_generation'
 
+export const backgroundPreflightNodes = (nodes: WorkflowDocument['nodes'], edges: WorkflowDocument['edges']) => {
+  if (nodes.length <= backgroundPreflightNodeLimit) return nodes.filter(isGenerationNode)
+
+  const shotTargets = new Set<string>()
+  for (const edge of edges) {
+    if (edge.targetHandle === 'shotInput') shotTargets.add(edge.targetNodeId)
+  }
+  return nodes.filter((node) => isGenerationNode(node) && shotTargets.has(node.id))
+}
+
 /**
  * Main remains the source of truth for Canvas eligibility. This only projects
  * its identity-only preflight diagnostics into the existing button state.
  */
 export const useCanvasRunPreflightDiagnostics = ({
   api,
+  language,
   persistence,
   workflow,
 }: UseCanvasRunPreflightDiagnosticsOptions): Readonly<{
@@ -64,13 +78,7 @@ export const useCanvasRunPreflightDiagnostics = ({
   const [results, setResults] = useState<PreflightResults | undefined>()
   const requestVersions = useRef(new Map<string, number>())
   const generationNodes = useMemo(
-    () =>
-      workflow.nodes.filter(
-        (node) =>
-          isGenerationNode(node) &&
-          (workflow.nodes.length <= backgroundPreflightNodeLimit ||
-            workflow.edges.some((edge) => edge.targetNodeId === node.id && edge.targetHandle === 'shotInput')),
-      ),
+    () => backgroundPreflightNodes(workflow.nodes, workflow.edges),
     [workflow.nodes, workflow.edges],
   )
   const workflowIsPersisted = persistence.status === 'idle' && persistence.acknowledgedRevision === workflow.revision
@@ -95,11 +103,10 @@ export const useCanvasRunPreflightDiagnostics = ({
         if (cancelled || requestVersions.current.get(node.id) !== version) return Promise.resolve()
         return api
           .preflightCanvasNodeGeneration({ ...identity, nodeId: node.id })
-          .then(projectCanvasPreflightDiagnostic)
           .catch(() => {
             // Start performs another Main preflight, so a transient projection
             // failure must not create a durable renderer-only rejection.
-            return { workflowRevision: identity.expectedWorkflowRevision }
+            return undefined
           })
           .then((result) => {
             if (cancelled || requestVersions.current.get(node.id) !== version) return
@@ -144,8 +151,7 @@ export const useCanvasRunPreflightDiagnostics = ({
                 expectedWorkflowRevision: workflow.revision,
                 nodeId,
               })
-              .then(projectCanvasPreflightDiagnostic)
-              .catch(() => ({ workflowRevision: workflow.revision }))
+              .catch(() => undefined)
               .then((result) => {
                 if (cancelled || requestVersions.current.get(nodeId) !== version) return
                 setResults((current) => {
@@ -175,8 +181,12 @@ export const useCanvasRunPreflightDiagnostics = ({
     const diagnostics = new Map<string, string | undefined>()
     for (const node of generationNodes) {
       const result = results.byNodeId.get(node.id)
-      if (result?.workflowRevision === workflow.revision) diagnostics.set(node.id, result.diagnostic)
+      if (result?.workflowRevision === workflow.revision) {
+        diagnostics.set(node.id, projectCanvasPreflightDiagnostic(result, language).diagnostic)
+      } else if (!result && results.byNodeId.has(node.id)) {
+        diagnostics.set(node.id, undefined)
+      }
     }
     return { diagnostics }
-  }, [generationNodes, results, workflow.id, workflow.revision, workflowIsPersisted])
+  }, [generationNodes, language, results, workflow.id, workflow.revision, workflowIsPersisted])
 }

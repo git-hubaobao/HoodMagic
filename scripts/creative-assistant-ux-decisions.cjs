@@ -22,7 +22,7 @@ async function run(t) {
   const originalSelection = await p.evaluate(() => ({ projectId: sessionStorage.getItem('creative-project'), sessionId: sessionStorage.getItem('creative-session') }))
   const marker = 'CREATIVE_DECISION_UX_' + token + ': ask the human to choose a product-film direction and wait for the saved answer.'
   const facts = { status: 'Unrun', startedAt: new Date().toISOString(), token, marker, protectedIdentity: identity, sessions: {}, businessPublicApiWrites: 0, paidProvider: 'Unrun',
-    boundary: 'Actual packaged UI, official OpenCode runtime, production Main/preload/SQLite/decision receipts and readable project document. Only local model decisions are scripted with createDecisionScenario. No new App, direct business API writes, paid provider or OAuth.' }
+    boundary: 'Actual packaged UI, native agent runtime, production Main/preload/SQLite/decision receipts and readable project document. Only local model decisions are scripted with createDecisionScenario. No new App, direct business API writes, paid provider or OAuth.' }
   if (t.report.decisionAcceptance) (t.report.decisionAcceptanceAttempts ??= []).push(t.report.decisionAcceptance)
   t.report.decisionAcceptance = facts; t.save()
   const click = (locator, name) => t.s.click(locator, 'C10 decision: ' + name)

@@ -201,7 +201,7 @@ async function newColdChat(t, state) {
   assert(!cold.input && !cold.owner.value.runtimeSessionId && !cold.owner.value.runtimeBinding)
 }
 function sourceHashes() {
-  return ['scripts/creative-assistant-autonomy-preparation-boundaries-package-qa.cjs', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/runtime/OpenCodeRuntimeAdapter.ts', 'apps/video-tool/src/main/creative/runtime/OpenCodeRuntimeConnection.ts'].map(file => ({ file, sha256: fileHash(path.join(root, file)) }))
+  return ['scripts/creative-assistant-autonomy-preparation-boundaries-package-qa.cjs', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/runtime/NativeAgentRuntime.ts', 'apps/video-tool/src/main/creative/runtime/NativeAgentStore.ts'].map(file => ({ file, sha256: fileHash(path.join(root, file)) }))
 }
 function onlyInput(facts, state) {
   const inputs = facts.ownedOperations.filter(row => row.value.inputId && !row.value.workItemId)
@@ -219,6 +219,7 @@ function assertAdmission(facts, state) {
   return input
 }
 async function arm(t, mode, { onCaptured, currentUiContract = false } = {}) {
+  assert.equal(mode,'restart','The embedded agent has no independent process to interrupt.')
   assert.equal(typeof onCaptured, 'function', 'Parent must supply an immediate exact-owned-process action callback. The helper never performs a lifecycle operation.')
   if (currentUiContract) {
     assert.equal(mode, 'restart')
@@ -231,7 +232,7 @@ async function arm(t, mode, { onCaptured, currentUiContract = false } = {}) {
   fs.closeSync(fs.openSync(files.journal, 'wx'))
   const state = { schemaVersion: '2026-11-17.preparation-boundaries.1', mode, status: 'Unrun', profile: files.profile, projectId: identity.projectId, anchorSessionId: identity.sessionId, sessionId: null,
     modelConfigId: t.dualModel.configuration.a.modelConfigId, marker: (currentUiContract ? 'UX_R2_PREPARATION_INDEPENDENT_RESTART_ATTEMPT_2_' : 'UX_R2_PREPARATION_' + mode.toUpperCase() + '_') + randomUUID().replaceAll('-', ''), samples: [], newChatAttempted: false, sendAttempted: false, actionCallbackAttempted: false, safeModelResponses: [],
-    boundary: 'One real new cold chat, one original visible Send with a real unchanged project-document reference; existing normal V5 provider and official pinned runtime. Parent alone owns a precise real process interruption. No model hold/delay, test hook, pause, install-file change, seeded row, replay, native write, replacement ID or old unknown/gate mutation.' }
+    boundary: 'One real new cold chat, one original visible Send with a real unchanged project-document reference; existing normal V5 provider and native agent. Parent alone owns a precise real process interruption. No model hold/delay, test hook, pause, install-file change, seeded row, replay, native write, replacement ID or old unknown/gate mutation.' }
   if (currentUiContract) {
     state.independentAttempt = t.r2IndependentPreparationAttempt
     state.uiContract = 'CreativeComposer independently publishes readiness data-run-state and active admission data-submitting; accept submitting from either actual public DOM property, while authoritative SQL and the real interruption postmortem still require the original queued claim before dispatch.'
@@ -258,16 +259,7 @@ async function arm(t, mode, { onCaptured, currentUiContract = false } = {}) {
     state.baselineEvidenceSha256 = fileHash(state.baselineEvidenceFile)
     append(t, state, 'protected-original-unknown-gates-documents-frozen')
     await newColdChat(t, state)
-    const contract = fs.readFileSync(path.join(root, 'apps/video-tool/src/main/creative/runtime/contracts.ts'), 'utf8')
-    const expectedRuntimeHash = contract.match(/OPENCODE_WINDOWS_EXE_SHA256\s*=\s*'([a-f0-9]{64})'/u)?.[1]
-    assert(expectedRuntimeHash, 'Read the current exact official runtime pin, never an arbitrary executable name.')
-    // CreativeMainComposition uses userData/video-tool/creative/environment
-    // and OpenCodeInstallation appends the fixed version/executable. Read and
-    // hash it before admission, outside the timing-sensitive capture loop.
-    const runtimeExecutable = path.join(files.profile, 'video-tool/creative/environment/1.19.5/opencode.exe')
-    assert.equal(fileHash(runtimeExecutable), expectedRuntimeHash)
-    state.installedRuntime = { executable: runtimeExecutable, executableSha256: expectedRuntimeHash, version: '1.19.5', source: 'CreativeMainComposition directory + OpenCodeInstallation.executablePath; exact installed bytes read before admission.' }
-    state.childBaseline = mode === 'failure' ? cim(`ParentProcessId = ${state.launchBefore.pid}`) : null
+    state.engines = require('./lib/native-engines.cjs').verifyNativeBuild(root, {resources:path.join(root,'apps/video-tool/release/win-unpacked/resources')})
     state.beforeSend = sqlFacts(files.database, state.projectId, state.sessionId); protectedFacts(state.baseline, state.beforeSend)
     state.beforeSendModel = modelFacts(t)
     await t.s.page.getByRole('textbox', { name: /^(创作需求|Creative request)$/u, exact: true }).fill(state.inputText)
@@ -283,28 +275,17 @@ async function arm(t, mode, { onCaptured, currentUiContract = false } = {}) {
       const ui = currentUiContract
         ? await composer(t).evaluate(node => ({ sessionId: node.getAttribute('data-session-id'), state: node.getAttribute('data-run-state'), submitting: node.getAttribute('data-submitting') === 'true' }))
         : { sessionId: await composer(t).getAttribute('data-session-id'), state: await composer(t).getAttribute('data-run-state') }
-      let runtimeChild, processObservation
-      if (mode === 'failure') {
-        processObservation = cim(`ParentProcessId = ${state.launchBefore.pid}`)
-        const oldIds = new Set(state.childBaseline.rows.map(row => Number(row.ProcessId)))
-        const eligible = processObservation.rows.filter(row => !oldIds.has(Number(row.ProcessId)) && Number(row.ParentProcessId) === state.launchBefore.pid && typeof row.ExecutablePath === 'string' && path.basename(row.ExecutablePath).toLowerCase() === 'opencode.exe' && /(?:^|\s)serve(?:\s|$)/u.test(row.CommandLine ?? ''))
-        assert(eligible.length <= 1, 'Never guess ownership when more than one new official runtime child appears.')
-        runtimeChild = eligible[0]
-        if (!runtimeChild) { state.samples.push({ scene, ui, processObservation }); await pause(8); continue }
-        samePath(runtimeChild.ExecutablePath, state.installedRuntime.executable)
-        runtimeChild = { ...runtimeChild, executableSha256: state.installedRuntime.executableSha256, executableHashEvidence: 'Exact installed path/hash frozen before this original Send; rechecked after the actual action.' }
-      }
       // Repeat the read after UI/process observation. The post-action offline
       // read is still authoritative if normal preparation wins the final race.
       scene = fastScene(files, state)
-      const sample = { scene, ui, ...(processObservation ? { processObservation, runtimeChild } : {}), modelCounts: { fixture: t.fixture.evidence.length, normal: t.dualModel.requests.length } }
+      const sample = { scene, ui, modelCounts: { fixture: t.fixture.evidence.length, normal: t.dualModel.requests.length } }
       state.samples.push(sample)
       const actualPublicSubmitting = currentUiContract ? ui.state === 'submitting' || ui.submitting === true : ui.state === 'submitting'
       if (!isPreparing(scene) || ui.sessionId !== state.sessionId || !actualPublicSubmitting) { state.missedWindowReason = 'The captured public control/SQL state no longer simultaneously shows the original cold preparation boundary.'; break }
       requireNoNewModel(state, modelFacts(t))
       const candidate = { status: 'Unrun', mode, recordedAt: new Date().toISOString(), profile: files.profile, launch: state.launchBefore, projectId: state.projectId, sessionId: state.sessionId,
         originalInputOperationId: state.inputId, runtimeInputId: state.runtimeInputId, inputClaim: clone(scene.input.value.inputClaim), originalFrozenInput: clone(scene.input.value.frozenInput), originalReferences: clone(scene.input.value.context),
-        targetPid: mode === 'restart' ? state.launchBefore.pid : Number(runtimeChild.ProcessId), target: mode === 'restart' ? { kind: 'owned-main', pid: state.launchBefore.pid } : { kind: 'new-owned-official-runtime-child', ...runtimeChild },
+        targetPid: state.launchBefore.pid, target:{ kind:'owned-main',pid:state.launchBefore.pid },
         observed: sample, noModelRequest: true, boundary: state.boundary }
       writeNew(files.captured, candidate); state.capturedFile = files.captured; state.capturedSha256 = fileHash(files.captured)
       state.actionCallbackAttempted = true
@@ -324,13 +305,6 @@ async function arm(t, mode, { onCaptured, currentUiContract = false } = {}) {
           assert.deepEqual(after.input, candidate.observed.scene.input, 'The crash must happen before running; preserve the exact original durable claim and queued operation.')
           assertAdmission(state.postAction.facts, state)
         } else state.missedWindowReason = 'Actual interruption occurred after preparation advanced. Retain this same original and classify the requested preparation window Unrun.'
-      } else {
-        await waitFor(() => { const current = fastScene(files, state); return terminal(current.input?.value.phase) && current }, 'same original settles after the precise runtime-child transport interruption', 25000)
-        state.postAction = await observe(t, state)
-        assert.equal(fileHash(state.installedRuntime.executable), state.installedRuntime.executableSha256, 'The real runtime failure never replaces or modifies the installed official executable.')
-        const after = fastScene(files, state)
-        state.actualPreparationWindowHit = after.input?.value.phase === 'failed_before_submit' && !after.input.value.runtimeSessionId && !after.input.value.runtimeKey && !after.runningReceipt
-        if (!state.actualPreparationWindowHit) state.missedWindowReason = 'The actual child interruption did not establish a pre-dispatch known failure. Keep its real same-original outcome; never reclassify a running/unknown interruption.'
       }
       break
     }
@@ -402,7 +376,7 @@ async function verifyExisting(t, { mode = 'restart' } = {}) {
     state.safeModelResponses = clone(latest.state.safeModelResponses)
     result.originalPostRestartModelEvidence = { journal: files.journal, journalSha256: latest.journalSha256, safeModelResponses: state.safeModelResponses }
     assert.equal(fileHash(state.baselineEvidenceFile), state.baselineEvidenceSha256)
-    assert.equal(fileHash(state.installedRuntime.executable), state.installedRuntime.executableSha256)
+    assert.deepEqual(require('./lib/native-engines.cjs').verifyNativeBuild(root, {resources:path.join(root,'apps/video-tool/release/win-unpacked/resources')}),state.engines)
     result.observed = await observe(t, state)
     protectedFacts(state.baseline, result.observed.facts, { allowNewUnknown: !state.actualPreparationWindowHit })
     if (!state.actualPreparationWindowHit) result.reason = state.missedWindowReason ?? 'The exact requested real preparation window was not established.'
@@ -431,9 +405,7 @@ async function inspect(t, { mode = 'restart', live = true } = {}) {
   const file = writeNew(rawFile(source.files, mode + '-readonly-inspection'), result); return { ...result, file }
 }
 const armRestart = (t, options) => arm(t, 'restart', options)
-const armFailure = (t, options) => arm(t, 'failure', options)
 const verifyRestart = t => verifyExisting(t, { mode: 'restart' })
-const verifyFailure = t => verifyExisting(t, { mode: 'failure' })
 function createIndependentRestartAttempt(t) {
   // Retain the old source bytes and both original outcomes before another
   // independent scene is admitted. The child context shares actual live App
@@ -467,4 +439,4 @@ function createIndependentRestartAttempt(t) {
   return scoped
 }
 const armIndependentRestart = (t, { onCaptured } = {}) => arm(t, 'restart', { onCaptured, currentUiContract: true })
-module.exports = { armRestart, armFailure, verifyRestart, verifyFailure, verifyExisting, inspect, createIndependentRestartAttempt, armIndependentRestart }
+module.exports = { armRestart, verifyRestart, verifyExisting, inspect, createIndependentRestartAttempt, armIndependentRestart }

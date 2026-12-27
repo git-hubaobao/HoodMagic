@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { StoryboardDocument, StoryboardCellDraft } from '../../../shared/workbench/storyboardContracts'
+import { storyboardColumnDefinition } from '../../../shared/workbench/storyboardColumnCategories'
 import { emptyStoryboardDraft } from '../../../shared/workbench/storyboardDefaults'
 import { StoryboardCellInvocationFactory, type StoryboardInvocationDependencies } from './StoryboardCellInvocationFactory'
 import { createMainImageExecutionConfiguration } from '../../features/generation/image/ImageGenerationRequestPreparerSnapshot'
@@ -15,10 +16,36 @@ function fixture(adapterId: 'kling.image-expand' | 'kling.subject-completion' | 
   const document = { book: { bookId: 'book', defaults: { configuration: {} }, globalContext: '', structureRevision: 1, defaultsRevision: 1 }, rows: [{ rowId: 'row', revision: 0 }], columns: [{ columnId: 'column', kind: 'image', generationDefaults: emptyStoryboardDraft() }], cells: [{ ...target, value: { kind: 'media', slots: [{ slotId: 'slot', selectedVersionId: 'version' }] }, draft, valueRevision: 1, draftRevision: 0 }] } as unknown as StoryboardDocument
   const execution = createMainImageExecutionConfiguration({ providerProfileId: 'profile', modelConfigId: 'model', providerConnectionId: 'connection', adapterId, contractVersion: 1, upstreamModel: model.upstreamModel, capabilitySchemaId: 'image', capabilityValues: { referenceImage: true, textToImage: adapterId === 'volcengine.ark-images' } })
   vi.mocked(resolveGenerationCatalogCapabilityForIdentity).mockReturnValue({ providerId: 'profile', modelId: model.upstreamModel, outputMediaKind: 'image', acceptedInputMediaKinds: ['image'], executionConfiguration: execution, ...(adapterId === 'volcengine.ark-images' ? {imageSizing:{supportedSizes:['2048x2048'],defaultSize2k:'2048x2048'}} : {imagePromptRequirement:adapterId === 'kling.subject-completion' ? 'none' as const : 'optional' as const}) })
-  const deps = { store: { workbench: vi.fn(async (call: { type: string }) => call.type === 'getStoryboardBook' ? document : { cellId: 'cell', mediaSource: { contentId: 'content', mediaKind: 'image', availability: 'available' } }) }, library: { initialize: vi.fn(async () => {}), managed: { resolve: vi.fn(async () => ({ filePath: 'isolated-fixture', content: { id: 'content', contentKind: 'image', sha256: hash, mimeType: 'image/png', originalName: 'image.png' } })) } }, catalog: vi.fn(async () => ({ mediaModelConfigs: [model], providerConnections: [{ id: 'connection', providerProfileId: 'profile' }] })), image: { persistInput: vi.fn(async () => ({ kind: 'managed_input', inputId: hash, contentIdentity: 'sha256:' + hash, contentHash: hash, mimeType: 'image/png', width: 1, height: 1, sizeBytes: 1 })) } } as unknown as StoryboardInvocationDependencies
+  const deps = { store: { workbench: vi.fn(async (call: { type: string }) => call.type === 'getStoryboardBook' ? document : { cellId: 'cell', versionId: 'version', mediaSource: { contentId: 'content', mediaKind: 'image', availability: 'available' } }) }, library: { initialize: vi.fn(async () => {}), managed: { resolve: vi.fn(async () => ({ filePath: 'isolated-fixture', content: { id: 'content', contentKind: 'image', sha256: hash, mimeType: 'image/png', originalName: 'image.png' } })) } }, catalog: vi.fn(async () => ({ mediaModelConfigs: [model], providerConnections: [{ id: 'connection', providerProfileId: 'profile' }] })), image: { persistInput: vi.fn(async () => ({ kind: 'managed_input', inputId: hash, contentIdentity: 'sha256:' + hash, contentHash: hash, mimeType: 'image/png', width: 1, height: 1, sizeBytes: 1 })) } } as unknown as StoryboardInvocationDependencies
   return { factory: new StoryboardCellInvocationFactory(deps), target, document: document as Mutable<StoryboardDocument>, deps }
 }
 describe('Storyboard native source-defined image compilation', () => {
+  it.each([
+    ['subject_reference', 'subject_prompt'], ['scene_reference', 'scene_prompt'],
+    ['storyboard_visual_reference', 'storyboard_visual_prompt'],
+  ] as const)('freezes the paired body and revision for %s until manually overridden', async (target, source) => {
+    const f = fixture('volcengine.ark-images', '', {}, { mediaSelections: [] })
+    const { columns, cells } = f.document
+    Object.assign(columns[0]!, storyboardColumnDefinition(target))
+    columns.push({ ...columns[0]!, ...storyboardColumnDefinition(source, 'Renamed'), columnId: 'paired', options: [] })
+    const paired = { ...cells[0]!, columnId: 'paired', cellId: 'paired-cell', value: { kind: 'text' as const, text: 'Adopted prompt' }, valueRevision: 5, draft: { ...cells[0]!.draft, prompt: 'Unadopted' } }
+    cells.push(paired)
+    const first = await f.factory.prepare(f.target)
+    expect(first.inputSnapshot.prompt).toEqual('Adopted prompt')
+    expect(first.dependencyGuard.cells).toContainEqual({ cellId: 'paired-cell', expectedValueRevision: 5 })
+    paired.value.text = 'Revised prompt'
+    paired.valueRevision++
+    const next = await f.factory.prepare(f.target)
+    expect(next.inputSnapshot.prompt).toEqual('Revised prompt')
+    expect(next.contextToken).not.toEqual(first.contextToken)
+    cells[0]!.draft.prompt = 'My own draft'
+    const edited = await f.factory.prepare(f.target)
+    expect(edited.inputSnapshot.prompt).toEqual('My own draft')
+    expect(edited.dependencyGuard.cells).toHaveLength(1)
+    cells[0]!.draft.prompt = ''
+    cells[0]!.draft.promptCleared = true
+    await expect(f.factory.prepare(f.target)).rejects.toMatchObject({ code: 'storyboard_prompt_invalid' })
+  })
   it('compiles original document and image references in visible order without flattening PDF visuals into old text', async () => {
     const f=fixture('kling.image-expand','Use both materials',{}, {mediaSelections:[],references:[
       {referenceId:'document',order:1,source:{kind:'document',contentId:'pdf-original',textContentId:'pdf-text',name:'Reference.pdf'}},

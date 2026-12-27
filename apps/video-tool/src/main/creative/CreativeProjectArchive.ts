@@ -1,8 +1,12 @@
+import { isLegacyVideoArchive } from '../projects/files/LegacyVideoArchive'
+import { capturePlans } from '../projects/files/ProjectPlanHistory'
+import { privateDirectorSignature, collectProjectFileDirectors, restoreProjectFileDirectors } from '../projects/files/ProjectFileDirectors'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { createPrimaryWorkflow } from '@hoodmagic/video-core'
 import type { Dialog } from 'electron'
+import { capturePhotos, photoRecords, restorePhotos } from '../photo-editor/PhotoFiles'
 import type { AnimationContent, AnimationDocument, AnimationRender } from '../../shared/animation/contracts'
 import { parseAnimationContent } from '../../shared/animation/model'
 import type { CreativeArchiveReceipt, ImportedChatHistoryEntry, ImportedChatOutput } from '../../shared/creative/archive'
@@ -29,14 +33,43 @@ import type { GenerationStore } from '../features/generation/GenerationStore'
 import { createControlledGenerationArtifactPathResolver } from '../features/generation/sqlite/ControlledGenerationArtifactPathResolver'
 import type { CreativeProjectService } from './CreativeProjectService'
 import { creativeFingerprint } from './CreativeStore'
-import { archiveDigest, archiveJsonBytes, creativePortableValue, creativeIdentityReferences, parseCreativeManifest, parseCreativePayload, remapCreativeIdentities, type CreativeArchiveLibrary, type CreativeArchiveManifest, type CreativeArchivePayload } from './CreativeArchiveModel'
+import { creativePortableValue, creativeIdentityReferences, parseCreativeManifest, parseCreativePayload, remapCreativeIdentities, type CreativeArchiveLibrary, type CreativeArchiveManifest, type CreativeArchivePayload } from './CreativeArchiveModel'
+
+import { captureIntents, intentHistory } from '../projects/files/ProjectIntentHistory'
+import type { AtomicGenerationRuntimeProjection } from '../features/generation/GenerationRuntimeReadModel'
+import { ProjectFileStore, type OpenProjectFile, type SaveProjectFile } from '../projects/files/ProjectFileStore'
+import { libraryArtifactMetadata } from '../workbench/library/WorkbenchLibrarySources'
+import { bindLibraryViews, restoredArtifacts, restoreLibraryViews, type RestoredArtifacts } from '../projects/files/ProjectFileLibrary'
+import { captureProjectStoryboards } from '../projects/files/ProjectFileStoryboards'
+import { preservedStoryboardIds } from '../projects/files/ProjectFileStoryboardCopy'
+import { privateLibraryRevision, privateStoryboardInventory } from '../projects/files/ProjectFilePreflight'
+import { captureWorkerHistory, projectWorkerHistoryLinks } from '../projects/files/ProjectFileWorkerHistory'
+import { collectProjectFileAnimations, projectFileAnimationsRevision, restoreProjectFileAnimations } from '../projects/files/ProjectFileAnimations'
+import { collectProjectFileEdits, projectFileEditsRevision, restoreProjectFileEdits, withProjectFileEditCapture } from '../projects/files/ProjectFileEdits'
+import { assembleCheckpoint, boardIdentities, contentIds, creativeMutations, jsonEntry, subContainer, unsupported, type ProjectCapture } from '../projects/files/ProjectFileModel'
+import { canvasProjectSnapshotSignature } from '../workbench/projects/CanvasProjectCollector'
 
 type Dependencies = { projects: CreativeProjectService; core: MainCoreRuntime; workflows: MainWorkflowRuntime; animation: AnimationService; chatText: ChatTextService; dialog: Pick<Dialog, 'showOpenDialog' | 'showSaveDialog'> }
-const jsonEntry = (path: string, value: unknown): ProjectWriteEntry => { const bytes = archiveJsonBytes(value); return { path, sizeBytes: bytes.length, sha256: archiveDigest(bytes), source: { kind: 'bytes', bytes } } }
-const subContainer = (staged: StagedProjectContainer, prefix: string): StagedProjectContainer => { const files = new Map([...staged.files].filter(([path]) => path.startsWith(`${prefix}/`)).map(([path, file]) => [path.slice(prefix.length + 1), { ...file, path: path.slice(prefix.length + 1) }])); return { directory: join(staged.directory, prefix), format: staged.format, files, totalBytes: [...files.values()].reduce((n, f) => n + f.sizeBytes, 0), dispose: async () => {} } }
-const contentIds = (value: unknown, found = new Set<string>()): Set<string> => { if (Array.isArray(value)) for (const item of value) contentIds(item, found); else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) { if (key === 'contentId' && typeof item === 'string') found.add(item); else contentIds(item, found) } return found }
 type Plan = { identities: Record<string, string>; canvases: Record<string, ProjectIdentityMap>; storyboard: ReturnType<typeof allocateStoryboardIdentities>; libraryFolderNames?: Record<string, string> }
-const libraryEntryIds = (value: unknown, found = new Set<string>()): Set<string> => { if (value && typeof value === 'object' && !Array.isArray(value) && (value as Record<string, unknown>).documentKind === 'imported_library_provenance') return found; if (Array.isArray(value)) for (const item of value) libraryEntryIds(item, found); else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) { if (key === 'entryId' && typeof item === 'string') found.add(item); else libraryEntryIds(item, found) } return found }
+function librarySelections(payload: unknown) {
+  const entries = new Set<string>(), placements = new Map<string, string>()
+  function visit(value: unknown) {
+    if (!value || typeof value !== 'object') return
+    const row = value as Record<string, unknown>
+    if (row.documentKind === 'imported_library_provenance') return
+    const entryId = row.kind === 'library_entry' ? row.id : row.objectKind === 'library_entry' ? row.objectId : row.entryId
+    if (typeof entryId === 'string') {
+      entries.add(entryId)
+      if (typeof row.placementId === 'string') {
+        if (placements.has(row.placementId) && placements.get(row.placementId) !== entryId) throw new Error('Conflicting project library selections.')
+        placements.set(row.placementId, entryId)
+      }
+    }
+    for (const item of Object.values(value)) visit(item)
+  }
+  visit(payload)
+  return { entries, placements }
+}
 
 /** A closed, hash-bound project archive. Import publishes business documents only;
  * no runtime, extension, code compilation, rendering or supplier request is started. */
@@ -45,6 +78,92 @@ export class CreativeProjectArchive {
   private readonly active = new Map<string, Promise<unknown>>()
   constructor(private readonly d: Dependencies) { this.store = d.projects.store }
   private exclusive<T>(key: string, work: () => Promise<T>): Promise<T> { const prior = this.active.get(key); if (prior) return prior as Promise<T>; const promise = work().finally(() => this.active.delete(key)); this.active.set(key, promise); return promise }
+
+  /** Main-only. The destination has already been chosen by the host, never by Renderer. */
+  saveFile(input: SaveProjectFile): Promise<CreativeArchiveReceipt> { return this.checkpoint(input, false) }
+  saveCopy(input: SaveProjectFile): Promise<CreativeArchiveReceipt> { return this.checkpoint(input, true) }
+
+  async templateCapture(projectId: string) {
+    const before = await this.privateSignature(projectId)
+    const capture = await withProjectFileEditCapture(() => this.collect(projectId, `template-${randomUUID()}`, true))
+    if (before !== await this.privateSignature(projectId)) throw new Error('The project changed while preparing the template.')
+    return capture
+  }
+
+  private async checkpoint(input: SaveProjectFile, copy: boolean) {
+    const { core, projects } = this.d
+    const files = new ProjectFileStore(projects, core.getVideoToolDataDir())
+    return files.save(input, copy, async () => {
+      const before = await this.privateSignature(input.projectId)
+      const capture = await withProjectFileEditCapture(() => this.collect(input.projectId, `file-${randomUUID()}`, true))
+      const assembled = await assembleCheckpoint(capture, copy, id => core.getWorkbenchLibraryService().managed.resolve(id))
+      return { entries: assembled.entries, projectId: assembled.payload.project.sourceId, check: async () => {
+        if (before !== await this.privateSignature(input.projectId)) throw new Error('The project changed during save. Retry the checkpoint.')
+      } }
+    })
+  }
+
+  private async privateSignature(projectId: string) {
+    const { core, projects, workflows } = this.d
+    const project = await projects.requireProject(projectId), data = await core.readVideoToolData(), tasks = await projects.list('task', projectId)
+    if ((await projects.list('project')).length !== 1 || !tasks.length || data.workspaceItems.length !== tasks.length ||
+        tasks.some(t => t.value.phase !== 'committed' || t.value.taskKind !== 'canvas') ||
+        (await projects.list('session', projectId)).some(s => s.value.role !== 'primary') ||
+        (await projects.list('document', projectId)).some(d => ['imported_chat_history','chat_media_history'].includes(String(d.value.documentKind)))) throw unsupported()
+    const graphs = []
+    for (const task of tasks) {
+      const id = String(task.value.workspaceItemId)
+      if (await projects.canvasWorkflowOwnerId(id) !== id) throw unsupported()
+      const workflow = await workflows.getWorkflowRepository().getWorkflow(createPrimaryWorkflow(id).id)
+      if (workflow.projectId !== id || workflow.nodes.some(n => n.type === 'compatibility' && !isLegacyVideoArchive(n))) throw unsupported()
+      const projection = await core.getGenerationStorageRuntime().readModel.readAtomicProjection(workflow.id)
+      graphs.push(canvasProjectSnapshotSignature(workflow, projection))
+    }
+    const checks = await projects.readChecks(projectId, ['session','task','link','document','work','operation'])
+    const library = core.getWorkbenchLibraryService()
+    await library.initialize(); await library.sources.sync(true)
+    const libraryRevision = await privateLibraryRevision(core.getVideoToolDataDir())
+    const storyboards = await privateStoryboardInventory(core.getVideoToolDataDir())
+    const directors = await privateDirectorSignature(core.getVideoToolDataDir())
+    const animations = await projectFileAnimationsRevision(this.store)
+    const photos = await photoRecords(projects,projectId)
+    const edits = await projectFileEditsRevision(core.getVideoToolDataDir())
+    return creativeFingerprint({ project, checks, graphs, libraryRevision, storyboards, edits, animations, directors, photos, boards: data.workspaceItems.map(item => [item.id, item.title]) })
+  }
+
+  openFile(input: OpenProjectFile): Promise<CreativeArchiveReceipt> {
+    const { core, projects } = this.d
+    const files = new ProjectFileStore(projects, core.getVideoToolDataDir())
+    return files.open(input, async ({ manifest, payload, boards, edits, animations, directors, photos }, staged, resume) => {
+      const existing = (await core.readVideoToolData()).workspaceItems
+      if (existing.some(item => !resume || item.kind !== 'canvas' || item.workflowOwnerId !== item.id || !boards.has(item.id))) throw new Error('Open requires an empty workspace.')
+      const operationId = `restore-${manifest.packageId}`
+      const inventory = await privateStoryboardInventory(core.getVideoToolDataDir())
+      const storyboard = preservedStoryboardIds(payload.storyboards)
+      if (inventory.some(book => !resume || !Object.hasOwn(storyboard.books, book.bookId))) throw unsupported()
+      await this.installOriginals(operationId, payload, staged)
+      await restoreProjectFileDirectors(core.getVideoToolDataDir(), directors, resume)
+      if (payload.storyboards.books.length) {
+        await this.store.workbench({ type: 'importStoryboardPortable', input: { operationId: `${operationId}:storyboards`, document: payload.storyboards } })
+      }
+      const projections = new Map<string, AtomicGenerationRuntimeProjection>()
+      const ids: Record<string, string> = Object.create(null)
+      for (const task of payload.tasks) {
+        const board = boards.get(task.workspaceItemId)!
+        const imported = await this.importCanvas(operationId, task, board, subContainer(staged, task.canvasPath!), boardIdentities(board, task.workspaceItemId, storyboard), payload.storyboards, true)
+        projections.set(imported.workflow.id, await core.getGenerationStorageRuntime().readModel.readAtomicProjection(imported.workflow.id))
+      }
+      await restoreProjectFileEdits(core.getVideoToolDataDir(), edits, resume, this.d.workflows.getWorkflowRepository())
+      if (payload.library) {
+        const identities = Object.fromEntries([...creativeIdentityReferences(payload.library)].map(id => [id, id]))
+        const outputs = new Set([...(edits.deliveries ?? []).map(d => d.contentId), ...animations.renders.flatMap(r => r.contentId ? [r.contentId] : [])])
+        await this.importLibrary(operationId, manifest.projectId, payload.library, { identities, canvases: {}, storyboard }, ids, restoredArtifacts(payload.library, [...projections.values()]), outputs)
+        await core.getVideoToolDataStore().transact(data => restoreLibraryViews(payload.library!, ids, data))
+      }
+      await restoreProjectFileAnimations(this.store, animations, resume, ids)
+      return [...creativeMutations(payload, ids, projections), ...await restorePhotos(core.getVideoToolDataDir(),photos,staged,manifest.projectId)]
+    })
+  }
 
   async listImportedChatHistory(workspaceItemId: string): Promise<readonly ImportedChatHistoryEntry[]> {
     const data = await this.d.core.readVideoToolData()
@@ -67,7 +186,9 @@ export class CreativeProjectArchive {
   }
 
   /** Main-only explicit path methods make local contract tests and recovery reproducible. */
-  async collect(projectId: string, operationId: string): Promise<{ payload: CreativeArchivePayload; entries: readonly ProjectWriteEntry[] }> {
+  async collect(projectId: string, operationId: string, privateFile = false): Promise<ProjectCapture> {
+    const editGraphs: import('@hoodmagic/video-core').WorkflowDocument[] = []
+    const boards: ProjectCapture['boards'] = new Map()
     const project = await this.d.projects.requireProject(projectId, false), data = await this.d.core.readVideoToolData(), snapshot = await this.d.projects.snapshot(projectId)
     const entries: ProjectWriteEntry[] = [], tasks: CreativeArchivePayload['tasks'][number][] = []
     const books = new Map<string, PortableStoryboardDocument['books'][number]>(), sbContents = new Map<string, PortableStoryboardDocument['contents'][number]>()
@@ -78,9 +199,10 @@ export class CreativeProjectArchive {
       if (item.kind === 'canvas') {
         const workflow = await this.d.workflows.getWorkflowRepository().getPrimaryWorkflow(await this.d.projects.canvasWorkflowOwnerId(item.id)), prefix = `canvases/canvas-${tasks.length}`
         const portable = await this.d.core.getWorkbenchProjectRuntime().collector.collect({ operationId: `${operationId}:canvas:${task.id}`, workspaceItemId: item.id, expectedRevision: workflow.revision, snapshotScope: 'project' })
+        if (privateFile) { boards.set(item.id, portable); editGraphs.push(workflow) }
         entries.push(...portable.entries.map(entry => ({ ...entry, path: `${prefix}/${entry.path}` })))
-        if (portable.bundle.storyboards) mergeStoryboards(portable.bundle.storyboards)
-        tasks.push({ ...base, kind: 'canvas', canvasPath: prefix, sourceWorkflowId: workflow.id })
+        if (!privateFile && portable.bundle.storyboards) mergeStoryboards(portable.bundle.storyboards)
+        tasks.push({ ...base, ...(privateFile && task.value.sessionId ? { sessionId: task.value.sessionId } : {}), kind: 'canvas', canvasPath: prefix, sourceWorkflowId: workflow.id })
       } else {
         const messages = []; let cursor: string | undefined
         do { const page = await this.d.chatText.messages({ workspaceItemId: item.id, limit: 100, ...(cursor ? { cursor } : {}) }); for (const message of page.items) messages.push({ message, versions: await this.d.chatText.versions({ workspaceItemId: item.id, messageId: message.id }) }); cursor = page.nextCursor } while (cursor)
@@ -88,51 +210,91 @@ export class CreativeProjectArchive {
       }
     }
     const linkedBooks = snapshot.links.filter(link => ['storyboard', 'storyboard_book'].includes(String(link.value.objectKind))).map(link => String(link.value.objectId))
-    if (linkedBooks.length) mergeStoryboards(await this.store.workbench({ type: 'captureStoryboardPortable', input: { bookIds: [...new Set(linkedBooks)], includeHistory: true } }))
+    if (!privateFile && linkedBooks.length) mergeStoryboards(await this.store.workbench({ type: 'captureStoryboardPortable', input: { bookIds: [...new Set(linkedBooks)], includeHistory: true } }))
+    const storyboards = privateFile ? await captureProjectStoryboards(this.store, this.d.core.getVideoToolDataDir())
+      : { version: 1 as const, scope: 'history' as const, books: [...books.values()], contents: [...sbContents.values()] }
     const directors: CreativeArchivePayload['directors'][number][] = [], animations: CreativeArchivePayload['animations'][number][] = []
-    for (const identity of new Set(snapshot.links.filter(l => ['director_scene', 'director'].includes(String(l.value.objectKind))).map(l => String(l.value.objectId)))) { const scene = await this.d.core.getDirectorRuntime().scenes.get(identity); directors.push({ scene, versions: await this.d.core.getDirectorRuntime().scenes.versions(identity) }) }
-    for (const identity of new Set(snapshot.links.filter(l => l.value.objectKind === 'animation').map(l => String(l.value.objectId)))) { const animation = await this.d.animation.get(identity); animations.push({ id: identity, current: animation.content, versions: await this.d.animation.versions(identity), renders: await this.d.animation.renders(identity) }) }
-    const raw = { version: 1 as const, project: { sourceId: project.id, title: project.value.title, brief: project.value.brief, creationMode: project.value.creationMode }, sessions: await this.d.projects.list('session',projectId) as readonly CreativeSession[], documents: snapshot.documents.filter(doc => !['imported_chat_history', 'chat_media_history'].includes(String(doc.value.documentKind))), links: snapshot.links, tasks, storyboards: { version: 1 as const, scope: 'history' as const, books: [...books.values()], contents: [...sbContents.values()] }, directors, animations, originals: [], workHistory: snapshot.work }
-    const library = await this.captureLibrary(raw, operationId)
+    if (!privateFile) for (const identity of new Set(snapshot.links.filter(l => ['director_scene', 'director'].includes(String(l.value.objectKind))).map(l => String(l.value.objectId)))) { const scene = await this.d.core.getDirectorRuntime().scenes.get(identity); directors.push({ scene, versions: await this.d.core.getDirectorRuntime().scenes.versions(identity) }) }
+    if (!privateFile) for (const identity of new Set(snapshot.links.filter(l => l.value.objectKind === 'animation').map(l => String(l.value.objectId)))) { const animation = await this.d.animation.get(identity); animations.push({ id: identity, current: animation.content, versions: await this.d.animation.versions(identity), renders: await this.d.animation.renders(identity) }) }
+    const raw = { version: 1 as const, project: { sourceId: project.id, title: project.value.title, brief: project.value.brief, creationMode: project.value.creationMode }, sessions: await this.d.projects.list('session',projectId) as readonly CreativeSession[], documents: snapshot.documents.filter(doc => !['imported_chat_history', 'chat_media_history'].includes(String(doc.value.documentKind))), links: snapshot.links, tasks, storyboards, directors, animations, originals: [], workHistory: snapshot.work }
+    const projections = new Map<string, AtomicGenerationRuntimeProjection>()
+    if (privateFile) {
+      for (const task of tasks) if (task.sourceWorkflowId) projections.set(task.sourceWorkflowId, await this.d.core.getGenerationStorageRuntime().readModel.readAtomicProjection(task.sourceWorkflowId))
+      const operations = await this.d.projects.list('operation',projectId)
+      const history = captureIntents([...operations, ...raw.documents], projections)
+      const workers = captureWorkerHistory(projectId, snapshot.work, operations)
+      raw.links = projectWorkerHistoryLinks(raw.links, workers)
+      history.push(...workers, ...capturePlans(operations, projections))
+      raw.workHistory = []
+      raw.documents = [...raw.documents.filter(doc => doc.value.documentKind !== intentHistory), ...history].map(doc =>
+        doc.value.kind === undefined && doc.value.documentKind === undefined && typeof doc.value.text === 'string' && typeof doc.value.title === 'string'
+          ? { ...doc, value: { ...doc.value, kind: 'text' } } : doc)
+    }
+    const selected = await this.captureLibrary(raw, operationId, privateFile)
+    const library = privateFile ? bindLibraryViews(selected, [...boards.values()].map(b => b.bundle), [...projections.values()], data) : selected
+    if (privateFile) raw.sessions = raw.sessions.map(s => {
+      const { title, workspaceId, role, messages, draft, draftContext, lifecycle, agentWork } = s.value
+      return { ...s, value: { title, workspaceId, role, messages, draft, ...(agentWork ? {agentWork} : {}), ...(draftContext ? { draftContext } : {}), ...(lifecycle ? { lifecycle } : {}) } }
+    })
     const payloadBase = creativePortableValue({ ...raw, library }) as CreativeArchivePayload
     const originals: CreativeArchivePayload['originals'][number][] = []
-    for (const id of contentIds(payloadBase)) {
+    const directorFile = privateFile ? await collectProjectFileDirectors(this.d.core.getVideoToolDataDir()) : undefined
+    const animationFile = privateFile ? await collectProjectFileAnimations(this.store) : undefined
+    const edits = privateFile ? await collectProjectFileEdits(this.d.core.getVideoToolDataDir(), editGraphs) : undefined
+    for (const id of contentIds({ payloadBase, directorOriginals: directorFile?.originals, editOriginals: edits?.originals, animationOriginals: animationFile?.originals })) {
       const original = await this.d.core.getWorkbenchLibraryService().managed.resolve(id)
       originals.push({ contentId: original.content.id, sha256: original.content.sha256, sizeBytes: original.content.sizeBytes, mimeType: original.content.mimeType, name: original.content.originalName, path: `blobs/${id}` })
       entries.push({ path: `blobs/${id}`, sha256: original.content.sha256, sizeBytes: original.content.sizeBytes, source: { kind: 'file', filePath: original.filePath } })
     }
-    const payload = parseCreativePayload({ ...payloadBase, originals }); entries.push(jsonEntry('project.json', payload))
+    const payload = parseCreativePayload({ ...payloadBase, originals })
+    const photos = await photoRecords(this.d.projects,projectId)
+    if (photos.length && !privateFile) throw new Error('请另存 .hoodcreative 以保留 图片编辑器文档。 / Save a project file to include image documents.')
+    if (edits && animationFile && directorFile) {
+      await capturePhotos(this.d.core.getVideoToolDataDir(),photos,entries)
+      return { payload, entries, boards, edits, directors: directorFile, animations: animationFile, photos }
+    }
+    entries.push(jsonEntry('project.json', payload))
     const manifest: CreativeArchiveManifest = { format: 'hoodmagic-creative', version: 1, packageId: randomUUID(), createdAt: new Date().toISOString(), files: entries.map(({ path, sha256, sizeBytes }) => ({ path, sha256, sizeBytes })) }
-    entries.push(jsonEntry('manifest.json', manifest)); return { payload, entries }
+    entries.push(jsonEntry('manifest.json', manifest)); return { payload, entries, boards }
   }
 
-  private async captureLibrary(payload: Omit<CreativeArchivePayload, 'library'>, operationId: string): Promise<CreativeArchiveLibrary> {
-    const requestedEntries = libraryEntryIds(payload), requestedFolders = new Set<string>()
+  private async captureLibrary(payload: Omit<CreativeArchivePayload, 'library'>, operationId: string, privateFile: boolean): Promise<CreativeArchiveLibrary> {
+    const { entries: requestedEntries, placements: requestedPlacements } = librarySelections(payload), requestedFolders = new Set<string>()
     for (const link of payload.links) { if (link.value.objectKind === 'library_entry') requestedEntries.add(String(link.value.objectId)); if (link.value.objectKind === 'library_folder') requestedFolders.add(String(link.value.objectId)) }
-    if (!requestedEntries.size && !requestedFolders.size) return { entries: [], folders: [], placements: [] }
+    if (!privateFile && !requestedEntries.size && !requestedFolders.size) return { entries: [], folders: [], placements: [] }
     const library = this.d.core.getWorkbenchLibraryService(); await library.initialize()
     const scopes = new Map<string, LibraryScope>([['local', { kind: 'local' }]])
-    for (const connection of await library.dependencies.listCloudConnections()) if (connection.connectionId) { const scope: LibraryScope = { kind: 'cloud', connectionId: connection.connectionId }; scopes.set(libraryScopeKey(scope), scope) }
-    for (const id of requestedEntries) for (const placement of (await library.sources.requireEntry(id)).placements) scopes.set(libraryScopeKey(placement.scope), placement.scope)
+    if (!privateFile) for (const connection of await library.dependencies.listCloudConnections()) if (connection.connectionId) { const scope: LibraryScope = { kind: 'cloud', connectionId: connection.connectionId }; scopes.set(libraryScopeKey(scope), scope) }
+    if (!privateFile) for (const id of requestedEntries) for (const placement of (await library.sources.requireEntry(id)).placements) scopes.set(libraryScopeKey(placement.scope), placement.scope)
     const folders = new Map<string, LibraryFolder>(), rows = new Map<string, LibraryPage['items'][number]>(), revisions = new Set<number>()
-    for (const scope of scopes.values()) for (const trash of [false, true]) {
+    for (const scope of scopes.values()) for (const trash of privateFile ? [false] : [false, true]) {
       let cursor: string | undefined
       do { const page = await this.store.workbench({ type: 'list', input: { scope, trash, limit: 100, ...(cursor ? { cursor } : {}) } }); revisions.add(page.revision); for (const folder of page.folders) folders.set(folder.id, folder); for (const row of page.items) rows.set(row.placement.id, row); cursor = page.nextCursor } while (cursor)
     }
     if (revisions.size !== 1) throw new Error('The library changed during project capture. Save and retry.')
     for (const id of requestedFolders) if (!folders.has(id)) throw new Error('A project library folder is unavailable.')
-    const subtree = new Set(requestedFolders)
+    const subtree = new Set(privateFile ? folders.keys() : requestedFolders)
     let changed = true
     while (changed) { changed = false; for (const folder of folders.values()) if (folder.parentId && subtree.has(folder.parentId) && !subtree.has(folder.id)) { subtree.add(folder.id); changed = true } }
-    for (const row of rows.values()) if (row.placement.folderId && subtree.has(row.placement.folderId)) requestedEntries.add(row.entry.id)
-    const selectedFolders = new Set(subtree), selectedRows = [...rows.values()].filter(row => requestedEntries.has(row.entry.id))
-    const addAncestors = (id: string | null) => { const seen = new Set<string>(); while (id !== null) { if (seen.has(id) || seen.size >= 100) throw new Error('A project library folder hierarchy is invalid.'); seen.add(id); const folder = folders.get(id); if (!folder) throw new Error('A project library folder ancestor is unavailable.'); selectedFolders.add(id); id = folder.parentId } }
-    for (const id of [...selectedFolders]) addAncestors(id)
-    for (const row of selectedRows) addAncestors(row.placement.folderId)
+    // An entry grants its bytes, not the names or ancestry of its other placements.
+    for (const [placementId, entryId] of requestedPlacements) {
+      if (rows.get(placementId)?.entry.id !== entryId) throw new Error('A project library selection is unavailable.')
+    }
+    const placements: CreativeArchiveLibrary['placements'][number][] = []
+    const placed = new Set<string>()
+    for (const { entry, placement } of rows.values()) {
+      const inFolder = placement.folderId !== null && subtree.has(placement.folderId)
+      if (!privateFile && !inFolder && !requestedPlacements.has(placement.id)) continue
+      if (privateFile && placement.folderId !== null && !inFolder) throw unsupported()
+      requestedEntries.add(entry.id); placed.add(entry.id)
+      placements.push({ id: placement.id, entryId: entry.id, folderId: inFolder ? placement.folderId : null,
+        revision: placement.revision, origin: placement.scope.kind, ...(placement.deletedAt ? { deletedAt: placement.deletedAt } : {}) })
+    }
     const captured: CreativeArchiveLibrary['entries'][number][] = []
     for (const id of requestedEntries) {
       const stored = await library.sources.requireEntry(id)
-      if (!selectedRows.some(row => row.entry.id === id)) throw new Error('A project library entry has no portable placement.')
+      if (privateFile && (!placed.has(id) || stored.placements.some(p => p.scope.kind !== 'local' || p.deletedAt))) throw unsupported()
+      if (!placed.has(id)) placements.push({ id: `portable-${creativeFingerprint(id).slice(0, 32)}`, entryId: id, folderId: null, revision: 1, origin: 'local' })
       const original = await library.sources.resolveLocal(stored.entry)
       const imported = 'filePath' in original ? (await library.managed.importFile(original.filePath, { originalName: original.originalName, ownerOperationId: operationId, preserveUndecodable: true })).content : await library.managed.importText(stored.entry.title, original.text, original.mimeType === 'text/markdown' ? 'markdown' : 'plain', operationId)
       if (imported.contentKind !== stored.entry.contentKind) throw new Error('A project library original has a different media kind.')
@@ -143,7 +305,10 @@ export class CreativeProjectArchive {
     }
     const finalPage = await this.store.workbench({ type: 'list', input: { scope: { kind: 'local' }, limit: 1 } })
     if (!revisions.has(finalPage.revision)) throw new Error('The library changed during project capture. Save and retry.')
-    return { entries: captured, folders: [...selectedFolders].map(id => { const { name, parentId, position, revision, scope } = folders.get(id)!; return { id, name, parentId, position, revision, origin: scope.kind } }), placements: selectedRows.map(({ placement }) => ({ id: placement.id, entryId: placement.entryId, folderId: placement.folderId, revision: placement.revision, origin: placement.scope.kind, ...(placement.deletedAt ? { deletedAt: placement.deletedAt } : {}) })) }
+    return { entries: captured, placements, folders: [...subtree].map(id => {
+      const { name, parentId, position, revision, scope } = folders.get(id)!
+      return { id, name, parentId: parentId && subtree.has(parentId) ? parentId : null, position, revision, origin: scope.kind }
+    }) }
   }
 
   private async captureChatMedia(workspaceItemId: string, operationId: string): Promise<readonly ImportedChatHistoryEntry[]> {
@@ -209,8 +374,7 @@ export class CreativeProjectArchive {
         const result: Plan = { identities, canvases: canvasMaps, storyboard, libraryFolderNames }; await this.d.projects.commit(planKey, planInput, [], result); frozen = { result }
       }
       const plan = frozen.result as Plan, ids = { ...plan.identities }
-      for (const original of payload.originals) { const imported = await this.d.core.getWorkbenchLibraryService().managed.importFile(staged.files.get(original.path)!.filePath, { originalName: basename(original.name), ownerOperationId: operationId, preserveUndecodable: true }); if (imported.content.id !== original.contentId || imported.content.sha256 !== original.sha256 || imported.content.mimeType !== original.mimeType) throw new Error('Imported original identity or MIME mismatch.'); await this.store.workbench({ type: 'retainContentRoot', input: { ownerKind: 'operation', ownerId: operationId, referenceId: original.contentId, contentId: imported.content.id } }) }
-      for (const entry of payload.library?.entries ?? []) if ((await this.d.core.getWorkbenchLibraryService().managed.resolve(entry.contentId)).content.contentKind !== entry.contentKind) throw new Error('Creative library original media kind mismatch.')
+      await this.installOriginals(operationId, payload, staged)
       const parent = await this.d.projects.createProject({ operationId: `${operationId}:project`, title: payload.project.title, creationMode: payload.project.creationMode }) as { projectId: string; workspaceId: string; sessionId: string }
       ids[payload.project.sourceId] = parent.projectId
       await this.d.projects.updateProject({ operationId: `${operationId}:brief`, projectId: parent.projectId, expectedRevision: 1, brief: payload.project.brief })
@@ -236,7 +400,12 @@ export class CreativeProjectArchive {
     } finally { await staged.dispose() }
   }
 
-  private async importLibrary(operationId: string, projectId: string, library: CreativeArchiveLibrary | undefined, plan: Plan, ids: Record<string, string>): Promise<void> {
+  private async installOriginals(operationId: string, payload: CreativeArchivePayload, staged: StagedProjectContainer) {
+      for (const original of payload.originals) { const imported = await this.d.core.getWorkbenchLibraryService().managed.importFile(staged.files.get(original.path)!.filePath, { originalName: basename(original.name), ownerOperationId: operationId, preserveUndecodable: true }); if (imported.content.id !== original.contentId || imported.content.sha256 !== original.sha256 || imported.content.mimeType !== original.mimeType) throw new Error('Imported original identity or MIME mismatch.'); await this.store.workbench({ type: 'retainContentRoot', input: { ownerKind: 'operation', ownerId: operationId, referenceId: original.contentId, contentId: imported.content.id } }) }
+      for (const entry of payload.library?.entries ?? []) if ((await this.d.core.getWorkbenchLibraryService().managed.resolve(entry.contentId)).content.contentKind !== entry.contentKind) throw new Error('Creative library original media kind mismatch.')
+  }
+
+  private async importLibrary(operationId: string, projectId: string, library: CreativeArchiveLibrary | undefined, plan: Plan, ids: Record<string, string>, artifacts?: RestoredArtifacts, outputs?: ReadonlySet<string>): Promise<void> {
     if (!library || (!library.entries.length && !library.folders.length)) return
     const pending = new Map([...library.folders].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)).map(folder => [folder.id, folder]))
     while (pending.size) {
@@ -254,12 +423,18 @@ export class CreativeProjectArchive {
     // independent copy, never a synthetic cloud connection or an alias of a user's existing entry.
     for (const placement of [...library.placements].sort((a, b) => Number(!!a.deletedAt) - Number(!!b.deletedAt) || Number(a.origin === 'cloud') - Number(b.origin === 'cloud') || a.id.localeCompare(b.id))) {
       const source = entries.get(placement.entryId)!, original = (await this.d.core.getWorkbenchLibraryService().managed.resolve(source.contentId)).content
-      const [registered] = await this.store.workbench({ type: 'syncSources', input: { sources: [{ source: { kind: 'imported_result', snapshotId: plan.identities[placement.id]!, outputId: plan.identities[source.id]! }, title: source.title, contentKind: source.contentKind, createdAt: source.createdAt, metadata: { availability: 'available', mimeType: original.mimeType, sizeBytes: original.sizeBytes, previewUrl: managedContentUrl(original.id), ...(source.width !== undefined ? { width: source.width } : {}), ...(source.height !== undefined ? { height: source.height } : {}), ...(source.durationMs !== undefined ? { durationMs: source.durationMs } : {}) }, placements: [{ scope: { kind: 'local' }, folderId: placement.folderId === null ? null : ids[placement.folderId]! }] }] } })
+      const artifact = artifacts?.get(source.id)
+      const [registered] = await this.store.workbench({ type: 'syncSources', input: { sources: [{
+        creativeOutput: outputs?.has(source.contentId) ?? false,
+        source: artifact ? { kind: 'generation_artifact', artifactId: artifact.id } : artifacts && (source.source.kind === 'director_export' || ((source.source.kind === 'managed_file' || source.source.kind === 'creative_text' && source.contentKind === 'text') && source.source.fileId === source.contentId)) ? source.source : { kind: 'imported_result', snapshotId: plan.identities[placement.id]!, outputId: plan.identities[source.id]! },
+        title: source.title, contentKind: source.contentKind, createdAt: source.createdAt,
+        metadata: artifact ? libraryArtifactMetadata(artifact) : { availability: 'available', mimeType: original.mimeType, sizeBytes: original.sizeBytes, previewUrl: managedContentUrl(original.id), ...(source.width !== undefined ? { width: source.width } : {}), ...(source.height !== undefined ? { height: source.height } : {}), ...(source.durationMs !== undefined ? { durationMs: source.durationMs } : {}) }, placements: [{ scope: { kind: 'local' }, folderId: placement.folderId === null ? null : ids[placement.folderId]! }] }] } })
       const actual = registered?.placements.find(item => item.scope.kind === 'local')
       if (!registered || !actual) throw new Error('Imported library original registration receipt is missing.')
       await this.store.workbench({ type: 'retainContentRoot', input: { ownerKind: 'library', ownerId: registered.entry.id, referenceId: 'retained-original', contentId: original.id } })
       await this.store.workbench({ type: 'retainContentRoot', input: { ownerKind: 'project', ownerId: projectId, referenceId: actual.id, contentId: original.id } })
       if (source.categories.includes('portrait')) await this.store.workbench({ type: 'mutate', input: { type: 'set_entry_category', operationId: `${operationId}:library-category:${placement.id}`, entryId: registered.entry.id, expectedRevision: 1, category: 'portrait', included: true } })
+      if (artifact) await this.store.workbench({ type: 'mutate', input: { type: 'rename_entry', operationId: `${operationId}:library-name:${placement.id}`, entryId: registered.entry.id, expectedRevision: source.categories.includes('portrait') ? 2 : 1, title: source.title } })
       if (placement.deletedAt) await this.store.workbench({ type: 'mutate', input: { type: 'trash_placements', operationId: `${operationId}:library-trash:${placement.id}`, placementIds: [actual.id], expectedRevisions: [1] } })
       const current = await this.store.workbench({ type: 'getEntry', input: { entryId: registered.entry.id } }), currentPlacement = current?.placements.find(item => item.id === actual.id)
       if (!current || !currentPlacement) throw new Error('Imported library publication is unavailable.')
@@ -268,6 +443,7 @@ export class CreativeProjectArchive {
       if (!canonical.has(source.id)) { ids[source.id] = registered.entry.id; ids[`entry-revision:${source.id}`] = String(current.entry.revision); ids[`native-revision:${source.id}`] = String(current.entry.revision); canonical.add(source.id) }
       importedPlacements[placement.id] = { entryId: registered.entry.id, placementId: actual.id }
     }
+    if (artifacts) return
     await this.d.projects.commit(`${operationId}:library-provenance`, library, [{ kind: 'document', id: `imported-library-${creativeFingerprint(operationId).slice(0, 32)}`, projectId, expectedRevision: 0, value: { documentKind: 'imported_library_provenance', title: 'Imported library provenance', foreignHistory: true, executable: false, source: library, folderIdentities: Object.fromEntries(library.folders.map(folder => [folder.id, ids[folder.id]])), entryIdentities: Object.fromEntries(library.entries.map(entry => [entry.id, ids[entry.id]])), placementIdentities: importedPlacements } }], { entries: library.entries.length, placements: library.placements.length, folders: library.folders.length })
   }
 
@@ -289,7 +465,7 @@ export class CreativeProjectArchive {
     }
   }
 
-  private async importCanvas(operationId: string, task: CreativeArchivePayload['tasks'][number], bundle: PortableProjectBundle, staged: StagedProjectContainer, ids: ProjectIdentityMap, shared: PortableStoryboardDocument) {
+  private async importCanvas(operationId: string, task: CreativeArchivePayload['tasks'][number], bundle: PortableProjectBundle, staged: StagedProjectContainer, ids: ProjectIdentityMap, shared: PortableStoryboardDocument, verifiedFile = false) {
     const op = `${operationId}:canvas:${task.id}`, runtime = this.d.core.getWorkbenchProjectRuntime()
     await runtime.transfers.prepareInternal(op, { bundle, entries: [...staged.files.values()].map(file => ({ path: file.path, sha256: file.sha256, sizeBytes: file.sizeBytes, source: { kind: 'file' as const, filePath: file.filePath } })) }, `${operationId}:${bundle.manifest.packageId}`)
     let record = await this.store.workbench({ type: 'getOperation', input: { id: op } }); if (!record) throw new Error('Canvas archive preparation receipt missing.')
@@ -297,7 +473,11 @@ export class CreativeProjectArchive {
     if (!intent.ids) record = await this.store.workbench({ type: 'updateOperation', input: { id: op, expectedRevision: record.revision, state: 'allocating', privateData: { ...intent, ids, title: task.title }, publicResult: record.publicResult } })
     const allowedBooks = new Set(shared.books.map(book => book.document.book.bookId))
     const sharedStore: WorkbenchStorePort = { workbench: (async request => { if (request.type === 'importStoryboardPortable') { const document = (request.input as { document: PortableStoryboardDocument }).document; const books = document.books.map(book => book.document.book.bookId); if (books.some(id => !allowedBooks.has(id))) throw new Error('Canvas requested a storyboard outside the verified project closure.'); return { bookIds: books } } return this.store.workbench(request as never) }) as WorkbenchStorePort['workbench'] }
-    const publication = new ProjectImportPublication({ dataDirectory: this.d.core.getVideoToolDataDir(), store: sharedStore, managed: this.d.core.getWorkbenchLibraryService().managed, readData: () => this.d.core.readVideoToolData(), transactData: update => this.d.core.getVideoToolDataStore().transact(update), getWorkflow: id => this.d.workflows.getWorkflowRepository().getWorkflow(id), installInputs: (...args) => runtime.inputs.install(...args), loadAnnotation: ref => this.d.core.getVideoAnnotationService().load(ref), restoreTransferredHistory: request => registerPortableTransferredHistory(request, { store: this.store as WorkbenchStorePort & GenerationStore, clock: { now: () => new Date().toISOString() }, ids: { nextId: () => randomUUID() }, assertAccepting: () => {}, getWorkflow: id => this.d.workflows.getWorkflowRepository().getWorkflow(id), notifyRunUpdated: () => {} }) })
+    // v2 owns one exact scene history at the root, already installed above.
+    // The legacy Canvas importer would instead mint a derived scene per board.
+    const installInputs:typeof runtime.inputs.install = (source, map, assets, key) => runtime.inputs.install(
+      verifiedFile ? {...source,inputs:source.inputs.filter(i=>i.kind!=='scene')} : source,map,assets,key)
+    const publication = new ProjectImportPublication({ dataDirectory: this.d.core.getVideoToolDataDir(), store: sharedStore, managed: this.d.core.getWorkbenchLibraryService().managed, readData: () => this.d.core.readVideoToolData(), transactData: update => this.d.core.getVideoToolDataStore().transact(update), getWorkflow: id => this.d.workflows.getWorkflowRepository().getWorkflow(id), installInputs, loadAnnotation: ref => this.d.core.getVideoAnnotationService().load(ref), restoreTransferredHistory: request => registerPortableTransferredHistory(request, { store: this.store as WorkbenchStorePort & GenerationStore, clock: { now: () => new Date().toISOString() }, ids: { nextId: () => randomUUID() }, assertAccepting: () => {}, getWorkflow: id => this.d.workflows.getWorkflowRepository().getWorkflow(id), notifyRunUpdated: () => {} }) })
     return publication.publish(record)
   }
 }

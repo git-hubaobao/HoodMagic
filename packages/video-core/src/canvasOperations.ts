@@ -1,5 +1,6 @@
 import type { CanvasNodeIdentityAssignment } from './canvasNodeIdentityAssignment'
 import type { CanvasOperation } from './canvasOperationTypes'
+import { isDocumentSourceNode } from './workflowDocumentSource'
 import { patchEditSequence } from './editSequence'
 import type { WorkflowDocument, WorkflowGroup, WorkflowPosition } from './shared/types/workflow'
 import { clearDisconnectedStoryboardInputs, retainDeletedStoryboardSourceHints } from './workflowStoryboard'
@@ -270,6 +271,12 @@ export const reduceCanvasOperations = (
       })
       nodes = nodes.map((node) => {
         const replacement = replacements.get(node.id)
+        // Renaming, revision refresh and their inverses must keep the same original.
+        if (replacement && (isDocumentSourceNode(node)
+          ? replacement.type !== node.type || replacement.data.documentId !== node.data.documentId
+          : isDocumentSourceNode(replacement))) {
+          throw new InvalidCanvasCommandError('A document source cannot be rebound by replacing a node.')
+        }
         if (replacement && (node.type === 'edit_sequence' || replacement.type === 'edit_sequence') &&
             (node.type !== 'edit_sequence' || replacement.type !== 'edit_sequence' ||
              node.data.editProjectId !== replacement.data.editProjectId ||
@@ -511,7 +518,10 @@ export const invertCanvasOperations = (
     } else if (operation.type === 'connect_edges') {
       operationInverse = [{ type: 'disconnect_edges', edgeIds: operation.edges.map((edge) => edge.id) }]
       const targets = new Set(operation.edges.filter(edge => edge.binding?.mode === 'storyboard_row').map(edge => edge.targetNodeId))
-      if (targets.size) operationInverse.push({ type: 'replace_nodes', nodes: structuredClone(current.nodes.filter(node => targets.has(node.id))) })
+      // New shot targets are removed by this same inverse. A replacement
+      // would ask rebase to restore an intermediate node absent from the base.
+      const restore = current.nodes.filter(node => targets.has(node.id) && workflow.nodes.some(original => original.id === node.id))
+      if (restore.length) operationInverse.push({ type: 'replace_nodes', nodes: structuredClone(restore) })
     } else if (operation.type === 'disconnect_edges') {
       const edgeIds = new Set(operation.edgeIds)
       const disconnectedEdges = current.edges.flatMap((edge, index) => (edgeIds.has(edge.id) ? [{ edge, index }] : []))

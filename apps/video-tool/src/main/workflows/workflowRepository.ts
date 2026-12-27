@@ -295,20 +295,35 @@ export class WorkflowRepository {
     }>,
   ): Promise<CanvasCommandResult> {
     const workflowPath = getWorkflowFilePath(this.workflowsDirectory, command.workflowId)
+    const removed = new Set(command.operations.flatMap(op => op.type === 'remove_nodes' ? op.nodeIds : []))
+    let before: WorkflowDocument | undefined
     const persist =
-      this.canvasMutationBatch || publication?.preparePublication || publication?.finishPublication ||
+      removed.size || this.canvasMutationBatch || publication?.preparePublication || publication?.finishPublication ||
       command.operations.some(operation => operation.type === 'sequence_patch' ||
         ((operation.type === 'add_nodes' || operation.type === 'restore_nodes') && operation.nodes.some(node => node.type === 'edit_sequence')))
         ? persistCanvasCommand
         : persistCanvasMutationAdapter
     const result = await persist(command, {
       workflowPath,
-      beforeMutation: this.recoverPublicationRecords,
+      beforeMutation: async (current, commandId) => {
+        await this.recoverPublicationRecords(current, commandId)
+        before = current
+      },
       ...(publication?.preparePublication ? { preparePublication: publication.preparePublication } : {}),
       ...(publication?.preparedImportReferences
         ? { preparedImportReferences: publication.preparedImportReferences }
         : {}),
-      ...(publication?.finishPublication ? { finishPublication: publication.finishPublication } : {}),
+      ...(removed.size || publication?.finishPublication ? {
+        finishPublication: async (saved: WorkflowDocument) => {
+          // Still under the graph lock. A failed second write can be retried
+          // from the command receipt, without repeating the deletion.
+          if (removed.size && existsSync(join(this.dataDirectory, 'edit-projects', 'projects.json'))) {
+            const { detachRemovedEditProjects } = await import('../editProjects/EditProjectService')
+            await detachRemovedEditProjects(this.dataDirectory, saved, removed, before)
+          }
+          await publication?.finishPublication?.(saved)
+        },
+      } : {}),
       now: this.now,
       readWorkflow: async () => {
         const workflow = await readWorkflowFile(workflowPath)

@@ -4,7 +4,7 @@ import type { AssetGroup, AssetGroupListResult, AssetItem } from '@hoodmagic/vid
 import type { VideoToolApi } from '../../../shared/video'
 import type { GeneratedImageLibraryInput } from '../components/assets/GeneratedImageLibrarySection'
 
-export type AssetLibraryViewProps = GeneratedImageLibraryInput & {
+export type AssetLibraryViewProps = Omit<GeneratedImageLibraryInput, 'onUseImageArtifactAsReference'> & {
   api: VideoToolApi
   groups: readonly AssetGroup[]
   groupCache?: AssetGroupListResult['cache'] | undefined

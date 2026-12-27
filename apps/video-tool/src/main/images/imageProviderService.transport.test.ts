@@ -48,6 +48,29 @@ const jsonResponse = (body: unknown): Response =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
 describe('executePreparedImageRequest', () => {
+  it.each([
+    ['volcengine.ark-images', 'doubao-seedream-5-0-pro-260628', '2048x2048', 'https://ark.cn-beijing.volces.com/api/v3', '/images/generations'],
+    ['bailian.images', 'qwen-image-2.1-turbo', '1024x1024', 'https://workspace.cn-beijing.maas.aliyuncs.com/api/v1', '/services/aigc/multimodal-generation/generation'],
+  ] as const)('sends one native PNG request for %s / %s with no quality field', async (adapter, model, size, root, operation) => {
+    const p = prepared(adapter, resolvedRequest({ upstreamModel: model, size, quality: 'auto' }))
+    p.execution.baseUrl = root
+    const image = 'https://cdn.example.test/image.png'
+    const fetch = vi.fn<Image2Fetch>(async () => jsonResponse(adapter === 'bailian.images'
+      ? { output: { choices: [{ message: { content: [{ image }] } }] } }
+      : { data: [{ url: image }] }))
+    await executePreparedImageRequest(gateway, p, 'fixture', {}, fetch)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(String(url)).toBe(root + operation)
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture')
+    const body = JSON.parse(String(init?.body))
+    expect(body).not.toHaveProperty('quality')
+    if (adapter === 'bailian.images') {
+      expect(body).toMatchObject({ model, parameters: { size: '1024*1024', n: 1 } })
+      expect(body.parameters).not.toHaveProperty('quality')
+    } else expect(body).toMatchObject({ model, size, output_format: 'png' })
+  })
+
   it('omits unsupported GPT Image response_format even when a legacy profile requested URL delivery', async () => {
     const gptPrepared = prepared('openai.images', resolvedRequest({ upstreamModel: 'gpt-image-2' }))
     gptPrepared.execution.baseUrl = 'https://images.example.test/v1'

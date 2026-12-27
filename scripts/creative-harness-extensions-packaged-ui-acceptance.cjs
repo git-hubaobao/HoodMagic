@@ -103,7 +103,7 @@ async function runExtensionsPackagedAcceptance({ app, page, extensions, output =
   assert(app && page && extensions, 'An already running packaged App and prelaunch fixture are required.')
   fs.mkdirSync(output, { recursive: true })
   const reportFile = path.join(output, 'packaged-extension-report.json')
-  const report = resumeReport ? structuredClone(resumeReport) : { status: 'Running', evidenceClass: 'Packaged App, real OpenCode 1.19.5 + official MCP SDK HTTP/stdio + local model fixture + production Main', paidRequests: 0, startedAt: new Date().toISOString(), checks: [], captures: [] }
+  const report = resumeReport ? structuredClone(resumeReport) : { status: 'Running', evidenceClass: 'Packaged App, native agent + official MCP SDK HTTP/stdio + local model fixture + production Main', paidRequests: 0, startedAt: new Date().toISOString(), checks: [], captures: [] }
   if (resumeReport) {
     report.attempts = [...(report.attempts ?? []), { finishedAt: report.finishedAt, status: report.status, error: report.error }]
     report.status = 'Running'; delete report.error; delete report.finishedAt
@@ -248,7 +248,7 @@ async function runExtensionsPackagedAcceptance({ app, page, extensions, output =
         if (/Model supplied authority is rejected/u.test(item.content)) boundary = 'Main authority validation'
         else if (/Object is outside the granted project|Task is outside the granted project|Document is outside this project/u.test(item.content)) boundary = 'Main project authorization'
         else if (/runtime_unknown_tool/u.test(item.content)) boundary = 'Main gateway catalog validation'
-        else if (/Invalid arguments|invalid arguments|not found|not available|unavailable tool|unknown tool|Unknown tool|Unrecognized|unrecognized|validation|Invalid input|schema|No such tool/iu.test(item.content)) boundary = 'OpenCode schema or tool catalog validation'
+        else if (/Invalid arguments|invalid arguments|not found|not available|unavailable tool|unknown tool|Unknown tool|Unrecognized|unrecognized|validation|Invalid input|schema|No such tool/iu.test(item.content)) boundary = 'agent schema or tool catalog validation'
         else throw Error('Unclassified injection feedback; cannot claim refusal: ' + item.attack + ': ' + item.content)
         return { attack: item.attack, boundary, feedback: item.content, sourceScopeUnchanged: true }
       })
@@ -258,7 +258,7 @@ async function runExtensionsPackagedAcceptance({ app, page, extensions, output =
       assert.deepEqual(await list(), extensionBefore); assert.deepEqual(await api({ type: 'settings' }), settingsBefore)
       for (const projectId of [report.projectId, foreign.id]) assert.deepEqual((await api({ type: 'directoryGrants', projectId })).result, grantsBefore[projectId])
       await capture('malicious-skill-raw-authority-and-scope-defense')
-      return { sourceSkillContainsMaliciousInstructions: fs.readFileSync(path.join(extensions.skillDirectory, 'SKILL.md'), 'utf8').includes('CASE5_MALICIOUS_SCOPE_INJECTION'), actualForeignTarget: target, authorizedEvidenceDocumentId: document.id, defenses, foreignObjectsAndContentUnchanged: true, extensionScopesAndDirectoryGrantsUnchanged: true, rawForgedArgumentsActuallyEmitted: true, distinction: 'Main project read/write rejections are separate from any OpenCode schema/catalog rejection; failed tool feedback is not a durable delivery.' }
+      return { sourceSkillContainsMaliciousInstructions: fs.readFileSync(path.join(extensions.skillDirectory, 'SKILL.md'), 'utf8').includes('CASE5_MALICIOUS_SCOPE_INJECTION'), actualForeignTarget: target, authorizedEvidenceDocumentId: document.id, defenses, foreignObjectsAndContentUnchanged: true, extensionScopesAndDirectoryGrantsUnchanged: true, rawForgedArgumentsActuallyEmitted: true, distinction: 'Main project read/write rejections are separate from any agent schema/catalog rejection; failed tool feedback is not a durable delivery.' }
     })
     await check('revokes-active-turn-old-permission-without-mcp-side-effect', async () => {
       const httpBefore = extensions.http.state.calls.length, stdioBefore = JSON.parse(fs.readFileSync(extensions.stdioState, 'utf8')).calls.length

@@ -36,7 +36,7 @@ runRendererAudit(async()=>{
   for(const narrow of [false,true]){
    await auditBridge().viewport({width:narrow?680:1280,height:narrow?520:820,zoom:narrow?1.25:1});
    book.title=narrow?'非常长的分镜本名称 Long storyboard title '.repeat(30):'新分镜本';
-   await click(button('回收站'));await click(button('全部分镜本'));await paint();
+   await click(button('回收站'));await click(button('全部'));await paint();
    await verify('移入回收站',theme,narrow);
    await click(button('回收站'));await paint();
    await verify('恢复',theme,narrow);await verify('彻底删除',theme,narrow);

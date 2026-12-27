@@ -1,6 +1,6 @@
 import { assertVoiceResourceScope } from './VoiceResourceCatalog'
 import { VOLCENGINE_TTS_SYSTEM_VOICES } from './VolcengineSystemVoices'
-import { type ProviderStreamingHttpClient, ProviderTransportError } from '@hoodmagic/video-core'
+import { isVolcengineSpeechBaseUrl, type ProviderStreamingHttpClient, ProviderTransportError } from '@hoodmagic/video-core'
 import type { MainOnlyResolvedProviderRuntimeBinding } from '../../../media/mediaConfigurationV5Service'
 
 /** Standalone contract. Admission into the shared audio registry is intentionally separate. */
@@ -68,12 +68,8 @@ const endpointForBinding = (binding: MainOnlyResolvedProviderRuntimeBinding): UR
   } catch {
     throw new TypeError('TTS base URL is invalid.')
   }
-  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.search || url.hash)
-    throw new TypeError('TTS base URL is invalid.')
-  const path = url.pathname.replace(/\/+$/u, '').replace(/\/v1$/iu, '')
-  if (/\/api\/v3\/tts\/unidirectional$/iu.test(path))
-    throw new TypeError('TTS base URL must not include an operation path.')
-  url.pathname = `${path}/api/v3/tts/unidirectional`
+  if (!isVolcengineSpeechBaseUrl(url)) throw new TypeError('TTS base URL is invalid.')
+  url.pathname = '/api/v3/tts/unidirectional'
   return url
 }
 
@@ -101,6 +97,7 @@ const requestTransport = (request: VolcengineTtsExecutionInput) => {
   if (!REQUEST_UUID.test(request.requestId)) throw new TypeError('TTS request id must be a UUID.')
   if (typeof input.text !== 'string' || !input.text.trim() || input.text.length > 9_999)
     throw new TypeError('TTS text is invalid.')
+  if (typeof input.voiceId !== 'string' || input.voiceId === '__none__') throw new TypeError('TTS voice is invalid.')
   assertVoiceResourceScope(binding, input.voiceId)
   const cloned = !VOLCENGINE_TTS_SYSTEM_VOICES.some((voice) => voice.value === input.voiceId)
   if (

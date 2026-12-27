@@ -15,6 +15,7 @@ export type DirectorStoreCalls = {
   createDirectorScene: { input: { operationId: string; sceneId: string; content: DirectorSceneContent; derivedFrom?: NonNullable<DirectorScene['derivedFrom']> }; result: DirectorScene }
   saveDirectorScene: { input: DirectorSceneSave; result: DirectorScene }
   pushInDirectorShot: { input: { operationId: string; sceneId: string; expectedRevision: number; shotId: string }; result: DirectorScene }
+  purgeDirectorScene: {input: {operationId:string; sceneId:string; expectedRevision:number}; result: {sceneId:string; deleted:true}}
   trashDirectorScene: { input: { operationId: string; sceneId: string; expectedRevision: number; restore: boolean }; result: DirectorScene }
   listDirectorRecoveries: { input: { sceneId: string }; result: readonly DirectorRecovery[] }
   checkpointDirectorScene: { input: DirectorRecoverySave; result: DirectorRecovery }

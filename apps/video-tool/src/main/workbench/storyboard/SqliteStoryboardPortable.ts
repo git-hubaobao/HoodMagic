@@ -9,6 +9,7 @@ import {
   storyboardIdentity,
   storyboardRecord,
 } from '../../../shared/workbench/storyboardValidation'
+import type { StoryboardCanvasJournal } from './StoryboardCanvasOwnership'
 import type { StoryboardStoreCalls } from './StoryboardStoreContracts'
 import { SqliteStoryboardDocuments } from './SqliteStoryboardDocuments'
 import { parsePortableStoryboard, sanitizePortableStoryboard } from './StoryboardPortable'
@@ -120,20 +121,27 @@ export class SqliteStoryboardPortable extends SqliteStoryboardDocuments {
             )
             .all(commandId) as Row[]
         ).map((x) => String(x.content_id))
-        const frozen = sbParse<Record<string, unknown>>(r.frozen_input_json),
-          cell = document.cells.find((c) => c.cellId === r.cell_id)!
+        const frozen = sbParse<Record<string, unknown> & StoryboardCanvasJournal>(r.frozen_input_json)
+        const request = sbParse<StoryboardStoreCalls['prepareStoryboardGeneration']['input']['request']>(r.request_json)
+        const guard = sbParse<StoryboardStoreCalls['prepareStoryboardGeneration']['input']['dependencyGuard']>(r.dependency_guard_json)
+        const binding = frozen.canvasBinding
+        // Keep immutable provenance, not the local workspace or execution journal.
+        const snapshot = binding && r.run_id ? {
+          ...frozen, cellId: String(r.cell_id), sourceRunId: String(r.run_id),
+          canvasOwner: { workflowId: binding.workflowId, nodeId: binding.nodeId, workflowRevision: binding.workflowRevision },
+        } : frozen
         snapshots.push({
           snapshotId: commandId,
           bookId,
           rowId: String(r.row_id),
           acceptedRevisions: {
-            structure: document.book.structureRevision,
-            defaults: document.book.defaultsRevision,
-            [cell.cellId]: cell.valueRevision,
+            structure: guard.structureRevision ?? document.book.structureRevision,
+            defaults: guard.defaultsRevision ?? document.book.defaultsRevision,
+            [String(r.cell_id)]: request.expectedValueRevision,
           },
           compilerVersion: 'storyboard-cell/1',
           semanticHash: storyboardFingerprint(frozen),
-          snapshot: frozen as PortableStoryboardSnapshot['snapshot'],
+          snapshot: snapshot as PortableStoryboardSnapshot['snapshot'],
           contentIds: roots,
         })
       }

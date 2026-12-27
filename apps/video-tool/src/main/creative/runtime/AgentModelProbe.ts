@@ -1,15 +1,15 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { CreativeAgentModelProbeStatus } from '../../../shared/creative/contracts'
-import { OpenCodeRuntimeAdapter } from './OpenCodeRuntimeAdapter'
-import { OPENCODE_VERSION, type AgentModelBinding, type AgentModelTransport, type RuntimeToolReceipt } from './contracts'
+import { NativeAgentRuntime } from './NativeAgentRuntime'
+import { NATIVE_AGENT_VERSION, LEGACY_AGENT_VERSION, type AgentModelBinding, type AgentModelTransport, type RuntimeToolReceipt } from './contracts'
 
 export const AGENT_MODEL_PROBE_EVIDENCE_VERSION = 2 as const
 export type AgentModelProbeEvidence = Readonly<{
   /** Optional only so historical stored evidence remains readable. Admission requires this version. */
   evidenceVersion?: typeof AGENT_MODEL_PROBE_EVIDENCE_VERSION
   id: string; configurationFingerprint: string; providerId: string; modelId: string
-  protocol: AgentModelBinding['protocol']; runtimeVersion: typeof OPENCODE_VERSION; sdkVersion: typeof OPENCODE_VERSION
+  protocol: AgentModelBinding['protocol']; runtimeVersion: typeof NATIVE_AGENT_VERSION | typeof LEGACY_AGENT_VERSION; sdkVersion?: typeof LEGACY_AGENT_VERSION
   testedAt: string; status: 'passed' | 'failed' | 'cancelled' | 'reconciliation_required'
   toolCallCount: number; correctNonceReturned: boolean; continuedAfterToolResult: boolean
   failureReason?: 'cancelled' | 'tool_not_called' | 'invalid_tool_arguments' | 'unexpected_tool_call_count' | 'missing_final_reply' | 'runtime_or_submission_unknown'
@@ -18,18 +18,18 @@ export type AgentModelProbeEvidence = Readonly<{
 }>
 /** A connection is admitted only for the exact model/connection/configuration fingerprint that passed. */
 export function isAgentModelProbeValid(evidence: AgentModelProbeEvidence | undefined, configurationFingerprint: string): boolean {
-  return !!evidence && evidence.evidenceVersion === AGENT_MODEL_PROBE_EVIDENCE_VERSION && evidence.status === 'passed' && evidence.configurationFingerprint === configurationFingerprint && evidence.runtimeVersion === OPENCODE_VERSION && evidence.sdkVersion === OPENCODE_VERSION && evidence.toolCallCount === 1 && evidence.correctNonceReturned && evidence.continuedAfterToolResult && evidence.returnedNonceVerified === true && /^[a-f\d]{64}$/u.test(evidence.nonceHash) && /^[a-f\d]{64}$/u.test(evidence.returnNonceHash ?? '') && evidence.returnNonceHash !== evidence.nonceHash
+  return !!evidence && evidence.evidenceVersion === AGENT_MODEL_PROBE_EVIDENCE_VERSION && evidence.status === 'passed' && evidence.configurationFingerprint === configurationFingerprint && (evidence.runtimeVersion === NATIVE_AGENT_VERSION || evidence.runtimeVersion === LEGACY_AGENT_VERSION && evidence.sdkVersion === LEGACY_AGENT_VERSION) && evidence.toolCallCount === 1 && evidence.correctNonceReturned && evidence.continuedAfterToolResult && evidence.returnedNonceVerified === true && /^[a-f\d]{64}$/u.test(evidence.nonceHash) && /^[a-f\d]{64}$/u.test(evidence.returnNonceHash ?? '') && evidence.returnNonceHash !== evidence.nonceHash
 }
 export function agentModelProbeStatus(evidence: AgentModelProbeEvidence | undefined, configurationFingerprint: string): CreativeAgentModelProbeStatus {
   return { state: !evidence ? 'untested' : isAgentModelProbeValid(evidence, configurationFingerprint) ? 'passed' : 'retest_required', ...(evidence?.evidenceVersion !== undefined ? { evidenceVersion: evidence.evidenceVersion } : {}) }
 }
 /**
- * Explicit settings action. Runs the official OpenCode tool loop against only a harmless nonce tool.
+ * Explicit settings action. Runs the embedded tool loop against only a harmless nonce tool.
  * This is the same adapter/gateway as production; it does not mutate business objects or infer
  * tool support from model discovery/text completion. No automatic repeated provider submission.
  */
 export async function probeAgentModel(options: Readonly<{
-  executablePath: string; profileDirectory: string; binding: AgentModelBinding
+  profileDirectory: string; binding: AgentModelBinding
   configurationFingerprint: string; transport: AgentModelTransport
   saveEvidence: (evidence: AgentModelProbeEvidence) => Promise<void>
   signal?: AbortSignal
@@ -40,7 +40,7 @@ export async function probeAgentModel(options: Readonly<{
   let status: AgentModelProbeEvidence['status'] = 'failed'
   let failureReason: AgentModelProbeEvidence['failureReason']
   let sessionId: string | undefined
-  const runtime = new OpenCodeRuntimeAdapter({ executablePath: options.executablePath, profileDirectory: path.join(options.profileDirectory, 'probes', id), binding: { ...options.binding, toolCallingVerified: true }, transport: options.transport, tools: {
+  const runtime = new NativeAgentRuntime({ profileDirectory: path.join(options.profileDirectory, 'probes', id), binding: { ...options.binding, toolCallingVerified: true }, transport: options.transport, tools: {
     definitions: [{ name: 'hoodmagic_capability_probe', description: 'Harmless capability test. Echo the exact nonce through Main; no network, files or business mutation.', parameters: { type: 'object', properties: { nonce: { type: 'string', minLength: 40, maxLength: 40 } }, required: ['nonce'], additionalProperties: false } }],
     execute: async invocation => {
       toolCallCount++
@@ -76,7 +76,7 @@ export async function probeAgentModel(options: Readonly<{
     }
   } catch { status = options.signal?.aborted ? 'cancelled' : 'reconciliation_required'; failureReason ??= options.signal?.aborted ? 'cancelled' : 'runtime_or_submission_unknown' }
   finally { options.signal?.removeEventListener('abort', abort); await runtime.close() }
-  const evidence: AgentModelProbeEvidence = { evidenceVersion: AGENT_MODEL_PROBE_EVIDENCE_VERSION, id, configurationFingerprint: options.configurationFingerprint, providerId: options.binding.providerId, modelId: options.binding.modelId, protocol: options.binding.protocol, runtimeVersion: OPENCODE_VERSION, sdkVersion: OPENCODE_VERSION, testedAt: new Date().toISOString(), status, toolCallCount, correctNonceReturned, continuedAfterToolResult, returnedNonceVerified, ...(failureReason ? { failureReason } : {}), nonceHash: createHash('sha256').update(nonce).digest('hex'), ...(returnNonce ? { returnNonceHash: createHash('sha256').update(returnNonce).digest('hex') } : {}) }
+  const evidence: AgentModelProbeEvidence = { evidenceVersion: AGENT_MODEL_PROBE_EVIDENCE_VERSION, id, configurationFingerprint: options.configurationFingerprint, providerId: options.binding.providerId, modelId: options.binding.modelId, protocol: options.binding.protocol, runtimeVersion: NATIVE_AGENT_VERSION, testedAt: new Date().toISOString(), status, toolCallCount, correctNonceReturned, continuedAfterToolResult, returnedNonceVerified, ...(failureReason ? { failureReason } : {}), nonceHash: createHash('sha256').update(nonce).digest('hex'), ...(returnNonce ? { returnNonceHash: createHash('sha256').update(returnNonce).digest('hex') } : {}) }
   await options.saveEvidence(evidence)
   return evidence
 }

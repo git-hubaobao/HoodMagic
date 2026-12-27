@@ -105,6 +105,23 @@ export async function evaluateCreativeGoal(input: {
           }) && r.cameras.every((camera, i) => same(d.cameras[i]!.keyframes, camera.keyframes)) && r.shots.every((shot, i) => d.shots[i]!.cameraId === d.cameras[shot.cameraIndex]?.id && d.shots[i]!.firstFrame === shot.firstFrame && d.shots[i]!.lastFrame === shot.lastFrame)
           break
         }
+        case 'photocraft_structure': {
+          const s = await snapshot(r.targetSlot)
+          if (s.kind !== 'photocraft' || s.value.width !== r.width || s.value.height !== r.height) break
+          if (r.lastEdit && (s.action !== r.lastEdit || s.value.revision <= (binding(r.targetSlot).ref.revision ?? 0))) break
+          // Match the requested subset in saved stack order, consuming each layer at most once.
+          let index = 0
+          ok = r.layers.every(wanted => {
+            while (index < s.value.layers.length) {
+              const actual = s.value.layers[index++]!
+              if (Object.entries(wanted).every(([key, value]) => key === 'color' && typeof value === 'string'
+                ? actual.color?.toLowerCase() === value.toLowerCase()
+                : same(actual[key as keyof typeof actual], value))) return true
+            }
+            return false
+          })
+          break
+        }
         case 'animation_structure': {
           const s = await snapshot(r.targetSlot)
           if (s.kind !== 'animation') break

@@ -28,15 +28,15 @@ const api={onCreativeConversation:()=>()=>{},creative:async request=>{
   target.revision++;target.value.draft=request.draft;target.value.draftContext=structuredClone(request.context??[]);return{result:{sessionId:target.id,revision:target.revision}};
  }
  if(request.type==='createSession'){const id='created-session-'+(++created);state.sessions.push(makeSession(id,request.projectId));return{result:{sessionId:id}};}
- if(request.type==='createProject'){const projectId='created-project-'+(++created),sessionId='created-primary-'+created;state.projects.push(makeProject(projectId,request.title));state.sessions.push(makeSession(sessionId,projectId));return{result:{projectId,sessionId}};}
+ if(request.type==='createProjectFolder'){const projectId='created-project-'+(++created),sessionId='created-primary-'+created;state.projects.push(makeProject(projectId,request.title));state.sessions.push(makeSession(sessionId,projectId));return{result:{projectId,sessionId}};}
  throw Error('Unexpected request '+request.type);
 }};
 sessionStorage.clear();localStorage.clear();sessionStorage.setItem('creative-project','P');sessionStorage.setItem('creative-session','A');
 const host=document.createElement('main');host.className='view-stage';host.style.cssText='height:100vh;width:100vw;display:flex;min-width:0';document.body.append(host);
 const root=createRoot(host);flushSync(()=>root.render(h(CreativeAssistantWorkspace,{api,language:'en',items:[],onOpenTask:async()=>{},onOpenSettings(){},onError:error=>errors.push(error),onPublished:async()=>{},onOpenObject(){}})));
 const input=()=>host.querySelector('.creative-composer textarea'),selected=()=>host.querySelector('.creative-composer')?.dataset.sessionId,hasReference=()=>host.querySelector('.creative-context-chips')?.textContent.includes(reference.label);
-const writes=()=>calls.filter(row=>['createProject','createSession','saveSessionDraft','send'].includes(row.type));
-const creates=()=>calls.filter(row=>row.type==='createProject'||row.type==='createSession');
+const writes=()=>calls.filter(row=>['createProjectFolder','createProject','createSession','saveSessionDraft','send'].includes(row.type));
+const creates=()=>calls.filter(row=>row.type==='createProjectFolder'||row.type==='createProject'||row.type==='createSession');
 const dismiss=async()=>{const alert=host.querySelector('.creative-error[role=alert]');if(alert)await click(button('Dismiss error',alert));};
 const projectDialog=()=>document.querySelector('.text-input-dialog');
 const activate=async kind=>{
@@ -44,8 +44,8 @@ const activate=async kind=>{
  if(kind==='project-menu'){await click(button('Original project · Project menu',host));await click(button('New chat',document.querySelector('[role=menu]')));return;}
  if(!projectDialog()){await click(button('Chat project',host));await click(button('New project…',document.querySelector('[role=listbox]')));}
  await wait(()=>projectDialog()?.querySelector('input'),'shared project naming dialog');
- await value(projectDialog().querySelector('input'),'New project from preserved draft');await click(button('Create project',projectDialog()));
- await wait(()=>!projectDialog()||!button('Create project',projectDialog()).disabled,'project creation attempt settles');
+ await value(projectDialog().querySelector('input'),'New project from preserved draft');await click(button('Choose location…',projectDialog()));
+ await wait(()=>!projectDialog()||!button('Choose location…',projectDialog()).disabled,'project creation attempt settles');
 };
 const cancelForm=async()=>{const form=projectDialog();if(form)await click(button('Cancel',form));};
 const settled=async()=>{await flushWorkspaceNavigation();await paint();};
@@ -65,7 +65,8 @@ runRendererAudit(async()=>{
   flushSync(()=>input().dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'中文候选编辑中的草稿'})));
   await wait(()=>state.sessions[0].value.draft==='中文候选编辑中的草稿','composition completion persists final text');await dismiss();
   check(creates().length===0,'Completing composition never retries the earlier creation automatically');
-  await activate(entry);await wait(()=>creates().length===1&&selected()!=='A'&&!host.inert,'explicit creation after composition');
+  await activate(entry);await wait(()=>creates().length===1&&(entry==='new-project'?selected()==='created-primary-1'&&!projectDialog():selected()!=='A')&&!host.inert,'explicit creation after composition');
+  if(entry==='new-project')check(creates()[0].type==='createProjectFolder'&&creates()[0].title==='New project from preserved draft','Project creation opens its primary chat here');
   check(state.sessions[0].value.draft==='中文候选编辑中的草稿'&&JSON.stringify(state.sessions[0].value.draftContext)===JSON.stringify([reference]),'Allowed creation saves the exact original text and attachment before switching');
   check(!calls.some(row=>row.type==='send'),'Creation never submits the draft to a model');
   await auditBridge().capture('composition-completed-explicit-'+entry);root.unmount();

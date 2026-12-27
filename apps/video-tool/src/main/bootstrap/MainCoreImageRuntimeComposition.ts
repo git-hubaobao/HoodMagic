@@ -330,7 +330,6 @@ export const createMainCoreImageRuntimeComposition = ({
       eventBus: getImageTaskEventBus(),
       providerAdmission: mediaProviderAdmission,
     })
-    activateImageProviderRuntimes(providerGenerationAdapterRegistry, 'chat', providerService)
     return imageTaskCoordinator
   }
 

@@ -1,6 +1,7 @@
 import type { GenerationArtifact, GenerationRun, GenerationSelection } from '@hoodmagic/generation-core'
 import { createPrimaryWorkflow, type WorkflowDocument } from '@hoodmagic/video-core'
 import { describe, expect, it, vi } from 'vitest'
+import * as admission from '../video/CanvasVideoCreationAdmission'
 import { validateRequest } from '../../../images/imageProviderService.validation'
 import { resolveMainImageSizingCapabilities } from '../../../media/imageSizingCapabilities'
 import { googleGeminiImageCapabilities } from '../../../media/registry/googleGeminiImageContract'
@@ -212,6 +213,7 @@ describe('CanvasGenerationPreflightService', () => {
         modelId: 'seedance-2',
         modelConfigId: 'video-model-1',
         outputMediaKind: 'video' as const,
+        videoOperations: { reference: 'ready' },
         acceptedInputMediaKinds: ['image', 'video', 'audio'],
       }),
       resolveStaticAssetContentIdentity: async ({ assetId }) =>
@@ -358,6 +360,7 @@ describe('CanvasGenerationPreflightService', () => {
         modelId: 'seedance-2-fast',
         modelConfigId: 'video-model-1',
         outputMediaKind: 'video' as const,
+        videoOperations: { reference: 'ready' },
         acceptedInputMediaKinds: ['image', 'video', 'audio'],
       }),
       resolveStaticAssetContentIdentity: async ({ assetId }) =>
@@ -838,16 +841,26 @@ describe('video operation parameter preflight regression', () => {
           modelId,
           modelConfigId: 'video-model-1',
           outputMediaKind: 'video',
+          videoOperations: { reference: 'ready', edit: 'ready' },
           acceptedInputMediaKinds: ['image', 'video', 'audio'],
         }),
         resolveStaticAssetContentIdentity: async () => `sha256:${'e'.repeat(64)}`,
         resolveAssetMediaKind: async () => 'video',
       })
+      // Only this legacy parameter contract runs below the creation boundary.
+      // First verify the very same draft is rejected by production preflight, untouched.
+      const identity = { workflowId: current.id, nodeId: 'video-1', expectedWorkflowRevision: current.revision }
+      if (generationMode === 'extend') {
+        expect(await preflight.preflight(identity)).toMatchObject({ ok: false, diagnostics: [{ path: 'nodes.video-1.data.generationMode' }] })
+        expect(JSON.stringify(current)).toBe(original)
+      }
+      const legacy = generationMode === 'extend' ? vi.spyOn(admission, 'canvasVideoCreationDenial').mockReturnValueOnce(undefined) : undefined
       const result = await preflight.preflight({
         workflowId: current.id,
         nodeId: 'video-1',
         expectedWorkflowRevision: current.revision,
       })
+      legacy?.mockRestore()
       expect(result.ok).toBe(!invalidField)
       if (invalidField)
         expect(result.diagnostics[0]).toMatchObject({

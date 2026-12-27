@@ -15,7 +15,8 @@ export function CreativeInputReferences({ references, language, onPreview, onRem
   return <div className="creative-context-chips" aria-label={c('输入引用', 'Input references')}>
     {references.map((reference, index) => {
       const range = reference.kind === 'canvas_selection' && reference.target.type === 'media_range' ? reference.target : undefined
-      const label = (reference.label || reference.id) + (range ? ` · ${range.startMs / 1000}–${range.endMs / 1000}s` : '')
+      const duplicate = reference.kind === 'object' && references.some(other => other.kind === 'object' && other.id !== reference.id && other.label === reference.label)
+      const label = (reference.label || reference.id) + (duplicate ? ' · #' + reference.id.slice(-8) : '') + (range ? ` · ${range.startMs / 1000}–${range.endMs / 1000}s` : '')
       const Icon = reference.kind === 'extension' ? Blocks : reference.kind === 'object' ? Layers : range?.mediaKind === 'video' ? Video : range?.mediaKind === 'audio' ? Music : reference.kind === 'canvas_selection' ? Layers : reference.contentKind === 'image' ? Image : reference.contentKind === 'video' ? Video : reference.contentKind === 'audio' ? Music : reference.contentKind === 'text' ? FileText : Paperclip
       const description = [label, reference.version || (reference.revision !== undefined ? `r${reference.revision}` : ''), reference.inputSupport === 'tool_reference' ? c('仅供工具引用，模型未读取媒体内容', 'Tool reference; media content is not sent to the model') : ''].filter(Boolean).join(' · ')
       return <span className="creative-input-reference" key={`${reference.kind}:${reference.id}:${reference.placementId ?? ''}:${reference.revision ?? reference.version ?? ''}:${index}`}>

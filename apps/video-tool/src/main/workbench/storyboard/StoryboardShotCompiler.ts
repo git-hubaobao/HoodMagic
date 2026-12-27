@@ -4,11 +4,12 @@ import { storyboardMentionBindingId } from '../../../shared/workbench/storyboard
 import { readFrozenStoryboardRecipe } from './StoryboardFrozenRecipe'
 import type { StoryboardCellVersion, StoryboardDiagnostic, StoryboardDocument, StoryboardMediaSource, StoryboardParameterKey, StoryboardScalar, StoryboardShotPreview } from '../../../shared/workbench/storyboardContracts'
 import { STORYBOARD_PROMPT_ROLES } from '../../../shared/workbench/storyboardContracts'
-import { isStoryboardRetiredVideoColumn } from '../../../shared/workbench/storyboardColumnCategories'
+import { storyboardColumnCategory } from '../../../shared/workbench/storyboardColumnCategories'
+import { compileStoryboardVideoPrompt, storyboardAssetRole } from './StoryboardPromptCompiler'
 import { StoryboardInputError, storyboardIdentity } from '../../../shared/workbench/storyboardValidation'
 import { canonicalWorkbenchJson } from '../SqliteWorkbenchRecords'
 
-export const STORYBOARD_COMPILER_VERSION = 'storyboard-shot/3'
+export const STORYBOARD_COMPILER_VERSION = 'storyboard-shot/4'
 export type StoryboardNodeOverrides = Readonly<{
   configuration?: Readonly<Partial<Record<StoryboardParameterKey, StoryboardScalar>>>
   disabledParameters?: readonly StoryboardParameterKey[]
@@ -44,12 +45,32 @@ const hash = (value: unknown) => createHash('sha256').update(canonicalWorkbenchJ
 /** Main-only pure orchestration: no provider requests, no renderer-authored source locators. */
 export class StoryboardShotCompiler {
   constructor(private readonly dependencies: StoryboardShotCompilerDependencies) {}
+
+  /** Source annotations are for the book preview only. They never enter a Canvas snapshot. */
+  async previewShot(document: StoryboardDocument, rowId: string, overrides: StoryboardNodeOverrides = {}): Promise<StoryboardShotPreview> {
+    const { preview } = await this.compile(document, rowId, overrides)
+    try {
+      const plan = compileStoryboardVideoPrompt(document, rowId)
+      return { ...preview, segments: [...preview.segments, ...plan.segments] }
+    } catch (error) {
+      if (!(error instanceof StoryboardInputError)) throw error
+      return { ...preview, diagnostics: [...preview.diagnostics, { bookId: document.book.bookId, rowId,
+        severity: 'error', code: error.code, message: error.message }] }
+    }
+  }
+
+  compileStoryboardCanvasInput(...args: Parameters<StoryboardShotCompiler['compile']>) {
+    return this.compile(...args)
+  }
+
   async compile(document: StoryboardDocument, rowId: string, overrides: StoryboardNodeOverrides = {}, targetDefaults: StoryboardNodeOverrides['configuration'] = {}, additionalValidationReferences: readonly StoryboardValidationReference[] = []): Promise<StoryboardCompiledShot> {
     const { book } = document
     const row = document.rows.find(item => item.rowId === rowId && item.bookId === book.bookId)
     if (book.deletedAt || !row || row.deletedAt) throw new StoryboardInputError('storyboard_target_deleted', 'The originating storyboard or shot is unavailable.')
     const diagnostics: StoryboardDiagnostic[] = []
-    const add = (code: string, message: string, location: { columnId?: string; cellId?: string } = {}, severity: 'error' | 'warning' = 'error') => diagnostics.push({ code, message, severity, bookId: book.bookId, rowId, ...location })
+    const add = (code: string, message: string, location: { columnId?: string; cellId?: string } = {}, severity: 'error' | 'warning' = 'error') =>
+      diagnostics.push({ code, message, severity, bookId: book.bookId, rowId,
+        ...(location.columnId ? { columnId: location.columnId } : {}), ...(location.cellId ? { cellId: location.cellId } : {}) })
     const configuration = { ...book.defaults.configuration, ...targetDefaults }
     // Legacy model/mode columns and book defaults remain archival data. Every new
     // shot obtains its model from the target node and uses the reference operation.
@@ -57,11 +78,15 @@ export class StoryboardShotCompiler {
     configuration.mode = 'reference'
     const acceptedRevisions: Record<string, number> = { structure: book.structureRevision, defaults: book.defaultsRevision }
     const segments: { columnId: string; role: typeof STORYBOARD_PROMPT_ROLES[number]; text: string; order: number }[] = []
-    if (book.globalContext.trim()) segments.push({ columnId: '', role: 'style', text: book.globalContext.trim(), order: -1 })
+    const selectedSlots = new Set<string>()
     const references: FrozenStoryboardReference[] = []
     const parameterColumns = new Set<StoryboardParameterKey>()
     const cells = new Map(document.cells.filter(cell => cell.rowId === rowId).map(cell => [cell.columnId, cell]))
-    for (const column of document.columns.filter(item => !item.deletedAt && !isStoryboardRetiredVideoColumn(item))) {
+    for (const column of document.columns.filter(item => !item.deletedAt)) {
+      const category = storyboardColumnCategory(column)
+      if (!category) continue
+      const assetRole = storyboardAssetRole(category)
+      if (!assetRole && category !== 'storyboard_video_prompt' && column.binding.kind !== 'parameter') continue
       if (column.bookId !== book.bookId) throw new StoryboardInputError('storyboard_owner_invalid', 'A column belongs to another book.')
       const cell = cells.get(column.columnId)
       if (!cell || cell.bookId !== book.bookId || cell.rowId !== rowId) { add('storyboard_reference_missing', 'The shot cell is missing.', { columnId: column.columnId }); continue }
@@ -79,18 +104,25 @@ export class StoryboardShotCompiler {
         else if (value.kind === 'inherited' && value.value.mode === 'disabled') delete configuration[binding.parameterKey]
         continue
       }
-      if (binding.kind === 'prompt' && (value.kind === 'text' || value.kind === 'motion') && value.text.trim()) segments.push({ columnId: column.columnId, role: binding.role, text: value.text.trim(), order: binding.semanticOrder })
+      if (category === 'storyboard_video_prompt' && binding.kind === 'prompt' && value.kind === 'text' && value.text.trim())
+        segments.push({ columnId: column.columnId, role: binding.role, text: value.text.trim(), order: binding.semanticOrder })
+      if (!assetRole) continue
       if (value.kind !== 'media' && value.kind !== 'motion') continue
       for (const slot of [...value.slots].sort((a, b) => a.order - b.order || a.slotId.localeCompare(b.slotId))) {
         if (!slot.includedInVideoInput || slot.role === 'postproduction') continue
+        if (slot.role !== assetRole || selectedSlots.has(slot.slotId)) {
+          add('storyboard_reference_role_conflict', '请检查此镜头中重复或类型不匹配的素材槽位。', cell)
+          continue
+        }
+        selectedSlots.add(slot.slotId)
         if (!slot.selectedVersionId) { add('storyboard_reference_missing', 'A selected media slot has no adopted content.', cell); continue }
         const version = await this.dependencies.getVersion(slot.selectedVersionId)
-        if (!version || version.cellId !== cell.cellId || !version.mediaSource) { add('storyboard_reference_missing', 'The adopted media version is unavailable or belongs to another cell.', cell); continue }
+        if (!version || version.versionId !== slot.selectedVersionId || version.cellId !== cell.cellId || !version.mediaSource) { add('storyboard_reference_missing', 'The adopted media version is unavailable or belongs to another cell.', cell); continue }
         const source = version.mediaSource
         const original = await this.dependencies.resolveOriginal(source.contentId)
         // Availability on an immutable version records its import-time state. The
         // current Main resolver verifies whether those same bytes were restored.
-        if (!original) { add('storyboard_reference_missing', 'The original must be prepared or restored before generation.', cell); continue }
+        if (!original || original.contentId !== source.contentId) { add('storyboard_reference_missing', '请恢复参考素材原件后再生成。', cell); continue }
         const role = binding.kind === 'reference' ? binding.role : slot.role
         const expectedMedia = role === 'reference_audio' ? 'audio' : role === 'reference_video' ? 'video' : 'image'
         if (source.mediaKind !== expectedMedia || original.mediaKind !== expectedMedia) { add('storyboard_cell_type_mismatch', 'The original media does not match its explicit input role.', cell); continue }
@@ -100,6 +132,8 @@ export class StoryboardShotCompiler {
     for (const [key, value] of Object.entries(overrides.configuration ?? {})) configuration[key as StoryboardParameterKey] = value
     for (const key of overrides.disabledParameters ?? []) delete configuration[key]
     configuration.mode = 'reference'
+    if (typeof configuration.resolution === 'string' && configuration.resolution.toLowerCase() === '1080p')
+      add('storyboard_parameter_invalid', '保留了旧分辨率 1080P，请在分镜或节点中重新选择分辨率。')
     segments.sort((a, b) => STORYBOARD_PROMPT_ROLES.indexOf(a.role) - STORYBOARD_PROMPT_ROLES.indexOf(b.role) || a.order - b.order || a.columnId.localeCompare(b.columnId))
     references.sort((a, b) => a.order - b.order || a.columnId.localeCompare(b.columnId) || a.slotId.localeCompare(b.slotId))
     for (const role of ['first_frame', 'last_frame']) if (references.filter(ref => ref.role === role).length > 1) add('storyboard_reference_role_conflict', 'Only one adopted original may occupy a first or last frame role.')
@@ -112,6 +146,7 @@ export class StoryboardShotCompiler {
     }
     let prompt = segments.map(segment => segment.text).join('\n\n')
     if (overrides.prompt) prompt = overrides.prompt.mode === 'replace' ? overrides.prompt.text : [prompt, overrides.prompt.text].filter(Boolean).join('\n\n')
+    if (!prompt.trim()) add('storyboard_prompt_invalid', '请先生成并采用此镜头的分镜视频提示词，或在视频节点中填写覆盖提示词。')
     return this.finish({ bookId: book.bookId, rowId, configuration, promptSource: prompt,
       segments: segments.map(({ order: _order, ...segment }) => segment), references, acceptedRevisions }, diagnostics, additionalValidationReferences)
   }

@@ -96,7 +96,7 @@ describe('asset promotion Main composition', () => {
     expect(options.objectStorageService.uploadFile).not.toHaveBeenCalled()
   })
 
-  it('promotes a verified image through a derived Aliyun public domain', async () => {
+  it.each(['publish', 'transport'] as const)('promotes a verified image through a derived Aliyun public domain (%s)', async purpose => {
     const directory = await createTemporaryDirectory('promotion-public-domain-')
     directories.push(directory)
     const filePath = join(directory, 'artifact.png')
@@ -179,7 +179,7 @@ describe('asset promotion Main composition', () => {
       contentIdentity: artifact.contentIdentity,
       targetLibrary: 'public_url',
       name: 'Generated.png',
-    })
+    }, purpose === 'transport' ? 'transport' : undefined)
 
     expect(result).toMatchObject({
       targetLibrary: 'public_url',
@@ -190,7 +190,10 @@ describe('asset promotion Main composition', () => {
       expect.objectContaining({ contentHash }),
       expect.objectContaining({ publicDomain: '' }),
     )
-    expect(options.persistAsset).toHaveBeenCalledWith(
+    if (purpose === 'transport') {
+      expect(options.persistAsset).not.toHaveBeenCalled()
+      expect(host.upsertRemoteAssetLink).toHaveBeenCalled()
+    } else expect(options.persistAsset).toHaveBeenCalledWith(
       expect.objectContaining({
         assetType: 'Image',
         libraryKind: 'public_url',

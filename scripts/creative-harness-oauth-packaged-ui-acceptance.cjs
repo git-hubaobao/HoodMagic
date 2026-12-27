@@ -55,7 +55,7 @@ async function createOAuthPackagedFixture(media, options = {}) {
     for (const item of input.slice(lastInputUser + 1)) if (item.type === 'function_call') called.add(item.name)
     observed.catalogs.push({ stage, oauthTool: toolName(echo), hasProjectDocument: tools.some(tool => toolName(tool) === 'project_document') })
     if (!called.has(toolName(echo))) return [call(toolName(echo), { value: marker + ' ' + stage })]
-    if (!called.has('project_document')) return [call('project_document', { title: documentTitle(stage), text: 'Editable OAuth MCP delivery through native OpenCode and production Main: ' + marker + ' ' + stage, expectedRevision: 0 })]
+    if (!called.has('project_document')) return [call('project_document', { title: documentTitle(stage), text: 'Editable OAuth MCP delivery through native agent and production Main: ' + marker + ' ' + stage, expectedRevision: 0 })]
     if (!observed.turns.some(item => item.stage === stage)) observed.turns.push({ stage, oauthTool: toolName(echo) })
     return []
   }
@@ -89,7 +89,7 @@ async function runOAuthPackagedAcceptance({ app, page, oauth, phase = 'before-re
   assert(['before-restart', 'after-restart'].includes(phase))
   const output = oauth.output, reportFile = path.join(output, 'packaged-oauth-report.json')
   const report = resumeReport ? structuredClone(resumeReport) : { status: 'Unrun', startedAt: new Date().toISOString(), checks: [], captures: [], paidRequests: 0,
-    evidenceClass: 'Packaged App Settings UI + native OpenCode + local model protocol fixture + production Main/CredentialStore + official MCP SDK1.32.2 + local OAuth issuer and SDK MCP server.',
+    evidenceClass: 'Packaged App Settings UI + native agent + local model protocol fixture + production Main/CredentialStore + official MCP SDK1.32.2 + local OAuth issuer and SDK MCP server.',
     browserBoundary: 'Off-path local browser fixture: shell.openExternal captured in isolated Main, then only the prepared local issuer and one-time loopback callback are followed. No actual external browser or third-party account is claimed.',
     remoteOAuthAccount: 'Unrun', realPaidModel: 'Unrun', legacySse: 'Unrun: unsupported' }
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
@@ -228,7 +228,7 @@ async function runOAuthPackagedAcceptance({ app, page, oauth, phase = 'before-re
         await capture('oauth-ui-connected-tools'); await closeSettings()
         return { officialSdkPkceAndTokenExchange: true, actualToolCatalog: current.value.tools.map(tool => tool.name), discoveries: oauth.fixture.state.mcp.discoveries }
       })
-      await check('native-opencode-calls-oauth-tool-and-persists-editable-delivery', () => nativeDelivery('before-restart'))
+      await check('native-agent-calls-oauth-tool-and-persists-editable-delivery', () => nativeDelivery('before-restart'))
       await check('ui-disconnect-reconnect-clears-then-replaces-encrypted-binding', async () => {
         await openSettings(); await click(button(card(), /^(断开 OAuth|Disconnect OAuth)$/u))
         await wait(async () => { const current = await installed(); return !current.value.enabled && !current.value.oauth.credentialConfigured && current.value.oauth.state === 'disconnected' }, 'UI disconnect revokes local credential and grant')

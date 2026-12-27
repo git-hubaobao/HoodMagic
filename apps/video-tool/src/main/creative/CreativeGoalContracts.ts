@@ -22,6 +22,7 @@ const exact = (raw: unknown, keys: readonly string[]): Record<string, unknown> =
 }
 const sourceHash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
 const contractHash = (c: Pick<GoalContract, 'version' | 'rootTurnId' | 'projectId' | 'sessionId' | 'generation' | 'userMessageId' | 'userTextHash' | 'proposal'>) => creativeFingerprint({ version: c.version, rootTurnId: c.rootTurnId, projectId: c.projectId, sessionId: c.sessionId, generation: c.generation, userMessageId: c.userMessageId, userTextHash: c.userTextHash, proposal: c.proposal })
+export { contractHash as creativeGoalContractHash, sourceHash as creativeGoalSourceHash }
 function decisionResult(record: CreativeRecord<GoalDecisionValue>): CreativeDecisionResult {
   const value = record.value
   return { decisionId: record.id, projectId: record.projectId!, revision: record.revision, state: value.status === 'pending' ? 'waiting_user' : 'answered', question: value.question, choices: value.choices, answerType: 'choice', contractVersion: 1, status: value.status, sessionId: value.sessionId, ...(value.answer ? { answer: value.answer } : {}) }
@@ -85,13 +86,29 @@ export class CreativeGoalContracts {
   }
   private async proposeWithPolicy(scope: GoalTrustedScope, rootTurnId: string, raw: unknown, allowPolicy: boolean): Promise<CreativeDecisionResult | GoalPolicyAdmissionResult> {
     if (scope.workItemId) return reject('creative_goal_primary_required', 'A worker may request clarification, but cannot replace the root goal contract.')
-    const proposal = parseCreativeGoalProposal(raw), fingerprint = { action: 'goal.propose', scope, rootTurnId, proposal }
+    const requested = parseCreativeGoalProposal(raw)
+    const fingerprint = { action: 'goal.propose', scope, rootTurnId, proposal: requested }
     const prior = await this.projects.replay(scope.operationId, fingerprint); if (prior) return prior.result as CreativeDecisionResult | GoalPolicyAdmissionResult
     const source = await this.root(scope.projectId, rootTurnId)
     if (source.session.id !== scope.sessionId) return reject('creative_goal_scope_invalid', 'The proposal belongs to a different admitted conversation.')
     const previous = this.goal(source.root, source.message.text, source.message.id)
     if (previous && previous.status !== 'needs_revision') return reject('creative_goal_already_proposed', 'Read the saved complete-goal decision. Only an explicit human revision permits a replacement checklist.')
     const fixed = source.root.value.frozenInput as Record<string, unknown>, policySettings = await this.projects.get('settings','creative-settings')
+    // The dedicated editor only permits editing its frozen document. A new
+    // layer is not a new document. Resolve the exact saved identity before
+    // hashing and admitting the checklist, never from a later edit receipt.
+    const target = fixed.toolTarget as import('./ProductionAgent').ProductionInput['toolTarget']
+    let proposal = requested
+    if (target?.kind === 'photocraft' && requested.intent === 'native') {
+      const photos = requested.slots.filter(slot => slot.kind === 'photocraft')
+      if (photos.length > 1 || photos.some(({ ref }) => ref && (ref.id !== target.id || ref.parentId !== undefined || ref.revision !== undefined && ref.revision !== target.revision))) {
+        return reject('creative_goal_existing_identity_changed', 'Use a single existing slot for the exact current image and saved revision.')
+      }
+      if (photos.length === 1) {
+        const ref = { kind: target.kind, id: target.id, revision: target.revision }
+        proposal = { ...requested, slots: requested.slots.map(slot => slot === photos[0] ? { ...slot, source: 'existing' as const, ref } : slot) }
+      }
+    }
     const automatic = allowPolicy && !previous && (fixed.settings as {reviewPolicy?:string}|undefined)?.reviewPolicy === 'automatic' && (policySettings?.value.reviewPolicy ?? 'automatic') === 'automatic'
     const base = { version: (automatic ? 2 : 1) as 1 | 2, rootTurnId, projectId: scope.projectId, sessionId: scope.sessionId, generation: (previous?.generation ?? 0) + 1, userMessageId: source.message.id, userTextHash: sourceHash(source.message.text), proposal }
     const hash = contractHash(base), decisionId = `goal-decision-${creativeFingerprint({ rootTurnId, hash, operationId: scope.operationId })}`

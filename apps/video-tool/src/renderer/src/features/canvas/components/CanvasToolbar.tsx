@@ -146,7 +146,7 @@ export const CanvasToolbar = ({
           onClose={() => setFailureOpen(false)}
         />
       ) : null}
-      <button
+      {activeRunsLabel && <button
         aria-label={activeRunsLabel}
         className="canvas-active-runs"
         disabled={!onOpenTaskHistory}
@@ -155,7 +155,7 @@ export const CanvasToolbar = ({
         type="button"
       >
         <span className="canvas-active-runs-label">{activeRunsLabel}</span>
-      </button>
+      </button>}
     </header>
   )
 }

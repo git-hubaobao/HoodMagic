@@ -6,8 +6,17 @@ files:
   - out/**
   - package.json
 extraResources:
-  - from: ../../tmp/package-resources/creative-runtime
-    to: creative-runtime
+  - from: ../../licenses/solid-GPL-3.0.txt
+    to: Solid-GPL-3.0.txt
+  - from: ../../native/solid
+    to: solid-source
+    filter:
+      - Cargo.toml
+      - Cargo.lock
+      - src/**/*.rs
+      - README.md
+  - from: ../../licenses/PhotoCraft.txt
+    to: PhotoCraft-LICENSE.txt
   - from: ../../docs/creative-harness-runtime-LICENSE.txt
     to: CREATIVE-HARNESS-RUNTIME-LICENSE.txt
   - from: src/renderer/src/assets/providers/LICENSE.lobe-icons.txt
@@ -18,7 +27,6 @@ extraResources:
     to: icon.ico
 asar: true
 asarUnpack:
-  - node_modules/@opencode-ai/plugin/**/*
   - node_modules/@ffmpeg-installer/win32-x64/**/*
   - node_modules/@img/sharp-win32-x64/**/*
   - node_modules/@napi-rs/canvas-win32-x64-msvc/**/*

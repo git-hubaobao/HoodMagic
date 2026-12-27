@@ -16,12 +16,14 @@ describe('native tool guidance for result delivery', () => {
     expect(first).toMatch(/(?:host|count)[^.]*constraints?/i)
   })
 
-  it('makes native Chat image delivery a goal with originals, not a draft or a submission', () => {
-    expect(guidance).toMatch(/native_goal_propose[\s\S]*image_task[\s\S]*task_terminal[\s\S]*originals[^\n]*count/)
-    expect(guidance).toMatch(/(?:reuse|use)[^.]*exact[^.]*Chat[^.]*\bcreate\b[^.]*\bonly\b/i)
-    expect(guidance).toMatch(/chat_image_generate[^.]*\bonce\b/i)
-    expect(guidance).toMatch(/delivery_collect[^.]*sourceOperationId/)
-    expect(guidance).toMatch(/accepted[^.]*not (?:a )?(?:complete|deliver)/i)
+  it('requires readable originals and one authorized Canvas submission for legacy media requests', () => {
+    expect(guidance).toMatch(/Finished media: deliver readable originals/i)
+    expect(guidance).toMatch(/native_goal_propose before side effects/i)
+    expect(guidance).toMatch(/legacy image or video generation request[^.]*authorized project Canvas/i)
+    expect(guidance).toMatch(/graph revision[^.]*reuse[^.]*canvas_create_nodes/i)
+    expect(guidance).toMatch(/preflight and submit through canvas_generate only once/i)
+    expect(guidance).toMatch(/accepted run[^.]*delivery_collect[^.]*same operation[^.]*missing originals/i)
+    expect(guidance).not.toMatch(/chat_image_generate|chat_result_to_canvas/)
     expect(guidance).toMatch(/(?:style|composition)[^.]*yourself/i)
   })
 
@@ -34,9 +36,9 @@ describe('native tool guidance for result delivery', () => {
   it('separates missing required inputs and original reuse from optional creative choices', () => {
     expect(guidance).toMatch(/ignore[^.]*unrelated[^.]*attachments?/i)
     expect(guidance).toMatch(/required reference original[^.]*ask only for/i)
-    expect(guidance).toMatch(/chat_result_to_canvas[^.]*\badopted\b/)
-    expect(guidance).toMatch(/(?:candidate order|ordered candidate)[^.]*\bexact\b[^.]*Canvas/i)
-    expect(guidance).toMatch(/(?:ambiguous|ambiguity)[^.]*clarify[^.]*\b(?:before|without)\b/i)
+    expect(guidance).toMatch(/reuse or transfer[^.]*verify the exact source[^.]*read back the requested destination/i)
+    expect(guidance).toMatch(/preserve the user's exact prompt and references/i)
+    expect(guidance).toMatch(/resolve any ambiguous board or candidate before writing/i)
     expect(guidance).toMatch(/\b(?:never|do not)\b[^.]*regenerate/i)
   })
 

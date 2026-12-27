@@ -1,7 +1,7 @@
 import { ActionMenu } from '../../components/ActionMenu'
 import { FormSelect } from '../../components/FormSelect'
 import { useRef, useState } from 'react'
-import { DiamondPlus, Pause, Play, SkipBack, SkipForward, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, DiamondPlus, Pause, Play, SkipBack, SkipForward, Trash2 } from 'lucide-react'
 import type { DirectorSceneContent } from '../../../../shared/workbench/director'
 import { resizeDirectorTimeline } from '../../../../shared/workbench/directorDefaults'
 import { requireDirectorRecordedPose, recordDirectorCameraPose } from '../../../../shared/workbench/directorInteraction'
@@ -19,14 +19,15 @@ export function DirectorTimeline({ content, frame, playing, disabled, language, 
   const t = directorText(language), camera = directorActiveCamera(content), shot = directorActiveShot(content), last = content.timeline.frameCount - 1
   const track = useRef<HTMLDivElement>(null), drag = useRef<{ cameraId: string; from: number; to: number } | undefined>(undefined)
   const [moving, setMoving] = useState<{ from: number; to: number }>()
+  const [compact,setCompact] = useState(false)
   const suppressClick = useRef(false)
   const [preset, setPreset] = useState<DirectorMotionPreset>(), [amplitude, setAmplitude] = useState(1), [direction, setDirection] = useState<1 | -1>(1)
   const percent = (frame: number) => last > 0 ? frame / last * 100 : 0
   const ticks = [...new Set(Array.from({ length: 5 }, (_, index) => Math.round(index * last / 4)))]
   const move = (from: number, to: number, cameraId = camera.id) => act(() => { requireDirectorRecordedPose(content); edit((scene) => moveDirectorKeyframe(scene, cameraId, from, to)); onSeek(to) })
-  return <section className="director-timeline" aria-label={t('运镜时间轴', 'Camera timeline')}>
+  return <section className="director-timeline" data-compact={compact} aria-label={t('运镜时间轴', 'Camera timeline')}>
     <div className="director-timeline-toolbar">
-      <div className="director-inline-actions"><button type="button" aria-label={t('镜头起点', 'Shot start')} disabled={disabled} onClick={() => act(() => onSeek(shot.firstFrame))}><SkipBack size={15} /></button><button type="button" aria-label={playing ? t('暂停预览', 'Pause preview') : t('播放预览', 'Play preview')} aria-pressed={playing} disabled={disabled} onClick={() => act(() => onPlay(!playing))}>{playing ? <Pause size={17} /> : <Play size={17} />}</button><button type="button" aria-label={t('镜头终点', 'Shot end')} disabled={disabled} onClick={() => act(() => onSeek(shot.lastFrame))}><SkipForward size={15} /></button><output className="director-timecode">{(frame / content.timeline.fps).toFixed(2)} s<small>/ {(last / content.timeline.fps).toFixed(2)} s</small></output></div>
+      <div className="director-inline-actions"><button type="button" aria-expanded={!compact} aria-label={compact?t('展开时间线','Expand timeline'):t('收起时间线','Collapse timeline')} onClick={()=>setCompact(!compact)}>{compact?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</button><button type="button" aria-label={t('镜头起点', 'Shot start')} disabled={disabled} onClick={() => act(() => onSeek(shot.firstFrame))}><SkipBack size={15} /></button><button type="button" aria-label={playing ? t('暂停预览', 'Pause preview') : t('播放预览', 'Play preview')} aria-pressed={playing} disabled={disabled} onClick={() => act(() => onPlay(!playing))}>{playing ? <Pause size={17} /> : <Play size={17} />}</button><button type="button" aria-label={t('镜头终点', 'Shot end')} disabled={disabled} onClick={() => act(() => onSeek(shot.lastFrame))}><SkipForward size={15} /></button><output className="director-timecode">{(frame / content.timeline.fps).toFixed(2)} s<small>/ {(last / content.timeline.fps).toFixed(2)} s</small></output></div>
       <div className="director-inline-actions"><button type="button" disabled={disabled} className={content.pendingCameraPose ? 'primary-button' : ''} onClick={() => onRecord ? onRecord() : act(() => edit((scene) => recordDirectorCameraPose(scene, frame)))}><DiamondPlus size={14} />{t('记录机位', 'Record camera pose')}</button><button type="button" aria-label={t('删除当前关键帧', 'Delete current keyframe')} disabled={disabled || camera.keyframes.length < 2 || !camera.keyframes.some((key) => key.frame === frame)} onClick={() => act(() => edit((scene) => deleteDirectorKeyframe(scene, camera.id, frame)))}><Trash2 size={14} /></button>
         <ActionMenu label={t('运镜预设', 'Camera motion preset')} items={(['fixed', 'push', 'pull', 'track', 'rise', 'orbit'] as const).map((preset, index) => ({
           id: preset,

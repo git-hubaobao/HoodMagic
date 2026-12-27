@@ -1,4 +1,5 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +21,15 @@ vi.mock('../../features/generation/sqlite/SqliteGenerationWorker?nodeWorker', as
   await build({
     configFile: false, logLevel: 'silent',
     build: { emptyOutDir: true, outDir: bundle.directory, ssr: true, target: 'node24',
-      rollupOptions: { input: resolve(__dirname, '../../features/generation/sqlite/SqliteGenerationWorker.ts'), output: { entryFileNames: 'worker.mjs' } } },
+      rollupOptions: {
+        input: resolve(__dirname, '../../features/generation/sqlite/SqliteGenerationWorker.ts'),
+        external: ['sharp'],
+        output: {
+          entryFileNames: 'worker.mjs',
+          paths: { sharp: pathToFileURL(createRequire(import.meta.url).resolve('sharp')).href },
+        },
+      },
+    },
     ssr: { noExternal: true, target: 'node' },
   })
   return { default: (options: ConstructorParameters<typeof Worker>[1]) => new Worker(pathToFileURL(join(bundle.directory, 'worker.mjs')), options) }

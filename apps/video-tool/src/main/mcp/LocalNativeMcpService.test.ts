@@ -31,7 +31,7 @@ function fixture() {
     },
     async createSession(input: { operationId: string; projectId: string; title: string }) { const prior = await this.replay(input.operationId, input); if (prior) return prior.result; const sessionId = `${input.operationId}:session`; return this.commit(input.operationId, input, [{ kind: 'session', id: sessionId, projectId: input.projectId, expectedRevision: 0, value: { title: input.title, role: 'primary' } }], { sessionId }) },
   }
-  const catalog = (): CreativeToolDescriptor[] => Array.from({ length: 53 }, (_, index) => ({ name: index === 0 ? 'canvas_apply' : `chat_read_${index}`, description: `Native tool ${index}, version ${toolsVersion}`, inputSchema: { type: 'object', properties: { text: { type: 'string' } }, additionalProperties: false }, outputSchema: { type: 'object', required: ['operationId'], properties: { operationId: { type: 'string' } } }, access: index === 0 ? 'write' : 'read', mayCharge: false, mayUpload: false, cancellable: false, idempotency: index === 0 ? 'operation_receipt' : 'read', capability: `native-${index}` }))
+  const catalog = (): CreativeToolDescriptor[] => Array.from({ length: 54 }, (_, index) => ({ name: index === 0 ? 'canvas_apply' : index === 53 ? 'chat_video_generate' : `canvas_read_${index}`, description: `Native tool ${index}, version ${toolsVersion}`, inputSchema: { type: 'object', properties: { text: { type: 'string' } }, additionalProperties: false }, outputSchema: { type: 'object', required: ['operationId'], properties: { operationId: { type: 'string' } } }, access: index === 0 ? 'write' : 'read', mayCharge: false, mayUpload: false, cancellable: false, idempotency: index === 0 ? 'operation_receipt' : 'read', capability: `native-${index}` }))
   const port: NativeMcpBusinessPort = {
     catalog,
     // Transport fixture returns the common receipt envelope. It deliberately
@@ -108,9 +108,9 @@ describe('local native MCP SDK transport', () => {
       expect(await f.service.status()).toEqual(before)
       expect(transport.sessionId).toBe(sessionId)
       expect((await client.listTools()).tools).toHaveLength(51)
-      const read = await client.callTool({ name: 'chat_read_1', arguments: { text: 'Existing scoped session after invalid port' }, _meta: { 'hoodmagic/operationToken': 'blocked-port-scope-read-01' } })
+      const read = await client.callTool({ name: 'canvas_read_1', arguments: { text: 'Existing scoped session after invalid port' }, _meta: { 'hoodmagic/operationToken': 'blocked-port-scope-read-01' } })
       expect(read.isError).not.toBe(true)
-      expect(execute).toHaveBeenCalledExactlyOnceWith({ clientId: f.connection.client.clientId, projectId: f.connection.client.projectId, sessionId: f.connection.client.sessionId, revision: f.connection.client.revision }, expect.objectContaining({ name: 'chat_read_1' }))
+      expect(execute).toHaveBeenCalledExactlyOnceWith({ clientId: f.connection.client.clientId, projectId: f.connection.client.projectId, sessionId: f.connection.client.sessionId, revision: f.connection.client.revision }, expect.objectContaining({ name: 'canvas_read_1' }))
       expect(transport.sessionId).toBe(sessionId)
       expect(await f.service.status()).toEqual(before)
       expect(f.writes()).toBe(0)
@@ -133,6 +133,9 @@ describe('local native MCP SDK transport', () => {
     expect(page.tools).toHaveLength(51)
     expect(next.tools).toHaveLength(3)
     expect(next.nextCursor).toBeUndefined()
+    expect([...page.tools, ...next.tools].some(item => item.name.startsWith('chat_'))).toBe(false)
+    await expect(first.client.callTool({ name: 'chat_video_generate', arguments: {}, _meta: { 'hoodmagic/operationToken': token } })).rejects.toThrow('unavailable')
+    expect(execute).not.toHaveBeenCalled()
     expect(page.tools.find(tool => tool.name === 'canvas_apply')?.inputSchema).toEqual(f.catalog()[0]!.inputSchema)
     const result = await first.client.callTool({ name: 'canvas_apply', arguments: { text: 'native edit' }, _meta: { 'hoodmagic/operationToken': token } })
     const originalOperationId = (result.structuredContent as { operationId: string }).operationId
@@ -177,7 +180,7 @@ describe('local native MCP SDK transport', () => {
     f.changeCatalog()
     await expect(second.client.listTools({ cursor: page.nextCursor! })).rejects.toThrow('catalog changed')
   })
-  it('serves five real guides/prompts and rejects cross-client resources and transport sessions', async () => {
+  it('serves four real guides/prompts and rejects cross-client resources and transport sessions', async () => {
     const f = await enabled(), a = await connect(f.connection)
     const builtin = nativeModuleGuide('canvas', f.catalog(), 'builtin'), mcp = nativeModuleGuide('canvas', f.catalog())
     expect(builtin).toContain('Guide version: 2026-11-12.1')
@@ -186,9 +189,11 @@ describe('local native MCP SDK transport', () => {
     expect(mcp).toContain('_meta["hoodmagic/operationToken"]')
     for (const guide of [builtin, mcp]) expect(guide).toContain('Mask editing requires a frozen source image and a real mask.')
     const resources = await a.client.listResources(), templates = await a.client.listResourceTemplates(), prompts = await a.client.listPrompts()
-    expect(resources.resources).toHaveLength(6)
+    expect(resources.resources).toHaveLength(5)
+    expect(resources.resources.some(item => item.uri.includes('guides/chat'))).toBe(false)
     expect(templates.resourceTemplates).toHaveLength(1)
-    expect(prompts.prompts).toHaveLength(5)
+    expect(prompts.prompts).toHaveLength(4)
+    expect(prompts.prompts.some(item => item.name === 'native_chat')).toBe(false)
     for (const resource of resources.resources) expect((await a.client.readResource({ uri: resource.uri })).contents[0]).toHaveProperty('text')
     for (const prompt of prompts.prompts) expect((await a.client.getPrompt({ name: prompt.name, arguments: { goal: 'Create an editable work, then inspect it.' } })).messages[0]?.content).toHaveProperty('text')
     const another = await f.service.request({ type: 'localMcpCreateClient', operationId: 'client-two', name: 'Second client', projectId: 'project-one' }) as NativeMcpClientCreated, b = await connect(another)
@@ -210,6 +215,22 @@ describe('local native MCP SDK transport', () => {
     const next = (await f.service.status()).endpoint!
     expect((await fetch(next, { headers: { Authorization: `Bearer ${f.connection.token}` } })).status).toBe(401)
     await expect(f.service.request({ type: 'localMcpCreateClient', operationId: 'client-one', name: 'Integration client', projectId: 'project-one' })).rejects.toThrow('revoked')
+  })
+  it.each([
+    ['expired', { value: { expiresAt: '2000-01-01T00:00:00Z' } }],
+    ['invalid expiry', { value: { expiresAt: 'invalid' } }],
+    ['stale revision', { revision: 2 }],
+    ['foreign owner', { projectId: 'project-two' }],
+    ['foreign credential', { value: { credentialId: 'different:credential' } }],
+  ] as const)('denies a %s grant on existing sessions, new requests and credential recovery', async (_reason, change) => {
+    const f = await enabled(), { client } = await connect(f.connection)
+    const id = f.connection.client.clientId, record = f.records.get(id)!
+    f.records.set(id, { ...record, ...change, value: { ...record.value, ...('value' in change ? change.value : {}) } })
+    const request = { type: 'localMcpCreateClient', operationId: 'client-one', name: 'Integration client', projectId: 'project-one' } as const
+    await expect(client.listTools()).rejects.toThrow()
+    expect((await fetch(f.connection.endpoint!, { headers: { Authorization: 'Bearer ' + f.connection.token } })).status).toBe(401)
+    expect(await f.service.request({ type: 'localMcpInspect', request })).not.toHaveProperty('created')
+    await expect(f.service.request(request)).rejects.toThrow()
   })
   it('does not let an old enable receipt reactivate a subsequently disabled endpoint', async () => {
     const f = await enabled()

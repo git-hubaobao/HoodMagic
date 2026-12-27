@@ -149,6 +149,8 @@ export type CanvasCommand =
   | Readonly<{ type: 'create-image'; position: CanvasPoint }>
   | Readonly<{ type: 'create-audio'; position: CanvasPoint }>
   | Readonly<{ type: 'create-storyboard'; position: CanvasPoint }>
+  | Readonly<{ type: 'create-director'; position: CanvasPoint }>
+  | Readonly<{ type: 'create-photocraft'; position: CanvasPoint }>
   | Readonly<{ type: 'create-sequence'; position: CanvasPoint }>
   | Readonly<{
       type: 'insert_image_artifact'
@@ -231,6 +233,8 @@ export const isCanvasCommandCapacityDisabled = (workflow: WorkflowDocument, comm
     command.type === 'create-image' ||
     command.type === 'create-audio' ||
     command.type === 'create-storyboard' ||
+    command.type === 'create-director' ||
+    command.type === 'create-photocraft' ||
     command.type === 'create-sequence' ||
     command.type === 'create-edit-branch' ||
     command.type === 'insert_image_artifact' ||

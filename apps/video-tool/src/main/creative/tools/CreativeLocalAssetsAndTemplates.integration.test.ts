@@ -22,7 +22,7 @@ import { CreativeExtensions } from '../CreativeExtensions'
 import { CreativeHarnessService } from '../CreativeHarnessService'
 import { CreativeProjectService } from '../CreativeProjectService'
 import type { RuntimeMessage } from '../runtime/contracts'
-import { OpenCodeRuntimeAdapter } from '../runtime/OpenCodeRuntimeAdapter'
+import { NativeAgentRuntime } from '../runtime/NativeAgentRuntime'
 import { createProductionBusinessPorts } from './createProductionBusinessPorts'
 
 const cleanup: (() => Promise<unknown>)[] = []
@@ -172,13 +172,13 @@ describe('T05 and T09 real Main library and template tool execution', () => {
       nodes: [
         { key: 'original-image', kind: 'image', position: { x: 260, y: 30 }, prompt: 'Keep editable intent' },
         { key: 'motion', kind: 'text', position: { x: 20, y: 180 }, documentText: 'The camera moves slowly forward.' },
-        { key: 'video', kind: 'video', position: { x: 480, y: 30 }, generationMode: 'first_frame', duration: 5 },
+        { key: 'video', kind: 'video', position: { x: 480, y: 30 }, generationMode: 'reference', duration: 5 },
       ],
     }, 'create-editable-draft')).result as CanvasCommandResult
     const assignedId = (key: string) => draft.nodeIdentityAssignments.find(item => item.draftNodeId === key)!.permanentNodeId
     const generationNodeId = assignedId('original-image')
     expect(draft.workflow.nodes.find(item => item.id === assignedId('motion'))).toMatchObject({ type: 'text_generation', data: { documentText: 'The camera moves slowly forward.' } })
-    expect(draft.workflow.nodes.find(item => item.id === assignedId('video'))).toMatchObject({ type: 'video_generation', data: { generationMode: 'first_frame', duration: 5 } })
+    expect(draft.workflow.nodes.find(item => item.id === assignedId('video'))).toMatchObject({ type: 'video_generation', data: { generationMode: 'reference', duration: 5 } })
     const adoptInput = { workflowId: graph.id, nodeId: generationNodeId, expectedWorkflowRevision: draft.graphRevision, assetId: asset.id }
     const adopted = await a.execute('canvas_bind_asset', adoptInput, 'adopt-native-original')
     const adoptedResult = adopted.result as { workflowRevision: number; adoptedCandidate: { runId: string; artifactId: string; active: boolean } }
@@ -313,11 +313,11 @@ describe('T05 and T09 real Main library and template tool execution', () => {
     // Exercise the public input path so Main creates its complete scheduler,
     // runtime context and real conversation projection. Only the native process
     // boundary is replaced; production answer storage and SQLite remain real.
-    vi.spyOn(OpenCodeRuntimeAdapter.prototype, 'start').mockResolvedValue()
-    vi.spyOn(OpenCodeRuntimeAdapter.prototype, 'createSession').mockResolvedValue('ses_whitespace')
-    vi.spyOn(OpenCodeRuntimeAdapter.prototype, 'listSessions').mockResolvedValue([])
-    vi.spyOn(OpenCodeRuntimeAdapter.prototype, 'events').mockImplementation(async function* (signal) { await new Promise<void>(resolve => { if (signal.aborted) resolve(); else signal.addEventListener('abort', () => resolve(), { once: true }) }) })
-    const nativeSend = vi.spyOn(OpenCodeRuntimeAdapter.prototype, 'send').mockImplementation(async (_sessionId, _text, inputId) => [{ id: inputId!, role: 'user', parts: [] }, ...messages])
+    vi.spyOn(NativeAgentRuntime.prototype, 'start').mockResolvedValue()
+    vi.spyOn(NativeAgentRuntime.prototype, 'createSession').mockResolvedValue('ses_whitespace')
+    vi.spyOn(NativeAgentRuntime.prototype, 'listSessions').mockResolvedValue([])
+    vi.spyOn(NativeAgentRuntime.prototype, 'events').mockImplementation(async function* (signal) { await new Promise<void>(resolve => { if (signal.aborted) resolve(); else signal.addEventListener('abort', () => resolve(), { once: true }) }) })
+    const nativeSend = vi.spyOn(NativeAgentRuntime.prototype, 'send').mockImplementation(async (_sessionId, _text, inputId) => [{ id: inputId!, role: 'user', parts: [] }, ...messages])
     a.harness.d.resolveModel = async () => ({ binding: { providerId: 'test-local', modelId: 'test-local', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: a.f.notCalled })
     a.harness.d.runtimeExecutable = async () => 'unused-native-test-process.exe'
     a.harness.d.runtimeCheck = async () => ({ installed: true, state: 'ready', version: '1.19.5' })

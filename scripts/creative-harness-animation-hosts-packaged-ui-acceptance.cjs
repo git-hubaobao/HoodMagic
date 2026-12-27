@@ -8,7 +8,7 @@ const { waitFor } = require('./creative-harness-packaged-ui-acceptance.cjs')
 
 async function runCreativeHarnessAnimationHostsPackagedAcceptance({ s, scenarios, animationId, renderId, projectId, output, resumeFromReport }) {
   fs.mkdirSync(output, { recursive: true })
-  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Packaged App / production Main / real native OpenCode / local model fixture; business writes through UI and Agent tools; public read-only host/original verification', checks: [], animationId, renderId, projectId }
+  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Packaged App / production Main / real native agent / local model fixture; business writes through UI and Agent tools; public read-only host/original verification', checks: [], animationId, renderId, projectId }
   const save = () => fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2))
   const button = (scope, name) => scope.getByRole('button', { name, exact: true })
   const click = (locator, label) => s.click(locator, 'animation hosts: ' + label)

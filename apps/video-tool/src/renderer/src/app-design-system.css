@@ -44,7 +44,7 @@ body {
 
 :where(input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="email"], input[type="password"], input[type="url"], input[type="tel"], input[type="date"], input[type="time"], input[type="datetime-local"], textarea) {
   min-height: var(--app-control-height);
-  padding: 9px 12px;
+  padding: 7px 12px;
   border-radius: 8px;
   line-height: 1.35;
 }
@@ -162,7 +162,7 @@ body {
   margin: 0;
   color: var(--text-primary);
   font-size: var(--type-page-title);
-  font-weight: 700;
+  font-weight: 600;
   line-height: var(--line-page-title);
   letter-spacing: 0;
 }
@@ -185,7 +185,7 @@ body {
 }
 
 .field {
-  gap: 6px;
+  gap: 8px;
 }
 
 .field > span,
@@ -223,6 +223,19 @@ body {
   line-height: var(--line-label);
   box-shadow: none;
 }
+.primary-button[data-size="large"] {
+  min-height: var(--control-height-large);
+  padding-inline: var(--space-5);
+  line-height: var(--line-reading);
+}
+.primary-button[data-size="compact"] {
+  min-height: var(--control-height-compact);
+  padding-inline: var(--space-3);
+}
+.field > :is(input:not([type="checkbox"], [type="range"], [type="radio"], [type="color"]), textarea) {
+  border: 1px solid var(--border-control);
+}
+.field > [aria-invalid="true"] { border-color: var(--status-danger); }
 .primary-button .action-label {
   display: inline-flex;
   align-items: center;
@@ -1348,11 +1361,11 @@ body {
 }
 
 .settings-modal .media-catalog-settings .media-model-row {
-  min-height: 52px;
+  min-height: 44px;
   padding: 6px 10px;
 }
 
-.settings-modal :is(.media-model-title-line strong, .settings-default-models h3, .media-model-section-heading h3) {
+.settings-modal :is(.media-model-id-details summary strong, .settings-default-models h3, .media-model-section-heading h3) {
   font-size: 13px;
   line-height: 20px;
 }

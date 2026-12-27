@@ -11,13 +11,13 @@ export type AnimationLayer = Readonly<{
 export type AnimationAsset = Readonly<{ id: string; contentId: string; sha256: string; mimeType: string; name: string }>
 export type AnimationAudioTrack = Readonly<{ id: string; assetId: string; startFrame: number; trimStartSeconds: number; durationFrames: number; volume: number }>
 export type AnimationContent = Readonly<{
-  title: string; width: number; height: number; fps: 24 | 30; frameCount: number; background: string; seed: number
+  title: string; width: number; height: number; fps: number; frameCount: number; background: string; seed: number
   source: string; parameters: readonly AnimationParameter[]; values: Readonly<Record<string, number | string>>
   layers: readonly AnimationLayer[]; assets: readonly AnimationAsset[]; audio: readonly AnimationAudioTrack[]
 }>
 export type AnimationDocument = Readonly<{ id: string; revision: number; content: AnimationContent; createdAt: string; updatedAt: string; deletedAt?: string }>
 export type AnimationVersion = Readonly<{ animationId: string; revision: number; content: AnimationContent; createdAt: string }>
-export type AnimationCreate = Readonly<{ operationId: string; title: string; template: 'title' | 'product' | 'information'; width?: number; height?: number; frameCount?: number }>
+export type AnimationCreate = Readonly<{ operationId: string; title: string; template: 'blank' | 'title' | 'product' | 'information' | 'remotion-title'; width?: number; height?: number; fps?: number; frameCount?: number }>
 export type AnimationSave = Readonly<{ operationId: string; animationId: string; expectedRevision: number; content: AnimationContent; editorId?: string }>
 export type AnimationRevisionRequest = Readonly<{ operationId: string; animationId: string; expectedRevision: number }>
 export type AnimationCatalogQuery = Readonly<{ search?: string; trash?: boolean; projectId?: string; sort?: 'updated' | 'title'; limit?: number; cursor?: string }>
@@ -42,8 +42,8 @@ export type AnimationRenderState = 'queued' | 'compiling' | 'rendering' | 'encod
  * executable/font paths remain in Main and never enter a project archive. */
 export type AnimationEnvironmentSnapshot = Readonly<{
   version: 1; fingerprint: string; capturedAt: string
-  compiler: Readonly<{ name: 'typescript'; version: string }>
-  renderer: Readonly<{ engine: 'HoodMagic Canvas2D'; version: '1'; electron: string; chromium: string; platform: string; arch: string }>
+  compiler: Readonly<{ name: 'typescript' | 'esbuild'; version: string }>
+  renderer: Readonly<{ engine: 'HoodMagic Canvas2D' | 'Remotion Player'; version: '1' | '4.0.544'; electron: string; chromium: string; platform: string; arch: string }>
   encoder: Readonly<{ packageName: '@ffmpeg-installer/win32-x64'; packageVersion: string; version: string; sha256: string }>
   fonts: readonly Readonly<{ family: 'Arial' | 'Microsoft YaHei'; fileName: string; source: 'Windows system font'; sha256: string }>[]
   libraries: readonly Readonly<{ name: string; version: string }>[]
@@ -64,7 +64,9 @@ export type AnimationEnvironment = Readonly<{ compiler: string; renderer: string
 export type AnimationEnvironmentLog = Readonly<{ id: string; runId: string; createdAt: string; action: string; status: 'passed' | 'blocked' | 'failed'; code: string; details: Readonly<Record<string, string | number | boolean>> }>
 export type AnimationEnvironmentManagement = Readonly<{ operationId: string; action: 'repair' | 'clear_cache' }>
 export type AnimationEnvironmentManagementResult = Readonly<{ operationId: string; action: 'repair' | 'clear_cache'; status: 'passed' | 'blocked' | 'failed'; code: string; environment: AnimationEnvironment; removed: Readonly<{ compiles: number; previews: number }> }>
+export type AnimationImport = Readonly<{ title: string; project: import('./remotionProject').SceneProject; options: readonly Readonly<{id:string; width:number; height:number; fps:number; frameCount:number}>[] }>
 export interface AnimationApi {
+  pickSceneDirectory?(): Promise<AnimationImport | undefined>
   list(): Promise<readonly AnimationDocument[]>
   listCatalog(query: AnimationCatalogQuery): Promise<AnimationCatalogPage>
   get(animationId: string): Promise<AnimationDocument>
@@ -81,17 +83,29 @@ export interface AnimationApi {
   versions(animationId: string): Promise<readonly AnimationVersion[]>
   restore(input: { operationId: string; animationId: string; expectedRevision: number; sourceRevision: number; editorId?: string }): Promise<AnimationDocument>
   compile(input: { animationId: string; expectedRevision: number }): Promise<AnimationCompilation>
-  preview(input: { animationId: string; expectedRevision: number; frame: number }): Promise<AnimationPreview>
+  preview(input: { animationId: string; expectedRevision: number; sourceRevision?: number; frame: number }): Promise<AnimationPreview>
   readAudio(input: AnimationAudioRead): Promise<AnimationAudioOriginal>
   render(input: AnimationRenderRequest): Promise<AnimationRender>
   renders(animationId: string): Promise<readonly AnimationRender[]>
   cancel(renderId: string): Promise<AnimationRender>
-  importAsset(input: { animationId: string; expectedRevision: number; operationId: string; editorId?: string }): Promise<AnimationDocument>
+  importAsset(input: { animationId: string; expectedRevision: number; operationId: string; editorId?: string; selection?: import('../workbench/libraryContracts').LibraryOriginalSelection }): Promise<AnimationDocument>
   exportFile(renderId: string): Promise<void>
+  motionTools(): Promise<MotionToolsStatus>
+  installBlender(): Promise<MotionToolsStatus>
+  cancelBlenderInstall(): Promise<MotionToolsStatus>
   environment(): Promise<AnimationEnvironment>
   manageEnvironment(input: AnimationEnvironmentManagement): Promise<AnimationEnvironmentManagementResult>
   environmentLogs(): Promise<readonly AnimationEnvironmentLog[]>
 }
 
 export const ANIMATION_CHANNEL = 'creative:animation'
+export type MotionToolsStatus = Readonly<{
+  python: string
+  blender: string
+  managed: boolean
+  phase: 'idle' | 'checking' | 'downloading' | 'extracting' | 'ready' | 'failed' | 'cancelling' | 'cancelled'
+  progress?: number
+  target?: string
+  failure?: 'network' | 'integrity' | 'disk' | 'runtime'
+}>
 export type AnimationAction = keyof AnimationApi

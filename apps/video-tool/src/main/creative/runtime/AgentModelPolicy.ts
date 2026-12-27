@@ -94,6 +94,6 @@ export function assertAgentModelInputBudget(body: Record<string, unknown>, bindi
   }
 }
 
-export function openCodeAgentModelConfiguration(binding: AgentModelBinding) {
+export function agentModelConfiguration(binding: AgentModelBinding) {
   return { name: 'Creative agent', tool_call: true, attachment: binding.supportsImages ?? false, modalities:{input:binding.supportsImages?['text','image']:['text'],output:['text']}, limit: { context: binding.contextTokens, output: binding.maxOutputTokens } }
 }

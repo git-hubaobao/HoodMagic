@@ -52,7 +52,7 @@ runRendererAudit(async()=>{
   const canvas=document.getElementById('composited-canvas'),canvasRect=canvas.getBoundingClientRect();canvas.width=Math.round(canvasRect.width*devicePixelRatio);canvas.height=Math.round(canvasRect.height*devicePixelRatio);const context=canvas.getContext('2d');context.fillStyle=getComputedStyle(workspace).backgroundColor;context.fillRect(0,0,canvas.width,canvas.height);await paint();
   check(rect.top===frame.getBoundingClientRect().top&&Math.abs(rect.bottom-innerHeight)<1,'workspace fills themed content');
   check(Math.abs(rect.right-innerWidth)<1&&Math.abs(canvasRect.right-innerWidth)<1&&getComputedStyle(document.getElementById('composited-stage')).transform!=='none','real transformed canvas reaches native right edge');
-  check(color(shell).join(',')===(theme==='light'?'250,250,250':'13,13,13'),'shell carries current theme');
+  check(color(shell).join(',')===(theme==='light'?'238,238,236':'12,12,12'),'shell carries current theme');
   check(document.getElementById('retained-editor')===editor&&draft.value==='中文输入草稿','theme and size preserve editor identity and draft');
   const name='workspace-surface-'+theme+'-'+Math.round(zoom*100)+'-'+observations.length;
   const captured=await auditBridge().capture(name),sx=captured.width/innerWidth,sy=captured.height/innerHeight;

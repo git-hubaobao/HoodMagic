@@ -39,10 +39,10 @@ function documentOriginals(f: ReturnType<typeof fixture>) {
   return {referenceId:'document-reference',order:0,source:{kind:'document' as const,contentId,textContentId,name:'创意.pdf'}}
 }
 describe('Storyboard UI category and independent draft contracts', () => {
-  it('creates the nine business categories and derives identity without titles or display positions', () => {
+  it('creates the seventeen business categories and derives identity without titles or display positions', () => {
     const f = fixture()
-    expect(f.document.columns).toHaveLength(9)
-    expect(new Set(f.document.columns.map(storyboardColumnCategory))).toEqual(new Set(STORYBOARD_COLUMN_CATEGORIES.filter(category => category !== 'video_reference' && category !== 'dialogue')))
+    expect(f.document.columns).toHaveLength(17)
+    expect(f.document.columns.map(storyboardColumnCategory)).toEqual(STORYBOARD_COLUMN_CATEGORIES)
     expect(f.document.columns.some(c => c.kind === 'model' || c.kind === 'mode')).toBe(false)
     for (const category of STORYBOARD_COLUMN_CATEGORIES) expect(storyboardColumnCategory(storyboardColumnDefinition(category, '自定义名称'))).toBe(category)
     const audio = f.document.columns.find(c => c.kind === 'audio')!
@@ -52,15 +52,14 @@ describe('Storyboard UI category and independent draft contracts', () => {
     expect(isStoryboardCompatibilityColumn({ kind: 'video', binding: { kind: 'record_only' } })).toBe(true)
     expect(isStoryboardCompatibilityColumn(storyboardColumnDefinition('video_reference'))).toBe(false)
   })
-  it('creates an optional video reference column through the validated command while preserving the default nine', () => {
-    const f=fixture(),definition=storyboardColumnDefinition('video_reference','自定义视频')
-    f.call('applyStoryboardCommand',{commandId:'add-video',clientId:'test',bookId:f.target.bookId,guard:{structureRevision:f.document.book.structureRevision},operation:{kind:'insertColumn',column:definition}})
+  it('renames the fixed video reference without changing its binding, order or existing cells', () => {
+    const f=fixture(),original=f.document.columns.find(c=>c.kind==='video')!
+    const definition=storyboardColumnDefinition('video_reference','自定义视频')
+    f.call('applyStoryboardCommand',{commandId:'rename-video',clientId:'test',bookId:f.target.bookId,guard:{structureRevision:f.document.book.structureRevision},operation:{kind:'updateColumn',columnId:original.columnId,column:definition,preserveIncompatible:false}})
     const document=f.call('getStoryboardBook',{bookId:f.target.bookId}),video=document.columns.find(column=>column.title==='自定义视频')!
-    expect(document.columns).toHaveLength(10)
+    expect(document.columns).toHaveLength(17)
     expect(video).toMatchObject({kind:'video',binding:{kind:'reference',role:'reference_video'}})
-    // The existing insertion contract shifts trailing parameter columns, so only
-    // their order revisions advance; their identity, binding and drafts persist.
-    expect(document.columns.filter(column=>column.columnId!==video.columnId)).toEqual(f.document.columns.map(column=>({...column,revision:column.revision+(column.binding.kind==='parameter'?1:0)})))
+    expect(document.columns.filter(column=>column.columnId!==video.columnId)).toEqual(f.document.columns.filter(column=>column.columnId!==original.columnId))
     expect(document.cells.find(cell=>cell.columnId===video.columnId)?.value).toEqual({kind:'empty'})
     const reopened=dispatchWorkbench(f.db,now,{type:'getStoryboardBook',input:{bookId:f.target.bookId}})
     expect(reopened).toEqual(document)
@@ -123,7 +122,7 @@ describe('Storyboard UI category and independent draft contracts', () => {
     expect(()=>save('new-id',[{...reference,referenceId:'invented-ref'}],2)).toThrowError(expect.objectContaining({code:'storyboard_owner_invalid'}))
     const foreign=f.call('createStoryboardBook',{commandId:'foreign-document-book',title:'Foreign'}),foreignCell=foreign.cells.find(cell=>foreign.columns.some(column=>column.columnId===cell.columnId&&column.kind==='text'))!
     expect(()=>f.call('applyStoryboardCommand',{commandId:'foreign-pair',clientId:'test',bookId:foreign.book.bookId,guard:{cells:[{cellId:foreignCell.cellId,expectedDraftRevision:0}]},operation:{kind:'saveCellDraft',cellId:foreignCell.cellId,draft:{...emptyStoryboardDraft(),references:[reference]}}})).toThrowError(expect.objectContaining({code:'storyboard_owner_invalid'}))
-    expect(()=>f.call('applyStoryboardCommand',{commandId:'convert-documents',clientId:'test',bookId:f.target.bookId,guard:{structureRevision:f.document.book.structureRevision},operation:{kind:'updateColumn',columnId:f.target.columnId,column:storyboardColumnDefinition('storyboard_image','Converted'),preserveIncompatible:true}})).toThrowError(expect.objectContaining({code:'storyboard_conversion_required'}))
+    expect(()=>f.call('applyStoryboardCommand',{commandId:'convert-documents',clientId:'test',bookId:f.target.bookId,guard:{structureRevision:f.document.book.structureRevision},operation:{kind:'updateColumn',columnId:f.target.columnId,column:storyboardColumnDefinition('storyboard_image','Converted'),preserveIncompatible:true}})).toThrowError(expect.objectContaining({code:'storyboard_columns_fixed'}))
     expect(()=>f.call('applyStoryboardCommand',{commandId:'column-injection',clientId:'test',bookId:f.target.bookId,guard:{},operation:{kind:'setColumnGenerationDefaults',columnId:f.target.columnId,draft:{...emptyStoryboardDraft(),references:[reference]}}})).toThrowError(expect.objectContaining({code:'storyboard_input_invalid'}))
     const shared={...reference,referenceId:'same-original-and-text',source:{...reference.source,contentId:reference.source.textContentId}}
     f.call('attachStoryboardDraftReference',{commandId:'attach-plain-text',target:f.target,expectedDraftRevision:2,requestFingerprint:'plain-text',reference:shared})
@@ -202,7 +201,7 @@ describe('Storyboard UI category and independent draft contracts', () => {
     expect(f.db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     expect(f.db.prepare('SELECT COUNT(*) AS n FROM generation_runs').get()?.n).toBe(0)
   })
-  it('requires explicit audio category conversion before postproduction originals become video references', () => {
+  it('requires explicit audio slot adoption before postproduction originals become video references', () => {
     const f=fixture(), column=f.document.columns.find(c=>c.kind==='audio')!, cell=f.document.cells.find(c=>c.columnId===column.columnId)!
     f.db.prepare('UPDATE storyboard_columns SET binding_json=? WHERE id=?').run(JSON.stringify({kind:'postproduction'}),column.columnId)
     f.db.prepare("INSERT INTO workbench_managed_content(id,content_hash,content_kind,relative_path,mime_type,size_bytes,original_name,created_at) VALUES('legacy-audio',?,'audio','managed/legacy.wav','audio/wav',12,'legacy.wav',?)").run('c'.repeat(64),now())
@@ -212,7 +211,9 @@ describe('Storyboard UI category and independent draft contracts', () => {
     const convert=(commandId:string,binding:typeof column.binding)=>f.call('applyStoryboardCommand',{commandId,clientId:'test',bookId:cell.bookId,guard:{structureRevision:f.call('getStoryboardBook',{bookId:cell.bookId}).book.structureRevision},operation:{kind:'updateColumn',columnId:column.columnId,column:{title:'音频参考',kind:'audio',binding,options:[]},preserveIncompatible:true}})
     convert('rename-only',{kind:'postproduction'})
     expect(f.call('getStoryboardCell',{target}).value).toEqual(initial.value)
-    convert('explicit-conversion',{kind:'reference',role:'reference_audio',semanticOrder:30})
+    expect(()=>convert('explicit-conversion',{kind:'reference',role:'reference_audio',semanticOrder:30})).toThrowError(expect.objectContaining({code:'storyboard_columns_fixed'}))
+    if(initial.value.kind!=='media')throw Error('Expected an old audio slot')
+    f.call('applyStoryboardCommand',{commandId:'convert-slot',bookId:cell.bookId,clientId:'test',guard:{cells:[{cellId:cell.cellId,expectedValueRevision:initial.valueRevision}]},operation:{kind:'adoptCellVersion',cellId:cell.cellId,versionId:'legacy-version',slotId:initial.value.slots[0]!.slotId}})
     expect(f.call('getStoryboardCell',{target}).value).toMatchObject({kind:'media',slots:[{role:'reference_audio',includedInVideoInput:true}]})
     expect(f.call('listStoryboardCellVersions',target)).toEqual(expect.arrayContaining([...oldVersion]))
   })
@@ -250,7 +251,7 @@ describe('Storyboard UI category and independent draft contracts', () => {
     f.migrate(20)
     const migrated = f.call('getStoryboardBook', { bookId: f.target.bookId }), cell = migrated.cells.find(c => c.cellId === f.cell.cellId)!
     expect(cell.draft).toMatchObject({ modelConfigId: 'old-text', parameters: { temperature: 0.4 } }); expect(cell.value).toEqual({ kind: 'text', text: '不要删除正文' })
-    expect(migrated.columns.find(c => c.columnId === image.columnId)?.title).toBe('分镜画面')
+    expect(migrated.columns.find(c => c.columnId === image.columnId)?.title).toBe('分镜画面参考')
     expect(migrated.columns.find(c => c.columnId === audio.columnId)).toMatchObject({ title: '用户自定义音轨', binding: { kind: 'postproduction' } })
     f.migrate(20)
     expect(f.call('getStoryboardBook', { bookId: f.target.bookId })).toEqual(migrated)

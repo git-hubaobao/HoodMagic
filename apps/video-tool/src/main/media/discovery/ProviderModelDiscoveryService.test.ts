@@ -202,6 +202,7 @@ describe('MiniMax explicit protocol candidates', () => {
     const { service } = serviceFor([builtin([{ upstreamModel: 'MiniMax-M3', displayLabel: 'MiniMax-M3' }])],
       persistence, async () => miniTarget, descriptors)
     const preview = await service.previewProviderModels('installation-1')
+    expect(preview.items.map(item => item.protocolLabel).sort()).toEqual(['Anthropic Messages', 'Chat Completions', 'Responses'])
     expect(preview.items.map(item => item.displayName).sort()).toEqual([
       'MiniMax-M3 · Anthropic Messages', 'MiniMax-M3 · Chat Completions', 'MiniMax-M3 · Responses',
     ])
@@ -882,7 +883,7 @@ describe('ProviderModelDiscoveryService', () => {
     )
   })
 
-  it('keeps MiniMax H3-Max and unknown remote candidates unsupported', async () => {
+  it('keeps unreviewed MiniMax H3, H3-Max and unknown remote candidates unsupported', async () => {
     const minimaxProfile = {
       id: 'minimax-profile',
       providerDefinitionId: 'minimax',
@@ -931,18 +932,14 @@ describe('ProviderModelDiscoveryService', () => {
 
     await expect(service.syncProviderModels('installation-1')).resolves.toMatchObject({
       discoveredCount: 3,
-      supportedCount: 1,
-      unsupportedCount: 2,
+      supportedCount: 0,
+      unsupportedCount: 3,
     })
-    expect(persistence.snapshot().catalog.mediaModelConfigs).toEqual([
-      expect.objectContaining({
-        upstreamModel: 'MiniMax-H3',
-        adapterId: 'minimax.h3',
-        enabled: false,
-      }),
-    ])
+    expect(miniMaxH3Descriptor).toMatchObject({adapterId:'minimax.h3', upstreamModelIds:['MiniMax-H3']})
+    expect(persistence.snapshot().catalog.mediaModelConfigs).toEqual([])
     expect(persistence.snapshot().discovery.models).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ upstreamModel: 'MiniMax-H3', supported: false }),
         expect.objectContaining({ upstreamModel: 'MiniMax-H3-Max', supported: false }),
         expect.objectContaining({ upstreamModel: 'future-model', supported: false }),
       ]),
@@ -1707,6 +1704,29 @@ it('reuses a same-credential remote directory exactly once while retaining per-c
   await expect(service.addSelectedProviderModels('installation-1', preview.previewToken, [])).rejects.toThrow(
     'provider_model_selection_conflict',
   )
+})
+
+it('keeps the compatible text choice when a shared relay lists the same ID on its image slot first', async () => {
+  const initial = targetWithTwoConnections()
+  const configured = {
+    ...initial,
+    providerProfile: { ...initial.providerProfile, providerDefinitionId: 'third-party-compatible' },
+    connections: initial.connections.map((c, i) => ({
+      ...c, directoryScope: 'same-private-scope',
+      generationAdapterIds: [i ? 'openai.chat-completions' : 'openai.images'],
+      connection: { ...c.connection, slotId: i ? 'text-generation' : 'image-generation', endpointConfig: { textProtocol: 'responses' } },
+    })),
+  }
+  const persistence = memoryPersistence(emptyCatalog(), createDefaultProviderModelDiscoveryV1(), configured)
+  const { service } = serviceFor([remote([{ upstreamModel: 'custom-a', displayLabel: 'Custom' }])], persistence, async () => configured, [])
+  const preview = await service.previewProviderModels('installation-1')
+  expect(preview.items).toHaveLength(1)
+  const row = requireFixtureValue(preview.items[0])
+  expect(row.protocolLabel).toBe('Responses')
+  const template = 'openai-compatible-text-v1'
+  expect(row.allowedTemplates).toEqual([template])
+  await service.addSelectedProviderModels('installation-1', preview.previewToken, [row.id], undefined, { [row.id]: template })
+  expect(persistence.snapshot().catalog.mediaModelConfigs[0]).toMatchObject({providerConnectionId:'connection-2', mediaKind:'text'})
 })
 
 it('batch-adds declared basic text, requires ID-only consent and preserves disabled models, labels and defaults on sync', async () => {

@@ -1,6 +1,6 @@
 import type { CreativeRequest } from '../../../../shared/creative/contracts'
 
-const guarded = new Set(['createProject', 'createSession', 'createTask', 'send', 'reanswer', 'continueAnswer', 'updateQueuedInput', 'unlinkObject', 'importInputFiles', 'reorderProjects'])
+const guarded = new Set(['startLocalAssistant', 'createProject', 'createSession', 'createTask', 'send', 'reanswer', 'continueAnswer', 'updateQueuedInput', 'unlinkObject', 'importInputFiles', 'reorderProjects'])
 const storageKey = 'creative-pending-operations-v1'
 
 /** Keep the original admission identity until both the acknowledgement and the

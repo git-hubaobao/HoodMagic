@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { runElectronRendererAudit } from '../../../../test-support/runElectronRendererAudit'
 
-it('keeps media history result-only while adopting the stable original slot and protecting a switched target', async () => {
+it('keeps media history result-only while appending to the original slots and protecting a switched target', async () => {
   const { result } = await runElectronRendererAudit<{ passed: boolean; adoptions: number; providerCalls: number }>({
     label: 'storyboard-media-history-adoption', evidenceDirectory: 'ui-refinement-2026-10-23/agent-b', width: 1100, height: 900, graphics: 'warp', timeoutMs: 60000,
     module: `
@@ -27,14 +27,15 @@ function historyOnly(){const history=document.querySelector('.storyboard-version
 render();
 runRendererAudit(async()=>{
  await wait(()=>button('History'),'history entry');await click(button('History'));await wait(()=>candidate('two'),'restored saved candidates');historyOnly();check(applied.length===0&&starts===0&&recoveries.length===0,'opening failure history has no side effects');
- await click(button('Adopt',candidate('two')));await wait(()=>button('Adopted',candidate('two')),'explicit adoption');check(applied.length===1&&applied[0].slotId==='slot-one'&&applied[0].versionId==='two','sole compatible original slot reused');check(button('Adopted',candidate('two')).disabled,'already adopted action is disabled');
+ await click(button('Adopt',candidate('two')));await wait(()=>button('Adopted',candidate('two')),'explicit adoption');check(applied.length===1&&!applied[0].slotId&&cell.value.slots[0].selectedVersionId==='one'&&cell.value.slots.length===2&&applied[0].versionId==='two','original preserved on adoption');check(button('Adopted',candidate('two')).disabled,'already adopted action is disabled');
  cell={...cell,currentValueVersionId:undefined,value:{kind:'media',slots:[slot('slot-one','two'),slot('other-slot','one',1)]}};
  const previousQueries=versionQueries;versions.push({versionId:'original-three-value',cellId:cell.cellId,origin:'restore',createdAt:'2026-10-22T00:00:00Z',value:{kind:'media',slots:[slot('slot-one','three'),slot('other-slot','one',1)]}});render();generationChanged(view());await wait(()=>versionQueries>previousQueries,'original slot evidence loaded');await paint();check(!candidate('original-three-value'),'reference-only original-slot evidence stays internal');
- await click(button('Adopt',candidate('three')));await wait(()=>button('Adopted',candidate('three')),'original slot candidate');check(applied.length===2&&applied[1].slotId==='slot-one','historical source reuses original stable slot');check(cell.value.slots.find(s=>s.slotId==='other-slot').selectedVersionId==='one','other original preserved');
- await click(button('Adopt',candidate('four')));await wait(()=>button('Adopted',candidate('four')),'ambiguous new candidate');check(applied.length===3&&!('slotId' in applied[2])&&cell.value.slots.length===3,'unknown multi-material candidate appends');historyOnly();await auditBridge().capture('history-only-original-slot-and-append');
+ await click(button('Adopt',candidate('three')));await wait(()=>button('Adopted',candidate('three')),'original slot candidate');check(applied.length===2&&!applied[1].slotId&&cell.value.slots.length===3,'historical source appends a new stable slot');check(cell.value.slots.find(s=>s.slotId==='other-slot').selectedVersionId==='one','other original preserved');
+ await click(button('Adopt',candidate('four')));await wait(()=>button('Adopted',candidate('four')),'ambiguous new candidate');check(applied.length===3&&!('slotId' in applied[2])&&cell.value.slots.length===4,'unknown multi-material candidate appends');historyOnly();await auditBridge().capture('history-only-original-slot-and-append');
+ cell={...cell,value:{kind:'media',slots:cell.value.slots.filter(s=>s.selectedVersionId!=='two')}};render();await paint();
  pauseLoad=true;await click(button('Adopt',candidate('two')));await wait(()=>releaseLoad,'adoption paused during guarded save');
  cell={...cell,bookId:'next-book',cellId:'next-cell',currentValueVersionId:undefined,value:{kind:'media',slots:[slot('next-slot','one')]}};render();await paint();await wait(()=>!candidate('two'),'foreign history removed on target switch');releaseLoad();await paint();check(applied.length===3,'late adoption never writes to a switched owner');
- versions=['one','two'].map(media);generationChanged(view());await wait(()=>candidate('two'),'new target candidates');await click(button('Adopt',candidate('two')));await wait(()=>button('Adopted',candidate('two')),'new owner adoption');check(applied.length===4&&applied[3].cellId==='next-cell'&&applied[3].slotId==='next-slot','new target uses its own slot');historyOnly();check(recoveries.length===0&&starts===0,'history does not trigger task controls');await auditBridge().capture('history-only-switched-target-protected');return{passed:true,adoptions:applied.length,providerCalls:starts};
+ versions=['one','two'].map(media);generationChanged(view());await wait(()=>candidate('two'),'new target candidates');await click(button('Adopt',candidate('two')));await wait(()=>button('Adopted',candidate('two')),'new owner adoption');check(applied.length===4&&applied[3].cellId==='next-cell'&&!applied[3].slotId&&cell.value.slots[0].slotId==='next-slot'&&cell.value.slots.length===2,'new target preserves its own slot');historyOnly();check(recoveries.length===0&&starts===0,'history does not trigger task controls');await auditBridge().capture('history-only-switched-target-protected');return{passed:true,adoptions:applied.length,providerCalls:starts};
 });
 `,
   })

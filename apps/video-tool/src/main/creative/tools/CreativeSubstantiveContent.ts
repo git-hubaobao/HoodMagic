@@ -1,6 +1,7 @@
 import { validateWorkflowDocument, type WorkflowDocument } from '@hoodmagic/video-core'
 import type { StoryboardDocument } from '../../../shared/workbench/storyboardContracts'
 import type { DirectorSceneContent } from '../../../shared/workbench/director'
+import { defaultDeskProject } from '../../../shared/workbench/agenticProject'
 import { createDirectorSceneContent } from '../../../shared/workbench/directorDefaults'
 import { parseDirectorSceneContent } from '../../../shared/workbench/directorValidation'
 import { creativeFingerprint } from '../CreativeStore'
@@ -43,6 +44,7 @@ const defaultDirectorStructure = (() => { let next = 0; return creativeFingerpri
 export function substantiveDirectorContent(input: DirectorSceneContent): boolean {
   try {
     const content = parseDirectorSceneContent(input)
+    if(content.desk) return content.desk.project.objects.some(o=>o.visible && o.kind!=='camera') && creativeFingerprint(content.desk.project)!==creativeFingerprint(defaultDeskProject())
     return !!content.objects.length && creativeFingerprint(directorStructure(content)) !== defaultDirectorStructure
   } catch { return false }
 }

@@ -18,11 +18,14 @@ export function librarySelectionCatalogWarning(catalog: LibrarySelectionCatalog,
 /** Only registered local/cloud placements are listed; this never browses a remote bucket. */
 export async function loadLibrarySelectionCatalog(
   api: Pick<VideoToolApi, 'getWorkbenchLibraryStatus' | 'listWorkbenchLibrary'>,
-  query: Pick<LibraryListQuery, 'search' | 'category'> = {},
+  query: Pick<LibraryListQuery, 'search' | 'category' | 'collection'> = {},
 ): Promise<LibrarySelectionCatalog> {
   const unavailableScopes: (LibraryScope | 'connections')[] = []
-  const status = await api.getWorkbenchLibraryStatus().catch(() => { unavailableScopes.push('connections'); return { connections: [] } })
-  const scopes: LibraryScope[] = [{ kind: 'local' }, ...[...new Set(status.connections.map(connection => connection.id))].map(connectionId => ({ kind: 'cloud' as const, connectionId }))]
+  const scopes: LibraryScope[] = [{ kind: 'local' }]
+  if (query.collection !== 'portrait') {
+    const status = await api.getWorkbenchLibraryStatus().catch(() => { unavailableScopes.push('connections'); return { connections: [] } })
+    for (const connectionId of new Set(status.connections.map(connection => connection.id))) scopes.push({ kind: 'cloud', connectionId })
+  }
   const pages = await Promise.all(scopes.map(async scope => {
     const items: LibrarySelectionItem[] = [], seen = new Set<string>()
     let cursor: string | undefined

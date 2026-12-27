@@ -1,0 +1,21 @@
+export const templates = [
+  { zh:'开孔板', en:'Cutout', source:'body = box(2,2,1) | cut(cyl(0.4,2))' },
+  { zh:'螺纹', en:'Thread', source:'rod = thread(0.2,0.25,0.15,4)' },
+  { zh:'环形阵列', en:'Radial array', source:'legs = box(0.1,0.1,1) | radial(4,r=0.5)' },
+  { zh:'圆环体', en:'Torus', source:'ring = torus(1,0.2)' },
+  { zh:'组合', en:'Assembly', source:'left = box(1,1,1)\nright = sphere(0.5) | move(2,0,0)' },
+  { zh:'齿轮', en:'Gear', source:"model = gear(16,m=0.08,h=0.25,bore=0.18)" },
+  { zh:'立体字', en:'Text', source:"model = text3d(\"MAGIC\",height=0.5,depth=0.12) | color(0.3,0.6,1)" },
+  { zh:'放样', en:'Loft', source:"model = loft([(0,[(-1,-1),(1,-1),(1,1),(-1,1)]),(1,[(-0.5,-0.5),(0.5,-0.5),(0.5,0.5),(-0.5,0.5)])])" },
+  { zh:'花盆', en:'Shell', source:"model = box(1,1,1) | shell(0.08,open_top=true)" },
+  { zh:'细分', en:'Subdivision', source:"model = box(1,1,0.5) | subsurf(levels=2)" },
+  { zh:'弯管', en:'Arc', source:"model = arc_tube(center=(0,0,0),rx=1,rz=1,start=0,end=180,r=0.1)" },
+  { zh:'折管', en:'Tube', source:"model = tube([(0,0,0),(0,0,1),(1,0,1)],r=0.08)" },
+  { zh:'空心管', en:'Pipe', source:"model = pipe(0.5,0.4,1)" },
+  { zh:'多面球', en:'Icosphere', source:"model = icosphere(1,subdiv=1)" },
+  { zh:'旋转瓶', en:'Revolution', source:"model = revolve([(0.4,0),(0.7,0.6),(0.2,1.3),(0.3,1.5)])" },
+  { zh:'截面拉伸', en:'Extrusion', source:"model = extrude2d([(0,0),(1,0),(0,1)],0,1)" },
+  { zh:'扭转柱', en:'Twist', source:"model = box(1,1,3) | deform(\"twist\",axis=z,angle=90,subdivs=5)" },
+  { zh:'扫掠', en:'Sweep', source:"model = sweep([(-0.1,0),(0,0.1),(0.1,0)],[(0,0,0),(0,0,1),(1,0,2)])" },
+  { zh:'紧凑语法', en:'Compact', source:"#compact\nnew block box 1 1 1\nsub block cyl 0.2 2" }
+] as const

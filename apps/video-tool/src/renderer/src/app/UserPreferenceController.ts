@@ -7,6 +7,8 @@ export const userPreferenceFailureFingerprint = (patch: UserPreferencePatch): st
 function copyField(target: UserPreferencePatch, key: UserPreferenceKey, source: UserPreferences | UserPreferencePatch): void {
   if (key === 'appearanceTheme' && source.appearanceTheme !== undefined) target.appearanceTheme = source.appearanceTheme
   if (key === 'interfaceLanguage' && source.interfaceLanguage !== undefined) target.interfaceLanguage = source.interfaceLanguage
+  if (key === 'desktopPreferences' && source.desktopPreferences !== undefined) target.desktopPreferences = source.desktopPreferences
+  if (key === 'providerOrderPreferences' && source.providerOrderPreferences !== undefined) target.providerOrderPreferences = source.providerOrderPreferences
   if (key === 'libraryViewPreferences' && source.libraryViewPreferences !== undefined) target.libraryViewPreferences = source.libraryViewPreferences
 }
 
@@ -45,6 +47,7 @@ export class UserPreferenceController {
       if (receipt.operationId !== operationId || !Number.isSafeInteger(receipt.revision) || receipt.revision < 0) throw new Error('Invalid settings acknowledgement.')
       const preferences = parseUserPreferencePatch(receipt.preferences)
       if (preferences.appearanceTheme === undefined || preferences.interfaceLanguage === undefined) throw new Error('Incomplete settings acknowledgement.')
+      if (keys.some(key => preferences[key] === undefined)) throw new Error('Missing preference confirmation.')
       const projection: UserPreferencePatch = {}
       for (const key of keys) {
         if (receipt.revision >= (this.confirmedRevision.get(key) ?? -1)) {

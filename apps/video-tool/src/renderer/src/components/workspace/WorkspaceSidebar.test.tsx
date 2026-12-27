@@ -39,14 +39,14 @@ const session = (): VideoToolSessionState => ({
   ],
   workspaceItems: [
     {
-      id: 'chat-a',
-      kind: 'chat',
-      title: 'Launch chat',
+      id: 'canvas-b',
+      kind: 'canvas',
+      workflowOwnerId: 'private-owner-b',
+      title: 'Review canvas',
       folderId: 'folder-a',
       createdAt: '2026-07-14T00:00:00.000Z',
       updatedAt: '2026-07-14T00:00:00.000Z',
       sortOrder: 0,
-      taskIds: [],
     },
     {
       id: 'canvas-a',
@@ -59,7 +59,7 @@ const session = (): VideoToolSessionState => ({
       workflowOwnerId: 'private-owner-a',
     },
   ],
-  activeWorkspaceItem: { id: 'chat-a', kind: 'chat' },
+  activeWorkspaceItem: { id: 'canvas-b', kind: 'canvas' },
 })
 
 const renderSidebar = () => renderToStaticMarkup(createElement(WorkspaceSidebar, {
@@ -103,7 +103,7 @@ describe('WorkspaceSidebar', () => {
     const moved: VideoToolSessionState = {
       ...original,
       workspaceItems: original.workspaceItems.map((item) =>
-        item.id === 'chat-a' ? { ...item, folderId: 'folder-b', sortOrder: 0 } : item,
+        item.id === 'canvas-b' ? { ...item, folderId: 'folder-b', sortOrder: 0 } : item,
       ),
     }
     const order: string[] = []
@@ -113,21 +113,21 @@ describe('WorkspaceSidebar', () => {
     })
     const commit = vi.fn((next: VideoToolSessionState) => {
       order.push('commit')
-      expect(next.activeWorkspaceItem).toEqual({ id: 'chat-a', kind: 'chat' })
+      expect(next.activeWorkspaceItem).toEqual({ id: 'canvas-b', kind: 'canvas' })
     })
     const expand = vi.fn(() => order.push('expand'))
 
     await expect(
       executeWorkspaceItemMove({
         session: original,
-        itemId: 'chat-a',
+        itemId: 'canvas-b',
         targetFolderId: 'folder-b',
         move,
         commit,
         expand,
       }),
     ).resolves.toBe(true)
-    expect(move).toHaveBeenCalledWith('chat-a', 'folder-b')
+    expect(move).toHaveBeenCalledWith('canvas-b', 'folder-b')
     expect(commit).toHaveBeenCalledWith(moved)
     expect(expand).toHaveBeenCalledWith('folder-b')
     expect(order).toEqual(['ipc', 'commit', 'expand'])
@@ -143,7 +143,7 @@ describe('WorkspaceSidebar', () => {
     await expect(
       executeWorkspaceItemMove({
         session: original,
-        itemId: 'chat-a',
+        itemId: 'canvas-b',
         targetFolderId: 'folder-a',
         move,
         commit,
@@ -155,7 +155,7 @@ describe('WorkspaceSidebar', () => {
     await expect(
       executeWorkspaceItemMove({
         session: original,
-        itemId: 'chat-a',
+        itemId: 'canvas-b',
         targetFolderId: 'folder-b',
         move,
         commit,
@@ -173,14 +173,14 @@ describe('WorkspaceSidebar', () => {
     expect(markup.match(/data-selected="true"/gu)).toHaveLength(1)
     expect(markup).toContain('aria-current="page"')
     expect(markup).toContain('aria-expanded="true"')
-    expect(markup).toContain('Launch chat')
+    expect(markup).toContain('Review canvas')
     expect(markup).toContain('Launch canvas')
     expect(markup).toContain('class="workspace-folder-label"')
     expect(markup).toContain('class="workspace-folder-count" title="2 tasks">2</small>')
-    expect(markup).toContain('class="workspace-item-title">Launch chat</strong>')
+    expect(markup).toContain('class="workspace-item-title">Review canvas</strong>')
     expect(markup).toContain('class="workspace-item-title">Launch canvas</strong>')
     expect(markup).not.toContain('workspace-item-meta')
-    expect(markup).toContain('aria-description="Chat" title="Launch chat · Chat"')
+    expect(markup).toContain('aria-description="Canvas" title="Review canvas · Canvas"')
     expect(markup).toContain('aria-description="Canvas" title="Launch canvas · Canvas"')
     expect(markup).toMatch(/class="workspace-folder-disclosure"[^>]*>[\s\S]*?workspace-folder-label[\s\S]*?Campaign[\s\S]*?workspace-folder-count[\s\S]*?<\/button>/u)
     expect(markup).not.toContain('{folder}')
@@ -191,8 +191,8 @@ describe('WorkspaceSidebar', () => {
     const markup = renderSidebar()
     expect(markup.match(/data-dragging="false"/gu)).toHaveLength(2)
     expect(markup.match(/draggable="true"/gu)).toHaveLength(2)
-    expect(markup).toContain('data-kind="chat"')
-    expect(markup).toContain('data-kind="canvas"')
+    expect(markup.match(/data-kind="canvas"/gu)).toHaveLength(2)
+    expect(markup).not.toContain('data-kind="chat"')
     expect(markup).toContain('data-open="true"')
     expect(markup).not.toContain('data-dragging="true"')
     expect(markup).not.toContain('data-drop-state=')
@@ -207,7 +207,7 @@ describe('WorkspaceSidebar', () => {
     expect(source).not.toMatch(/moveConversation|setActiveProject|setActiveConversation/u)
   })
 
-  it('exposes folder and item CRUD plus the same accessible Move to menu for Chat and Canvas', () => {
+  it('exposes folder and item CRUD plus the same accessible Move to menu for Canvas items', () => {
     for (const callback of [
       'onCreateFolder',
       'onRenameFolder',

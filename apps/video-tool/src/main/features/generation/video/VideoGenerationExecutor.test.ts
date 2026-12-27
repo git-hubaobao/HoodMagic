@@ -9,6 +9,9 @@ import type {
 import type { VideoGenerationRequest, VideoProviderConfig } from '@hoodmagic/video-core'
 import { describe, expect, it, vi } from 'vitest'
 
+// Synthetic pre-product prepared requests exercise transport and restart errors below admission.
+vi.mock('./VideoCreationAdmission', () => ({ videoSubmissionDenial: () => undefined }))
+
 import { VideoResultStoreError } from '../../../videos/videoResultStore'
 import type { VideoArtifactMaterializer } from './VideoArtifactMaterializer'
 import { type VideoBoundTaskPreparer, VideoBoundTaskPreparerError } from './VideoBoundTaskPreparer'

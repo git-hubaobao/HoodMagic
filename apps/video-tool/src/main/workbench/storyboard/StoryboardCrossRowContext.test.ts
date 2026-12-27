@@ -101,6 +101,7 @@ function fixture() {
   const importInput = vi.fn(async () => ({ kind: 'image', inputId: 'managed-image' }))
   const mediaVersion = {
     cellId: 'image-source',
+    versionId: 'image-version',
     mediaSource: {
       contentId: 'managed-image',
       mediaKind: 'image',

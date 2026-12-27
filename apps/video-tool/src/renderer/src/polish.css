@@ -22,7 +22,7 @@ button:disabled {
 
 input,
 textarea {
-  caret-color: var(--primary);
+  caret-color: var(--text-primary);
   transition:
     border-color var(--motion-fast) var(--ease-standard),
     background-color var(--motion-fast) var(--ease-standard),
@@ -751,7 +751,8 @@ textarea {
 
 .toast {
   right: var(--space-4);
-  bottom: var(--space-4);
+  top: calc(env(titlebar-area-height, 28px) + var(--space-4));
+  bottom: auto;
   max-width: min(420px, calc(100vw - 32px));
   min-height: 42px;
   padding: 10px 13px;

@@ -37,7 +37,21 @@ function redactRequestIdentifiers(value) {
       ? 'sha256:' + hash(item).slice(0, 16) : item))
 }
 
-async function createSession(electronLauncher, credentialsFile) {
+function readRoutes(credentialsFile, routeIds = ['original-gpt', 'original-ark']) {
+  const supported = [
+    { label: 'GPT API （Codex反代中转线路）', id: 'original-gpt', model: 'gpt-5.5', protocol: 'responses', definition: 'openai-compatible' },
+    { label: '火山引擎 API', id: 'original-ark', model: 'doubao-seed-2-1-pro-260628', protocol: 'chat-completions', definition: 'volcengine' },
+    { label: 'DeepSeek API', id: 'deepseek', model: 'deepseek-flash', protocol: 'chat-completions', definition: 'deepseek' },
+  ]
+  return routeIds.map(id => {
+    const route = supported.find(value => value.id === id)
+    assert(route, 'Unknown live text route')
+    return { ...route, ...readConnection(credentialsFile, route.label) }
+  })
+}
+
+async function createSession(electronLauncher, credentialsFile, routeIds) {
+  const routes = readRoutes(credentialsFile, routeIds)
   const temporaryRoot = path.join(root, 'tmp/text-generation-live')
   const outputRoot = path.join(root, 'output/text-generation-repair-2026-10-20/live')
   fs.mkdirSync(temporaryRoot, { recursive: true }); fs.mkdirSync(outputRoot, { recursive: true })
@@ -47,12 +61,9 @@ async function createSession(electronLauncher, credentialsFile) {
   fs.mkdirSync(profile)
   const image = await appRequire('sharp')({ create: { width: 96, height: 72, channels: 3, background: '#ed2525' } }).png().toBuffer()
   const imageFile = path.join(temporary, 'red.png'); fs.writeFileSync(imageFile, image)
-  const routes = [
-    { ...readConnection(credentialsFile, 'GPT API （Codex反代中转线路）'), id: 'original-gpt', model: 'gpt-5.5', protocol: 'responses', definition: 'openai-compatible' },
-    { ...readConnection(credentialsFile, '火山引擎 API'), id: 'original-ark', model: 'doubao-seed-2-1-pro-260628', protocol: 'chat-completions', definition: 'volcengine' },
-  ]
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL; delete env.HOODMAGIC_PROVIDER_CHAIN_FIXTURE
+  delete env.HOODMAGIC_CREATIVE_FIXTURE_URL
   const electronApp = await electronLauncher.launch({ executablePath: appRequire('electron'), args: [appRoot, '--user-data-dir=' + profile, '--use-angle=d3d11-warp'], cwd: root, env, timeout: 60000 })
   const page = await electronApp.firstWindow()
   await page.waitForFunction(() => Boolean(window.videoTool && document.querySelector('.app-settings-button')), { timeout: 60000 })
@@ -161,6 +172,7 @@ async function runCase(session, result) {
   let observedCompletedAt
   try {
     if (result.setup.surface === 'canvas') {
+      await page.locator('.nav-list').getByRole('button', { name: /^(画板|Canvas)$/u }).click()
       await page.locator('.react-flow__node[data-id="' + result.setup.nodeId + '"] .workflow-generator-preview').click()
       await page.locator('.canvas-node-composer button.media-composer__send').click()
     } else {
@@ -211,7 +223,7 @@ async function runCase(session, result) {
       result.persisted = await session.electronApp.evaluate(({ app }, runId) => {
         const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
         const { join } = process.getBuiltinModule('node:path')
-        const database = new DatabaseSync(join(app.getPath('userData'), 'video-tool/generation-storage/generation-runtime.sqlite'), { readOnly: true })
+        const database = new DatabaseSync(join(app.getPath('userData'), 'creative-home/generation-storage/generation-runtime.sqlite'), { readOnly: true })
         try {
           const row = database.prepare('SELECT status,error_json FROM generation_runs WHERE id=?').get(runId)
           const artifacts = database.prepare('SELECT id,metadata_json FROM artifacts WHERE run_id=?').all(runId)
@@ -237,9 +249,19 @@ async function closeSession(session) {
   await session.electronApp.close()
   // Only this run's disposable profile. Keep database and result evidence, remove
   // its temporary encrypted credential container after the process has stopped.
-  const file = path.resolve(session.profile, 'video-tool/image-credentials.json')
-  assert(file.startsWith(path.resolve(root, 'tmp/text-generation-live') + path.sep))
-  if (fs.existsSync(file)) fs.unlinkSync(file)
+  const profile = fs.realpathSync(session.profile)
+  const parent = fs.realpathSync(path.join(root, 'tmp/text-generation-live'))
+  assert.equal(path.dirname(path.dirname(profile)), parent)
+  assert.equal(path.basename(profile), 'profile')
+  assert.match(path.basename(path.dirname(profile)), /^run-[a-zA-Z0-9]+$/u)
+  for (const name of ['creative-home', 'video-tool']) {
+    const directory = path.join(profile, name)
+    if (!fs.existsSync(directory)) continue
+    assert.equal(fs.realpathSync(directory), directory)
+    const file = path.join(directory, 'image-credentials.json')
+    if (fs.existsSync(file)) fs.unlinkSync(file)
+    assert(!fs.existsSync(file))
+  }
   session.report.credentialsRemoved = true; session.report.finishedAt = new Date().toISOString(); session.save()
   for (const name of fs.readdirSync(session.output).filter(name => /\.(?:json|log|txt|ndjson)$/u.test(name))) {
     const content = fs.readFileSync(path.join(session.output, name), 'utf8')
@@ -249,4 +271,4 @@ async function closeSession(session) {
   session.report.credentialEvidenceCheck = 'Passed'; session.save()
 }
 
-module.exports = { readConnection, safeError, redactRequestIdentifiers, createSession, configureRoute, setupCase, runCase, closeSession }
+module.exports = { readConnection, readRoutes, safeError, redactRequestIdentifiers, createSession, configureRoute, setupCase, runCase, closeSession }

@@ -74,10 +74,12 @@ runRendererAudit(async()=>{
   // Native Tab traverses the rendered tree, rather than a CSS-order approximation.
   prompt().focus();await bridge().input({type:'keyDown',keyCode:'Tab'});await bridge().input({type:'keyUp',keyCode:'Tab'});checks.promptTabsToModel=document.activeElement?.getAttribute('aria-label')==='Image model';
   const quality=document.querySelector('[aria-label="Image quality"]');await value(quality,'high');
+  checks.qualityCommitted=quality.dataset.value==='high'&&!document.querySelector('.select-menu-popover');
+  await click(quality);
   const menu=document.querySelector('.select-menu-popover');checks.illegalParameterDisabled=!!menu?.querySelector('[data-value="low"]')?.disabled;
   await bridge().input({type:'keyDown',keyCode:'Escape'});await bridge().input({type:'keyUp',keyCode:'Escape'});checks.leafEscape=!document.querySelector('.select-menu-popover')&&closeCalls===0;
   const model=document.querySelector('[aria-label="Image model"]');
-  if(model){await value(model,'model-b');await bridge().input({type:'keyDown',keyCode:'Escape'});await bridge().input({type:'keyUp',keyCode:'Escape'});}
+  if(model)await value(model,'model-b');
   rawValue('Last character 最后字符😀');button('Save draft').click();await paint();
   checks.latestSave=saved.at(-1)?.prompt==='Last character 最后字符😀'&&saved.at(-1)?.parameters?.quality==='high'&&saved.at(-1)?.parameters?.modelConfigId==='model-b';
   failSave=true;rawValue('Keep after failure 保留');await click(button('Save draft'));checks.failedSaveRetains=prompt().value==='Keep after failure 保留'&&document.querySelector('[role=alert]')?.textContent==='Fixture save failed';failSave=false;
@@ -164,7 +166,7 @@ describe('ImageMaskEditor integrated composer and native renderer behavior', () 
   })
 
   it('leaves modal, Escape and focus ownership with the embedded parent while preserving legal parameters', () => {
-    for (const name of ['onlyHostDialog', 'leafEscape', 'hostOwnsEscape', 'illegalParameterDisabled', 'stableFocus'])
+    for (const name of ['onlyHostDialog', 'qualityCommitted', 'leafEscape', 'hostOwnsEscape', 'illegalParameterDisabled', 'stableFocus'])
       expect(audit.checks[name], name).toBe(true)
   })
 

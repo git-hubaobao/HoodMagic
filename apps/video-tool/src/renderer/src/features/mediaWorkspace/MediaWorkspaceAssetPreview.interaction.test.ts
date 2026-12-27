@@ -75,14 +75,11 @@ const openCanvas=async input=>{
  return{sessionId};
 };
 const raw={
- chatMediaSessions:scoped,canvasMediaSessions:scoped,
+ canvasMediaSessions:scoped,
  openCanvasMediaWindow:openCanvas,
- openChatMediaWindow:async()=>{throw Error('Canvas preview crossed into Chat')},
  listImportedCanvasResults:async()=>[],
  previewImportedCanvasResult:async(_workflowId,reference)=>({reference,availability:'available',mediaKind:scenario.kind,
   name:scenario.name,sourceLabel:'Imported project',mediaUrl:importedUrls[scenario.kind],width:160,height:90}),
- getChatResultCanvasLegacySource:async()=>undefined,
- onChatResultCanvasTransferred:()=>()=>{},
  getWorkflowForCanvasItem:async()=>graph,
 };
 const api=withMediaWorkspace(raw);

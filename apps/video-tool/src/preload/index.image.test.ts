@@ -295,22 +295,6 @@ describe('image preload bridge', () => {
     ],
     ['stageImageArtifactReference', IMAGE_IPC_CHANNELS.stageArtifactReference, [{ artifactId: 'a' }]],
     ['releaseImageReferences', IMAGE_IPC_CHANNELS.releaseReferences, [{ referenceIds: ['r'] }]],
-    [
-      'createImageTask',
-      IMAGE_IPC_CHANNELS.createTask,
-      [
-        {
-          providerProfileId: 'p',
-          modelConfigId: 'm',
-          prompt: 'x',
-          size: '1024x1024',
-          quality: 'auto',
-          outputFormat: 'png',
-          count: 1,
-          origin: { kind: 'chat', workspaceItemId: 'chat' },
-        },
-      ],
-    ],
     ['cancelImageTask', IMAGE_IPC_CHANNELS.cancelTask, ['t']],
     ['deleteImageTask', IMAGE_IPC_CHANNELS.deleteTask, ['t']],
     ['listImageTasks', IMAGE_IPC_CHANNELS.listTasks, []],
@@ -323,6 +307,11 @@ describe('image preload bridge', () => {
 
     expect(electron.ipcRenderer.invoke).toHaveBeenCalledOnce()
     expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(channel, ...args)
+  })
+
+  it('keeps retired Chat image submission off the desktop bridge', () => {
+    expect(api()).not.toHaveProperty('createImageTask')
+    expect(api()).not.toHaveProperty('regenerateImageTask')
   })
 
   it.each([

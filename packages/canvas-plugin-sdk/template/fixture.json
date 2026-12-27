@@ -1,0 +1,9 @@
+{
+  "pluginId": "example.note",
+  "nodeId": "note",
+  "version": 1,
+  "fields": {
+    "body": "Hello"
+  },
+  "assets": []
+}

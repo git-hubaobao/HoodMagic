@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { StoryboardDocument } from '../../../../shared/workbench/storyboardContracts'
 import { storyboardMentionBindingId, storyboardMentionMarker } from '../../../../shared/workbench/storyboardMentions'
 import { emptyStoryboardDraft } from '../../../../shared/workbench/storyboardDefaults'
+import { projectVideoOperations } from '../../../media/registry/videoOperationProjection'
 import { StoryboardShotCompiler } from '../../../workbench/storyboard/StoryboardShotCompiler'
 import type { StoryboardShotSnapshotRecord } from '../../../workbench/storyboard/StoryboardStoreContracts'
 import { WorkflowRepository } from '../../../workflows/workflowRepository'
@@ -53,7 +54,10 @@ const video = (): WorkflowVideoGenerationNode => ({
 })
 const capability: CanvasCatalogModelCapability = {
   providerId: 'provider',
-  modelId: 'seedance-2',
+  modelId: 'doubao-seedance-2-0-260128',
+  videoOperations: projectVideoOperations({
+    adapterId: 'volcengine.seedance', contractVersion: 1, upstreamModel: 'doubao-seedance-2-0-260128', capabilityValues: {},
+  }, 'volcengine'),
   modelConfigId: 'model',
   outputMediaKind: 'video',
   acceptedInputMediaKinds: ['image', 'video', 'audio'],
@@ -90,7 +94,7 @@ function fixture(withMedia = true) {
         bookId: 'book',
         title: 'Prompt',
         kind: 'text',
-        binding: { kind: 'prompt', role: 'visual', semanticOrder: 100 },
+        binding: { kind: 'prompt', role: 'storyboard_video', semanticOrder: 100 },
         revision: 1,
         options: [],
         generationDefaults: emptyStoryboardDraft(),
@@ -231,12 +235,55 @@ const run = {
 } as unknown as GenerationRun
 
 describe('Canvas storyboard Main boundary', () => {
+  it('reads only the bound adopted video prompt, re-reading edits without rewriting accepted input', async () => {
+    const f = fixture()
+    const body = f.document.cells[0]!
+    const draft = { ...body.draft, prompt: 'draft only' }
+    const visual = { ...f.document.columns[0]!, columnId: 'other', title: '分镜视频提示词',
+      binding: { kind: 'prompt' as const, role: 'storyboard_visual' as const, semanticOrder: 1 } }
+    const document: StoryboardDocument = {
+      ...f.document,
+      columns: [visual, ...f.document.columns],
+      cells: [
+        { ...body, draft, columnId: 'other', cellId: 'different-cell', value: { kind: 'text', text: 'visual only' } },
+        { ...body, draft }, ...f.document.cells.slice(1),
+      ],
+    }
+    f.setDocument(document)
+    const first = (await f.service.prepare(f.workflow, video()))!
+    expect(first.snapshot.prompt.text).toBe('A bird')
+    await first.accept()
+    f.setDocument({ ...document, cells: document.cells.map(cell => cell.cellId === body.cellId
+      ? { ...cell, valueRevision: 2, value: { kind: 'text', text: 'Updated video' } } : cell) })
+    const second = (await f.service.prepare(f.workflow, video()))!
+    expect(second.preview.prompt).toBe('Updated video')
+    expect(second.snapshot.storyboard?.snapshotId).not.toBe(first.snapshot.storyboard?.snapshotId)
+    expect(await f.service.validateRun(run, first.snapshot)).toBe(true)
+    expect(first.snapshot.prompt.text).toBe('A bird')
+    f.setDocument({ ...document, cells: document.cells.map(cell => cell.cellId === body.cellId
+      ? { ...cell, value: { kind: 'empty' } } : cell) })
+    expect((await f.service.compileLive(video(), 'book', 'row')).preview.prompt).toBe('')
+    await expect(f.service.prepare(f.workflow, video())).rejects.toBeDefined()
+    expect(f.writes).toHaveBeenCalledOnce()
+  })
+  it('preserves a legacy 1080P value and requires an explicit correction before submission', async () => {
+    const f = fixture(), node = video()
+    const configuration = { ...f.document.book.defaults.configuration, resolution: '1080P' }
+    f.setDocument({ ...f.document, book: { ...f.document.book, defaults: { configuration } } })
+    const { preview } = await f.service.compileLive(node, 'book', 'row')
+    expect(preview.configuration.resolution).toBe('1080P')
+    expect(preview.diagnostics).toContainEqual(expect.objectContaining({ code: 'storyboard_parameter_invalid' }))
+    await expect(f.service.prepare(f.workflow, node)).rejects.toMatchObject({ code: 'storyboard_parameter_invalid' })
+    node.data.storyboardInput = { overrides: { configuration: { resolution: '720p' } } }
+    expect((await f.service.prepare(f.workflow, node))?.snapshot.configuration.resolution).toBe('720p')
+    expect(configuration.resolution).toBe('1080P')
+  })
   it('uses the source book defaults instead of dormant preconnection video parameters', async () => {
     const f = fixture(), node = video()
     node.data.seed = 43
-    f.setDocument({ ...f.document, book: { ...f.document.book, defaults: { configuration: { aspectRatio: '9:16', resolution: '1080p', durationSeconds: 8, generateAudio: true } } } })
+    f.setDocument({ ...f.document, book: { ...f.document.book, defaults: { configuration: { aspectRatio: '9:16', resolution: '720p', durationSeconds: 8, generateAudio: true } } } })
     const compiled = await f.service.compileLive(node, 'book', 'row')
-    expect(compiled.preview.configuration).toMatchObject({ aspectRatio: '9:16', resolution: '1080p', durationSeconds: 8, generateAudio: true })
+    expect(compiled.preview.configuration).toMatchObject({ aspectRatio: '9:16', resolution: '720p', durationSeconds: 8, generateAudio: true })
     expect(compiled.preview.configuration).not.toHaveProperty('seed')
     const prepared = (await f.service.prepare({ ...f.workflow, nodes: [source, node] }, node))!
     expect(prepared.snapshot.configuration).not.toHaveProperty('seed')
@@ -246,7 +293,7 @@ describe('Canvas storyboard Main boundary', () => {
     const f = fixture(), node = video()
     node.data.storyboardInput = { overrides: {} }
     const document = { ...f.document, columns: [...f.document.columns], cells: [...f.document.cells] }
-    const parameterValues = { aspectRatio: '9:16', resolution: '1080p', durationSeconds: 8 } as const
+    const parameterValues = { aspectRatio: '9:16', resolution: '720p', durationSeconds: 8 } as const
     for (const [key, value] of Object.entries(parameterValues)) {
       document.columns.push({ columnId: key, bookId: 'book', title: key, kind: 'parameter', binding: { kind: 'parameter', parameterKey: key }, revision: 1, options: [], generationDefaults: emptyStoryboardDraft() } as never)
       document.cells.push({ cellId: 'parameter-' + key, bookId: 'book', rowId: 'row', columnId: key, value: { kind: 'scalar', value }, valueRevision: 1, draft: emptyStoryboardDraft(), draftRevision: 1, revision: 1 } as never)
@@ -268,9 +315,9 @@ describe('Canvas storyboard Main boundary', () => {
       { id: 'extra-image-edge', sourceNodeId: 'image', sourceHandle: 'image', targetNodeId: node.id, targetHandle: 'referenceImages', order: 0, binding: { mode: 'asset', sourceNodeId: 'image', assetId: 'extra-image' } },
     ] }
     const prepared = (await f.service.prepare(workflow, node))!
-    expect(prepared.snapshot.prompt.text).toBe('Style\n\nA bird\n\nFIRST context\n\nSECOND context')
+    expect(prepared.snapshot.prompt.text).toBe('A bird\n\nFIRST context\n\nSECOND context')
     expect(prepared.preview.contextPrompt).toBe('FIRST context\n\nSECOND context')
-    expect(prepared.snapshot.configuration).toMatchObject({ generationMode: 'reference', ratio: '9:16', resolution: '1080p', duration: 8 })
+    expect(prepared.snapshot.configuration).toMatchObject({ generationMode: 'reference', ratio: '9:16', resolution: '720p', duration: 8 })
     expect(prepared.snapshot.references.map(ref => ref.contentHash)).toEqual(['a'.repeat(64), 'b'.repeat(64)])
     expect(prepared.snapshot.references.map(ref => ref.source.kind === 'workbench_content' ? ref.source.contentId : '')).toEqual(['content', 'extra-image-content'])
     await prepared.accept()
@@ -289,7 +336,7 @@ describe('Canvas storyboard Main boundary', () => {
     const workflow: WorkflowDocument = { ...f.workflow, nodes: [source, node, { id: 'context', type: 'prompt', position: { x: 0, y: 0 }, data: { label: 'Context', text: 'Latest extra text' } }], edges: [...f.workflow.edges,
       { id: 'context-edge', sourceNodeId: 'context', sourceHandle: 'text', targetNodeId: node.id, targetHandle: 'prompt', order: 0 }] }
     const preview = (await f.service.compileWorkflowShot(workflow, node, 'book', 'row')).compiled.preview
-    expect(preview.prompt).toBe('Style\n\nA bird\n\nLatest extra text')
+    expect(preview.prompt).toBe('A bird\n\nLatest extra text')
     expect(preview.state).toBe('unconfigured')
     await expect(f.service.prepare(workflow, node)).rejects.toBeDefined()
   })
@@ -370,7 +417,7 @@ describe('Canvas storyboard Main boundary', () => {
     f.setDocument({ ...f.document, book: { ...f.document.book, defaultsRevision: 99, deletedAt: 'now' } })
     const callsBefore = f.get.mock.calls.length
     const rebound = await f.service.prepare(workflow, retained)
-    expect(rebound!.preview).toMatchObject({ state: 'ready', prompt: 'Style\n\nA bird' })
+    expect(rebound!.preview).toMatchObject({ state: 'ready', prompt: 'A bird' })
     expect(rebound!.snapshot.references[0]).toMatchObject({ contentHash: 'a'.repeat(64) })
     expect(f.get.mock.calls).toHaveLength(callsBefore)
     expect(f.writes).toHaveBeenCalledOnce()
@@ -436,7 +483,7 @@ describe('Canvas storyboard Main boundary', () => {
       workflowId: 'workflow',
       targetNodeId: 'video',
       storyboard: { bookId: 'book', rowId: 'row' },
-      prompt: { text: 'Style\n\nA bird\n\nOverride' },
+      prompt: { text: 'A bird\n\nOverride' },
       configuration: { generateAudio: false, seed: 0 },
     })
     expect(prepared?.snapshot.references[0]).toMatchObject({
@@ -458,6 +505,23 @@ describe('Canvas storyboard Main boundary', () => {
       await f.service.validateRun({ ...run, owner: { kind: 'storyboard_cell' } as never }, prepared!.snapshot),
     ).toBe(false)
     expect(f.document.book.defaults.configuration.seed).toBe(9)
+  })
+  it('does not accept a storyboard run when its catalog binding lacks product admission', async () => {
+    const f = fixture(true)
+    const { videoOperations: _operations, ...unreviewed } = capability
+    f.resolveCapability.mockResolvedValue(unreviewed)
+    const preflight = new CanvasGenerationPreflightService({
+      storyboard: f.service,
+      getWorkflow: async () => f.workflow,
+      resolveCatalogCapability: async () => unreviewed,
+      bindings: { resolve: vi.fn() } as never,
+    })
+    const host = { startCanvas: vi.fn(async () => run) }
+    const application = new CanvasGenerationApplicationService({ preflight, generationHost: host })
+    await expect(application.start({ commandId: 'denied', workflowId: 'workflow', nodeId: 'video', expectedWorkflowRevision: 4 }))
+      .rejects.toMatchObject({ code: 'invalid_request', diagnostics: [{ path: 'nodes.video.data.generationMode' }] })
+    expect(host.startCanvas).not.toHaveBeenCalled()
+    expect(f.records.size).toBe(0)
   })
   it('reuses the actual preflight, factory and shared Canvas start boundary with no provider call', async () => {
     const f = fixture(true),
@@ -527,7 +591,7 @@ describe('Canvas storyboard Main boundary', () => {
     f.setDocument({ ...f.document, book: { ...f.document.book, deletedAt: 'now', defaults: { configuration: {} } } })
     const graph = { ...f.workflow, revision: 5, nodes: [retained], edges: [] }
     const result = await f.service.prepare(graph, retained)
-    expect(result?.snapshot.prompt.text).toBe('Style\n\nA bird')
+    expect(result?.snapshot.prompt.text).toBe('A bird')
     expect(result?.snapshot.workflowRevision).toBe(5)
     expect(await f.service.validateRun(run, result!.snapshot)).toBe(true)
     await expect(f.service.prepare({ ...graph, id: 'other' }, retained)).rejects.toMatchObject({
@@ -621,7 +685,7 @@ describe('Canvas storyboard Main boundary', () => {
         expect(replacement.data).toEqual(local)
         expect(f.records.size).toBe(0)
       } else {
-        expect(replacement.data.prompt).toBe('Style\n\nA bird')
+        expect(replacement.data.prompt).toBe('A bird')
         expect(replacement.data.storyboardInput?.retainedSnapshotId).toBeTruthy()
         expect(f.records.size).toBe(1)
       }
@@ -660,7 +724,7 @@ describe('Canvas storyboard Main boundary', () => {
         rowId: 'row',
         semanticHash: prepared!.snapshot.storyboard!.semanticHash,
         createdAt: accepted.acceptedAt,
-        promptSummary: 'Style\n\nA bird',
+        promptSummary: 'A bird',
       },
     ])
     expect(listNodeRuns).toHaveBeenCalledWith('workflow', 'video', undefined)
@@ -680,7 +744,7 @@ describe('Canvas storyboard Main boundary', () => {
     expect(applyCanvasCommand).toHaveBeenCalledOnce()
     const replacement = applyCanvasCommand.mock.calls[0]![0].operations.find((op) => op.type === 'replace_nodes')
     expect(replacement?.type === 'replace_nodes' && replacement.nodes[0]).toMatchObject({
-      data: { prompt: 'Style\n\nA bird', storyboardInput: { retainedSnapshotId: snapshotId, localDraft: local } },
+      data: { prompt: 'A bird', storyboardInput: { retainedSnapshotId: snapshotId, localDraft: local } },
     })
     expect(f.writes).toHaveBeenCalledOnce()
     f.original.mockResolvedValue(undefined)

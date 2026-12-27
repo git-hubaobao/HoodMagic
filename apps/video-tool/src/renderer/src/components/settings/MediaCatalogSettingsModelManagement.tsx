@@ -1,7 +1,10 @@
 import { Plus } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 
+import type { CreativeApi } from '../../../../shared/creative/contracts'
+import { readCreativeReadinessResult } from '../../features/creative/CreativeReadinessReader'
 import type { NotificationCallbacks } from '../../app/NotificationOwnership'
+import { modelMenuLabels } from '../modelMenuLabels'
 import { SelectMenu } from '../SelectMenu'
 import {
   canToggleManagedModel,
@@ -20,6 +23,8 @@ import { ProviderManualModelDialog } from './ProviderModelDialogs'
 import type { useProviderInstallationSettings } from './useProviderInstallationSettings'
 
 type Props = Readonly<{
+  assistantApi: Pick<CreativeApi, 'creative'>
+  language?: 'zh' | 'en'
   onConfigure(): void
   copy: MediaCatalogCopy
   publicApi: ProviderInstallationSettingsApi
@@ -29,9 +34,11 @@ type Props = Readonly<{
 
 export function MediaCatalogSettingsModelManagement({
   copy,
+  assistantApi,
   publicApi,
   settings,
   onConfigure,
+  language = 'zh',
   captureNotificationOperation,
 }: Props) {
   const [providerFilter, setProviderFilter] = useState('')
@@ -43,10 +50,35 @@ export function MediaCatalogSettingsModelManagement({
   const [manualAddOpen, setManualAddOpen] = useState(false)
   const defaultFieldId = useId()
 
+  const [verifiedOnly, setVerifiedOnly] = useState(false)
+  const [verification, setVerification] = useState<{
+    source: typeof settings.models
+    ids?: ReadonlySet<string>
+  }>()
+  useEffect(() => {
+    if (!verifiedOnly) { setVerification(undefined); return }
+    let active = true
+    const source = settings.models
+    async function readVerifiedModels() {
+      try {
+        const status = readCreativeReadinessResult(await assistantApi.creative({ type: 'readiness' }))
+        if (!status) throw new Error('Assistant model status unavailable')
+        const ids = new Set(status.models.filter(model => model.state === 'ready').map(model => model.modelConfigId))
+        if (active) setVerification({ source, ids })
+      } catch {
+        if (active) setVerification({ source })
+      }
+    }
+    void readVerifiedModels()
+    return () => { active = false }
+  }, [assistantApi, settings.models, verifiedOnly])
+  const snapshot = verification?.source === settings.models ? verification : undefined
   const models = useMemo(
     () =>
       settings.models.filter(
         (model) =>
+          (!verifiedOnly || (model.mediaKind === 'text' && model.enabled && model.lifecycle === 'managed' &&
+            model.availability === 'available' && model.runtimeReadiness === 'ready' && snapshot?.ids?.has(model.id))) &&
           (!providerFilter || model.installationId === providerFilter) &&
           (!kindFilter || model.mediaKind === kindFilter) &&
           (!statusFilter || model.availability === statusFilter) &&
@@ -56,7 +88,7 @@ export function MediaCatalogSettingsModelManagement({
               .toLowerCase()
               .includes(search.trim().toLowerCase())),
       ),
-    [kindFilter, lifecycleFilter, providerFilter, search, settings.models, statusFilter],
+    [kindFilter, lifecycleFilter, providerFilter, search, settings.models, statusFilter, verifiedOnly, snapshot],
   )
   const selectedModels = useMemo(() => models.filter((model) => selectedIds.has(model.id)), [models, selectedIds])
   const selectableIds = useMemo(
@@ -98,7 +130,7 @@ export function MediaCatalogSettingsModelManagement({
   }
 
   const runBatch = (action: () => Promise<void>, successMessage: string): void => {
-    void settings.run(action, successMessage).then((result) => {
+    void settings.run(async () => { await action(); return true }, successMessage).then((result) => {
       if (result !== undefined) setSelectedIds(new Set())
     })
   }
@@ -108,7 +140,7 @@ export function MediaCatalogSettingsModelManagement({
       <section className="media-model-empty-state" aria-label={copy.modelList}>
         <h3>{copy.noAddedModels}</h3>
         <p>{copy.addModelHint}</p>
-        <button type="button" className="secondary-button" onClick={onConfigure}>
+        <button type="button" className="primary-button" onClick={onConfigure}>
           {copy.goToProviderSettings}
         </button>
       </section>
@@ -139,6 +171,7 @@ export function MediaCatalogSettingsModelManagement({
                 model.runtimeReadiness === 'ready' &&
                 model.availability === 'available',
             )
+            const menuLabel = modelMenuLabels(candidates)
             return (
               <div className="field settings-default-row" key={audioIntent ?? mediaKind}>
                 <label htmlFor={fieldId}>{label}</label>
@@ -156,13 +189,13 @@ export function MediaCatalogSettingsModelManagement({
                     )
                   }
                   options={[
-                    { value: '', label: copy.noDefault },
+                    { value: '', label: candidates.length ? (language === 'zh' ? '自动选择' : 'Automatic') : copy.noDefault },
                     ...candidates.map((model) => ({
                       value: model.id,
-                      label: `${model.label} · ${model.providerLabel}`,
+                      ...menuLabel(model),
                     })),
                     ...(current && !candidates.some((model) => model.id === current.id)
-                      ? [{ value: current.id, label: `${current.label} · ${copy.unavailable}` }]
+                      ? [{ value: current.id, label: current.label, disabled: true, disabledReason: copy.unavailable }]
                       : []),
                   ]}
                 />
@@ -197,6 +230,9 @@ export function MediaCatalogSettingsModelManagement({
             onLifecycleFilterChange={setLifecycleFilter}
             onProviderFilterChange={setProviderFilter}
             onSearchChange={setSearch}
+            verifiedOnly={verifiedOnly}
+            onVerifiedChange={setVerifiedOnly}
+            verifiedLabel={language === 'zh' ? '仅显示已验证工具调用的模型' : 'Only models with verified tool calling'}
             onStatusFilterChange={setStatusFilter}
             providerFilter={providerFilter}
             search={search}
@@ -245,7 +281,19 @@ export function MediaCatalogSettingsModelManagement({
         <section aria-label={copy.modelList} aria-live="polite" className="media-model-list">
           {models.length === 0 ? (
             <div className="media-model-empty-state">
-              <p>{settings.models.length === 0 ? copy.noAddedModels : copy.noMatchingModels}</p>
+              {verifiedOnly && !snapshot ? <output>{copy.loading}</output>
+                : verifiedOnly && !snapshot?.ids ? <p role="alert">{language === 'zh' ? '无法读取工具调用验证结果，请刷新。' : 'Could not read tool verification results. Refresh to retry.'}</p>
+                : <p>{settings.models.length === 0 ? copy.noAddedModels : copy.noMatchingModels}</p>}
+              {settings.models.length > 0 && (
+                <button type="button" className="secondary-button" onClick={() => {
+                  setVerifiedOnly(false)
+                  setProviderFilter('')
+                  setKindFilter('')
+                  setStatusFilter('')
+                  setLifecycleFilter('')
+                  setSearch('')
+                }}>{language === 'zh' ? '清除筛选' : 'Clear filters'}</button>
+              )}
               {settings.models.length === 0 ? (
                 <button type="button" className="secondary-button" onClick={onConfigure}>
                   {copy.goToProviderSettings}

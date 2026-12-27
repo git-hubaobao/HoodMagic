@@ -25,6 +25,7 @@ const wiring = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: {
+    commandLine: { hasSwitch: () => false },
     requestSingleInstanceLock: () => true,
     getPath: () => wiring.profile,
     on: vi.fn(),
@@ -77,7 +78,7 @@ vi.mock('./MainWorkflowRuntime', () => ({
 }))
 vi.mock('./MainIpcComposition', () => ({
   createMainIpcComposition: () => ({
-    disposeChatResultCanvasTransfer: wiring.transferDispose,
+    disposeCreativeRuntime: wiring.transferDispose,
     disposeWorkflowRuntime: vi.fn(),
     getWorkflowRuntimeRegistration: vi.fn(),
     clearWorkflowRuntimeRegistration: vi.fn(),
@@ -130,7 +131,7 @@ async function fixture(initializeLibrary = true) {
   const profile = await mkdtemp(join(temporaryRoot, 'library-shutdown-behavior-'))
   cleanups.push(() => rm(profile, { recursive: true, force: true }))
   wiring.profile = profile
-  const directory = join(profile, 'video-tool')
+  const directory = join(profile, 'creative-home')
   const databasePath = join(directory, 'generation.sqlite')
   const store = new SqliteGenerationRepository(databasePath)
   const data = createDefaultVideoToolData()
@@ -309,7 +310,7 @@ describe('Main shared-store shutdown ordering', () => {
         libraryDrained = true
       })
       const directorDispose = vi.spyOn(f.core, 'disposeDirector')
-      const chatAudioDispose = vi.spyOn(f.core, 'disposeChatAudio')
+      const associatedAudioVideoDispose = vi.spyOn(f.core, 'disposeAssociatedAudioVideo')
       const disposeHost = f.host.dispose.bind(f.host)
       const usageActiveAtHostClose: boolean[] = []
       const libraryIdentityAtHostClose: boolean[] = []
@@ -363,10 +364,10 @@ describe('Main shared-store shutdown ordering', () => {
       expect(f.storageDispose).toHaveBeenCalledOnce()
       expect(wiring.transferDispose).toHaveBeenCalledOnce()
       expect(directorDispose).toHaveBeenCalledOnce()
-      expect(chatAudioDispose).toHaveBeenCalledOnce()
+      expect(associatedAudioVideoDispose).toHaveBeenCalledOnce()
       expect(wiring.transferDispose.mock.invocationCallOrder[0]).toBeLessThan(libraryCloseOrder)
       expect(directorDispose.mock.invocationCallOrder[0]).toBeLessThan(libraryCloseOrder)
-      expect(chatAudioDispose.mock.invocationCallOrder[0]).toBeLessThan(libraryCloseOrder)
+      expect(associatedAudioVideoDispose.mock.invocationCallOrder[0]).toBeLessThan(libraryCloseOrder)
       expect(libraryCloseOrder).toBeLessThan(hostCloseOrder)
       const reopened = new SqliteGenerationRepository(f.databasePath)
       try {

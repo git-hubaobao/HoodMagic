@@ -11,7 +11,7 @@ export function loadAnimationCatalogPending(): AnimationCatalogPending | undefin
     const raw = localStorage.getItem(key)
     if (!raw) return undefined
     const value = JSON.parse(raw) as AnimationCatalogPending
-    if (!value || !['create', 'rename', 'duplicate', 'projects', 'trash', 'purge', 'restore'].includes(value.dialog?.kind) || typeof value.dialog.operationId !== 'string' || !value.dialog.operationId || typeof value.name !== 'string' || !['title', 'product', 'information'].includes(value.template) || ![value.width, value.height, value.seconds].every(Number.isFinite) || !Array.isArray(value.projectIds) || value.projectIds.some(id => typeof id !== 'string') || value.dialog.kind !== 'create' && (!value.dialog.item || typeof value.dialog.item.id !== 'string' || !Number.isSafeInteger(value.dialog.item.revision))) return undefined
+    if (!value || !['create', 'rename', 'duplicate', 'projects', 'trash', 'purge', 'restore'].includes(value.dialog?.kind) || typeof value.dialog.operationId !== 'string' || !value.dialog.operationId || typeof value.name !== 'string' || !['blank', 'title', 'product', 'information', 'remotion-title'].includes(value.template) || ![value.width, value.height, value.seconds].every(Number.isFinite) || !Array.isArray(value.projectIds) || value.projectIds.some(id => typeof id !== 'string') || value.dialog.kind !== 'create' && (!value.dialog.item || typeof value.dialog.item.id !== 'string' || !Number.isSafeInteger(value.dialog.item.revision))) return undefined
     return value
   } catch { return undefined }
 }

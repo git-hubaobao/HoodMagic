@@ -19,7 +19,7 @@ export function DiagnosticsSettingsPanel({ api, language }: DiagnosticsSettingsP
   const t = getCopy(language).settings.diagnostics, c = diagnosticCopy(language)
   const [snapshot, setSnapshot] = useState<DiagnosticSnapshot>()
   const [busy, setBusy] = useState<'refresh' | 'export'>()
-  const [status, setStatus] = useState<'refresh_failed' | 'export_failed' | 'cancelled'>()
+  const [status, setStatus] = useState<'refresh_failed' | 'export_failed' | 'cancelled' | 'exported'>()
   const lifetime = useRef({ generation: 0, live: false, busy: false })
   const refresh = useCallback(async () => {
     if (lifetime.current.busy) return
@@ -53,7 +53,7 @@ export function DiagnosticsSettingsPanel({ api, language }: DiagnosticsSettingsP
     try {
       const result = await api.exportDiagnosticBundle()
       if (!lifetime.current.live || generation !== lifetime.current.generation) return
-      setStatus(result.cancelled ? 'cancelled' : undefined)
+      setStatus(result.cancelled ? 'cancelled' : 'exported')
     } catch {
       if (lifetime.current.live && generation === lifetime.current.generation) {
         setStatus('export_failed')
@@ -64,18 +64,26 @@ export function DiagnosticsSettingsPanel({ api, language }: DiagnosticsSettingsP
       }
     }
   }
+  useEffect(() => {
+    if (status !== 'exported') return
+    const timer = setTimeout(() => setStatus(undefined), 3000)
+    return () => clearTimeout(timer)
+  }, [status])
   const number = (value: number, digits = 0) => diagnosticNumber(value, language, digits)
   const state = (value: string) => diagnosticState(value, language)
   const time = (value?: string) => diagnosticTime(value, language)
   const terminalCount = snapshot?.metrics.terminalRuns.reduce((sum, item) => sum + item.count, 0) ?? 0
   return <section className="panel settings-panel diagnostics-settings" data-testid="diagnostics-settings" aria-busy={Boolean(busy)}>
     <header className="panel-heading settings-panel-heading diagnostics-heading">
-      <div><p className="eyebrow">{t.eyebrow}</p><h2>{t.title}</h2></div>
+      <div><h2>{t.title}</h2></div>
       <div className="toolbar-actions">
         <button className="secondary-button" disabled={Boolean(busy)} onClick={() => void refresh()} type="button"><RefreshCw aria-hidden="true" size={15} />{t.refresh}</button>
         <button className="primary-button" disabled={Boolean(busy)} onClick={() => void exportBundle()} type="button"><span className="action-label"><Download aria-hidden="true" size={15} />{t.export}</span></button>
       </div>
     </header>
+    <p className="diagnostics-note"><strong>{t.privacy}</strong> · {t.privacyText}</p>
+    {busy === 'export' ? <output>{language === 'zh' ? '正在导出诊断包…' : 'Exporting diagnostics…'}</output> : null}
+    {status === 'exported' ? <output>{language === 'zh' ? '诊断包已保存到所选位置。' : 'Diagnostics saved to the selected location.'}</output> : null}
     {busy === 'refresh' ? <output>{t.loading}</output> : null}
     {status === 'refresh_failed' ? <p role="alert">{snapshot ? c.stale : t.loadFailed}</p> : null}
     {status === 'export_failed' ? <p role="alert">{t.exportFailed}</p> : null}
@@ -119,7 +127,6 @@ export function DiagnosticsSettingsPanel({ api, language }: DiagnosticsSettingsP
         <div><dt>{c.circuit}</dt><dd>{state(snapshot.runtime.circuit)}</dd></div>
         <div><dt>{t.crash}</dt><dd>{snapshot.crashMarker.present ? <>{state(snapshot.crashMarker.processType ?? '')} · {state(snapshot.crashMarker.kind ?? '')}<small>{time(snapshot.crashMarker.occurredAt)}</small></> : t.none}</dd></div>
       </dl></details>
-      <p className="diagnostics-note"><strong>{t.privacy}</strong> · {t.privacyText}</p>
     </> : null}
   </section>
 }

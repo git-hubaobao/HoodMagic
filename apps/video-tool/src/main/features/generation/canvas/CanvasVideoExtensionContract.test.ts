@@ -19,7 +19,8 @@ it.each([
   const capability = {providerId: 'provider', modelId, modelConfigId: 'configured', outputMediaKind: 'video' as const, acceptedInputMediaKinds: ['video' as const], annotationEditing: true}
   const service = new CanvasGenerationPreflightService({getWorkflow: async () => workflow, bindings: new CanvasGenerationBindingResolver({queries: {getRun: vi.fn(), getArtifacts: vi.fn(), getSelection: vi.fn()}}), resolveCatalogCapability: async () => capability})
   const result = await service.preflight({workflowId: workflow.id, nodeId, expectedWorkflowRevision: 1})
-  expect(result).toMatchObject({ok: false, diagnostics: [expect.objectContaining({code: diagnosticCode})]})
+  expect(result).toMatchObject({ok: false, diagnostics: [expect.objectContaining({code: 'invalid_request', path: `nodes.${nodeId}.data.generationMode`})]})
+  // The lower-level historical compiler must still report the original contract diagnostic.
   const compiled = compileCanvasGraphGenerationInput({workflow, targetNodeId: nodeId, catalog: () => capability, artifacts: {}, selections: {}, candidates: {}})
   expect(compiled).toMatchObject({ok: false, diagnostics: [expect.objectContaining({code: diagnosticCode})]})
 })

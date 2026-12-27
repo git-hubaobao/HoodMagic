@@ -40,7 +40,7 @@ const generatedImageSource = readFileSync(
 )
 const asyncNoop = async (): Promise<void> => undefined
 const noop = (): void => undefined
-type AssetLibraryProps = Parameters<typeof AssetLibraryView>[0]
+type AssetLibraryProps = Parameters<typeof AssetLibraryView>[0] & Pick<import('../components/assets/GeneratedImageLibrarySection').GeneratedImageLibraryInput, 'onUseImageArtifactAsReference'>
 
 type GeneratedImageActionController = Readonly<{
   download: (artifactId: string) => Promise<void>

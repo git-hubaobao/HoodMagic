@@ -16,7 +16,7 @@ import { ProviderGenerationAdapterRegistry } from '../media/runtime/ProviderGene
 import { VideoToolDataStore } from '../videoToolDataStore'
 import { createMainProviderModelDiscoveryService } from './MainProviderModelDiscoveryComposition'
 
-it('selects mixed-vendor relay models, resolves exact transports and retains defaults across restart', async () => {
+it('isolates relay models from official video admission, resolves exact transports and retains defaults across restart', async () => {
   const root = resolve(process.cwd(), '../../tmp/third-party-discovery')
   await mkdir(root, { recursive: true })
   const folder = await mkdtemp(join(root, 'run-'))
@@ -114,26 +114,25 @@ it('selects mixed-vendor relay models, resolves exact transports and retains def
     apiKey: 'local-test-placeholder',
   })
   const preview = await facade.previewProviderModels({ providerInstallationId: installation.id })
-  expect(
-    preview.items
-      .filter((row) => row.supportState === 'supported')
-      .map((row) => row.upstreamModel)
-      .sort(),
-  ).toEqual(
-    [
-      'doubao-seedance-2-0-fast-260128',
-      'MiniMax-H3',
-      'wan3.0-video',
-      'gemini-3-pro-image-preview',
-      'speech-2.8-hd',
-    ].sort(),
-  )
+  const selected = preview.items.filter(row => row.supportState === 'supported')
+  expect(selected.map(row => row.upstreamModel).sort()).toEqual(['gemini-3-pro-image-preview', 'speech-2.8-hd'])
+  const seedance = 'doubao-seedance-2-0-fast-260128'
+  const blocked = preview.items.filter(row => row.supportState === 'unsupported')
+  expect(blocked.map(row => row.upstreamModel).sort()).toEqual(['MiniMax-H3', seedance, 'wan3.0-video'])
+  for (const row of blocked) {
+    expect(row).toMatchObject({ reasonCode: 'model_operation_contract_missing', allowedTemplates: [], alreadyAdded: false })
+  }
   expect(preview.items.every((row) => row.catalogSource === 'remote')).toBe(true)
-  const selected = preview.items.filter((row) =>
-    ['doubao-seedance-2-0-fast-260128', 'MiniMax-H3', 'wan3.0-video', 'gemini-3-pro-image-preview', 'speech-2.8-hd'].includes(
-      row.upstreamModel,
-    ),
-  )
+  const beforeSelection = await store.readStrict()
+  await expect(facade.addSelectedProviderModels({
+    registryFingerprint,
+    providerInstallationId: installation.id,
+    previewToken: preview.previewToken,
+    selectedModelIds: preview.items.map(row => row.id),
+  })).rejects.toThrow('provider_model_selection_invalid')
+  const rejected = await store.readStrict()
+  expect(rejected.providerConfigurationV5).toEqual(beforeSelection.providerConfigurationV5)
+  expect(rejected.providerModelDiscoveryV1).toEqual(beforeSelection.providerModelDiscoveryV1)
   expect(
     (
       await facade.addSelectedProviderModels({
@@ -143,7 +142,7 @@ it('selects mixed-vendor relay models, resolves exact transports and retains def
         selectedModelIds: selected.map((row) => row.id),
       })
     ).addedCount,
-  ).toBe(5)
+  ).toBe(2)
   expect(
     (await facade.listProviderDefinitions()).definitions
       .find((definition) => definition.id === 'third-party-compatible')
@@ -157,15 +156,33 @@ it('selects mixed-vendor relay models, resolves exact transports and retains def
       templateId: 'openai-compatible-text-v1',
     })
   }
+  // The same Seedance ID is runnable only with the reviewed official binding.
+  const ark = await facade.upsertProviderInstallation({
+    registryFingerprint,
+    providerDefinitionId: 'volcengine',
+    connectionKind: 'official',
+    connectionScope: 'volcengine.ark-language-image-video',
+    url: 'https://ark.cn-beijing.volces.com/api/v3',
+    apiKey: 'local-ark-placeholder',
+  })
+  const videoModel = await facade.addManagedModel({
+    registryFingerprint, providerInstallationId: ark.id, upstreamModel: seedance,
+  })
   const savedModels = (await store.readStrict()).providerConfigurationV5!.mediaModelConfigs
+  expect(savedModels.filter(model => model.mediaKind === 'video').map(model => model.id)).toEqual([videoModel.id])
   const rendererCatalog = await service.listRendererGenerationRuntimeCatalog()
-  const wanId = savedModels.find(model => model.upstreamModel === 'wan3.0-video')!.id
-  const wanProjection = rendererCatalog.models.find(model => model.modelConfigId === wanId)!
-  expect(wanProjection).toMatchObject({mediaKind:'video', capabilities:{operations:{edit:'unsupported',extend:'unsupported',last_frame:'unsupported'},outputFormats:['mp4'],supportsAudio:false}})
+  expect(rendererCatalog.models.filter(model => model.mediaKind === 'video')).toMatchObject([{
+    modelConfigId: videoModel.id,
+    capabilities: {
+      operations: { reference: 'ready', edit: 'unsupported', extend: 'unsupported', last_frame: 'unsupported' },
+      outputFormats: ['mp4'], supportsAudio: true,
+    },
+  }])
   const speechProjection = rendererCatalog.models.find(model => model.modelConfigId === savedModels.find(saved=>saved.upstreamModel === 'speech-2.8-hd')!.id)!
   expect(speechProjection).toMatchObject({mediaKind:'audio',capabilities:{maxInputChars:9999}})
-  const videoModel = savedModels.find((model) => model.upstreamModel === 'doubao-seedance-2-0-fast-260128')!
+  const imageModel = savedModels.find(model => model.upstreamModel === 'gemini-3-pro-image-preview')!
   const speechModel = savedModels.find((model) => model.upstreamModel === 'speech-2.8-hd')!
+  await facade.setDefaultManagedModel({ registryFingerprint, mediaKind: 'image', modelConfigId: imageModel.id })
   await facade.setDefaultManagedModel({ registryFingerprint, mediaKind: 'video', modelConfigId: videoModel.id })
   await facade.setDefaultManagedModel({
     registryFingerprint,
@@ -234,6 +251,13 @@ it('selects mixed-vendor relay models, resolves exact transports and retains def
   const models = data.providerConfigurationV5!.mediaModelConfigs
   for (const model of models) {
     const binding = await service.resolveRuntimeBinding(model.id, model.mediaKind)
+    if (model.id === videoModel.id) {
+      expect(binding).toMatchObject({
+        providerDefinitionId: 'volcengine', upstreamModel: seedance, adapterId: 'volcengine.seedance',
+        transport: { endpoint: 'https://ark.cn-beijing.volces.com/api/v3', headers: { Authorization: 'Bearer local-ark-placeholder' } },
+      })
+      continue
+    }
     expect(binding.providerDefinitionId).toBe('third-party-compatible')
     expect(binding.transport?.headers.Authorization).toBe('Bearer local-test-placeholder')
     expect(binding.transport?.endpoint).toBe('https://relay.example/proxy/team/v1')
@@ -251,19 +275,20 @@ it('selects mixed-vendor relay models, resolves exact transports and retains def
       previewToken: stalePreview.previewToken,
       selectedModelIds: stalePreview.items.filter((row) => row.supportState === 'supported').map((row) => row.id),
     }),
-  ).rejects.toThrow()
+  ).rejects.toThrow('provider_model_discovery_target_changed')
   expect((await service.listRuntimeCatalog()).defaults.defaultVideoModelId).toBe(videoModel.id)
-  expect(
-    (await facade.previewProviderModels({ providerInstallationId: installation.id })).items.some(
-      (row) => row.upstreamModel === 'MiniMax-H3' && row.supportState === 'supported',
-    ),
-  ).toBe(true)
+  const refreshed = await facade.previewProviderModels({ providerInstallationId: installation.id })
+  expect(refreshed.items.filter(row => row.supportState === 'unsupported').map(row => row.upstreamModel).sort())
+    .toEqual(['MiniMax-H3', seedance, 'wan3.0-video'])
+  expect(refreshed.items.filter(row => row.alreadyAdded).map(row => row.upstreamModel).sort())
+    .toEqual(['gemini-3-pro-image-preview', 'speech-2.8-hd'])
   const beforeEmpty = (await store.readStrict()).providerConfigurationV5
   directoryMode = 'empty'
   const emptyPreview = await facade.previewProviderModels({providerInstallationId:installation.id})
   expect(emptyPreview.items).toEqual([])
   expect(emptyPreview.state).toBe('succeeded')
   expect((await store.readStrict()).providerConfigurationV5).toEqual(beforeEmpty)
+  expect((await service.listRuntimeCatalog()).defaults.defaultImageModelId).toBe(imageModel.id)
   expect((await service.listRuntimeCatalog()).defaults.defaultVideoModelId).toBe(videoModel.id)
   directoryMode = 'failed'
   const failedPreview = await facade.previewProviderModels({providerInstallationId:installation.id})
@@ -274,4 +299,8 @@ it('selects mixed-vendor relay models, resolves exact transports and retains def
   const afterUpdate = await store.readStrict()
   const restarted = await new VideoToolDataStore(store.dataPath).readStrict()
   expect(restarted.providerConfigurationV5).toEqual(afterUpdate.providerConfigurationV5)
+  expect(restarted.providerConfigurationV5?.defaults).toMatchObject({
+    defaultImageModelId: imageModel.id, defaultVideoModelId: videoModel.id, defaultSpeechModelId: speechModel.id,
+  })
+  expect(restarted.providerModelDiscoveryV1).toEqual(afterUpdate.providerModelDiscoveryV1)
 })

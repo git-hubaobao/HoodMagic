@@ -1,5 +1,6 @@
 import type { StoryboardApi, StoryboardCell, StoryboardCellAddress, StoryboardCellVersion, StoryboardCommandReceipt, StoryboardGenerationRequest, StoryboardGenerationView, StoryboardReferenceRole, StoryboardWriteGuard } from '../../../shared/workbench/storyboardContracts'
 type ApiCall<K extends keyof StoryboardApi> = StoryboardApi[K] extends (input: infer I) => Promise<infer R> ? { input: I; result: R } : never
+export type StoryboardCanvasBinding = Readonly<{ workspaceItemId: string; workflowId: string; nodeId: string; workflowRevision: number; fingerprint: string }>
 export type StoryboardGenerationRecord = Readonly<{ view: StoryboardGenerationView; executionScopeId: string; frozenInput: unknown; dependencyGuard: StoryboardWriteGuard }>
 export type StoryboardShotSnapshotRecord = Readonly<{ snapshotId: string; bookId: string; rowId: string; acceptedRevisions: Readonly<Record<string, number>>; compilerVersion: string; semanticHash: string; snapshot: unknown; contentIds: readonly string[] }>
 export type StoryboardStoreCalls = {
@@ -30,8 +31,8 @@ export type StoryboardStoreCalls = {
  getStoryboardCommandReceipt: { input: { commandId: string; bookId: string; requestFingerprint?: string }; result: StoryboardCommandReceipt | undefined }
  /** Main-only immutable request/receipt proof from the original native row. */
  getStoryboardCommandProof: { input: { commandId: string; bookId: string }; result: Readonly<{ request: unknown; fingerprint: string; receipt: StoryboardCommandReceipt }> | undefined }
- getStoryboardGenerationRecord: { input: { commandId: string; target: StoryboardCellAddress }; result: StoryboardGenerationRecord | undefined }
- updateStoryboardGeneration: { input: { commandId: string; target: StoryboardCellAddress; state: StoryboardGenerationView['state']; runId?: string; errorCode?: string }; result: StoryboardGenerationView }
+ getStoryboardGenerationRecord: { input: { commandId: string; target: StoryboardCellAddress } | { commandId: string; canvasRunId: string }; result: StoryboardGenerationRecord | undefined }
+ updateStoryboardGeneration: { input: { commandId: string; target: StoryboardCellAddress; state: StoryboardGenerationView['state']; runId?: string; errorCode?: string; canvasBinding?: StoryboardCanvasBinding; recoverCanvasReceipt?: boolean }; result: StoryboardGenerationView }
  recordStoryboardCandidates: { input: { commandId: string; target: StoryboardCellAddress; runId: string; versions: readonly StoryboardCellVersion[]; allowAutoAdopt: boolean; materializationPending?: boolean }; result: { view: StoryboardGenerationView; receipt?: StoryboardCommandReceipt } }
  attachStoryboardMedia: { input: { commandId: string; target: StoryboardCellAddress; expectedValueRevision: number; version: StoryboardCellVersion; role: StoryboardReferenceRole; slotId?: string; requestFingerprint?: string }; result: StoryboardCommandReceipt }
  attachStoryboardMediaBatch: { input: { commandId: string; target: StoryboardCellAddress; expectedValueRevision: number; versions: readonly StoryboardCellVersion[]; role: StoryboardReferenceRole; requestFingerprint: string }; result: StoryboardCommandReceipt }

@@ -13,7 +13,10 @@ export async function listCreativeModelChoices(
   const { catalog, bindings } = await inspect()
   const connections = new Map(catalog.providerConnections.map(connection => [connection.id, connection]))
   const providers = new Map(catalog.providerProfiles.map(provider => [provider.id, provider]))
-  return Promise.all(catalog.mediaModelConfigs.filter(model => model.mediaKind === 'text').map(async candidate => {
+  const candidates = catalog.mediaModelConfigs.filter(model => model.mediaKind === 'text')
+  const preferred = catalog.defaults.defaultTextModelId
+  if (preferred) candidates.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred))
+  return Promise.all(candidates.map(async candidate => {
     const connection = connections.get(candidate.providerConnectionId)
     const provider = connection ? providers.get(connection.providerProfileId) : undefined
     let state: CreativeModelChoice['state'] = 'unavailable'

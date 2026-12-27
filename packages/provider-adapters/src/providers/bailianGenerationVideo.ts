@@ -45,7 +45,17 @@ export const buildBailianGenerationBody = (request: VideoGenerationRequest): Rec
   const images = request.content.filter(item => item.type === 'image_url'), videos = request.content.filter(item => item.type === 'video_url'), audios = request.content.filter(item => item.type === 'audio_url')
   if (images.length > spec.images || videos.length > spec.videos || audios.length > spec.audios) return fail('bailian_media_combination_invalid')
   for (const image of images) {
-    const facts = factsFor(request, 'image', validUrl(image.image_url.url))
+    const url = image.image_url.url
+    const inline = request.model === 'wan2.7-r2v' && url.startsWith('data:')
+    const facts = factsFor(request, 'image', inline ? url : validUrl(url))
+    if (inline) {
+      const prefix = 'data:' + facts.mimeType + ';base64,'
+      const payload = url.slice(prefix.length)
+      const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0
+      if (!url.startsWith(prefix) || facts.sizeBytes > 20 * 1024 * 1024 ||
+          payload.length % 4 || payload.length / 4 * 3 - padding !== facts.sizeBytes ||
+          !/^[A-Za-z0-9+/]+={0,2}$/u.test(payload)) return fail('bailian_media_url_invalid')
+    }
     const legacy = spec.kind === 'frames' || request.model.startsWith('wan2.1-') || request.model.startsWith('wanx2.1-') || request.model.startsWith('wan2.2-')
     if (!['image/jpeg','image/png','image/bmp','image/webp'].includes(facts.mimeType) || facts.sizeBytes > (legacy ? 10 : 20) * 1024 * 1024 ||
         !facts.width || !facts.height || facts.width < 240 || facts.height < 240 || facts.width > 8000 || facts.height > 8000 ||

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MainOnlyResolvedProviderRuntimeBinding } from '../../media/mediaConfigurationV5Contracts'
 import { resolveTextInputPolicy } from '../../media/textModelCapabilities'
 import { AGENT_MODEL_PROBE_EVIDENCE_VERSION, isAgentModelProbeValid, type AgentModelProbeEvidence } from './AgentModelProbe'
-import { AGENT_CONTEXT_POLICY, agentModelConfigurationFingerprint, assertAgentModelInputBudget, openCodeAgentModelConfiguration, resolveAgentModelPolicy } from './AgentModelPolicy'
+import { AGENT_CONTEXT_POLICY, agentModelConfigurationFingerprint, assertAgentModelInputBudget, agentModelConfiguration, resolveAgentModelPolicy } from './AgentModelPolicy'
 import type { AgentModelBinding } from './contracts'
 
 function fixture(patch: Partial<MainOnlyResolvedProviderRuntimeBinding> = {}): MainOnlyResolvedProviderRuntimeBinding {
@@ -21,7 +21,7 @@ describe('Main creative Agent effective model policy', () => {
     for (const maxOutputTokens of [2_048, 12_000]) {
       const effective = resolve(fixture({ capabilityValues: { textToText: true, supportsTemperature: false, maxOutputTokens } }))
       expect(effective.binding).toMatchObject({ maxOutputTokens, outputLimitSource: 'model', contextPolicy: { source: 'conservative_application' } })
-      expect(openCodeAgentModelConfiguration({ ...effective.binding, toolCallingVerified: true }).limit).toEqual({ context: effective.binding.contextTokens, output: maxOutputTokens })
+      expect(agentModelConfiguration({ ...effective.binding, toolCallingVerified: true }).limit).toEqual({ context: effective.binding.contextTokens, output: maxOutputTokens })
     }
   })
   it('honors smaller user connection limits and selected Chat token parameter without protocol fallback', () => {
@@ -58,7 +58,7 @@ describe('Main creative Agent effective model policy', () => {
     const effective = resolve(fixture({ capabilityValues: { textToText: true, maxOutputTokens: 32_768 } }))
     const binding: AgentModelBinding = { ...effective.binding, toolCallingVerified: true }
     expect(binding).toMatchObject({ configuredMaxOutputTokens: 32_768, maxOutputTokens: 16_384, outputLimitSource: 'application' })
-    expect(openCodeAgentModelConfiguration(binding).limit.output).toBe(binding.maxOutputTokens)
+    expect(agentModelConfiguration(binding).limit.output).toBe(binding.maxOutputTokens)
     const body = { messages: [{ role: 'tool', content: 'Actual editable business object '.repeat(650) }, { role: 'user', content: 'Continue' }], tools: [{ description: 'Production schema '.repeat(3600) }] }
     expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(80_000)
     expect(() => assertAgentModelInputBudget(body, binding, binding.maxOutputTokens)).not.toThrow()

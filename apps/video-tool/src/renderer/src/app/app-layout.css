@@ -1,6 +1,6 @@
 .app-shell.app-layout {
-  --app-sidebar-width: 56px;
-  grid-template-columns: 56px minmax(0, 1fr);
+  --app-sidebar-width: var(--navigation-rail);
+  grid-template-columns: var(--navigation-rail) minmax(0, 1fr);
   background: var(--surface-sidebar);
 }
 
@@ -53,8 +53,8 @@
 
 .workspace-page-heading h1 {
   margin: 0;
-  font-size: var(--type-section-title);
-  line-height: var(--line-section-title);
+  font-size: var(--type-page-title);
+  line-height: var(--line-page-title);
   font-weight: 600;
 }
 
@@ -69,13 +69,13 @@
 .app-navigation-rail .brand {
   display: flex;
   justify-content: center;
-  min-height: 40px;
+  min-height: var(--navigation-target);
   padding: 0;
 }
 
 .app-navigation-rail .nav-list {
   display: grid;
-  width: 40px;
+  width: var(--navigation-target);
   gap: 4px;
 }
 
@@ -83,9 +83,9 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
+  width: var(--navigation-target);
+  height: var(--navigation-target);
+  min-width: var(--navigation-target);
   padding: 0;
   border-radius: var(--radius-md);
 }
@@ -146,7 +146,7 @@
 .workbench-task-panel-header .new-task-button {
   flex: 1;
   min-width: 0;
-  height: 40px;
+  height: var(--control-height-primary);
   justify-content: center;
 }
 

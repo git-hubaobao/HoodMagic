@@ -1,16 +1,15 @@
 import { randomUUID, createHash } from 'node:crypto'
-import { constants, type Stats } from 'node:fs'
-import { copyFile, lstat, mkdir, open, readFile, realpath, rename, rm, unlink } from 'node:fs/promises'
+import { constants, createReadStream, type Stats } from 'node:fs'
+import { copyFile, lstat, mkdir, open, realpath, rename, rm, unlink } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import ExcelJS from 'exceljs'
-import sharp from 'sharp'
 import type {
   StoryboardApi,
   StoryboardCell,
   StoryboardColumn,
   StoryboardMediaSource,
 } from '../../../shared/workbench/storyboardContracts'
-import { isStoryboardRetiredVideoColumn } from '../../../shared/workbench/storyboardColumnCategories'
+import { storyboardFixedColumns } from '../../../shared/workbench/storyboardLayout'
 import {
   storyboardIdentity,
   storyboardRecord,
@@ -38,7 +37,19 @@ const safeName = (name: string) =>
       .replace(/[ .]+$/u, '')
       .slice(0, 100) || 'Storyboard'
   ).replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/iu, '_$1')
-const relativeLink = (folder: string, name: string) => [folder, name].map(encodeURIComponent).join('/')
+const mediaFolders = { image: '图片', audio: '音频', video: '视频' } as const
+const relativeLink = (...parts: string[]) => parts.map(encodeURIComponent).join('/')
+
+async function verifyExportedFile(path: string, original: Adopted) {
+  const digest = createHash('sha256')
+  let size = 0
+  for await (const chunk of createReadStream(path)) {
+    digest.update(chunk)
+    size += chunk.length
+  }
+  if (size !== original.sizeBytes || digest.digest('hex') !== original.sha256)
+    throw new StoryboardInputError('storyboard_original_changed', '导出时原件发生变化，请确认素材后重试。')
+}
 const completeCodePointEnd = (value: string, limit: number) => {
   const end = Math.min(value.length, limit)
   const before = value.charCodeAt(end - 1), after = value.charCodeAt(end)
@@ -89,9 +100,7 @@ export class StoryboardExcelExportService {
     if (rowIds?.some((id) => !liveRows.some((row) => row.rowId === id)))
       throw new StoryboardInputError('storyboard_target_deleted', 'A selected shot is unavailable.')
     const rows = rowIds ? rowIds.map((id) => liveRows.find((row) => row.rowId === id)!) : liveRows
-    const liveColumns = document.columns.filter(
-      (column) => !column.deletedAt && !isStoryboardRetiredVideoColumn(column),
-    )
+    const liveColumns = storyboardFixedColumns(document.columns)
     if (columnOrder?.some((id) => !liveColumns.some((column) => column.columnId === id)))
       throw new StoryboardInputError('storyboard_input_invalid', 'A selected column is unavailable.')
     const columns = [
@@ -159,6 +168,9 @@ export class StoryboardExcelExportService {
     ]
     const video = workbook.addWorksheet('视频素材', { views: [{ state: 'frozen', ySplit: 1 }] })
     video.columns = audio.columns.map(column => ({ header: column.header ?? '', width: column.width ?? 16 }))
+    const image = workbook.addWorksheet('图片素材', { views: [{ state: 'frozen', ySplit: 1 }] })
+    image.columns = video.columns.map(column => ({ header: column.header ?? '', width: column.width ?? 16 }))
+    const mediaSheets = { image, audio, video }
     const longText = workbook.addWorksheet('长文本')
     longText.columns = [
       { header: '镜头', width: 14 },
@@ -183,7 +195,7 @@ export class StoryboardExcelExportService {
       warnings.push(`镜头 ${shot} / ${column.title} 超出 Excel 单格上限，完整内容保存在「长文本」工作表。`)
       return preview + '\n[完整内容见「长文本」工作表]'
     }
-    const adopted = async (cell: StoryboardCell): Promise<Adopted[]> => {
+    const adopted = async (cell: StoryboardCell, column: StoryboardColumn, shot: string): Promise<Adopted[]> => {
       if (cell.value.kind !== 'media' && cell.value.kind !== 'motion') return []
       const result: Adopted[] = []
       for (const slot of [...cell.value.slots].sort((a, b) => a.order - b.order || a.slotId.localeCompare(b.slotId))) {
@@ -192,11 +204,15 @@ export class StoryboardExcelExportService {
           type: 'getStoryboardVersion',
           input: { versionId: slot.selectedVersionId },
         })
-        if (!version || version.cellId !== cell.cellId || !version.mediaSource) {
-          warnings.push('采用的素材版本缺失：' + slot.slotId)
+        if (!version || version.versionId !== slot.selectedVersionId || version.cellId !== cell.cellId || !version.mediaSource) {
+          warnings.push(`镜头 ${shot} / ${column.title} 采用的素材版本缺失：${slot.slotId}`)
           continue
         }
         const source = version.mediaSource
+        if (source.mediaKind !== (column.kind === 'motion' ? 'video' : column.kind)) {
+          warnings.push(`镜头 ${shot} / ${column.title} 原件类型不符：${source.name}`)
+          continue
+        }
         let original = originals.get(source.contentId)
         if (!original) {
           try {
@@ -211,10 +227,10 @@ export class StoryboardExcelExportService {
           } catch (error) {
             if (!['ENOENT', 'content_missing'].includes((error as { code?: string }).code ?? '')) throw error
             original = { source, missing: true }
-            warnings.push('原件缺失：' + source.name)
           }
           originals.set(source.contentId, original)
         }
+        if (original.missing) warnings.push(`镜头 ${shot} / ${column.title} 原件缺失：${source.name}`)
         result.push({ ...original, source })
       }
       return result
@@ -241,99 +257,60 @@ export class StoryboardExcelExportService {
           )
             target.numFmt = '0" 秒"'
           if (!cell) continue
-          const media = await adopted(cell),
-            labels: string[] = []
-          let firstMediaLink: string | undefined,
-            imageIndex = 0
-          const imageCount = media.filter((item) => !item.missing && item.source.mediaKind === 'image').length
-          const imageBand = Math.min(138, 530 / Math.max(1, imageCount))
+          const media = await adopted(cell, column, row.shotNumber)
+          if (!media.length) continue
+          const labels: string[] = []
+          let firstMediaLink: string | undefined
           for (const [order, item] of media.entries()) {
-            const source = item.source,
-              label = source.name + (item.missing ? ' [原件缺失]' : '')
-            labels.push(label)
-            if (item.missing || !item.filePath) continue
-            if (source.mediaKind === 'image') {
-              const thumbnail = await sharp(item.filePath)
-                .rotate()
-                .resize({
-                  width: 240,
-                  height: Math.max(1, Math.floor(imageBand - 4)),
-                  fit: 'inside',
-                  withoutEnlargement: true,
-                })
-                .png()
-                .toBuffer({ resolveWithObject: true })
-              const imageId = workbook.addImage({
-                buffer: thumbnail.data as unknown as ExcelJS.Buffer,
-                extension: 'png',
-              })
-              const anchor = {
-                nativeCol: index + 1,
-                nativeColOff: 4 * 9525,
-                nativeRow: output.number - 1,
-                nativeRowOff: Math.round(imageIndex * imageBand + 2) * 9525,
-              }
-              sheet.addImage(imageId, {
-                tl: { col: index + 1, row: output.number - 1, ...anchor },
-                ext: { width: thumbnail.info.width, height: thumbnail.info.height },
-                editAs: 'oneCell',
-              })
-              imageIndex++
-            } else if (source.mediaKind === 'audio' || source.mediaKind === 'video') {
-              let name = mediaFiles.get(source.contentId)
-              if (!name) {
-                if (!mediaCreated) {
-                  await mkdir(stagedMedia)
-                  mediaCreated = true
-                }
-                const originalName = safeName(source.name),
-                  extension = extname(originalName) || extname(source.contentId),
-                  stem = basename(originalName, extname(originalName))
-                name = stem + extension
-                for (let duplicate = 2; usedNames.has(name.toLocaleLowerCase('en-US')); duplicate++)
-                  name = stem + '_' + duplicate + extension
-                usedNames.add(name.toLocaleLowerCase('en-US'))
-                const copied = join(stagedMedia, name)
-                await copyFile(item.filePath, copied, constants.COPYFILE_EXCL)
-                const bytes = await readFile(copied)
-                if (bytes.length !== item.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== item.sha256)
-                  throw new StoryboardInputError(
-                    'storyboard_original_changed',
-                    'A media original changed during export.',
-                  )
-                mediaFiles.set(source.contentId, name)
-              }
-              const link = relativeLink(mediaName, name)
-              firstMediaLink ??= link
-              const mediaSheet = source.mediaKind === 'video' ? video : audio
-              mediaSheet.addRow([
-                row.shotNumber,
-                column.title,
-                order + 1,
-                source.name,
-                source.durationMs === undefined ? '' : source.durationMs / 1000,
-                { text: mediaName + '/' + name, hyperlink: link },
-              ])
+            const source = item.source
+            if (item.missing || !item.filePath) {
+              labels.push(source.name + ' [原件缺失]')
+              continue
             }
+            const kind = source.mediaKind
+            const folder = mediaFolders[kind]
+            const identity = kind + '/' + source.contentId
+            let name = mediaFiles.get(identity)
+            if (!name) {
+              if (!mediaCreated) {
+                await mkdir(stagedMedia)
+                mediaCreated = true
+              }
+              const originalName = safeName(source.name)
+              const extension = extname(originalName) || extname(safeName(source.contentId))
+              const stem = basename(originalName, extname(originalName))
+              name = stem + extension
+              for (let duplicate = 2; usedNames.has(folder + '/' + name.toLowerCase()); duplicate++)
+                name = stem + '_' + duplicate + extension
+              usedNames.add(folder + '/' + name.toLowerCase())
+              await mkdir(join(stagedMedia, folder), { recursive: true })
+              const copied = join(stagedMedia, folder, name)
+              await copyFile(item.filePath, copied, constants.COPYFILE_EXCL)
+              await verifyExportedFile(copied, item)
+              mediaFiles.set(identity, name)
+            }
+            labels.push(sourceDurationLabel(name, source.durationMs))
+            const link = relativeLink(mediaName, folder, name)
+            firstMediaLink ??= link
+            mediaSheets[kind].addRow([
+              row.shotNumber,
+              column.title,
+              order + 1,
+              source.name,
+              source.durationMs === undefined ? '' : source.durationMs / 1000,
+              { text: [mediaName, folder, name].join('/'), hyperlink: link },
+            ])
           }
-          if (imageIndex) {
-            output.height = Math.max(output.height ?? 66, Math.min(409, imageIndex * imageBand * 0.75 + 6))
-          }
-          if (labels.length && !imageIndex) {
-            const content = [
-              typeof target.value === 'string' ? target.value : '',
-              ...labels.map((label, i) => sourceDurationLabel(label, media[i]!.source.durationMs)),
-            ]
-              .filter(Boolean)
-              .join('\n')
-            target.value = firstMediaLink
-              ? { text: text(content, row.shotNumber, column), hyperlink: firstMediaLink }
-              : text(content, row.shotNumber, column)
-          } else if (labels.length) target.note = labels.join('\n')
+          // The motion text may already have continuations. Keep those independent of media labels.
+          const content = [target.value, ...labels].filter(Boolean).join('\n')
+          const label = content.length > 32767
+            ? [target.value, '完整素材见对应素材工作表'].filter(Boolean).join('\n')
+            : content
+          const display = label.length > 32767 ? String(target.value) : label
+          target.value = firstMediaLink ? { text: display, hyperlink: firstMediaLink } : display
         }
       }
-      if (audio.rowCount === 1) workbook.removeWorksheet(audio.id)
-      if (video.rowCount === 1) workbook.removeWorksheet(video.id)
+      for (const page of Object.values(mediaSheets)) if (page.rowCount === 1) workbook.removeWorksheet(page.id)
       if (longText.rowCount === 1) workbook.removeWorksheet(longText.id)
       for (const page of workbook.worksheets)
         page.eachRow((row) =>

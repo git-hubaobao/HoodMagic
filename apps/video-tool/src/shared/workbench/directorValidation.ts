@@ -1,3 +1,7 @@
+import { readDeskProject, deskFormat } from './agenticProject'
+import { DIRECTOR_STAGE, type DirectorActor, type DirectorMesh } from './director'
+import { BODY_TYPE_OPTIONS } from './directorStage/bodyTypes'
+import { POSE_PRESET_IDS } from './directorStage/poses'
 import { DIRECTOR_OBJECT_KINDS, type DirectorAssetReference, type DirectorCamera, type DirectorCameraKeyframe, type DirectorExportRequest, type DirectorExportSpec, type DirectorObject, type DirectorQuaternion, type DirectorSceneContent, type DirectorSceneQuery, type DirectorShot, type DirectorVector3 } from './director'
 import { WorkbenchInputError } from './libraryValidation'
 
@@ -51,9 +55,28 @@ function unique<T extends { id: string }>(values: readonly T[]): readonly T[] {
   if (new Set(values.map((value) => value.id)).size !== values.length) throw new DirectorInputError('director_duplicate_identity', 'A scene object identity is duplicated.')
   return values
 }
+function actorTrack(input: unknown): DirectorActor {
+  const a = directorRecord(input, ['version', 'body', 'pose', 'gait', 'joints'])
+  if (a.version !== 1 || !BODY_TYPE_OPTIONS.some(({bodyType}) => bodyType === a.body) || !POSE_PRESET_IDS.some(id => id === a.pose) || !['still','walk','run'].some(id => id === a.gait)) throw new DirectorInputError('director_track_unsupported', 'Unknown actor track or preset.')
+  const joints: Record<string, number> = {}
+  for (const [name, angle] of Object.entries(directorRecord(a.joints))) {
+    if (!/^(?:(?:body|torso|head)\.(?:pitch|yaw|roll)|(?:left|right)(?:(?:Hip|Shoulder)\.(?:pitch|spread|twist)|(?:Elbow|Knee)\.bend|(?:Foot|Hand)\.(?:pitch|roll|twist)))$/u.test(name)) throw new DirectorInputError('director_track_unsupported', 'Unknown joint.')
+    joints[name] = directorNumber(angle, -160, 160)
+  }
+  return { version: 1, body: a.body as DirectorActor['body'], pose: a.pose as DirectorActor['pose'], gait: a.gait as DirectorActor['gait'], joints }
+}
+export function parseDirectorMesh(input: unknown): DirectorMesh {
+  const mesh = directorRecord(input, ['version','source','triangles'])
+  if (mesh.source === 'sculta') return parseDirectorMesh({...mesh,source:'solid'})
+  const triangles = array(mesh.triangles, mesh.source === 'solid' ? 900000 : 90000, 9)
+  if (mesh.version !== 1 || mesh.source !== 'obj' && mesh.source !== 'fbx' && mesh.source !== 'solid' || triangles.length % 9) throw new DirectorInputError('director_model_invalid', 'Invalid prop mesh.')
+  const bound = mesh.source === 'solid' ? 100 : 10
+  return { version: 1, source: mesh.source, triangles: Array.from(triangles, v => directorNumber(v,-bound,bound)) }
+}
 export function parseDirectorObject(input: unknown, frameCount = 1800): DirectorObject {
-  const value = directorRecord(input, ['id', 'name', 'kind', 'position', 'quaternion', 'scale', 'color', 'visible', 'locked', 'textureAssetId', 'positionKeys'])
+  const value = directorRecord(input, ['id', 'name', 'kind', 'position', 'quaternion', 'scale', 'color', 'visible', 'locked', 'textureAssetId', 'positionKeys', 'actor', 'groupId', 'mesh'])
   if (!DIRECTOR_OBJECT_KINDS.includes(value.kind as DirectorObject['kind'])) throw new DirectorInputError('director_object_unsupported', 'The scene object kind is unsupported.')
+  if (value.actor !== undefined && value.kind !== 'person' || value.mesh !== undefined && value.kind !== 'box') throw new DirectorInputError('director_track_unsupported', 'Wrong object kind.')
   const positionKeys = value.positionKeys === undefined ? undefined : array(value.positionKeys, DIRECTOR_LIMITS.keysPerCamera, 1).map((input) => {
     const key = directorRecord(input, ['frame', 'position'])
     return { frame: directorNumber(key.frame, 0, frameCount - 1, true), position: directorVector(key.position) }
@@ -64,6 +87,9 @@ export function parseDirectorObject(input: unknown, frameCount = 1800): Director
     position: directorVector(value.position), quaternion: directorQuaternion(value.quaternion), scale: directorVector(value.scale, 0.02, 100),
     color: directorColor(value.color), visible: boolean(value.visible), locked: boolean(value.locked),
     ...(value.textureAssetId === undefined ? {} : { textureAssetId: directorIdentity(value.textureAssetId) }),
+    ...(value.actor === undefined ? {} : { actor: actorTrack(value.actor) }),
+    ...(value.groupId === undefined ? {} : { groupId: directorIdentity(value.groupId) }),
+    ...(value.mesh === undefined ? {} : { mesh: parseDirectorMesh(value.mesh) }),
     ...(positionKeys === undefined ? {} : { positionKeys }),
   }
 }
@@ -72,8 +98,8 @@ function keyframe(input: unknown, frameCount: number): DirectorCameraKeyframe {
   return { frame: directorNumber(value.frame, 0, frameCount - 1, true), position: directorVector(value.position), quaternion: directorQuaternion(value.quaternion), target: directorVector(value.target), focalLengthMm: directorNumber(value.focalLengthMm, 12, 200), ...(value.aspectRatio === undefined ? {} : { aspectRatio: directorNumber(value.aspectRatio, 0.5, 2) }) }
 }
 function camera(input: unknown, frameCount: number): DirectorCamera {
-  const value = directorRecord(input, ['id', 'name', 'sensorWidthMm', 'orientation', 'interpolation', 'keyframes', 'targetObjectId', 'targetOffset'])
-  if (value.targetOffset !== undefined && value.targetObjectId === undefined) throw new DirectorInputError('director_reference_missing', 'A target offset requires an object binding.')
+  const value = directorRecord(input, ['id', 'name', 'sensorWidthMm', 'orientation', 'interpolation', 'keyframes', 'targetObjectId', 'targetOffset', 'travelWithTarget'])
+  if ((value.travelWithTarget !== undefined || value.targetOffset !== undefined) && value.targetObjectId === undefined) throw new DirectorInputError('director_reference_missing', 'A target offset requires an object binding.')
   if (value.targetObjectId !== undefined && value.orientation !== 'target') throw new DirectorInputError('director_camera_invalid', 'An object target requires target orientation.')
   if (value.interpolation !== undefined && value.interpolation !== 'linear' && value.interpolation !== 'smooth') throw new DirectorInputError('director_camera_invalid', 'Choose linear or smooth camera interpolation.')
   if (value.orientation !== 'target' && value.orientation !== 'quaternion') throw new DirectorInputError('director_camera_invalid', 'Choose target-point or explicit quaternion camera orientation.')
@@ -89,7 +115,7 @@ function camera(input: unknown, frameCount: number): DirectorCamera {
       if (Math.hypot(...relative.map((component, axis) => component + t * delta[axis]!)) < 0.001) throw new DirectorInputError('director_camera_degenerate', 'The camera would pass through its target. Move the target or use explicit rotation.')
     }
   }
-  return { id: directorIdentity(value.id), name: directorName(value.name), sensorWidthMm: directorNumber(value.sensorWidthMm, 12, 70), orientation: value.orientation, keyframes, ...(value.interpolation === undefined ? {} : { interpolation: value.interpolation }), ...(value.targetObjectId === undefined ? {} : { targetObjectId: directorIdentity(value.targetObjectId) }), ...(value.targetOffset === undefined ? {} : { targetOffset: directorVector(value.targetOffset) }) }
+  return { id: directorIdentity(value.id), name: directorName(value.name), sensorWidthMm: directorNumber(value.sensorWidthMm, 12, 70), orientation: value.orientation, keyframes, ...(value.travelWithTarget === undefined ? {} : { travelWithTarget: boolean(value.travelWithTarget) }), ...(value.interpolation === undefined ? {} : { interpolation: value.interpolation }), ...(value.targetObjectId === undefined ? {} : { targetObjectId: directorIdentity(value.targetObjectId) }), ...(value.targetOffset === undefined ? {} : { targetOffset: directorVector(value.targetOffset) }) }
 }
 function shot(input: unknown, frameCount: number): DirectorShot {
   const value = directorRecord(input, ['id', 'name', 'cameraId', 'firstFrame', 'lastFrame'])
@@ -104,8 +130,10 @@ export function parseDirectorAssetReference(input: unknown): DirectorAssetRefere
   return { id: directorIdentity(value.id), name: directorName(value.name), contentId: value.contentId, sha256: value.sha256, mimeType: value.mimeType as DirectorAssetReference['mimeType'], sizeBytes: directorNumber(value.sizeBytes, 1, DIRECTOR_LIMITS.assetBytes, true) }
 }
 export function parseDirectorSceneContent(input: unknown): DirectorSceneContent {
-  const value = directorRecord(input, ['version', 'title', 'unit', 'upAxis', 'objects', 'cameras', 'shots', 'activeShotId', 'timeline', 'environment', 'assetReferences', 'exportPreset', 'pendingCameraPose'])
+  const value = directorRecord(input, ['version', 'title', 'unit', 'upAxis', 'objects', 'cameras', 'shots', 'activeShotId', 'timeline', 'environment', 'assetReferences', 'exportPreset', 'pendingCameraPose', 'stage', 'panoramaId', 'desk'])
   if (value.version !== 1 || value.unit !== 'meter' || value.upAxis !== 'Y') throw new DirectorInputError('director_scene_version_unsupported', 'The scene uses an unsupported version or coordinate system.')
+  const stage = value.stage === undefined ? undefined : directorRecord(value.stage, ['format', 'version'])
+  if (stage && (stage.format !== DIRECTOR_STAGE.format || stage.version !== DIRECTOR_STAGE.version)) throw new DirectorInputError('director_scene_version_unsupported', 'Unknown stage format.')
   const timeline = directorRecord(value.timeline, ['fps', 'frameCount'])
   if (timeline.fps !== 24 && timeline.fps !== 30) throw new DirectorInputError('director_frame_rate_invalid', 'The scene timeline supports 24 or 30 frames per second.')
   const frameCount = directorNumber(timeline.frameCount, 1, timeline.fps * DIRECTOR_LIMITS.seconds, true)
@@ -118,6 +146,11 @@ export function parseDirectorSceneContent(input: unknown): DirectorSceneContent 
   if (cameras.some((camera) => camera.targetObjectId && !objects.some((object) => object.id === camera.targetObjectId))) throw new DirectorInputError('director_reference_missing', 'The bound camera target object is missing.')
   if (shots.some((shot) => !cameraIds.has(shot.cameraId)) || objects.some((object) => object.textureAssetId && !assetIds.has(object.textureAssetId))) throw new DirectorInputError('director_reference_missing', 'A shot camera or image material is missing.')
   if (objects.some((object) => object.kind === 'image_plane' && !object.textureAssetId)) throw new DirectorInputError('director_reference_missing', 'An image plane requires its managed texture original.')
+  if (!stage && (objects.some(o => o.actor || o.groupId || o.mesh) || cameras.some(c => c.travelWithTarget !== undefined) || value.panoramaId !== undefined)) throw new DirectorInputError('director_scene_version_unsupported', 'Copy the legacy scene before enabling stage features.')
+  if (objects.reduce((sum,o) => sum + (o.mesh?.triangles.length ?? 0),0) > 900000) throw new DirectorInputError('director_scene_limit', 'Too many prop triangles.')
+  if (value.panoramaId !== undefined && !assetIds.has(directorIdentity(value.panoramaId))) throw new DirectorInputError('director_reference_missing', 'Missing panorama.')
+  const desk = value.desk === undefined ? undefined : directorRecord(value.desk, ['format','project'])
+  if (desk && (!stage || desk.format !== deskFormat)) throw new DirectorInputError('director_scene_version_unsupported','Invalid director format.')
   const activeShotId = directorIdentity(value.activeShotId)
   if (!shots.some((shot) => shot.id === activeShotId)) throw new DirectorInputError('director_reference_missing', 'The active shot does not exist.')
   const pending = value.pendingCameraPose === undefined ? undefined : directorRecord(value.pendingCameraPose, ['cameraId', 'pose'])
@@ -125,6 +158,9 @@ export function parseDirectorSceneContent(input: unknown): DirectorSceneContent 
   if (pendingCameraPose && !cameras.some((camera) => camera.id === pendingCameraPose.cameraId)) throw new DirectorInputError('director_reference_missing', 'The pending camera no longer exists.')
   const environment = directorRecord(value.environment, ['background', 'ambientIntensity', 'keyLightIntensity', 'keyLightPosition', 'shadows'])
   return {
+    ...(stage ? { stage: DIRECTOR_STAGE } : {}),
+    ...(desk ? { desk: { format: deskFormat, project: readDeskProject(desk.project) } } : {}),
+    ...(value.panoramaId === undefined ? {} : { panoramaId: directorIdentity(value.panoramaId) }),
     version: 1, title: directorName(value.title), unit: 'meter', upAxis: 'Y', objects, cameras, shots, activeShotId,
     timeline: { fps: timeline.fps, frameCount },
     environment: { background: directorColor(environment.background), ambientIntensity: directorNumber(environment.ambientIntensity, 0, 4), keyLightIntensity: directorNumber(environment.keyLightIntensity, 0, 8), keyLightPosition: directorVector(environment.keyLightPosition), shadows: boolean(environment.shadows) },

@@ -1,3 +1,7 @@
+import { Sparkles } from 'lucide-react'
+import type { CanvasIntentReceipt } from '../../../../shared/creative/canvasIntent'
+import { ProjectHome } from './ProjectHome'
+import { LegacyMigrationDialog } from './LegacyMigrationDialog'
 import { creativeLinkTarget } from './creativeObjectNavigation'
 import type { CreativeObjectOpener } from './creativeObjectNavigation'
 import { creativeErrorMessage } from './creativeErrorMessage'
@@ -7,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useCreativeReviewLocations } from './useCreativeReviewLocations'
 import { CreativeReadinessReader, readCreativeReadinessResult } from './CreativeReadinessReader'
 import { ArrowDown, MessageSquare, PanelRight, X } from 'lucide-react'
-import type { CreativeInputReference, CreativeMessage, CreativeProject, CreativeQueuedInput, CreativeReadiness, CreativeRequest, CreativeSession, CreativeSnapshot } from '../../../../shared/creative/contracts'
+import type { CreativeInputReference, CreativeMessage, CreativeProject, CreativeQueuedInput, CreativeReadiness, CreativeRequest, CreativeSession, CreativeSnapshot, LocalAssistantSession } from '../../../../shared/creative/contracts'
 import type { VideoToolApi } from '../../../../shared/video'
 import type { WorkspaceItem } from '@hoodmagic/storage'
 import { workspaceLeaveBarrier } from '../../app/WorkspaceLeaveBarrier'
@@ -16,8 +20,11 @@ import { useModalFocus } from '../../hooks/useModalFocus'
 import { CreativeProjectDocument, CreativeProjectPermissions } from './CreativeProjectDocuments'
 import { CreativeDecisions } from './CreativeDecisions'
 import { CreativeToolApprovals } from './CreativeToolApprovals'
+import { CreativeCanvasIntents } from './CreativeCanvasIntents'
 import { CreativeComposer, CreativeReadinessCard, CreativeWithdrawnInputCard } from './CreativeComposer'
 import { mergeCanvasAssistantSelection } from '../canvas/hooks/canvasAssistantSelection'
+import { canvasAgentOwner } from '../canvasAgent/canvasAgentScope'
+import type { CanvasAssistantHandoff } from '../canvasAgent/canvasAssistantHandoff'
 import { CreativeInputQueue } from './CreativeInputQueue'
 import { CreativeInputReferencePreview } from './CreativeInputReferencePreview'
 import { importCreativeComposerFiles, mergeCreativeImportedReferences } from './creativeComposerImport'
@@ -38,7 +45,6 @@ import { CreativeProjectObjectLinks } from './CreativeProjectObjectLinks'
 import { CreativeReconciliation } from './CreativeReconciliation'
 import { CreativePendingOperations } from './CreativePendingOperations'
 import { creativeDraftCanRebase, creativeUiCanAdopt, type CreativeUiStamp } from './CreativeUiAcknowledgement'
-import { CreativeWorkCard } from './CreativeWorkCard'
 import { CreativeNativeContinuations } from './CreativeNativeContinuations'
 import { captureCreativeConversationReading, restoreCreativeConversationReading, type CreativeConversationReading } from './CreativeConversationReading'
 import { useCreativeReadingAnchor, type CreativePrependReadingAnchor } from './useCreativeReadingAnchor'
@@ -47,25 +53,31 @@ import './creative.css'
 const empty:CreativeSnapshot={projects:[],sessions:[],tasks:[],documents:[],work:[],links:[],events:[],lastSequence:0}
 const op=()=>crypto.randomUUID()
 const fallbackSession=(project:CreativeProject|undefined,sessions:readonly CreativeSession[])=>project?.value.lifecycle==='active'?sessions.find(candidate=>candidate.value.lifecycle!=='archived'):undefined
-export type CreativeAssistantLocation=Readonly<{projectId:string;sessionId?:string;documentId?:string}>
+export type CreativeAssistantLocation=Readonly<{projectId:string;sessionId?:string;documentId?:string;photoAttachment?:Readonly<{reference:CreativeInputReference;sessionRevision:number}>;canvasAttachment?:CanvasAssistantHandoff}>
 export type CreativeAssistantScope = Readonly<{ projectId: string; sessionId: string }>
 export type CreativeAssistantCanvasAttachment = Readonly<{ scope: CreativeAssistantScope }> & (Readonly<{ reference: CreativeInputReference }> | Readonly<{ references: readonly CreativeInputReference[] }>)
 
-export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,onPublished,onOpenObject,initialLocation,onLocationConsumed,currentObject,presentation='page',visible=true,reanswerEnabled=false,onScopeChange,onCanvasAttachmentHandlerChange,beforeSubmit}:Readonly<{
-  api:VideoToolApi;language:'zh'|'en';items?:readonly WorkspaceItem[];onOpenTask?:(id:string)=>Promise<unknown>;onOpenSettings:()=>void;onError:(message:string)=>void;onPublished:()=>Promise<void>;onOpenObject:CreativeObjectOpener;
+import { confirmedToolRevision } from './toolConversation'
+
+export function CreativeAssistantWorkspace({api,language,onLocal,onOpenSettings,onError,onPublished,onOpenObject,initialLocation,onLocationConsumed,currentObject,presentation='page',visible=true,reanswerEnabled=false,onScopeChange,onCanvasAttachmentHandlerChange,beforeSubmit,toolTarget,onToolRevision}:Readonly<{
+  onLocal?:()=>void;api:VideoToolApi;language:'zh'|'en';items?:readonly WorkspaceItem[];onOpenTask?:(id:string)=>Promise<unknown>;onOpenSettings:()=>void;onError:(message:string)=>void;onPublished:()=>Promise<void>;onOpenObject:CreativeObjectOpener;
   currentObject?:Readonly<{kind:string;id:string}>;initialLocation?:CreativeAssistantLocation;onLocationConsumed?:()=>void
   presentation?:'page'|'dock';visible?:boolean;reanswerEnabled?:boolean
   onScopeChange?:(scope:CreativeAssistantScope|undefined)=>void
   onCanvasAttachmentHandlerChange?:(adopt:((attachment:CreativeAssistantCanvasAttachment)=>boolean)|undefined)=>void
-  beforeSubmit?:(references:readonly CreativeInputReference[])=>Promise<void>
+  toolTarget?:import('../../../../shared/creative/contracts').CreativeToolTarget
+  onToolRevision?:(sessionId:string,revision:number)=>void
+  beforeSubmit?:(references:readonly CreativeInputReference[], queuing:boolean)=>Promise<void>
 }>){
   const zh=language==='zh',c=(a:string,b:string)=>zh?a:b
   const locationConsumed = useRef<CreativeAssistantLocation|undefined>(undefined)
   const locating = useRef<CreativeAssistantLocation|undefined>(undefined)
   const latestLocation=useRef(initialLocation)
   latestLocation.current=initialLocation
+  const [homeSelected,setHomeSelected]=useState(false)
   const [snapshot,setSnapshot]=useState(empty),[projectId,setProjectId]=useState<string|undefined>(()=>initialLocation?.projectId??localStorage.getItem('creative-project')??sessionStorage.getItem('creative-project')??undefined),[sessionId,setSessionId]=useState<string|undefined>(()=>initialLocation?initialLocation.sessionId:localStorage.getItem('creative-session')??sessionStorage.getItem('creative-session')??undefined)
   const [context,setContext]=useState<'materials'|'tools'|undefined>(),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(''),[draft,setDraft]=useState(''),[dirty,setDirty]=useState(false),[brief,setBrief]=useState('')
+  const [canvasReceipts, setCanvasReceipts] = useState<readonly CanvasIntentReceipt[]>([])
   const [readinessSnapshot,setReadiness]=useState<Readonly<{projectId?:string;sessionId?:string;value:CreativeReadiness}>>(),[submittingSessions,setSubmittingSessions]=useState<readonly string[]>([]),[draftContext,setDraftContext]=useState<readonly CreativeInputReference[]>([]),[permissions,setPermissions]=useState<CreativeProject>()
   const [lifecycleMode,setLifecycleMode]=useState<CreativeLifecycleMode>(),lifecycleOpener=useRef<HTMLElement|null>(null)
   const lifecycleEpoch=useRef(0)
@@ -77,11 +89,12 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
 
   const [revealedDocument,setRevealedDocument]=useState<string>()
   const [previewReference,setPreviewReference]=useState<Readonly<{projectId:string;sessionId:string;reference:CreativeInputReference}>>(),previewOpener=useRef<HTMLElement|null>(null)
+  const [migrating,setMigrating]=useState(false)
   const [creatingProject,setCreatingProject]=useState(false),projectOpener=useRef<HTMLElement|null>(null)
   const briefBase=useRef({projectId:'',text:''}),briefSavingRef=useRef<Promise<void>|undefined>(undefined),[briefSaving,setBriefSaving]=useState(false),[briefConflict,setBriefConflict]=useState(false)
   const [older,setOlder]=useState<{sessionId:string;items:readonly CreativeMessage[]}>({sessionId:'',items:[]}),[treeOpen,setTreeOpen]=useState(false)
   const [earlierPage,setEarlierPage]=useState<{sessionId:string;captured:CreativeUiStamp;items:readonly CreativeMessage[]}>()
-  const [documentLimit,setDocumentLimit]=useState(100),[linkLimit,setLinkLimit]=useState(100),[workLimit,setWorkLimit]=useState(100)
+  const [documentLimit,setDocumentLimit]=useState(100),[linkLimit,setLinkLimit]=useState(100)
   const workspaceRoot=useRef<HTMLDivElement>(null),[contextOverlay,setContextOverlay]=useState(true)
   useEffect(()=>{const element=workspaceRoot.current;if(!element)return;const observer=new ResizeObserver(entries=>setContextOverlay((entries[0]?.contentRect.width??0)<=1050));observer.observe(element);return()=>observer.disconnect()},[])
   const [narrowWindow,setNarrow]=useState(()=>window.matchMedia('(max-width:860px)').matches)
@@ -116,8 +129,9 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     events:value.events.filter(item=>!deletedProjects.current.has(item.projectId??'')&&!(item.sessionId&&deletedSessions.current.has(item.sessionId))),
   })
   const snapshotRead=useRef(0),adoptedSnapshotRead=useRef(0)
+  const toolProjectId=toolTarget?initialLocation?.projectId:undefined, agentSessionId=toolTarget?initialLocation?.sessionId:undefined
   const refresh=useCallback(async(expectedScope?:Readonly<{projectId:string;sessionId:string;selectionEpoch:number}>)=>{
-    const generation=++snapshotRead.current,previous=latest.current,response=await api.creative({type:'snapshot',afterSequence:previous.snapshot.lastSequence})
+    const generation=++snapshotRead.current,previous=latest.current,response=await api.creative({type:'snapshot',afterSequence:previous.snapshot.lastSequence,...(toolProjectId?{projectId:toolProjectId,...(agentSessionId?{agentSessionId}:{})}:{})})
     if(expectedScope&&(latest.current.projectId!==expectedScope.projectId||latest.current.sessionId!==expectedScope.sessionId||uiEpoch.current.selection!==expectedScope.selectionEpoch))return
     if(!response.snapshot)return
     if(generation<adoptedSnapshotRead.current)return latest.current.snapshot
@@ -127,22 +141,45 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     if(previous.sessionId===latest.current.sessionId&&recent&&prior){const retained=new Set(recent.map(message=>message.id)),dropped=prior.filter(message=>!retained.has(message.id));if(dropped.length)setOlder(current=>{if(follow.current&&!current.items.length)return current;if(current.sessionId&&current.sessionId!==previous.sessionId)return current;const items=mergeCreativeMessagePages(current.items,dropped);return{sessionId:previous.sessionId??'',items}})}
     setSnapshot(old=>withoutDeleted({...fresh,lastSequence:Math.max(old.lastSequence,fresh.lastSequence),events:[...old.events,...fresh.events].filter((event,index,all)=>all.findIndex(e=>e.sequence===event.sequence)===index).slice(-1000)}))
     return fresh
-  },[api])
-  useEffect(()=>{if(!visible)return;void refresh().catch(reportError);const timer=setInterval(()=>void refresh().catch(()=>{}),12000);return()=>{clearInterval(timer);if(compositionCommit.current)clearTimeout(compositionCommit.current)}},[refresh,visible])
+  },[api,toolProjectId,agentSessionId])
+  const canvasLocation=initialLocation?.canvasAttachment ? initialLocation : undefined
+  const [readyCanvasLocation,setReadyCanvasLocation]=useState<CreativeAssistantLocation>()
+  useEffect(()=>{
+    if(!visible)return
+    let live=true
+    const navigation=uiEpoch.current.navigation
+    void refresh().then(fresh=>{
+      if(!live||!canvasLocation)return
+      if(!fresh||navigation!==uiEpoch.current.navigation)throw c('会话已变化，请重新附加画板选区。','The conversation changed. Attach the canvas selection again.')
+      setReadyCanvasLocation(canvasLocation)
+    }).catch(cause=>{
+      if(!live)return
+      reportError(cause)
+      if(canvasLocation&&latestLocation.current===canvasLocation)onLocationConsumed?.()
+    })
+    const timer=setInterval(()=>void refresh().catch(()=>{}),12000)
+    return()=>{live=false;clearInterval(timer);if(compositionCommit.current)clearTimeout(compositionCommit.current)}
+  },[refresh,visible,canvasLocation])
   const selectedProject=snapshot.projects.find(p=>p.id===projectId),sessions=snapshot.sessions.filter(s=>s.projectId===projectId&&s.value.role==='primary')
   const explicitSession=sessions.find(s=>s.id===sessionId)
   const historyViewing=!!(historySelection&&historySelection.projectId===projectId&&historySelection.sessionId===sessionId&&explicitSession&&selectedProject&&selectedProject.value.lifecycle!=='trashed'&&(selectedProject.value.lifecycle==='archived'||explicitSession.value.lifecycle==='archived'))
   const project=historyViewing||selectedProject?.value.lifecycle==='active'?selectedProject:undefined
-  const session=historyViewing?explicitSession:(explicitSession?.value.lifecycle!=='archived'&&project?explicitSession:undefined)??fallbackSession(project,sessions)
-  useEffect(()=>{if(historyViewing)return;for(const storage of [localStorage,sessionStorage]){if(projectId)storage.setItem('creative-project',projectId);else storage.removeItem('creative-project');if(sessionId)storage.setItem('creative-session',sessionId);else storage.removeItem('creative-session')}},[projectId,sessionId,historyViewing])
+  const session=historyViewing?explicitSession:(explicitSession?.value.lifecycle!=='archived'&&project?explicitSession:undefined)??(toolTarget?undefined:fallbackSession(project,sessions))
+  useEffect(()=>{if(historyViewing||toolTarget)return;for(const storage of [localStorage,sessionStorage]){if(projectId)storage.setItem('creative-project',projectId);else storage.removeItem('creative-project');if(sessionId)storage.setItem('creative-session',sessionId);else storage.removeItem('creative-session')}},[projectId,sessionId,historyViewing])
   const scopeProjectId = project?.id
   const scopeSessionId = session && !historyViewing ? session.id : undefined
+  useLayoutEffect(()=>{
+    if(!toolTarget || !session || session.id!==agentSessionId || session.projectId!==toolProjectId)return
+    const revision=confirmedToolRevision(toolTarget,session.value.messages)
+    if(revision>toolTarget.revision)onToolRevision?.(session.id,revision)
+  },[toolTarget,session,agentSessionId,toolProjectId,onToolRevision])
   useEffect(()=>{
     onScopeChange?.(scopeProjectId && scopeSessionId ? {projectId:scopeProjectId,sessionId:scopeSessionId} : undefined)
   },[scopeProjectId,scopeSessionId,onScopeChange])
   const readingAnchor=useCreativeReadingAnchor(scroll,session?.id)
   useEffect(()=>setPreviewReference(undefined),[projectId,session?.id])
-  useEffect(()=>{if(session&&!dirty){setDraft(session.value.draft);setDraftContext(session.value.draftContext??[])}},[session?.id,session?.value.draft,session?.revision,sessionId,dirty])
+  // Restore the selected chat before the first keystroke can be delivered.
+  useLayoutEffect(()=>{if(session&&!dirty){setDraft(session.value.draft);setDraftContext(session.value.draftContext??[])}},[session?.id,session?.value.draft,session?.revision,sessionId,dirty])
   useEffect(()=>{const id=project?.id??'',text=project?.value.brief??'',base=briefBase.current,current=latest.current.brief;if(base.projectId!==id||current===base.text||current===text){briefBase.current={projectId:id,text};latest.current={...latest.current,brief:text};setBrief(text);setBriefConflict(false)}else if(text!==base.text)setBriefConflict(true)},[project?.id,project?.value.brief])
   const reportError=(cause:unknown)=>setError(()=>cause)
   const readinessReads=useMemo(()=>new CreativeReadinessReader(async request=>readCreativeReadinessResult(await api.creative(request))),[api])
@@ -223,7 +260,7 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     briefBase.current={projectId:p.id,text:p.value.brief};latest.current={...current,brief:p.value.brief};setBrief(p.value.brief);setBriefConflict(false);setError('')
   }
   const saveBriefRef=useRef(saveBrief);saveBriefRef.current=saveBrief
-  useEffect(()=>workspaceLeaveBarrier.register({id:'creative-assistant',prepare:async()=>{if(composing.current)throw creativeBridgeError({code:'input_composition_active',messageZh:'请先完成输入法编辑。',messageEn:'Finish composing before leaving.',retryable:false,scope:'input'});await save();await saveBriefRef.current()}}),[save,api,zh])
+  useEffect(()=>workspaceLeaveBarrier.register({id:toolTarget?'creative-tool-'+toolTarget.kind+'-'+toolTarget.id:'creative-assistant',prepare:async()=>{if(composing.current)throw creativeBridgeError({code:'input_composition_active',messageZh:'请先完成输入法编辑。',messageEn:'Finish composing before leaving.',retryable:false,scope:'input'});await save();await saveBriefRef.current()}}),[save,api,zh])
   useEffect(()=>{if(!dirty||composing.current)return;const timer=setTimeout(()=>void save().catch(reportError),650);return()=>clearTimeout(timer)},[draft,draftContext,dirty,save])
   const isCurrentSelection=(nextProjectId:string,nextSessionId?:string)=>{
     const current=latest.current
@@ -233,11 +270,12 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     return!!target&&target.id===current.sessionId
   }
   const applySelection=(nextProjectId:string|undefined,nextSessionId?:string,asHistory=false,force=false)=>{
+    if(nextProjectId)setHomeSelected(false)
     if(!force&&!historyViewing&&!asHistory&&nextProjectId&&isCurrentSelection(nextProjectId,nextSessionId)){setTreeOpen(false);return}
     if(session&&session.id===latest.current.sessionId&&!deletedSessions.current.has(session.id)&&!deletedProjects.current.has(session.projectId??''))readingBySession.current.set(session.id,captureCreativeConversationReading(scroll.current,shownMessages,follow.current,newActivity))
     const candidates=latest.current.snapshot.sessions.filter(value=>value.projectId===nextProjectId&&value.value.role==='primary'),next=nextSessionId?candidates.find(value=>value.id===nextSessionId):fallbackSession(latest.current.snapshot.projects.find(value=>value.id===nextProjectId),candidates),saved=next?readingBySession.current.get(next.id):undefined
     pendingReadingRestore.current=next&&saved?{sessionId:next.id,reading:saved}:null
-    uiEpoch.current.selection++;uiEpoch.current.draft++;pendingPrepend.current=null;setHistorySelection(asHistory&&nextProjectId&&nextSessionId?{projectId:nextProjectId,sessionId:nextSessionId}:undefined);setProjectId(nextProjectId);setSessionId(nextSessionId??next?.id);setDirty(false);setDraft('');setDraftContext([]);setAwayFromBottom(saved?!saved.follow:false);setNewActivity(saved?.newActivity??false);follow.current=saved?.follow??true;setOlder({sessionId:next?.id??'',items:saved?.items??[]});if(!lifecycleMode||asHistory)setTreeOpen(false);setContext(current=>current==='materials'?undefined:current);setDocumentLimit(100);setLinkLimit(100);setWorkLimit(100)
+    uiEpoch.current.selection++;uiEpoch.current.draft++;pendingPrepend.current=null;setHistorySelection(asHistory&&nextProjectId&&nextSessionId?{projectId:nextProjectId,sessionId:nextSessionId}:undefined);setProjectId(nextProjectId);setSessionId(nextSessionId??next?.id);setDirty(false);setDraft('');setDraftContext([]);setAwayFromBottom(saved?!saved.follow:false);setNewActivity(saved?.newActivity??false);follow.current=saved?.follow??true;setOlder({sessionId:next?.id??'',items:saved?.items??[]});if(!lifecycleMode||asHistory)setTreeOpen(false);setContext(current=>current==='materials'?undefined:current);setDocumentLimit(100);setLinkLimit(100)
   }
   const select=(nextProjectId:string,nextSessionId?:string)=>{
     const navigation=++uiEpoch.current.navigation
@@ -249,7 +287,8 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     void navigateWorkspace(()=>{if(uiEpoch.current.selection===epoch&&uiEpoch.current.navigation===navigation)applySelection(nextProjectId,nextSessionId)}).catch(reportError)
   }
   useEffect(()=>{
-    if(historyViewing)return
+    if(historyViewing||homeSelected)return
+    if(toolTarget)return
     if(historySelection)setHistorySelection(undefined)
     if(!project){
       const next=snapshot.projects.find(item=>item.value.lifecycle==='active')
@@ -257,8 +296,42 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     }else if(sessionId&&sessionId!==session?.id){
       applySelection(project.id,session?.id,false,true)
     }else if(session&&!sessionId)setSessionId(session.id)
-  },[snapshot,project,projectId,session,sessionId,historyViewing,historySelection])
+  },[snapshot,project,projectId,session,sessionId,historyViewing,historySelection,homeSelected])
+  const returnHome=()=>{
+    if(api.projectFileWindow||toolTarget||!project)return
+    const navigation=++uiEpoch.current.navigation,epoch=++uiEpoch.current.selection
+    readingAnchor.cancel()
+    void navigateWorkspace(()=>{
+      if(navigation!==uiEpoch.current.navigation||epoch!==uiEpoch.current.selection)return
+      setHomeSelected(true)
+      setContext(undefined)
+      setError('')
+      applySelection(undefined)
+    }).catch(reportError)
+  }
+  const folderRequest=async(request:Extract<CreativeRequest,{type:'createProjectFolder'|'openProjectFolder'|'reopenProjectFolder'|'bindProjectFolder'}>)=>{
+    const navigation=++uiEpoch.current.navigation
+    return navigateWorkspace(async()=>{
+      if(navigation!==uiEpoch.current.navigation)return {result:{cancelled:true}}
+      const response=await call(request)
+      if(response.error)throw {assistantError:response.error}
+      const target=response.result as LocalAssistantSession & {cancelled?:boolean}
+      if(target?.cancelled)return response
+      if(!target?.projectId||!target.sessionId)throw c('无法打开项目文件夹，请重新选择。','Select the project folder again.')
+      if(request.type!=='bindProjectFolder'&&navigation===uiEpoch.current.navigation){
+        readingAnchor.cancel()
+        applySelection(target.projectId,target.sessionId)
+      }
+      // Refresh native boards after activation. An unrelated refresh failure must
+      // not offer to create a second copy of a project already saved by Main.
+      void Promise.resolve().then(onPublished).catch(reportError)
+      return response
+    })
+  }
   const sidebarRequest=async(request:CreativeRequest)=>{
+    if(request.type==='openProjectFolder'||request.type==='reopenProjectFolder'||request.type==='bindProjectFolder')return folderRequest(request)
+    if(request.type==='revealProjectFolder')return api.creative(request)
+    if(request.type==='saveProjectFile'||request.type==='copyProjectFile'||request.type==='openProjectFile'||request.type==='reopenProjectFile')await navigateWorkspace(()=>{})
     const affectsSelection=request.type==='updateSession'&&request.lifecycle==='archived'&&request.sessionId===latest.current.sessionId||
       request.type==='updateProject'&&request.lifecycle!==undefined&&request.lifecycle!=='active'&&request.projectId===latest.current.projectId
     if(affectsSelection){
@@ -297,14 +370,11 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
   const create=async(title:string)=>{
     if(admitting.current.project)return
     admitting.current.project=true
-    const captured=stamp(),creationEpoch=uiEpoch.current.creation,creationMode='mixed' as const
     try{
-      // Prepare the leave barrier first; a pending Main receipt must not keep
-      // navigation inert or allow a late creation to reclaim human selection.
-      await navigateWorkspace(()=>{})
-      const response=await call({type:'createProject',operationId:op(),title,creationMode})
-      const result=response?.result as {projectId:string;sessionId:string}
-      if(creativeUiCanAdopt(captured,stamp())&&creationEpoch===uiEpoch.current.creation)applySelection(result.projectId,result.sessionId)
+      if(api.projectFileWindow){
+        await navigateWorkspace(()=>{})
+        await call({type:'createProjectFile',operationId:op(),title})
+      }else await folderRequest({type:'createProjectFolder',operationId:op(),title})
     }catch(cause){reportError(cause);throw cause}finally{admitting.current.project=false}
   }
   const createSession=async(parent:CreativeProject|undefined=project)=>{
@@ -318,7 +388,9 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     }catch(cause){reportError(cause);throw cause}finally{admitting.current.session=false}
   }
   const inputSubmissionEpoch=useRef(0)
-  const send=async()=>{if(!session||!draft.trim()||composing.current||admitting.current.send.has(session.id))return;admitting.current.send.add(session.id);inputSubmissionEpoch.current++;setSubmittingSessions(values=>[...values,session.id]);const captured={...stamp(),sessionId:session.id},text=draft,context=draftContext;try{await beforeSubmit?.(context);if(!creativeUiCanAdopt(captured,stamp()))return;await save();if(!creativeUiCanAdopt(captured,stamp()))return;await call({type:'send',operationId:op(),sessionId:captured.sessionId,text,context});if(creativeUiCanAdopt(captured,stamp())){uiEpoch.current.draft++;setDraft('');setDraftContext([]);setDirty(false)}}catch(cause){reportError(cause);throw cause}finally{admitting.current.send.delete(captured.sessionId);setSubmittingSessions(values=>values.filter(id=>id!==captured.sessionId))}}
+  const [modeOverrides, setModeOverrides] = useState<Record<string, import('../../../../shared/creative/contracts').ProductionMode>>({})
+  const productionMode = (session && (modeOverrides[session.id] ?? session.value.productionMode)) || 'generation'
+  const send=async()=>{if(!session||!draft.trim()||composing.current||admitting.current.send.has(session.id))return;admitting.current.send.add(session.id);inputSubmissionEpoch.current++;setSubmittingSessions(values=>[...values,session.id]);const captured={...stamp(),sessionId:session.id},text=draft,context=draftContext;try{await beforeSubmit?.(context,readiness?.controls?.canQueue??['running','waiting_tool','waiting_media','queued'].includes(readiness?.run.state??''));if(!creativeUiCanAdopt(captured,stamp()))return;await save();if(!creativeUiCanAdopt(captured,stamp()))return;await call({type:'send',operationId:op(),sessionId:captured.sessionId,text,context,...(toolTarget?{toolTarget}:{productionMode})});if(creativeUiCanAdopt(captured,stamp())){uiEpoch.current.draft++;setDraft('');setDraftContext([]);setDirty(false)}}catch(cause){reportError(cause);throw cause}finally{admitting.current.send.delete(captured.sessionId);setSubmittingSessions(values=>values.filter(id=>id!==captured.sessionId))}}
   const resendMessage = async (messageId: string, text: string) => {
     if (!session) return
     await call({ type: 'send', operationId: op(), sessionId: session.id, editOfMessageId: messageId, text })
@@ -340,7 +412,7 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     if(composing.current||latest.current.draft||latest.current.draftContext.length)throw c('先保留或清空当前草稿。','Preserve or clear the current draft first.')
     await save()
     if(!creativeUiCanAdopt(captured,stamp()))throw c('当前会话或草稿已变化，请重新选择要取回的输入。','The conversation or draft changed. Choose the input again.')
-    const fresh=(await api.creative({type:'snapshot'})).snapshot?.sessions.find(value=>value.id===input.sessionId)
+    const fresh=(await api.creative({type:'snapshot',...(toolProjectId?{projectId:toolProjectId,...(agentSessionId?{agentSessionId}:{})}:{})})).snapshot?.sessions.find(value=>value.id===input.sessionId)
     if(!fresh||!creativeUiCanAdopt(captured,stamp()))throw c('会话已变化，请刷新后取回。','The conversation changed. Refresh before recovering this input.')
     const response=await call({type:'restoreQueuedDraft',operationId:op(),sessionId:input.sessionId,inputOperationId:input.operationId,expectedSessionRevision:fresh.revision,expectedInputRevision:input.revision}),result=response.result as {draft:string;context:readonly CreativeInputReference[]}
     if(creativeUiCanAdopt(captured,stamp())){uiEpoch.current.draft++;setDraft(result.draft);setDraftContext(result.context);setDirty(false)}
@@ -365,38 +437,34 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
   },[visible,session?.id,session?.value.messages,conversationEvents])
   useLayoutEffect(()=>{if(visible&&follow.current)scroll.current?.scrollTo({top:scroll.current.scrollHeight})},[visible,presentation,session?.id])
   const changeContext=(value:readonly CreativeInputReference[])=>{uiEpoch.current.draft++;latest.current={...latest.current,draftContext:value,dirty:true};setDraftContext(value);setDirty(true)}
-  // Reply synchronously from the current draft owner. The Canvas range editor
-  // must not close merely because a reference has passed read-only Main review.
+  const adoptCanvasAttachment=(attachment:CreativeAssistantCanvasAttachment)=>{
+    if(!visible||toolTarget||!scopeSessionId||composing.current||admitting.current.send.has(scopeSessionId)||
+      attachment.scope.projectId!==scopeProjectId||attachment.scope.sessionId!==scopeSessionId||
+      latest.current.projectId!==scopeProjectId||latest.current.sessionId!==scopeSessionId){
+      setError(c('会话已切换，请重新附加画板选区。','The conversation changed. Attach the canvas selection again.'))
+      return false
+    }
+    // The saved draft can still be hydrating in the render that selects the owner.
+    const current=latest.current.dirty ? latest.current.draftContext : session?.value.draftContext??[]
+    const references='references' in attachment?attachment.references:[attachment.reference]
+    const outcome=mergeCanvasAssistantSelection(current,references,attachment.scope)
+    if(outcome.state==='invalid'){
+      setError(c('这一批画板选区不再属于当前会话。请重新附加。','This batch no longer belongs to the current conversation. Attach the selection again.'))
+      return false
+    }
+    if(outcome.state==='limit'){
+      setError(c('一个草稿最多附加 50 个引用。请移除一些已有引用，再附加这一批。','A draft accepts up to 50 references. Remove existing references before attaching this batch.'))
+      return false
+    }
+    if(outcome.state!=='merged')return false
+    if(outcome.references.length!==current.length)changeContext(outcome.references)
+    return true
+  }
   useLayoutEffect(()=>{
-    if(!onCanvasAttachmentHandlerChange || !visible || presentation!=='dock')return
-    onCanvasAttachmentHandlerChange(attachment=>{
-      if(attachment.scope.projectId!==scopeProjectId||attachment.scope.sessionId!==scopeSessionId||
-        latest.current.projectId!==scopeProjectId||latest.current.sessionId!==scopeSessionId){
-        setError(c('会话已切换，请重新附加画板选区。','The conversation changed. Attach the canvas selection again.'))
-        return false
-      }
-      const current=latest.current.draftContext
-      const references='references' in attachment?attachment.references:[attachment.reference]
-      const outcome=mergeCanvasAssistantSelection(current,references,attachment.scope)
-      if(outcome.state==='invalid'){
-        setError(c('这一批画板选区不再属于当前会话。请重新附加。','This batch no longer belongs to the current conversation. Attach the selection again.'))
-        return false
-      }
-      if(outcome.state==='limit'){
-        setError(c('一个草稿最多附加 50 个引用。请移除一些已有引用，再附加这一批。','A draft accepts up to 50 references. Remove existing references before attaching this batch.'))
-        return false
-      }
-      if(outcome.state!=='merged')return false
-      if(outcome.references.length!==current.length){
-        uiEpoch.current.draft++
-        latest.current={...latest.current,draftContext:outcome.references,dirty:true}
-        setDraftContext(outcome.references)
-        setDirty(true)
-      }
-      return true
-    })
+    if(!onCanvasAttachmentHandlerChange || !visible || toolTarget)return
+    onCanvasAttachmentHandlerChange(adoptCanvasAttachment)
     return ()=>onCanvasAttachmentHandlerChange(undefined)
-  },[onCanvasAttachmentHandlerChange,presentation,scopeProjectId,scopeSessionId,visible,zh])
+  },[onCanvasAttachmentHandlerChange,toolTarget,scopeProjectId,scopeSessionId,session,visible,zh])
   const captureAttachmentScope=()=>{
     const captured=stamp(),submissionEpoch=inputSubmissionEpoch.current
     return ()=>{
@@ -491,6 +559,12 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
   const reportReview=useCallback((id:string,phase:string)=>setLocalReviewPhases(prior=>{const values=prior.scope===reviewScope?prior.values:{};return values[id]===phase?prior:{scope:reviewScope,values:{...values,[id]:phase}}}),[reviewScope])
   const reviewItems=reviewLocations.items.map(item=>({...item,pending:item.pending||localReviewPhases.scope===reviewScope&&['submitting','unknown','recorded'].includes(localReviewPhases.values[item.id]??'')}))
   const pendingReviews=reviewItems.filter(item=>item.pending)
+  const notifiedReviews = useRef(new Set<string>())
+  useEffect(()=>{
+    const ids = pendingReviews.map(item=>JSON.stringify([projectId,sessionId,item.kind,item.id]))
+    if (ids.some(id=>!notifiedReviews.current.has(id))) window.dispatchEvent(new Event('hoodmagic:review-needed'))
+    for (const id of ids) notifiedReviews.current.add(id)
+  },[pendingReviews,projectId,sessionId])
   const pendingReviewKey=JSON.stringify(pendingReviews.map(item=>[item.id,item.toolLocation]))
   useEffect(()=>{
     const root=scroll.current;if(!root)return
@@ -552,7 +626,22 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
   useEffect(()=>setHistoryDocument(undefined),[projectId,session?.id])
   useEffect(()=>{
     const requestedLocation=initialLocation
-    if(!requestedLocation||locationConsumed.current===requestedLocation||!snapshot.projects.some(value=>value.id===requestedLocation.projectId))return
+    if(!requestedLocation||locationConsumed.current===requestedLocation)return
+    const canvas=requestedLocation.canvasAttachment
+    if(canvas){
+      if(!visible||readyCanvasLocation!==requestedLocation)return
+      const owner=canvasAgentOwner(snapshot,canvas.references[0]?.workItemId)
+      if(toolTarget||!owner||owner.task.id!==canvas.taskId||owner.projectId!==requestedLocation.projectId||owner.session.id!==requestedLocation.sessionId){
+        locationConsumed.current=requestedLocation
+        reportError(c('画板所属会话已变化，请重新附加选区。','The board conversation changed. Attach the selection again.'))
+        onLocationConsumed?.()
+        return
+      }
+    }
+    if(!snapshot.projects.some(value=>value.id===requestedLocation.projectId))return
+    // A hidden assistant may still show a pre-navigation session snapshot.
+    const requestedSession = snapshot.sessions.find(value => value.id === requestedLocation.sessionId)
+    if (requestedLocation.photoAttachment && requestedSession && requestedSession.revision < requestedLocation.photoAttachment.sessionRevision) return
     if(!snapshot.projects.some(value=>value.id===requestedLocation.projectId&&value.value.lifecycle==='active')||requestedLocation.sessionId&&!snapshot.sessions.some(value=>value.id===requestedLocation.sessionId&&value.projectId===requestedLocation.projectId&&value.value.role==='primary'&&value.value.lifecycle!=='archived')){
       locationConsumed.current=requestedLocation
       reportError(c('指定会话不属于当前项目或已不可用。','The requested conversation does not belong to this project or is unavailable.'))
@@ -570,21 +659,55 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
     }
     if(session&&sessionId!==session.id)return
     locationConsumed.current=requestedLocation
+    if(canvas&&requestedLocation.sessionId){
+      adoptCanvasAttachment({scope:{projectId:requestedLocation.projectId,sessionId:requestedLocation.sessionId},references:canvas.references})
+      onLocationConsumed?.()
+      return
+    }
+    const photo = requestedLocation.photoAttachment?.reference
+    if (photo) {
+      if (!visible || historyViewing || !session || session.id !== requestedLocation.sessionId || session.projectId !== requestedLocation.projectId ||
+        photo.kind !== 'object' || photo.objectKind !== 'photocraft' || currentObject?.kind !== 'photocraft' || currentObject.id !== photo.id || admitting.current.send.has(session.id)) {
+        reportError(c('图片尚未附加，请在目标会话选择「＋ → 附加当前作品」。', 'Image not attached. Choose Add → Attach current work in the target conversation.'))
+      } else {
+        // Hydration may have queued the saved draft in this same render. Merge
+        // with the exact target session, preserving all other references.
+        const existing = latest.current.dirty ? latest.current.draftContext : session.value.draftContext ?? []
+        const previous = existing.findIndex(ref => ref.kind === 'object' && ref.objectKind === 'photocraft' && ref.id === photo.id)
+        if (previous >= 0) changeContext(existing.map((ref, index) => index === previous ? photo : ref))
+        else if (existing.length >= 50) reportError(c('草稿已附加 50 个引用。请移除一个，再点「＋ → 附加当前作品」。', 'The draft has 50 references. Remove one, then choose Add → Attach current work.'))
+        else changeContext([...existing, photo])
+      }
+    }
     if(requestedLocation.documentId){const documents=snapshot.documents.filter(document=>document.projectId===requestedLocation.projectId&&typeof document.value.text==='string'),index=documents.findIndex(document=>document.id===requestedLocation.documentId);if(index>=0)openPanel('materials',()=>{setDocumentLimit(limit=>Math.max(limit,index+1));setRevealedDocument(requestedLocation.documentId)},panelFocus()??headerIdentity.current);else setError(c('项目文档暂不可读，请刷新后重试。','The project document cannot be read. Refresh and try again.'))}
     onLocationConsumed?.()
-  },[initialLocation,snapshot,projectId,session?.id,sessionId,onLocationConsumed])
+  },[initialLocation,readyCanvasLocation,snapshot,projectId,session?.id,sessionId,onLocationConsumed,visible,historyViewing,currentObject])
   useEffect(()=>{if(context!=='materials'||!revealedDocument)return;const frame=requestAnimationFrame(()=>{const element=[...contextDialog.current?.querySelectorAll<HTMLElement>('[data-document-id]')??[]].find(element=>element.dataset.documentId===revealedDocument);element?.scrollIntoView({block:'center'});element?.focus({preventScroll:true})});return()=>cancelAnimationFrame(frame)},[context,revealedDocument,documentLimit])
-  const newChat=()=>{const parent=project?.value.lifecycle==='active'?project:snapshot.projects.find(item=>item.value.lifecycle==='active');void (parent?createSession(parent):create(c('未分类','Unfiled'))).catch(reportError)}
-  const projectChoice=<SelectMenu className="media-composer__choice creative-composer-project" appearance="text" ariaLabel={c('会话项目','Chat project')} searchLabel={c('搜索项目','Search projects')} value={project?.id??''} displayValue={project?.value.title??c('选择项目','Choose project')} options={[...snapshot.projects.filter(item=>item.value.lifecycle==='active').map(item=>({value:item.id,label:item.value.title})),{value:'__create_project__',label:c('新建项目…','New project…')}]} onChange={id=>{if(id==='__create_project__'){projectOpener.current=document.activeElement as HTMLElement;setCreatingProject(true)}else select(id)}}/>
-  const sidebar=<CreativeProjectSidebar snapshot={snapshot} projectId={projectId} sessionId={session?.id} language={language} busy={busy} sessionActivity={sessionActivity} request={sidebarRequest} onSelect={select} onNewChat={newChat} onCreate={create} onCreateSession={createSession} onProjectInfo={projectInfo} onOpenLifecycle={(mode,opener)=>{lifecycleOpener.current=opener;lifecycleEpoch.current++;setLifecycleMode(mode)}} onOpenSettings={onOpenSettings} onImport={()=>{void call({type:'importProject',operationId:op()}).then(onPublished).catch(()=>{})}} onError={reportError}/>
+  const newProject=()=>{projectOpener.current=document.activeElement as HTMLElement;setCreatingProject(true)}
+  const startLocalAssistant=async()=>{
+    if(api.projectFileWindow||toolTarget||admitting.current.session||busy)return
+    admitting.current.session=true
+    const navigation=++uiEpoch.current.navigation
+    try{
+      await navigateWorkspace(()=>{})
+      if(navigation!==uiEpoch.current.navigation)return
+      const response=await call({type:'startLocalAssistant',operationId:op()})
+      const target=response.result as LocalAssistantSession|undefined
+      if(!target?.projectId||!target.sessionId)throw response.error?{assistantError:response.error}:new Error('Missing local conversation')
+      if(navigation===uiEpoch.current.navigation)applySelection(target.projectId,target.sessionId)
+    }finally{admitting.current.session=false}
+  }
+  const newChat=()=>{
+    if(project?.value.lifecycle==='active')void createSession(project).catch(reportError)
+    else void startLocalAssistant().catch(reportError)
+  }
+  const projectChoice=<SelectMenu className="media-composer__choice creative-composer-project" appearance="text" ariaLabel={c('会话项目','Chat project')} searchLabel={c('搜索项目','Search projects')} value={project?.id??''} displayValue={project?.value.title??c('选择项目','Choose project')} options={[...snapshot.projects.filter(item=>item.value.lifecycle==='active').map(item=>({value:item.id,label:item.value.title})),{value:'__create_project__',label:c('新建项目…','New project…')}]} onChange={id=>{if(id==='__create_project__'){newProject()}else select(id)}}/>
+  const sidebar=<CreativeProjectSidebar onHome={returnHome} projectFileWindow={api.projectFileWindow} onCreateFile={newProject} snapshot={snapshot} projectId={projectId} sessionId={session?.id} language={language} busy={busy} sessionActivity={sessionActivity} request={sidebarRequest} onSelect={select} onNewChat={newChat} onCreate={create} onCreateSession={createSession} onProjectInfo={projectInfo} onOpenLifecycle={(mode,opener)=>{lifecycleOpener.current=opener;lifecycleEpoch.current++;setLifecycleMode(mode)}} onOpenSettings={onOpenSettings} onImport={()=>setMigrating(true)} onError={reportError}/>
   return <div className="creative-workspace" ref={workspaceRoot} data-testid="creative-assistant" data-presentation={presentation} data-session-id={session?.id}>
-    <div className="creative-tree-container" data-open={treeOpen} ref={treeDialog} {...(narrow&&treeOpen?{role:'dialog','aria-modal':true,'aria-label':c('项目与会话','Projects and chats')}: {})}>{narrow&&treeOpen?<button className="creative-tree-backdrop" type="button" aria-label={c('关闭项目栏','Close projects')} onClick={()=>setTreeOpen(false)}/>:null}{sidebar}</div>
+    {!toolTarget && <div className="creative-tree-container" data-open={treeOpen} ref={treeDialog} {...(narrow&&treeOpen?{role:'dialog','aria-modal':true,'aria-label':c('项目与会话','Projects and chats')}: {})}>{narrow&&treeOpen?<button className="creative-tree-backdrop" type="button" aria-label={c('关闭项目栏','Close projects')} onClick={()=>setTreeOpen(false)}/>:null}{sidebar}</div>}
     <section className="creative-conversation" data-empty={!messageRows.length?'true':'false'}>
-      <header className="creative-header"><button type="button" className="creative-tree-toggle" ref={treeTrigger} title={c('项目与会话','Projects and chats')} aria-label={c('项目与会话','Projects and chats')} aria-expanded={treeOpen} onClick={()=>setTreeOpen(value=>!value)}><MessageSquare size={18}/></button><div ref={headerIdentity} tabIndex={-1}><small>{project?.value.title??c('创作助手','Creative Assistant')}</small><strong>{session?.value.title??c('新会话','New chat')}</strong>{historyViewing?<small>{c('归档历史 · 只读','Archived history · Read only')}</small>:null}</div>{session&&!historyViewing?<button type="button" ref={toolsTrigger} aria-label={c('任务面板','Task panel')} aria-expanded={context==='tools'} onClick={()=>openPanel(context==='tools'?undefined:'tools')}><PanelRight size={17}/><span>{c('任务面板','Task panel')}</span></button>:null}</header>
-      {!project?<div className="creative-empty"><div className="creative-first-run">
-        <CreativeReadinessCard readiness={readiness} language={language} busy={busy} onAction={call} onOpenSettings={onOpenSettings}/>
-        {projectChoice}
-      </div></div>:<>
+      <header className="creative-header">{!toolTarget && <button type="button" className="creative-tree-toggle" ref={treeTrigger} title={c('项目与会话','Projects and chats')} aria-label={c('项目与会话','Projects and chats')} aria-expanded={treeOpen} onClick={()=>setTreeOpen(value=>!value)}><MessageSquare size={18}/></button>}<div ref={headerIdentity} tabIndex={-1}>{!toolTarget && <><small>{project?.value.title??c('创作助手','Creative Assistant')}</small><strong>{session?.value.title??c('新会话','New chat')}</strong></>}{historyViewing?<small>{c('归档历史 · 只读','Archived history · Read only')}</small>:null}</div>{session&&!historyViewing?<button type="button" ref={toolsTrigger} aria-label={c('任务面板','Task panel')} aria-expanded={context==='tools'} onClick={()=>openPanel(context==='tools'?undefined:'tools')}><PanelRight size={17}/>{context!=='tools' && <span>{c('任务面板','Task panel')}</span>}</button>:null}</header>
+      {!project?api.projectFileWindow||toolTarget?<output>{c('正在读取工程…','Opening project…')}</output>:<ProjectHome request={sidebarRequest} start={newChat} starting={busy} startError={error?creativeErrorMessage(error,language):''} api={api} zh={zh} create={newProject} local={onLocal} migrate={()=>setMigrating(true)} dialogOpen={creatingProject}/>:<>
         <div className="creative-messages" ref={scroll} onScroll={updateReadingPosition}>
           {!historyViewing?<CreativeReadinessCard readiness={readiness} language={language} busy={busy} onAction={call} onOpenSettings={onOpenSettings}/>:null}
           {session&&(session.value.messageCount??session.value.messages.length)>shownMessages.length?<button type="button" onClick={()=>{void loadEarlier().catch(reportError)}}>{c('加载更早消息','Load earlier messages')}</button>:null}
@@ -595,10 +718,13 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
             <ul>{answerEffectOperationIds.map(id=><li key={id}><code>{id}</code></li>)}</ul>
             <button type="button" onClick={()=>{void resolvedReviews().catch(reportError)}}>{c('核对原操作','Check original operations')}</button>
           </details>:null}
-          <CreativeConversationMessages key={`transcript:${project.id}:${session?.id ?? ''}`} {...(!historyViewing?{onResend:resendMessage}:{})} {...(reanswerEnabled&&!historyViewing?{onReanswer:reanswerMessage,onContinueAnswer:continueAnswer,canContinueAnswer}:{})} actionsBusy={busy} turnReviews={historyViewing?[]:turnReviews} messages={messageRows} events={conversationEvents} sessionId={session?.id??''} projectId={project.id} {...(!historyViewing&&session&&readiness?.run.turnId?{execution:{sessionId:session.id,...readiness.run,turnId:readiness.run.turnId}}:{})} api={api} language={language} onCopy={text=>{void copy(text)}} {...(!historyViewing?{onSave:(message:CreativeMessage)=>{void saveAnswer(message).catch(()=>{})}}:{})} onOpen={historyViewing?openHistoryObject:openObject} onPreviewReference={inspectReference}/>
+          {session && !historyViewing && !toolTarget && !messageRows.length && !pendingInputs.length &&
+            <div className="creative-project-question">
+              <Sparkles size={36} strokeWidth={1.4} aria-hidden/>
+              <h2>{zh?'我们在 ':'What should we create in '}<span>{project.value.title}</span>{zh?' 中创作什么？':'?'}</h2>
+            </div>}
+          <CreativeConversationMessages compactExecution={!toolTarget || toolTarget.kind==='animation'} key={`transcript:${project.id}:${session?.id ?? ''}`} {...(!historyViewing&&!toolTarget?{onResend:resendMessage}:{})} {...(reanswerEnabled&&!historyViewing?{onReanswer:reanswerMessage,onContinueAnswer:continueAnswer,canContinueAnswer}:{})} actionsBusy={busy} turnReviews={historyViewing?[]:turnReviews} messages={messageRows} events={conversationEvents} sessionId={session?.id??''} projectId={project.id} {...(!historyViewing&&session&&readiness?.run.turnId?{execution:{sessionId:session.id,...readiness.run,turnId:readiness.run.turnId}}:{})} api={api} language={language} onCopy={text=>{void copy(text)}} {...(!historyViewing?{onSave:(message:CreativeMessage)=>{void saveAnswer(message).catch(()=>{})}}:{})} onOpen={historyViewing?openHistoryObject:openObject} onPreviewReference={inspectReference}/>
           {session&&!historyViewing?<CreativeNativeContinuations key={`continuations:${project.id}:${session.id}`} api={api} projectId={project.id} sessionId={session.id} refreshVersion={snapshot.lastSequence} language={language} onOpen={openObject}/>:null}
-          {!historyViewing&&currentWorks.slice(0,workLimit).map(work=><CreativeWorkCard key={work.id} work={work} language={language} onControl={control}/>)}
-          {!historyViewing&&currentWorks.length>workLimit?<button type="button" onClick={()=>setWorkLimit(value=>value+100)}>{c('加载更多执行任务','Load more execution tasks')}</button>:null}
           {!historyViewing&&readiness?.withdrawnInputs?.length?<details className="creative-withdrawn-inputs" key={`withdrawn:${project.id}:${session?.id ?? ''}`}><summary>{c('已撤回与取消的输入','Withdrawn and cancelled inputs')} ({readiness.withdrawnInputs.length})</summary>{readiness.withdrawnInputs.map(input=><CreativeWithdrawnInputCard key={input.operationId} input={input} language={language} disabled={!!draft||!!draftContext.length||submittingSessions.includes(input.sessionId)||session?.value.lifecycle==='archived'} onRestore={restoreWithdrawn}/>)}</details>:null}
         </div>
         {(awayFromBottom||newActivity)?<div className="creative-scroll-shortcut"><button className="creative-return-bottom" type="button" aria-label={newActivity?c('查看新回复并返回底部','View new replies and scroll to bottom'):c('返回底部','Scroll to bottom')} title={c('返回底部','Scroll to bottom')} data-new-activity={newActivity||undefined} onClick={returnToBottom}><ArrowDown size={18}/>{newActivity?<span className="creative-new-activity-dot" aria-hidden="true"/>:null}</button></div>:null}
@@ -606,13 +732,18 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
         {session&&!historyViewing?<div className="creative-composer-dock">
           {pendingReviews.some(item=>!visibleReviews.has(item.id))?<button className="creative-pending-shortcut" type="button" onClick={locatePending}>{c('查看待办','View requests')} ({pendingReviews.length})</button>:null}
           <CreativeInputQueue key={`queue:${project.id}:${session.id}`} sessionId={session.id} inputs={pendingInputs} language={language} request={api.creative} onChanged={async()=>{readinessReads.invalidate();await refresh();await refreshReadiness()}} onPreviewReference={inspectReference} onUseDraft={useQueueDraft} draftRecoveryDisabled={!!draft||!!draftContext.length||submittingSessions.includes(session.id)||session.value.lifecycle==='archived'}/>
-          <CreativeComposer addSlot={pickFiles=><CreativeAddMenu key={session.id} {...(currentObject?{currentObject}:{})} projectId={project.id} sessionId={session.id} language={language} selected={draftContext} request={api.creative} onChoose={reference=>{if(adoptImportedReferences([reference]))reportError(c('一个草稿最多附加 50 个引用。请先移除一个已有引用。','A draft can hold up to 50 references. Remove an existing reference first.'))}} onFile={pickFiles}/>} projectSlot={projectChoice} session={session} readiness={readiness} draft={draft} language={language} busy={submittingSessions.includes(session.id)} submitting={submittingSessions.includes(session.id)} context={draftContext} onRemoveContext={index=>changeContext(draftContext.filter((_,item)=>item!==index))} onPreviewReference={inspectReference} onDraft={editDraft} onSend={send} onModel={modelId=>{void call({type:'updateSession',operationId:op(),sessionId:session.id,expectedRevision:session.revision,modelId}).catch(()=>{})}} onAdd={addContext} onImportFiles={importComposerFiles} onControl={action=>control(action)} onOpenSettings={onOpenSettings} onComposition={(active,text)=>{composing.current=active;if(compositionCommit.current)clearTimeout(compositionCommit.current);if(!active&&text!==undefined){editDraft(text);compositionCommit.current=setTimeout(()=>{void save().catch(reportError)},0)}}}/>
+          {!toolTarget && visible && project.value.lifecycle === 'active' && session.value.lifecycle !== 'archived' ? <CreativeCanvasIntents onReceipts={setCanvasReceipts} key={`canvas:${project.id}:${session.id}`} api={api} projectId={project.id} sessionId={session.id} sessions={sessions} tasks={snapshot.tasks} language={language} messages={scroll} draft={draft} attached={draftContext.length > 0} busy={busy || submittingSessions.includes(session.id)} onOpen={openObject}/> : null}
+          <CreativeComposer {...(toolTarget?{toolKind:toolTarget.kind}:{productionMode,onProductionMode:(mode:import('../../../../shared/creative/contracts').ProductionMode)=>setModeOverrides(previous=>({...previous,[session.id]:mode}))})} addSlot={pickFiles=><CreativeAddMenu key={session.id} {...(currentObject?{currentObject}:{})} projectId={project.id} sessionId={session.id} language={language} selected={draftContext} request={api.creative} onChoose={reference=>{if(adoptImportedReferences([reference]))reportError(c('一个草稿最多附加 50 个引用。请先移除一个已有引用。','A draft can hold up to 50 references. Remove an existing reference first.'))}} onFile={pickFiles}/>} projectSlot={api.projectFileWindow||toolTarget?null:projectChoice} session={session} readiness={readiness} draft={draft} language={language} busy={submittingSessions.includes(session.id)} submitting={submittingSessions.includes(session.id)} context={draftContext} onRemoveContext={index=>changeContext(draftContext.filter((_,item)=>item!==index))} onPreviewReference={inspectReference} onDraft={editDraft} onSend={send} onModel={modelId=>{void call({type:'updateSession',operationId:op(),sessionId:session.id,expectedRevision:session.revision,modelId}).catch(()=>{})}} onAdd={addContext} onImportFiles={importComposerFiles} onControl={action=>control(action)} onOpenSettings={onOpenSettings} onComposition={(active,text)=>{composing.current=active;if(compositionCommit.current)clearTimeout(compositionCommit.current);if(!active&&text!==undefined){editDraft(text);compositionCommit.current=setTimeout(()=>{void save().catch(reportError)},0)}}}/>
         </div>:null}
       </>}
     </section>
     {context==='tools'&&project&&session?<aside className="creative-context" data-context-kind="tools" ref={contextDialog} aria-label={c('任务面板','Task panel')} {...(contextOverlay?{role:'dialog','aria-modal':true}: {})} onKeyDown={event=>{if(!contextOverlay&&event.key==='Escape'&&!event.defaultPrevented&&!event.nativeEvent.isComposing&&event.keyCode!==229){event.preventDefault();event.stopPropagation();openPanel(undefined)}}}>
       <header className="creative-context-header"><strong>{c('任务面板','Task panel')}</strong><button type="button" className="icon-button" aria-label={c('关闭','Close')} onClick={()=>openPanel(undefined)}><X size={16}/></button></header>
-      <CreativeSessionToolList key={`${project.id}:${session.id}`} api={api} projectId={project.id} sessionId={session.id} sequence={`${snapshot.lastSequence}:${conversationEvents.at(-1)?.sequence??0}`} language={language} onOpen={openObject}/>
+      <CreativeSessionToolList activity={{
+        run: readiness?.run, messages: messageRows, queue: pendingInputs, work: currentWorks,
+        onControl: control, onPreview: inspectReference, links: snapshot.links.filter(link=>link.projectId===project.id && link.value.origin!=='toolbox' && !link.value.createdBySessionId),
+        receipts: canvasReceipts.filter(row => row.projectId === project.id && row.sessionId === session.id),
+      }} key={`${project.id}:${session.id}`} api={api} projectId={project.id} sessionId={session.id} sequence={`${snapshot.lastSequence}:${conversationEvents.at(-1)?.sequence??0}`} language={language} onOpen={openObject}/>
     </aside>:null}
     {context==='materials'&&project?<div className="modal-surface-backdrop creative-dialog-backdrop creative-project-details-backdrop"><aside className="modal-surface creative-dialog creative-project-details" role="dialog" aria-modal="true" aria-label={c('项目资料','Project materials')} tabIndex={-1} data-context-kind="materials" ref={contextDialog}>
       <header className="creative-context-header"><strong>{c('项目资料','Project materials')} · {project.value.title}</strong><button type="button" className="icon-button" aria-label={c('关闭','Close')} onClick={()=>openPanel(undefined)}><X size={16}/></button></header>
@@ -626,7 +757,8 @@ export function CreativeAssistantWorkspace({api,language,onOpenSettings,onError,
         {snapshot.links.filter(link=>link.projectId===project.id).length>linkLimit?<button type="button" className="ghost-button" onClick={()=>setLinkLimit(value=>value+100)}>{c('加载更多作品','Load more work')}</button>:null}
       </div>
     </aside></div>:null}
-    <TextInputDialog open={creatingProject} title={c('新建项目','New project')} label={c('项目名称','Project name')} initialValue="" submitLabel={c('建立项目','Create project')} cancelLabel={c('取消','Cancel')} errorMessage={c('项目创建失败，名称已保留。','Project creation failed. The name is preserved.')} openerRef={projectOpener} onSubmit={create} onClose={()=>setCreatingProject(false)}/>
+    {migrating && <LegacyMigrationDialog api={api} language={language} onClose={()=>setMigrating(false)}/>}
+    <TextInputDialog open={creatingProject} title={api.projectFileWindow?c('新建旧版工程','New legacy project'):c('新建项目','New project')} label={api.projectFileWindow?c('工程名称','Project name'):c('项目名称','Project name')} initialValue="" submitLabel={api.projectFileWindow?c('创建工程','Create project'):c('选择位置…','Choose location…')} cancelLabel={c('取消','Cancel')} errorMessage={c('项目创建失败，名称已保留。','Project creation failed. The name is preserved.')} openerRef={projectOpener} onSubmit={create} onClose={()=>{setCreatingProject(false)}}/>
     <ModalSurface open={!!permissions} labelledBy="creative-permissions-title" backdropClassName="creative-dialog-backdrop" surfaceClassName="creative-dialog" onClose={()=>{void navigateWorkspace(()=>setPermissions(undefined)).catch(reportError)}}><div className="creative-row"><h2 id="creative-permissions-title">{c('权限与扩展','Permissions & extensions')} · {permissions?.value.title}</h2><button type="button" aria-label={c('关闭','Close')} onClick={()=>{void navigateWorkspace(()=>setPermissions(undefined)).catch(reportError)}}><X size={16}/></button></div>{permissions?<><CreativeProjectPermissions api={api} projectId={permissions.id} language={language}/><CreativeProjectExtensions api={api} projectId={permissions.id} language={language}/></>:null}</ModalSurface>
     <ModalSurface open={!!historyDocument&&historyViewing} portal labelledBy="creative-history-document" backdropClassName="settings-dialog-backdrop" surfaceClassName="settings-dialog" onClose={()=>setHistoryDocument(undefined)}><header className="settings-dialog-header"><h3 id="creative-history-document">{historyDocument?.title}</h3></header><div className="settings-dialog-body creative-history-document-body">{historyDocument?.text}</div><footer className="settings-dialog-footer"><button type="button" className="secondary-button" onClick={()=>setHistoryDocument(undefined)}>{c('关闭','Close')}</button></footer></ModalSurface>
     <CreativeLifecycleDialog mode={lifecycleMode} snapshot={snapshot} language={language} openerRef={lifecycleOpener} request={api.creative} refresh={refresh} onClose={closeLifecycle} onView={viewHistory} onDeleted={afterPermanentDelete}/>

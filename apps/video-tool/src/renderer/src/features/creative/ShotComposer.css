@@ -1,0 +1,5 @@
+.shot-composer { min-width:0; color:var(--text-primary); overflow-wrap:anywhere }
+.shot-composer summary { cursor:pointer; padding-block:var(--space-2); font-weight:600 }
+.shot-composer fieldset,.shot-composer label { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-width:0; border:none; padding:0; margin:0 }
+.shot-composer small { color:var(--text-secondary) }
+.shot-composer select,.shot-composer input { width:100%; min-width:0; padding:var(--space-2); border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--surface-panel); color:var(--text-primary); font:inherit }

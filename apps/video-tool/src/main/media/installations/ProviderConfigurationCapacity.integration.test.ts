@@ -15,18 +15,18 @@ import { ProviderGenerationAdapterRegistry } from '../runtime/ProviderGeneration
 import { ProviderInstallationService } from './ProviderInstallationService'
 
 const baselineCatalog = (profiles: number, models: number): V5ProviderCatalog => {
-  const target = activeProviderAdapterTargets.find(item => item.adapterId === 'minimax.h3')!
-  const preset = builtInModelPresets().find(item => item.adapterId === 'minimax.h3' && item.upstreamModel === 'MiniMax-H3')!
+  const target = activeProviderAdapterTargets.find(item => item.adapterId === 'bailian.wan')!
+  const preset = builtInModelPresets().find(item => item.adapterId === 'bailian.wan' && item.upstreamModel === 'wan2.6-r2v')!
   return parseProviderConfigurationV5({
     version: 5,
     providerProfiles: Array.from({ length: profiles }, (_, index) => ({
-      id: `capacity-profile-${index}`, providerDefinitionId: 'minimax', connectionKind: 'official',
+      id: `capacity-profile-${index}`, providerDefinitionId: 'bailian', connectionKind: 'official',
       name: `Capacity fixture ${index}`, enabled: true,
     })),
     providerConnections: [{
       id: 'capacity-connection', providerProfileId: 'capacity-profile-0', slotId: target.slotId,
       endpointSchemaId: target.endpointSchemaId, credentialSchemaId: target.credentialSchemaId,
-      endpointConfig: { baseUrl: 'https://api.minimax.cn/v1' }, credentialBindingId: 'capacity-binding', enabled: true,
+      endpointConfig: { baseUrl: 'https://dashscope.aliyuncs.com' }, credentialBindingId: 'capacity-binding', enabled: true,
     }],
     mediaModelConfigs: Array.from({ length: models }, (_, index) => ({
       id: `capacity-model-${index}`, providerConnectionId: 'capacity-connection', mediaKind: preset.mediaKind,
@@ -114,7 +114,7 @@ describe('provider configuration capacity admission and atomic storage', () => {
     expect(await f.service.listRuntimeCatalog()).toEqual(beforeCatalog)
     expect(beforeCatalog.providerProfiles).toHaveLength(100)
     expect([...f.bindings]).toEqual([['capacity-binding', { apiKey: 'synthetic-existing' }]])
-    await expect(f.service.createProviderProfile({ providerDefinitionId: 'minimax', name: 'Direct extra', registryFingerprint }))
+    await expect(f.service.createProviderProfile({ providerDefinitionId: 'bailian', name: 'Direct extra', registryFingerprint }))
       .rejects.toMatchObject({ code: 'provider_profile_capacity_exceeded' })
     expect(await readFile(f.store.dataPath, 'utf8')).toBe(before)
     await f.service.renameProviderProfile('capacity-profile-0', 'Existing profile remains editable', registryFingerprint)
@@ -126,7 +126,7 @@ describe('provider configuration capacity admission and atomic storage', () => {
     const { registryFingerprint } = await f.facade.listProviderDefinitions()
     const beforeList = await f.facade.listProviderInstallations()
     const before = await readFile(f.store.dataPath, 'utf8')
-    const preset = builtInModelPresets().find(item => item.adapterId === 'minimax.h3' && item.upstreamModel === 'MiniMax-Hailuo-2.3')!
+    const preset = builtInModelPresets().find(item => item.adapterId === 'bailian.wan' && item.upstreamModel === 'wan2.7-r2v')!
     await expect(f.service.createMediaModelFromPreset('capacity-connection', preset.id, true, registryFingerprint))
       .rejects.toMatchObject({ name: 'MediaConfigurationV5ServiceError', code: 'media_model_capacity_exceeded' })
     expect(await readFile(f.store.dataPath, 'utf8')).toBe(before)
@@ -152,7 +152,7 @@ describe('provider configuration capacity admission and atomic storage', () => {
     const provider = beforeList.find(item => item.modelCount === 1000)!
     const before = await readFile(f.store.dataPath, 'utf8')
     const handler = safeHandler(async () => facade.addManagedModel({
-      registryFingerprint, providerInstallationId: provider.id, upstreamModel: 'MiniMax-Hailuo-2.3',
+      registryFingerprint, providerInstallationId: provider.id, upstreamModel: 'wan2.7-r2v',
     }))
     await expect(handler(undefined)).rejects.toMatchObject({
       name: 'MediaConfigurationV5ServiceError', code: 'media_model_capacity_exceeded', message: 'media_model_capacity_exceeded',
@@ -172,7 +172,7 @@ describe('provider configuration capacity admission and atomic storage', () => {
       if (racedBytes !== undefined) return
       await f.store.transact(data => ({ ...data, providerConfigurationV5: parseProviderConfigurationV5({
         ...data.providerConfigurationV5!, providerProfiles: [...data.providerConfigurationV5!.providerProfiles, {
-          id: 'concurrent-profile', providerDefinitionId: 'minimax', connectionKind: 'official', name: 'Concurrent writer', enabled: true,
+          id: 'concurrent-profile', providerDefinitionId: 'bailian', connectionKind: 'official', name: 'Concurrent writer', enabled: true,
         }],
       }) }))
       racedBytes = await readFile(f.store.dataPath, 'utf8')
@@ -194,7 +194,7 @@ describe('provider configuration capacity admission and atomic storage', () => {
     const f = await fixture()
     const before = await readFile(f.store.dataPath, 'utf8')
     f.failPublication(new Error('provider_profile_capacity_exceeded network_timeout'))
-    await expect(f.service.createProviderProfile({ providerDefinitionId: 'minimax', name: 'Unpublished' }))
+    await expect(f.service.createProviderProfile({ providerDefinitionId: 'bailian', name: 'Unpublished' }))
       .rejects.toMatchObject({ code: 'media_configuration_storage_failed' })
     expect(await readFile(f.store.dataPath, 'utf8')).toBe(before)
     await expect(safeHandler(async () => { throw new Error('media_model_capacity_exceeded network_timeout') })(undefined))

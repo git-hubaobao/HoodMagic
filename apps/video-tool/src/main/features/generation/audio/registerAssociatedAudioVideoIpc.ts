@@ -1,7 +1,13 @@
 import { ASSOCIATED_AUDIO_VIDEO_IPC, type AssociatedAudioVideoApi, type AssociatedAudioVideoReply } from '../../../../shared/ipc/associatedAudioVideo'
 import type { WorkflowRuntimeSenderTrustPolicy } from '../../../workflows/WorkflowRuntimeSenderTrust'
-import type { ChatAudioIpcRegistrar } from '../../../workbench/chatAudio/registerChatAudioIpc'
 import type { AudioAssociatedVideoOutputService } from './AudioAssociatedVideoOutputService'
+
+type TrustedEvent = Parameters<WorkflowRuntimeSenderTrustPolicy>[0]
+type Event = Omit<TrustedEvent, 'senderFrame'> & { senderFrame?: TrustedEvent['senderFrame'] | null }
+type AssociatedVideoIpcRegistrar = Readonly<{
+  handle(channel: string, listener: (event: Event, value: unknown, ...extra: unknown[]) => Promise<unknown>): void
+  removeHandler(channel: string): void
+}>
 
 const observableCodes = new Set([
   'associated_audio_video_invalid', 'associated_audio_video_unavailable', 'associated_audio_video_integrity_failed',
@@ -10,7 +16,7 @@ const observableCodes = new Set([
   'export_target_changed', 'source_changed', 'chat_audio_owner_deleted', 'chat_audio_message_missing', 'chat_audio_artifact_unavailable',
 ])
 export function registerAssociatedAudioVideoIpc(
-  registrar: ChatAudioIpcRegistrar,
+  registrar: AssociatedVideoIpcRegistrar,
   service: () => AudioAssociatedVideoOutputService,
   trusted: WorkflowRuntimeSenderTrustPolicy,
 ): Readonly<{ dispose(): void }> {

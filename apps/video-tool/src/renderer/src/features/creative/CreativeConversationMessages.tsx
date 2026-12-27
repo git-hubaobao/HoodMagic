@@ -17,7 +17,7 @@ import { CreativeInputReferences } from './CreativeReferenceChips'
 /** Reviews without exact call ownership stay with their proven turn. */
 export type CreativeTurnReview = Readonly<{ id: string; turnId: string; content: ReactNode; pending?: boolean; toolLocation?: CreativeReviewToolLocation }>
 
-export function CreativeConversationMessages({ messages, events, sessionId, projectId, execution, turnReviews = [], api, language, onCopy, onSave, onOpen, onPreviewReference, onResend, onReanswer, onContinueAnswer, canContinueAnswer, actionsBusy = false }: Readonly<{
+export function CreativeConversationMessages({ messages, events, sessionId, projectId, execution, compactExecution = false, turnReviews = [], api, language, onCopy, onSave, onOpen, onPreviewReference, onResend, onReanswer, onContinueAnswer, canContinueAnswer, actionsBusy = false }: Readonly<{
   messages: readonly CreativeMessage[]; events: readonly CreativeConversationEvent[]; sessionId: string; projectId: string
   api: VideoToolApi; language: 'zh' | 'en'; onCopy: (text: string) => void
   onSave?: (message: CreativeMessage) => void; onOpen: CreativeObjectOpener
@@ -25,6 +25,7 @@ export function CreativeConversationMessages({ messages, events, sessionId, proj
   onReanswer?: (sourceTurnId: string) => Promise<void>
   onContinueAnswer?: (sourceAnswerId: string) => Promise<void>
   canContinueAnswer?: (sourceAnswerId: string) => boolean
+  compactExecution?: boolean
   actionsBusy?: boolean
   onPreviewReference?: (reference: CreativeInputReference) => void
   execution?: CreativeTurnExecution | undefined
@@ -111,9 +112,21 @@ export function CreativeConversationMessages({ messages, events, sessionId, proj
   const turnTools = new Map<string, CreativeConversationEvent[]>()
   for (const event of summaries) {
     turnTools.set(event.turnId, [...turnTools.get(event.turnId) ?? [], event])
-    if (positioned.has(creativeToolKey(event))) continue
+    if (!compactExecution && positioned.has(creativeToolKey(event))) continue
     const owner = owners.get(event.turnId)
     if (owner !== undefined) tools.set(owner, [...tools.get(owner) ?? [], event])
+  }
+  // Keep a single expandable log at the first observed slot in the owning
+  // reply. The receipt replaces the matching position, never the review UI.
+  if (compactExecution) {
+    const pendingPositions = new Set<string>()
+    for (const event of scopedEvents) {
+      if (event.type !== 'tool_position') continue
+      const key = creativeToolKey(event), owner = owners.get(event.turnId)
+      if (owner === undefined || receipts.has(key) || pendingPositions.has(key)) continue
+      pendingPositions.add(key)
+      tools.set(owner, [...tools.get(owner) ?? [], event])
+    }
   }
   const statuses = new Map<string, CreativeConversationEvent>()
   for (const event of scopedEvents) {
@@ -133,7 +146,7 @@ export function CreativeConversationMessages({ messages, events, sessionId, proj
       ;(action ?? first)?.focus({ preventScroll: true })
     }
     return <Fragment key={`${sessionId}:${turnId}`}>
-      {entries?.length || current || statuses.has(turnId) || pendingReviews.length ? <CreativeTurnActivity tools={entries??[]} historical={!!entries?.length && visible[index]?.role === 'assistant'} status={statuses.get(turnId)} execution={current} sessionId={sessionId} turnId={turnId} finalTargets={finalTargets.get(turnId) ?? []} api={api} language={language} onOpen={onOpen} {...(pendingReviews.length ? { attention: { count: pendingReviews.length, onLocate: locate } } : {})} /> : null}
+      {entries?.length || current || statuses.has(turnId) || pendingReviews.length ? <CreativeTurnActivity compact={compactExecution} tools={entries??[]} historical={!!entries?.length && visible[index]?.role === 'assistant'} status={statuses.get(turnId)} execution={current} sessionId={sessionId} turnId={turnId} finalTargets={finalTargets.get(turnId) ?? []} api={api} language={language} onOpen={onOpen} {...(pendingReviews.length ? { attention: { count: pendingReviews.length, onLocate: locate } } : {})} /> : null}
       {reviews.filter(review => !inlineReviewIds.has(review.id)).map(review => renderReview(review, c('本轮待办', 'Requests for this turn')))}
     </Fragment>
   }
@@ -141,6 +154,7 @@ export function CreativeConversationMessages({ messages, events, sessionId, proj
   return <div className="creative-transcript" ref={transcript}>{visible.map((message, index) => {
     const turnId = message.turnId
     const answer = turnId ? answers.get(answerKey(turnId, message.id)) : undefined
+    const firstSlot = compactExecution && turnId && owners.get(turnId) === index ? answer?.slots.find(slot => slot.type === 'tools') : undefined
     const status = turnId ? statuses.get(turnId) : undefined
     const current = executionFor(turnId)
     const delivery = turnId && owners.get(turnId) === index
@@ -164,8 +178,10 @@ export function CreativeConversationMessages({ messages, events, sessionId, proj
     <article className={`creative-message ${message.role}`} aria-label={message.role === 'user' ? c('你的消息', 'Your message') : c('创作助手回复', 'Assistant reply')} data-message-id={message.id} data-session-id={sessionId} data-turn-id={message.turnId} tabIndex={-1}>
       {message.role === 'assistant' ? answer?.slots.length ? answer.slots.map(slot => slot.type === 'text'
         ? <CreativeMarkdown key={`text:${slot.id}`} text={slot.text} />
-        : <CreativePositionedTools key={`tools:${slot.id}`} tools={slot.tools} reviews={slot.tools.flatMap(tool => (inlineReviews.get(creativeToolKey(tool)) ?? [])
-          .map(review => renderReview(review, c('工具审批', 'Tool approval'))))} finalTargets={finalTargets.get(turnId!) ?? []} api={api} language={language} onOpen={onOpen} />)
+        : <Fragment key={`tools:${slot.id}`}>
+          {compactExecution ? slot === firstSlot ? activity(index) : null : <CreativePositionedTools tools={slot.tools} finalTargets={finalTargets.get(turnId!) ?? []} api={api} language={language} onOpen={onOpen} />}
+          {slot.tools.flatMap(tool => (inlineReviews.get(creativeToolKey(tool)) ?? []).map(review => renderReview(review, c('工具审批', 'Tool approval'))))}
+        </Fragment>)
         : <CreativeMarkdown text={answer?.text ?? message.text} /> : editing ? <form className="creative-edit-message" onSubmit={event => {
           event.preventDefault()
           if (disabled || !editing.text.trim() || !onResend) return
@@ -183,7 +199,7 @@ export function CreativeConversationMessages({ messages, events, sessionId, proj
         {delivery.label}
       </p> : null}
       {message.role === 'assistant' && message.refs?.length ? <CreativeConversationArtifacts targets={message.refs} compactTasks={delivery?.compactTasks ?? false} api={api} projectId={projectId} language={language} onOpen={onOpen} /> : !message.inputReferences?.length ? message.refs?.map(reference => <CreativeArtifactCard key={creativeObjectIdentity(reference)} api={api} projectId={projectId} target={reference} language={language} onOpen={onOpen} />) : null}
-      {message.role === 'assistant' ? activity(index) : null}
+      {message.role === 'assistant' && !firstSlot ? activity(index) : null}
       {message.role === 'user' && message.text && !editing ? <div className="creative-message-actions creative-user-message-actions">
         <button type="button" onClick={() => onCopy(message.text)}>{c('复制消息', 'Copy message')}</button>
         {canEdit ? <button type="button" data-edit-message disabled={disabled} onClick={() => setEdit({ sessionId, messageId: message.id, text: message.text })}>{c('编辑', 'Edit')}</button> : null}
@@ -204,7 +220,7 @@ export function CreativeConversationMessages({ messages, events, sessionId, proj
     {message.role === 'user' ? activity(index) : null}
   </Fragment>
   })}
-    {unmatchedExecution ? <CreativeTurnActivity tools={summaries.filter(event=>event.turnId===unmatchedExecution.turnId)} status={statuses.get(unmatchedExecution.turnId)} execution={unmatchedExecution} sessionId={sessionId} turnId={unmatchedExecution.turnId} finalTargets={[]} api={api} language={language} onOpen={onOpen}/> : null}
+    {unmatchedExecution ? <CreativeTurnActivity compact={compactExecution} tools={summaries.filter(event=>event.turnId===unmatchedExecution.turnId)} status={statuses.get(unmatchedExecution.turnId)} execution={unmatchedExecution} sessionId={sessionId} turnId={unmatchedExecution.turnId} finalTargets={[]} api={api} language={language} onOpen={onOpen}/> : null}
     {turnReviews.filter(review => !owners.has(review.turnId)).map(review => <section key={review.id} id={`creative-review-${review.id}`} className="creative-turn-review" data-review-id={review.id} data-session-id={sessionId} data-turn-id={review.turnId} tabIndex={-1} aria-label={c('待办', 'Pending request')}>{review.content}</section>)}
   </div>
 }

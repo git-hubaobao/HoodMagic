@@ -106,6 +106,24 @@ describe('Autonomy R2 durable root missing-work continuation', () => {
     expect(await f.repairs()).toHaveLength(0); expect(await f.continuations.list(f.created.projectId, f.created.sessionId)).toHaveLength(0); expect(f.forbidden).not.toHaveBeenCalled()
     proofs.push({ id: `no-goal-repair-under-${fault}`, noRepairQueued: true, noDispatch: true })
   })
+  it('tracks an accepted delegation through its work and never registers it as native media', async () => {
+    const f = await fixture(), id = 'worker', root = (await f.projects.get('operation', f.rootId))!
+    const scope = { ...f.created, operationId: id }
+    await f.projects.commit('accepted-delegation', {}, [
+      { kind: 'operation', id, projectId: f.created.projectId, expectedRevision: 0, value: { phase: 'completed', tool: 'harness_delegate', scope, receipt: { ...scope, tool: 'harness_delegate', phase: 'accepted', result: { workItemId: id } } } },
+      { kind: 'work', id, projectId: f.created.projectId, expectedRevision: 0, value: { sessionId: f.created.sessionId, state: 'running' } },
+      { kind: 'operation', id: root.id, projectId: f.created.projectId, expectedRevision: root.revision, value: { ...root.value, toolOperationIds: [id] } },
+    ], null)
+    expect(await f.run()).toBe('waiting_worker')
+    await f.projects.commit('failed-delegation', {}, [
+      { kind: 'work', id, projectId: f.created.projectId, expectedRevision: 1, value: { sessionId: f.created.sessionId, state: 'failed' } },
+    ], null)
+    await f.reopen()
+    expect(await f.run()).toBe('stopped')
+    expect(await f.continuations.list(f.created.projectId, f.created.sessionId)).toHaveLength(0)
+    expect(await f.repairs()).toHaveLength(0)
+    expect(f.forbidden).not.toHaveBeenCalled()
+  })
   it('registers one persistent wait for the original accepted media identity without generating/collecting again', async () => {
     const f = await fixture(), sourceOperationId = 'accepted-original-native-media', root = (await f.projects.get('operation', f.rootId))!
     await f.projects.commit('persist-real-original-accepted-receipt-fixture', {}, [

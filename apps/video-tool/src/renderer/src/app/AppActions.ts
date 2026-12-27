@@ -1,5 +1,5 @@
 import { navigateWorkspace } from './workspaceNavigation'
-import { chatVideoDraftCache } from '../views/generation/ChatVideoDraftCache'
+import { preferredProjectBoard } from '../components/workspace/workbenchProjectClassification'
 import { CanonicalUsageClientError } from '../../../shared/ipc/canonicalUsage'
 import { generationSourceFocus } from '../features/usage/GenerationSourceFocus'
 import { useEffect, useRef, useState } from 'react'
@@ -12,8 +12,6 @@ import type { ImageTask } from '@hoodmagic/image-core'
 import type { CreateWorkspaceItemRequest, VideoToolSessionState } from '../../../shared/video'
 import { createCanvasRunCommandId } from './AppGenerationRuntime'
 import {
-  releaseStagedImageReferences,
-  stageArtifactImageReference,
   type VideoToolSettings,
   type ViewKey,
 } from './AppRuntimeDomain'
@@ -21,8 +19,6 @@ import {
   copyToClipboard,
   formatMessage,
   getCopy,
-  runWorkspaceItemDeletion,
-  stageImageReferenceForCapturedChat,
   useCallback,
 } from './AppRuntimeServices'
 import type { AppRuntimeState } from './AppRuntimeState'
@@ -40,10 +36,10 @@ export function useAppActions(runtime: AppRuntimeState) {
     imageCoordinatorRef,
     showError,
     captureNotificationOperation,
-    imageReferenceHandoff,
     languageRef,
     session,
     setSession,
+    assistantScope,
     setPromptTemplateRequest,
     setView,
     refreshHistory,
@@ -216,34 +212,6 @@ export function useAppActions(runtime: AppRuntimeState) {
     [api, bridgeReady],
   )
 
-  const useImageArtifactAsReference = useCallback(
-    async (artifactId: string, capturedChatWorkspaceItemId: string): Promise<void> => {
-      if (!bridgeReady || !api) return
-      await stageImageReferenceForCapturedChat({
-        artifactId,
-        chatId: capturedChatWorkspaceItemId,
-        stage: () => stageArtifactImageReference(artifactId, api),
-        deliver: (_chatId, staged) => imageReferenceHandoff.deliver(capturedChatWorkspaceItemId, staged),
-        release: (referenceIds) => releaseStagedImageReferences(referenceIds, api),
-      })
-    },
-    [api, bridgeReady, imageReferenceHandoff],
-  )
-
-  const useLocalAssetAsReference = useCallback(
-    async (assetId: string, capturedChatWorkspaceItemId: string): Promise<void> => {
-      if (!bridgeReady || !api) return
-      await stageImageReferenceForCapturedChat({
-        artifactId: assetId,
-        chatId: capturedChatWorkspaceItemId,
-        stage: () => api.stageLocalAssetReference(assetId),
-        deliver: (_chatId, staged) => imageReferenceHandoff.deliver(capturedChatWorkspaceItemId, staged),
-        release: (referenceIds) => releaseStagedImageReferences(referenceIds, api),
-      })
-    },
-    [api, bridgeReady, imageReferenceHandoff],
-  )
-
   const copyValue = useCallback(
     async (value: string, label: string = t.copied) => {
       await copyToClipboard(value)
@@ -412,29 +380,17 @@ export function useAppActions(runtime: AppRuntimeState) {
     async (itemId: string): Promise<void> => {
       if (!bridgeReady || !api) return
       try {
-        await navigateWorkspace(() => runWorkspaceItemDeletion({
-          itemId,
-          deleteItem: (workspaceItemId) => api.deleteWorkspaceItem(workspaceItemId),
-          onConfirmedDeletion: (workspaceItemId) => chatVideoDraftCache.delete(workspaceItemId),
-          commitSession: setSession,
-          discardChat: (workspaceItemId) => imageReferenceHandoff.discardChat(workspaceItemId),
-          refreshTasks: loadTasks,
-          onReferenceCleanupError: () => {
-            showError(getCopy(languageRef.current).generate.image.releaseFailed)
-          },
-          onTaskRefreshError: () => {
-            showError(getCopy(languageRef.current).app.initialLoadFailed)
-          },
-          onDeleted: () => {
-            showToast(getCopy(languageRef.current).workspace.itemDeleted, undefined, 'success')
-          },
-        }))
+        await navigateWorkspace(async () => {
+          setSession(await api.deleteWorkspaceItem(itemId))
+          showToast(getCopy(languageRef.current).workspace.itemDeleted, undefined, 'success')
+          try { await loadTasks() } catch { showError(getCopy(languageRef.current).app.initialLoadFailed) }
+        })
       } catch (deleteError) {
         console.warn('[video-tool] delete Workspace item failed', deleteError)
         showError(getCopy(languageRef.current).workspace.errors.deleteItem)
       }
     },
-    [api, bridgeReady, imageReferenceHandoff, loadTasks, showError, showToast],
+    [api, bridgeReady, loadTasks, showError, showToast],
   )
 
   const selectNavigationView = useCallback(
@@ -445,7 +401,7 @@ export function useAppActions(runtime: AppRuntimeState) {
         setView('assets')
         return
       }
-      if (nextView === 'assistant' || nextView === 'animation' || nextView === 'templates' || nextView === 'director' || nextView === 'storyboard' || nextView === 'videoEditing') {
+      if (nextView === 'toolbox' || nextView === 'assistant' || nextView === 'animation' || nextView === 'templates' || nextView === 'director' || nextView === 'storyboard' || nextView === 'videoEditing') {
         setView(nextView)
         return
       }
@@ -453,10 +409,27 @@ export function useAppActions(runtime: AppRuntimeState) {
         openSettingsSection(nextView)
         return
       }
+      if (api && !api.projectFileWindow && assistantScope) {
+        const { projectId } = assistantScope
+        const { snapshot } = await api.creative({ type: 'snapshot', projectId })
+        const boardId = snapshot && preferredProjectBoard(snapshot, projectId, session.activeWorkspaceItem?.id)
+        if (!boardId) {
+          showError(languageRef.current === 'zh' ? '当前项目没有可用画板。请在工具箱新建画板。' : 'No board available in this project. Create one in the toolbox.')
+          return
+        }
+        const selected = await api.setActiveWorkspaceItem(boardId)
+        if (selected.activeWorkspaceItem?.id !== boardId) {
+          showError(getCopy(languageRef.current).workspace.errors.selectItem)
+          return
+        }
+        setSession(selected)
+      }
       setView('workspace')
-      }).catch(() => showError(languageRef.current === 'zh' ? '\u5f53\u524d\u5185\u5bb9\u5c1a\u672a\u4fdd\u5b58\uff0c\u5df2\u4fdd\u7559\u5f53\u524d\u753b\u677f\u3002\u8bf7\u91cd\u8bd5\u4fdd\u5b58\u6216\u5904\u7406\u6062\u590d\u8349\u7a3f\u3002' : 'The current work is not saved. Your Canvas remains open; retry saving or resolve its recovery draft.'))
+      }).catch(() => showError(languageRef.current === 'zh'
+        ? '仍有内容未确认保存，已保留当前工作区。请重试保存或处理恢复草稿。'
+        : 'Some changes are still unsaved. This workspace is staying open. Retry saving or resolve the recovery draft.'))
     },
-    [openSettingsSection, setPromptTemplateRequest, setView, showError, languageRef],
+    [openSettingsSection, setPromptTemplateRequest, setView, showError, languageRef, api, assistantScope, session.activeWorkspaceItem?.id, setSession],
   )
 
   const openSettings = useCallback((section: import('../views/SettingsView').SettingsSection = 'general'): void => {
@@ -481,8 +454,6 @@ export function useAppActions(runtime: AppRuntimeState) {
     reconcileGenerationRun,
     deleteImageTask,
     downloadImageArtifact,
-    useImageArtifactAsReference,
-    useLocalAssetAsReference,
     copyValue,
     createWorkspaceTask,
     createFolder,

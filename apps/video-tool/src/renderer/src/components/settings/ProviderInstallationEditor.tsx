@@ -1,5 +1,5 @@
 import { bailianServiceBaseUrl } from '@hoodmagic/video-core'
-import { ChevronRight, Eye, EyeOff, Plus, Power, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ExternalLink, Eye, EyeOff, Plus, Power, RefreshCw, X } from 'lucide-react'
 import { type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { ActionMenu } from '../ActionMenu'
 import { ModalSurface } from '../ModalSurface'
@@ -30,6 +30,7 @@ type Props = Readonly<{
   onOpenNetworkSettings?(): void
   preferenceApi?: ProviderOrderApi
   onOrderError?(message: string): void
+  onChooseDefaults?(): void
 }>
 
 type ProviderDraft = {
@@ -296,7 +297,7 @@ function ProviderForm({
           </label>
           {field.control === 'secret' && website ? (
             <a href={website} target="_blank" rel="noreferrer" className="settings-key-help">
-              {definition?.label} ↗
+              {definition?.label} <ExternalLink size={14} aria-hidden="true" />
             </a>
           ) : null}
         </div>
@@ -418,7 +419,7 @@ function ProviderForm({
     )
   const commonFields = [...(definition?.fields ?? [])]
     .filter((field) => field.key === 'apiKey' || field.key === 'baseUrl')
-    .sort((a) => (a.key === 'apiKey' ? -1 : 1))
+    .sort((a) => (a.key === 'baseUrl' ? -1 : 1))
   const moreFields = definition?.fields.filter((field) => field.key !== 'apiKey' && field.key !== 'baseUrl') ?? []
   return (
     <form
@@ -552,7 +553,7 @@ function ProviderForm({
           {inDialog ? copy.cancelEdit : copy.cancelChanges}
         </button>
         <button
-          className="primary-button"
+          className={installation && !changed ? 'secondary-button' : 'primary-button'}
           disabled={
             settings.busy ||
             !editorReady ||
@@ -594,7 +595,22 @@ export function ProviderInstallationEditor({
   onOpenNetworkSettings,
   preferenceApi,
   onOrderError,
+  onChooseDefaults,
 }: Props) {
+  const zh = language === 'zh'
+  const [test, setTest] = useState<{ id: string; state: NonNullable<ProviderInstallationPublicDto['lastTest']>['state'] }>()
+  const [detailOpen, setDetailOpen] = useState(false)
+  const origin = useRef<HTMLElement | null>(null)
+  const detailRef = useRef<HTMLElement>(null)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const returnToProviders = () => {
+    setDetailOpen(false)
+    requestAnimationFrame(() => {
+      const target = origin.current
+      if (target?.isConnected && target.getClientRects().length) target.focus()
+      else sidebarRef.current?.querySelector('input')?.focus()
+    })
+  }
   const addTitleId = useId()
   const newProviderInputRef = useRef<HTMLInputElement>(null)
   const draftSession = useSettingsDraftSession()
@@ -624,7 +640,7 @@ export function ProviderInstallationEditor({
     setAddingSeedAudio(true)
     setAdding(true)
   }
-  const [dialog, setDialog] = useState<'preview' | 'manual' | 'remove' | null>(null)
+  const [dialog, setDialog] = useState<'preview' | 'manual' | 'remove' | 'test' | null>(null)
   const defaultOfficials = settings.definitions
     .filter((item) => item.officialSetup)
     .sort((left, right) => {
@@ -658,7 +674,15 @@ export function ProviderInstallationEditor({
   const installation = settings.installations.find((item) => item.id === activeId)
   const definition = settings.definitions.find((item) => item.id === (installation?.providerDefinitionId ?? officialId))
   const selectProvider = (id: string) => {
+    if (sidebarRef.current?.contains(document.activeElement)) origin.current = document.activeElement as HTMLElement
+    setDetailOpen(true)
+    requestAnimationFrame(() => {
+      const back = detailRef.current?.querySelector<HTMLButtonElement>('.provider-back')
+      if (back?.getClientRects().length) back.focus()
+      if (detailRef.current) detailRef.current.scrollTop = 0
+    })
     settings.clearOperationError()
+    setTest(undefined)
     setSelectedId(id)
     setNewOfficial('')
     setDialog(null)
@@ -714,9 +738,15 @@ export function ProviderInstallationEditor({
       (!kind || model.mediaKind === kind) &&
       `${model.label} ${model.upstreamModel}`.toLowerCase().includes(modelSearch.trim().toLowerCase()),
   )
+  const ready = added.filter(model => model.enabled && model.availability === 'available' &&
+    model.runtimeReadiness === 'ready' && model.mediaKind !== 'unclassified')
+  const stage = !installation || connectionDirty || installation.credentialState !== 'configured' ? 1
+    : !added.length ? 2 : !ready.length ? 3 : 4
+  const steps = zh ? ['选择厂商', '地址与密钥', '同步目录', '启用模型', '选择默认模型']
+    : ['Provider', 'URL and key', 'Sync catalog', 'Enable models', 'Choose defaults']
   return (
-    <div className="settings-provider-workspace">
-      <aside className="settings-provider-sidebar">
+    <div className="settings-provider-workspace" data-detail={detailOpen}>
+      <aside ref={sidebarRef} className="settings-provider-sidebar">
         <input
           aria-label={copy.searchProviders}
           placeholder={copy.searchProviders}
@@ -725,6 +755,15 @@ export function ProviderInstallationEditor({
           onChange={(event) => setSearch(event.target.value)}
         />
         {order.available && search.trim() ? <p className="settings-provider-order-hint">{language === 'zh' ? '清空搜索后排序' : 'Clear search to reorder'}</p> : null}
+        {search.trim() && !providers.length && !officials.some(item => item.label.toLowerCase().includes(search.trim().toLowerCase())) && (
+          <div className="provider-no-results">
+            <output>{zh ? '没有匹配的厂商' : 'No matching providers'}</output>
+            <button className="secondary-button" type="button" onClick={() => {
+              setSearch('')
+              sidebarRef.current?.querySelector('input')?.focus()
+            }}>{zh ? '清空搜索' : 'Clear search'}</button>
+          </div>
+        )}
         <nav aria-label={copy.providerConfigurations}>
           <small>{copy.officialProviders}</small>
           {officials.map((item) => {
@@ -741,6 +780,7 @@ export function ProviderInstallationEditor({
                 onDrop={event => providerOrderDrop(event, 'official', item.id, orderDrag, order.move, orderDisabled)}>
                 <button
                   type="button"
+                  title={item.label}
                   aria-pressed={officialId === item.id}
                   onClick={() => {
                     selectProvider(instances[0]?.id ?? `official:${item.id}`)
@@ -831,7 +871,15 @@ export function ProviderInstallationEditor({
           <Plus size={14} /> {copy.addProvider}
         </button>
       </aside>
-      <section className="settings-provider-detail" aria-label={copy.providerConfigurations}>
+      <section ref={detailRef} className="settings-provider-detail" aria-label={copy.providerConfigurations}>
+        <button className="secondary-button provider-back" type="button" onClick={returnToProviders}>
+          <ArrowLeft size={16} aria-hidden="true" />{zh ? '返回厂商列表' : 'Back to providers'}
+        </button>
+        <ol className="provider-steps" aria-label={zh ? '连接步骤' : 'Connection setup'}>
+          {steps.map((step, index) => (
+            <li key={step} aria-current={index === stage ? 'step' : undefined}>{index + 1}. {step}</li>
+          ))}
+        </ol>
         {installation ? (
           <>
             <header className="settings-provider-header">
@@ -850,7 +898,7 @@ export function ProviderInstallationEditor({
                 </small>
                 {website ? (
                   <a href={website} target="_blank" rel="noreferrer">
-                    {definition?.label} ↗
+                    {definition?.label} <ExternalLink size={14} aria-hidden="true" />
                   </a>
                 ) : null}
               </div>
@@ -878,6 +926,13 @@ export function ProviderInstallationEditor({
                 className="settings-provider-menu-trigger"
                 label={copy.moreOptions}
                 items={[
+                  {
+                    id: 'test',
+                    label: copy.testConnection,
+                    disabled: settings.busy || connectionDirty || !installation.enabled,
+                    disabledReason: connectionDirty ? copy.unsavedConnection : !installation.enabled ? copy.enableProvider : undefined,
+                    onSelect: () => setDialog('test'),
+                  },
                   {
                     id: 'remove',
                     label: copy.removeProvider,
@@ -913,6 +968,10 @@ export function ProviderInstallationEditor({
                 setDraftRevision((revision) => revision + 1)
               }}
             />
+            {test && test.id === installation.id && !connectionDirty && (
+              <output>{test.state === 'succeeded' ? copy.testSucceeded : test.state === 'failed' ? copy.testFailed
+                : test.state === 'confirmation_required' ? copy.testConfirmationRequired : copy.testUnavailable}</output>
+            )}
             {connectionDirty ? <output>{copy.unsavedConnection}</output> : null}
             {installation.providerDefinitionId === 'volcengine' && !installation.mediaKinds.includes('audio') ? (
               <div className="settings-form-actions">
@@ -926,6 +985,17 @@ export function ProviderInstallationEditor({
                 </button>
               </div>
             ) : null}
+            <div className="provider-readiness">
+              <div>
+                <strong>{zh ? `已添加 ${added.length} 个，可用 ${ready.length} 个` : `${added.length} added, ${ready.length} ready`}</strong>
+                <p>{zh ? '自动选用已启用的模型，调用可能产生费用。'
+                  : 'Enabled models can be selected automatically. Calls may incur charges.'}</p>
+              </div>
+              {onChooseDefaults && ready.length > 0 && (
+                <button className="secondary-button" type="button" disabled={settings.busy || connectionDirty}
+                  onClick={onChooseDefaults}>{steps[4]}</button>
+              )}
+            </div>
             <header className="settings-provider-header">
               <h3>
                 {copy.modelList} · {added.length}
@@ -951,7 +1021,7 @@ export function ProviderInstallationEditor({
                 </button>
               </div>
             </header>
-            <div className="settings-model-toolbar">
+            {(added.length > 0 || modelSearch || kind) && <div className="settings-model-toolbar">
               <input
                 aria-label={copy.searchModels}
                 placeholder={copy.searchModels}
@@ -968,7 +1038,9 @@ export function ProviderInstallationEditor({
                   ...Object.entries(copy.mediaKinds).map(([value, label]) => ({ value, label })),
                 ]}
               />
-            </div>
+            </div>}
+            {(modelSearch || kind) && !models.length && <button type="button" className="secondary-button"
+              onClick={() => { setKind(''); setModelSearch('') }}>{zh ? '清除筛选' : 'Clear filters'}</button>}
             <div className="media-model-list">
               {models.length ? (
                 models.map((model) => (
@@ -992,7 +1064,7 @@ export function ProviderInstallationEditor({
                     ? language === 'zh'
                       ? '当前连接为 Ark，音频生成需配置 Seed Audio 服务。'
                       : 'This is an Ark connection. Configure Seed Audio for audio generation.'
-                    : copy.noModels}
+                    : modelSearch || kind ? copy.noMatchingModels : copy.noModels}
                 </output>
               )}
             </div>
@@ -1008,7 +1080,7 @@ export function ProviderInstallationEditor({
                 <small>{copy.newConfiguration}</small>
                 {website ? (
                   <a href={website} target="_blank" rel="noreferrer">
-                    {definition.label} ↗
+                    {definition.label} <ExternalLink size={14} aria-hidden="true" />
                   </a>
                 ) : null}
               </div>
@@ -1091,6 +1163,7 @@ export function ProviderInstallationEditor({
       ) : null}
       {dialog === 'preview' && installation ? (
         <ProviderModelPreviewDialog
+          initialKind={kind}
           language={language}
           onConfigureSeedAudio={configureSeedAudio}
           key={installation.id}
@@ -1121,6 +1194,26 @@ export function ProviderInstallationEditor({
           onClose={() => setDialog(null)}
         />
       ) : null}
+      {dialog === 'test' && installation && (
+        <ModalSurface open labelledBy={addTitleId} backdropClassName="settings-dialog-backdrop"
+          surfaceClassName="settings-dialog" onClose={() => setDialog(null)}>
+          <header className="settings-dialog-header"><h3 id={addTitleId}>{copy.testConnection} · {installation.label}</h3></header>
+          <div className="settings-dialog-body">
+            {zh ? '将通过已保存的连接测试各项服务，可能向厂商发送多次请求并产生费用。'
+              : 'Testing the saved services may send multiple requests to the provider. Usage or charges may apply.'}
+          </div>
+          <footer className="settings-dialog-footer">
+            <button className="secondary-button" type="button" onClick={() => setDialog(null)}>{copy.cancelEdit}</button>
+            <button className="primary-button" type="button" disabled={settings.busy || connectionDirty || !installation.enabled}
+              onClick={() => {
+                setDialog(null)
+                setTest(undefined)
+                void settings.run(() => publicApi.testProviderInstallation({ installationId: installation.id }))
+                  .then(result => { if (result) setTest({ id: installation.id, state: result.state }) })
+              }}>{copy.testConnection}</button>
+          </footer>
+        </ModalSurface>
+      )}
       {dialog === 'remove' && installation ? (
         <ProviderInstallationRemovalDialog
           key={installation.id}

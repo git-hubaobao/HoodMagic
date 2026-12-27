@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { WorkflowDocument } from '@hoodmagic/video-core'
 
 import { getCopy, rendererErrorMessage } from '../../../i18n'
@@ -17,8 +17,18 @@ import type { useCanvasAssetBindingActions } from './useCanvasAssetBindingAction
 import type { useCanvasMenuActions } from './useCanvasMenuActions'
 import { useCanvasTextLibraryInsertion } from './useCanvasTextLibraryInsertion'
 import { useLibraryAssetPreparation } from '../../library/useLibraryAssetPreparation'
+import type { LibrarySelectionItem } from '../../library/librarySelectionCatalog'
+import type { useCanvasBasicNodeCreationActions } from './useCanvasBasicNodeCreationActions'
+
+function canApplyMaterial(current: WorkflowDocument, base: WorkflowDocument, received: WorkflowDocument) {
+  const sameVersion = (other: WorkflowDocument) =>
+    current === other || (current.revision === other.revision && JSON.stringify(current) === JSON.stringify(other))
+  return current.id === base.id && current.projectId === base.projectId &&
+    received.id === base.id && received.projectId === base.projectId && (sameVersion(base) || sameVersion(received))
+}
 
 type CanvasSurfaceAssetInsertionOptions = Readonly<{
+  addTextDocument: ReturnType<typeof useCanvasBasicNodeCreationActions>['addTextDocument']
   bindAsset: ReturnType<typeof useCanvasAssetBindingActions>['bindAsset']
   closeCanvasMenu: ReturnType<typeof useCanvasMenuActions>['closeCanvasMenu']
   props: CanvasSurfaceProps
@@ -27,6 +37,7 @@ type CanvasSurfaceAssetInsertionOptions = Readonly<{
 }>
 
 export const useCanvasSurfaceAssetInsertionActions = ({
+  addTextDocument,
   bindAsset,
   centerPosition,
   closeCanvasMenu,
@@ -52,11 +63,8 @@ export const useCanvasSurfaceAssetInsertionActions = ({
   const addAsset = useCallback(
     async (assetId: string, position?: CanvasPoint, stillOwned: () => boolean = () => true): Promise<void> => {
       if (persistenceRef.current.status === 'conflict' || !stillOwned()) return
-      const canApply = (base: WorkflowDocument, received: WorkflowDocument) => {
-        const current = historyRef.current.present
-        return stillOwned() && persistenceRef.current.status !== 'conflict' && current.id === base.id && current.projectId === base.projectId &&
-          (current === base || current.revision === base.revision && JSON.stringify(current) === JSON.stringify(base) || current.revision === received.revision && JSON.stringify(current) === JSON.stringify(received))
-      }
+      const canApply = (base: WorkflowDocument, received: WorkflowDocument) =>
+        stillOwned() && persistenceRef.current.status !== 'conflict' && canApplyMaterial(historyRef.current.present, base, received)
       const bindingTarget = foundation.panels.assetBindingTargetRef.current
       if (bindingTarget) {
         if (isAudioPromptMaterialLibraryTarget(bindingTarget)) {
@@ -194,20 +202,24 @@ export const useCanvasSurfaceAssetInsertionActions = ({
   )
   const addTextLibraryItem = useCanvasTextLibraryInsertion({
     canInsert: () =>
+      !mutationsDisabled && !foundation.panels.assetBindingTargetRef.current &&
       persistenceRef.current.status !== 'conflict' &&
       hasWorkflowCapacityFor(historyRef.current.present, { type: 'add-node' }),
     create: async (itemId, position) => {
       const current = historyRef.current.present
-      return api.createCanvasGenerationNodeFromMaterial({
+      const result = await api.createCanvasGenerationNodeFromMaterial({
         commandId: createCanvasRunCommandId(),
         workflowId: current.id,
         expectedWorkflowRevision: current.revision,
         position: position ?? centerPosition(),
         material: { kind: 'text_library', textItemId: itemId },
       })
+      return { ...result, base: current }
     },
     onFailure: (error) => onError(rendererErrorMessage(error, languageRef.current, 'canvas.operation')),
     onSuccess: (result) => {
+      if (persistenceRef.current.status === 'conflict' ||
+        !canApplyMaterial(historyRef.current.present, result.base, result.workflow)) return
       const nextHistory = { ...historyRef.current, present: result.workflow }
       replaceHistory(nextHistory)
       reconcileNodeController(historyRef.current)
@@ -272,16 +284,21 @@ export const useCanvasSurfaceAssetInsertionActions = ({
     setSelectedEdgeIds,
   })
 
-  const addLibraryItem = useLibraryAssetPreparation({
+  const choice = useRef(0)
+  useEffect(() => () => { choice.current++ }, [workflow.id, workflow.projectId, mutationsDisabled])
+  const captureLibraryChoice = () => {
+    if (mutationsDisabled || !foundation.panels.assetDrawerOpenRef.current) return undefined
+    const origin = historyRef.current.present, target = foundation.panels.assetBindingTargetRef.current
+    const session = foundation.panels.assetDrawerSessionRef.current, request = ++choice.current
+    const ownsResult = () => request === choice.current && persistenceRef.current.status !== 'conflict' &&
+      foundation.panels.assetDrawerOpenRef.current && foundation.panels.assetDrawerSessionRef.current === session &&
+      historyRef.current.present.projectId === origin.projectId && historyRef.current.present.id === origin.id &&
+      foundation.panels.assetBindingTargetRef.current === target
+    return { ownsResult, canSubmit: () => ownsResult() && (historyRef.current.present === origin || JSON.stringify(historyRef.current.present) === JSON.stringify(origin)) }
+  }
+  const addLibraryMedia = useLibraryAssetPreparation({
     api,
-    capture: () => {
-      if (mutationsDisabled || !foundation.panels.assetDrawerOpenRef.current) return undefined
-      const origin = historyRef.current.present, target = foundation.panels.assetBindingTargetRef.current
-      const session = foundation.panels.assetDrawerSessionRef.current
-      const ownsResult = () => persistenceRef.current.status !== 'conflict' && foundation.panels.assetDrawerOpenRef.current && foundation.panels.assetDrawerSessionRef.current === session &&
-        historyRef.current.present.projectId === origin.projectId && historyRef.current.present.id === origin.id && foundation.panels.assetBindingTargetRef.current === target
-      return { ownsResult, canSubmit: () => ownsResult() && (historyRef.current.present === origin || JSON.stringify(historyRef.current.present) === JSON.stringify(origin)) }
-    },
+    capture: captureLibraryChoice,
     onPrepared: async (asset, stillOwned) => {
       assetsRef.current = [...assetsRef.current.filter(candidate => candidate.id !== asset.id), asset]
       await addAsset(asset.id, undefined, stillOwned)
@@ -290,5 +307,32 @@ export const useCanvasSurfaceAssetInsertionActions = ({
     onError: error => onError(rendererErrorMessage(error, languageRef.current, 'canvas.operation')),
   })
 
+  const addLibraryItem = async (item: LibrarySelectionItem): Promise<void> => {
+    const { entry, placement } = item
+    if (entry.contentKind !== 'text') return addLibraryMedia(item)
+    if (foundation.panels.assetBindingTargetRef.current || !nodeCapacityAvailable || placement.scope.kind !== 'local' ||
+      placement.deletedAt || placement.entryId !== entry.id || entry.availability !== 'available') return
+    const ownership = captureLibraryChoice()
+    if (!ownership) return
+    const position = centerPosition()
+    const zh = languageRef.current === 'zh'
+    try {
+      // For local text Main returns the complete decoded original, including Markdown and whitespace.
+      const original = await api.previewWorkbenchLibrary(entry.id, placement.id)
+      if (!ownership.canSubmit()) return
+      if (original.kind !== 'text' || original.entry.id !== entry.id || original.entry.revision !== entry.revision ||
+        original.warning || original.previewError || typeof original.text !== 'string') {
+        onError(zh ? '原文已变化或不可用，请刷新素材库后重试。' : 'The original text changed or is unavailable. Refresh the library and retry.')
+        return
+      }
+      if (original.text.length > 200_000) {
+        onError(zh ? '正文超过文本节点的 20 万字限制，请分段后再添加。' : 'Text nodes support up to 200,000 characters. Split the text before adding it.')
+        return
+      }
+      addTextDocument(original.entry.title, original.text, position)
+    } catch (error) {
+      if (ownership.ownsResult()) onError(rendererErrorMessage(error, languageRef.current, 'canvas.operation'))
+    }
+  }
   return { ...drop, ...promptMentions, ...referencePicker, ...updates, addAsset, addLibraryItem, addTextLibraryItem }
 }

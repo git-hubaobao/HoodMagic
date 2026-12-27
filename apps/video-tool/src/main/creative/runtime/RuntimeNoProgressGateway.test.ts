@@ -26,7 +26,7 @@ async function setup(protocol: AgentProtocol, options: { commit?: 'pending' | 'r
     onInputFrozen: async () => { order.push('abort'); if (options.abortFails) throw new Error('fixture_abort_unconfirmed') },
   })
   gateways.push(gateway); await gateway.start(); gateway.registerSession('session'); gateway.beginInput('session', 'input')
-  const post = (route: string, body: unknown) => fetch(`${gateway.connection.origin}${route}`, { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-opencode-session-id': 'session' }, body: JSON.stringify(body) })
+  const post = (route: string, body: unknown) => fetch(`${gateway.connection.origin}${route}`, { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': 'session' }, body: JSON.stringify(body) })
   const read = async (index: number) => { const response = await post('/tools/execute', { sessionId: 'session', messageId: `message-${index}`, callId: `call-${index}`, toolName: 'canvas_read', args: {} }); expect(response.status).toBe(200); await response.text() }
   const model = (content: string) => post(protocol === 'responses' ? '/v1/responses' : '/v1/chat/completions', { model: 'creative-agent', [protocol === 'responses' ? 'input' : 'messages']: [{ role: 'user', content }] })
   return { gateway, states, requests, order, post, read, model }

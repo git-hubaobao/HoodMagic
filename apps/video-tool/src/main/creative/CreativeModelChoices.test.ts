@@ -26,6 +26,14 @@ describe('creative model menu snapshot', () => {
     expect(choices[39]).toEqual({ modelConfigId: '39', label: 'Model 39', providerLabel: 'Account', state: 'ready' })
     expect(JSON.stringify(choices)).not.toMatch(/private-inspection-secret|fixture.invalid|credentials|transport/)
   })
+  it('offers the configured default first without reordering the stored catalog or inventing verification', async () => {
+    const f = fixture(3)
+    const catalog = {...f.snapshot.catalog, defaults:{defaultTextModelId:'2'}}
+    const choices = await listCreativeModelChoices(async () => ({...f.snapshot,catalog}),async()=>undefined)
+    expect(choices.map(m=>m.modelConfigId)).toEqual(['2','0','1'])
+    expect(choices[0]?.state).toBe('untested')
+    expect(catalog.mediaModelConfigs.map(m=>m.id)).toEqual(['0','1','2'])
+  })
   it('keeps missing, stale and invalid nonce proofs separate and observes fresh evidence on every read', async () => {
     const f = fixture(3), evidence = new Map<string, AgentModelProbeEvidence>([['1', { ...f.proof('1'), configurationFingerprint: 'old' }], ['2', { ...f.proof('2'), returnedNonceVerified: false }]])
     const read = () => listCreativeModelChoices(async () => f.snapshot, async id => evidence.get(id))

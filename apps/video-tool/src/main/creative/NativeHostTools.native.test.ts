@@ -10,7 +10,7 @@ import { CreativeExtensions } from './CreativeExtensions'
 import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeProjectService } from './CreativeProjectService'
 import { creativeFingerprint } from './CreativeStore'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 import { nativeHostToolDescriptor } from './tools/NativeHostToolContract'
 // @ts-expect-error Reusable local deterministic fixture is outside the application TS project.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
@@ -22,16 +22,14 @@ type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type Input = { body: unknown; userText: string; requestIndex: number; tools: { function?: { name: string; description?: string }; name?: string; description?: string }[]; call(name: string, input: Json): Call }
 type Reply = { operationId?: string; state?: string; error?: unknown; result?: Json; workItemId?: string; snapshot?: Json; reconciliation?: Json }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const MODEL_CONFIG_ID = 'local-host-contract-model-config'
 async function poll(check: () => Promise<boolean>, label: string) {
   const started = Date.now()
   while (!await check()) { if (Date.now() - started > 90000) throw new Error(`native_host_runtime_timeout:${label}`); await new Promise(resolve => setTimeout(resolve, 40)) }
 }
 
-describe.skipIf(!executable)('versioned host contracts through the official parent and worker runtime', () => {
+describe('versioned host contracts through the official parent and worker runtime', () => {
   it('reads real native context/schema/files, saves parent and worker documents, and retains distinct scoped operation identities', async () => {
-    expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
     const f = await templateServiceTestFixture(), projects = new CreativeProjectService(f.store, f.data)
     const out = path.resolve(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT ?? '../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native', 'host-schema-wire')
     await mkdir(out, { recursive: true })
@@ -60,7 +58,10 @@ describe.skipIf(!executable)('versioned host contracts through the official pare
           const schema = byName('native_schema_read')!.result!
           expect(schema).toMatchObject({ toolName: 'project_context', schemaType: 'output', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, schemaHash: nativeHostToolDescriptor('project_context')!.schemaHash, offset: 0, hasMore: true, nextOffset: 80 })
           expect(schema.text).toBe(JSON.stringify(nativeHostToolDescriptor('project_context')!.outputSchema).slice(0, 80))
-          if (!byName('native_load_modules')) return emit('native_load_modules', { modules: ['animation'] })
+          const hostTools = ['project_document', 'project_context_page', 'project_context_read', 'project_session_messages', 'project_files', 'harness_work']
+          if (!worker) hostTools.push('harness_delegate')
+          if (!byName('native_load_modules')) return emit('native_load_modules', { modules: [], toolNames: hostTools })
+          expect(byName('native_load_modules')!.result!.selectedToolNames).toEqual(expect.arrayContaining(hostTools))
           if (!byName('project_context')) return emit('project_context', {})
           expect(byName('project_context')!.reconciliation).toMatchObject({ automaticWritesBlocked: false })
           if (!byName('project_document')) return emit('project_document', { expectedRevision: 0, title: worker ? 'Worker exact native document' : 'Parent exact native document', text: worker ? 'Worker inherited the actual parent project and saved this native original.' : 'Parent formal native original from the official runtime.' })
@@ -87,7 +88,7 @@ describe.skipIf(!executable)('versioned host contracts through the official pare
         if (settings.modelId !== MODEL_CONFIG_ID) throw new Error('host_fixture_model_config_not_selected')
         return { binding, configurationFingerprint, transport: ({ body, signal }) => fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) }
       },
-      runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: OPENCODE_VERSION }),
+      runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }),
     })
     let failure: unknown
     try {
@@ -117,7 +118,7 @@ describe.skipIf(!executable)('versioned host contracts through the official pare
       expect(documentOperations.filter(operation => (operation.value.scope as Json).workItemId === works[0]!.id)).toHaveLength(1)
       expect(await service.gates.list(created.projectId)).toEqual([])
       expect(f.notCalled).not.toHaveBeenCalled()
-      await writeFile(path.join(out, 'native-host-schema-wire-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'Official OpenCode executable, production Harness/adapter/scheduler/strict host receipt projector, Main-only directory grants and actual disk SQLite. Local deterministic planning fixture, not autonomous real-model planning or media generation. Eleven host controls execute in the actual parent and/or worker; native_continue_after is covered separately by CreativeContinuationWorker.native.test.ts.', runtimeVersion: OPENCODE_VERSION, executableSha256: OPENCODE_WINDOWS_EXE_SHA256, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profileDirectory: f.root, ...created, modelConfiguration: { modelConfigId: MODEL_CONFIG_ID, configurationFingerprint, binding }, admittedInputs, documents, works, documentOperations, observed, emitted, modelRequests: fixture.evidence, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2))
+      await writeFile(path.join(out, 'native-host-schema-wire-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'embedded agent, production Harness/adapter/scheduler/strict host receipt projector, Main-only directory grants and actual disk SQLite. Local deterministic planning fixture, not autonomous real-model planning or media generation. Eleven host controls execute in the actual parent and/or worker; native_continue_after is covered separately by CreativeContinuationWorker.native.test.ts.', runtimeVersion: NATIVE_AGENT_VERSION, source: 'embedded', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profileDirectory: f.root, ...created, modelConfiguration: { modelConfigId: MODEL_CONFIG_ID, configurationFingerprint, binding }, admittedInputs, documents, works, documentOperations, observed, emitted, modelRequests: fixture.evidence, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2))
     } catch (error) { failure = error; throw error }
     finally {
       if (failure) await writeFile(path.join(out, `failure-${Date.now()}.json`), JSON.stringify({ status: 'Failed', profileDirectory: f.root, error: String(failure), stack: failure instanceof Error ? failure.stack : undefined, modelErrors, emitted, observed, modelRequests: fixture.evidence, documents: await projects.list('document', created.projectId), works: await projects.list('work', created.projectId), operations: await projects.list('operation', created.projectId) }, null, 2))

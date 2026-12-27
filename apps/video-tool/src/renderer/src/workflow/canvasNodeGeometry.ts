@@ -131,6 +131,9 @@ export const defaultCanvasNodeSize = (node: WorkflowNode): CanvasNodeSize => {
   if (generatorGeometry) return { width: generatorGeometry.width, height: generatorGeometry.estimatedHeight }
 
   switch (node.type) {
+    case 'photocraft_source':
+      // Reserve room for the thumbnail, updated revision and editor action before the async read.
+      return { width: 320, height: 344 }
     case 'local_media_recipe':
       return { width: 256, height: node.data.recipe.kind === 'separate_av' ? 134 : 74 }
     case 'edit_sequence':

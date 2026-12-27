@@ -114,7 +114,26 @@ window.__mountVoiceMenuAudit=async(language)=>{
  flushSync(()=>root.render(createElement(WorkflowCompactOptionMenu,{label:language==='zh'?'音色':'Voice',emptyLabel:'Choose',value:'v20',options:Array.from({length:60},(_,i)=>({value:'v'+i,label:(language==='zh'?'长音色名称':'Long official voice name')+' '+i})),searchLabel:language==='zh'?'搜索音色':'Search voices',compact:true,onSelect:()=>{}})));
  host.querySelector('button').click();await new Promise(r=>setTimeout(r,250));
  const search=document.querySelector('.select-menu-popover input');search.blur();await new Promise(r=>setTimeout(r,250));const baseFill=getComputedStyle(search).backgroundColor;search.focus();await new Promise(r=>setTimeout(r,250));
- window.__voiceMenuGeometry=scroll=>{const menu=document.querySelector('.select-menu-popover'),list=menu.querySelector('.select-menu-options'),header=menu.querySelector('.select-menu-search-header');list.scrollTop=scroll;const h=header.getBoundingClientRect(),l=list.getBoundingClientRect(),m=menu.getBoundingClientRect();const input=menu.querySelector('input'),cs=getComputedStyle(input);const fields={viewport:m.left>=8&&m.right<=innerWidth-7&&m.top>=8&&m.bottom<=innerHeight-7,headerSeparated:l.top>=h.bottom-1,headerOpaque:getComputedStyle(header).backgroundColor!=='rgba(0, 0, 0, 0)',noShadow:cs.boxShadow==='none',focusStyle:cs.outlineStyle==='none'||parseFloat(cs.outlineWidth)===0,focusWidth:parseFloat(cs.borderTopWidth)===0,focusFill:cs.backgroundColor===baseFill,nativeSearchFocus:document.activeElement===input&&input.matches(':focus-visible'),businessSelection:menu.querySelector('[aria-selected=true]')?.dataset.value==='v20'};return {fields,details:{hasFocus:document.hasFocus(),active:document.activeElement?.className,focusVisible:input.matches(':focus-visible'),baseFill,focusedFill:cs.backgroundColor,outline:cs.outline,offset:cs.outlineOffset,menu:m.toJSON(),header:h.toJSON(),list:l.toJSON()},passed:Object.values(fields).every(Boolean)};};
+ window.__voiceMenuGeometry=scroll=>{
+  const menu=document.querySelector('.select-menu-popover'),list=menu.querySelector('.select-menu-options'),header=menu.querySelector('.select-menu-search-header');
+  list.scrollTop=scroll;
+  const h=header.getBoundingClientRect(),l=list.getBoundingClientRect(),m=menu.getBoundingClientRect();
+  const input=menu.querySelector('input'),cs=getComputedStyle(input),r=input.getBoundingClientRect();
+  const ring=parseFloat(cs.outlineWidth),offset=parseFloat(cs.outlineOffset);
+  const fields={
+   viewport:m.left>=11.5&&m.right<=innerWidth-11.5&&m.top>=11.5&&m.bottom<=innerHeight-11.5,
+   // The header includes the search field's bottom margin. Keep the entire focus ring clear of scrolling rows.
+   headerSeparated:l.top>=r.bottom+offset+ring-0.6,
+   headerOpaque:getComputedStyle(header).backgroundColor!=='rgba(0, 0, 0, 0)',
+   noShadow:cs.boxShadow==='none',
+   focusStyle:cs.outlineStyle==='solid'&&Math.round(ring*devicePixelRatio)===Math.floor(2*devicePixelRatio)&&offset===2,
+   focusWidth:parseFloat(cs.borderTopWidth)===0,
+   focusFill:cs.backgroundColor===baseFill,
+   nativeSearchFocus:document.activeElement===input&&input.matches(':focus-visible'),
+   businessSelection:menu.querySelector('[aria-selected=true]')?.dataset.value==='v20'
+  };
+  return {fields,details:{hasFocus:document.hasFocus(),active:document.activeElement?.className,focusVisible:input.matches(':focus-visible'),baseFill,focusedFill:cs.backgroundColor,outline:cs.outline,offset:cs.outlineOffset,devicePixelRatio,menu:m.toJSON(),header:h.toJSON(),search:r.toJSON(),list:l.toJSON()},passed:Object.values(fields).every(Boolean)};
+ };
  window.__unmountVoiceMenu=()=>{flushSync(()=>root.unmount());host.remove();};
 };
 
@@ -153,7 +172,8 @@ const stableHeader=(before,after)=>{
  check(Math.abs(before.search.top-after.search.top)<0.6,'Search input moved with voice list');
  const input=document.querySelector('.select-menu-popover input'),r=input.getBoundingClientRect();
  check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===input,'Search input no longer hit reachable');
- check(after.list.top>=after.header.bottom-0.6,'Voice list overlaps search header');
+ // The list's negative margin uses part of the header's empty 8px gap.
+ check(after.list.top>=after.search.bottom+4-0.6,'Voice list overlaps search focus ring');
  check(before.bodyScrollTop===after.bodyScrollTop&&before.documentScrollTop===after.documentScrollTop,'Voice wheel scrolled the desktop document');
  check(after.canvasWheels===0,'Voice wheel leaked to canvas');
 };
@@ -188,9 +208,13 @@ runRendererAudit(async()=>{
   }
   const wheelEnd=state();stableHeader(before,wheelEnd);lastVisible(wheelEnd);
   check(wheelEnd.listScrollTop+wheelEnd.listClientHeight>=wheelEnd.listScrollHeight-1,'Native wheel could not reach list end');
-  await click(document.querySelector('[data-value=v59]'));
-  check(document.querySelector('.select-menu-popover')&&host.querySelector('button').dataset.value==='v59','Voice selection did not persist with menu open');
   await auditBridge().capture(narrow?'voice-narrow-native-scroll':'voice-desktop-native-scroll');
+  await click(document.querySelector('[data-value=v59]'));
+  const trigger=host.querySelector('button');
+  check(!document.querySelector('.select-menu-popover')&&trigger.dataset.value==='v59'&&document.activeElement===trigger,'Voice selection must close and refocus the trigger');
+  await click(trigger);
+  await wait(()=>document.querySelector('.select-menu-popover input')===document.activeElement,'reopened search focus');
+  check(document.querySelector('[role=option][aria-selected=true]')?.dataset.value==='v59','Voice selection was lost on reopen');
   cases.push({narrow,language,theme,before,wheeled,keyboardEnd,keyboardHome,wheelEnd,persistentSelection:true});
   await key('Escape');check(!document.querySelector('.select-menu-popover')&&document.activeElement===host.querySelector('button'),'Escape failed voice focus restoration');
  }

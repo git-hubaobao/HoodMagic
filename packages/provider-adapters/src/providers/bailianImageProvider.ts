@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { isBailianImageHost } from '@hoodmagic/video-core'
 import { fetchImage2, normalizeImages, readJsonResponse, toAdapterError } from '../image2/response'
 import { Image2AdapterError, type Image2GenerateRequest, type Image2GenerateResult, type Image2RequestOptions, type Image2EditImage } from '../image2/types'
 import { asRecord, assertProviderImageBaseUrl, assertProviderImageRequest, createProviderImageRequestSummary } from './imageGenerationContract'
@@ -19,8 +20,7 @@ export type BailianImageRequest = Image2GenerateRequest & {
 const fail = (code: string, message: string): never => { throw new Image2AdapterError({ code, message }) }
 export const getBailianImageGenerationUrl = (baseUrl: string): string => {
   const url = assertProviderImageBaseUrl(baseUrl, 'bailian_image_base_url_invalid', 'Bailian requires an official HTTPS service root.')
-  const official = ['dashscope.aliyuncs.com','dashscope-intl.aliyuncs.com','dashscope-us.aliyuncs.com'].includes(url.hostname) || /^[a-z0-9-]+\.(cn-beijing|ap-southeast-1|us-east-1|eu-central-1|ap-northeast-1)\.maas\.aliyuncs\.com$/u.test(url.hostname)
-  if (!official || url.port || !['','/api/v1','/compatible-mode/v1'].includes(url.pathname.replace(/\/$/u,''))) fail('bailian_image_base_url_invalid', 'Use the matching regional Bailian service root.')
+  if (!isBailianImageHost(url.hostname) || url.port || !['','/api/v1','/compatible-mode/v1'].includes(url.pathname.replace(/\/$/u,''))) fail('bailian_image_base_url_invalid', 'Use the matching regional Bailian service root.')
   url.pathname = '/api/v1/services/aigc/multimodal-generation/generation'
   return url.toString()
 }

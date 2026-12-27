@@ -62,7 +62,8 @@ runRendererAudit(async()=>{
   check(child.dataset.parameterPanelOwner===parent.id,'Child ownership missing');
   const option=child.querySelector('[data-value="2"]');option.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));option.click();await paint();
   check(!!document.querySelector('.test-parameters'),'Selecting child closed parent');
-  check(!!document.querySelector('.select-menu-popover'),'Selecting value closed child');
+  check(!document.querySelector('.select-menu-popover')&&document.activeElement===document.querySelector('[aria-label="Nested choice"]'),'Selecting must close the child and return focus');
+  await click('[aria-label="Nested choice"]');child=document.querySelector('.select-menu-popover');inside(child);
   check(document.querySelector('[aria-label="Nested choice"]').dataset.value==='2','Value identity not committed');
   child.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:200}));check(wheels===0,'Wheel leaked to stage');
   const buttons=[...child.querySelectorAll('[role="option"]')];buttons[0].focus();buttons[0].dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));await paint();
@@ -76,7 +77,7 @@ runRendererAudit(async()=>{
   await click('[aria-label="Canvas choice"]');child=document.querySelector('.select-menu-popover');const width=inside(child).width;
   document.querySelector('#scaled').style.transform='scale(2)';await paint();await paint();check(Math.abs(inside(child).width-width)<0.6,'Portal scaled with Flow');
   const stage=document.querySelector('#stage');stage.style.left='340px';stage.style.top='210px';stage.style.width='170px';stage.style.height='230px';document.querySelector('#scaled').style.left='16px';await paint();await paint();
-  check(inside(child).width<=146.5,'Narrow stage did not constrain width');check(getComputedStyle(child).fontSize==='13px','Font was scaled instead of wrapping');
+  check(inside(child).width<=146.5,'Narrow stage did not constrain width');check(getComputedStyle(child).fontSize==='14px','Font was scaled instead of wrapping');
   stage.style.left='-30px';stage.style.top='-20px';stage.style.width='440px';stage.style.height='400px';document.querySelector('#scaled').style.top='30px';await paint();await paint();inside(child);
   await auditBridge().capture('partial-stage-intersection');
   document.querySelector('#scaled').style.left='900px';await wait(()=>!document.querySelector('.select-menu-popover'),'offstage anchor closes');

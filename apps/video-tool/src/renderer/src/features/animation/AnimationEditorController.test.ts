@@ -21,6 +21,27 @@ describe('animation editor save barrier', () => {
     expect(editorLease).toHaveBeenLastCalledWith({ animationId: doc.id, editorId: controller.editorId, action: 'release' })
     await vi.advanceTimersByTimeAsync(20000); expect(editorLease).toHaveBeenCalledTimes(3); expect(doc.content.title).toBe('Saved before closing'); controller.dispose()
   })
+  it('keeps manual history across a conversation unless the work changed', async () => {
+    let doc = first()
+    const controller = new AnimationEditorController({
+      get: async () => doc,
+      save: async (input: AnimationSave) => (doc = { ...doc, revision: doc.revision + 1, content: input.content }),
+    } as unknown as AnimationApi)
+    await controller.open(doc.id)
+    controller.edit(content => ({ ...content, title: 'Manual edit' }))
+    await controller.close()
+    await controller.open(doc.id)
+    controller.undo()
+    expect(controller.getSnapshot().draft?.title).toBe('First')
+    controller.redo()
+    expect(controller.getSnapshot().draft?.title).toBe('Manual edit')
+    await controller.close()
+    doc = { ...doc, revision: doc.revision + 1, content: { ...doc.content, title: 'Agent edit' } }
+    await controller.open(doc.id)
+    controller.undo()
+    expect(controller.getSnapshot().draft?.title).toBe('Agent edit')
+    controller.dispose()
+  })
   it('allows continued editing in a saved copy after losing the original editor lease', async () => {
     vi.useFakeTimers()
     const original = first(), copy = { ...first(), id: 'animation-copy' }, docs = new Map([[original.id, original], [copy.id, copy]])

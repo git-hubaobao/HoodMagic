@@ -1,4 +1,4 @@
-import { ChevronRight, Folder, FolderOpen, FolderPlus, Inbox, Layers, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder, FolderOpen, FolderPlus, Inbox, Layers, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import type { LibraryFolder } from '../../../../shared/workbench/libraryContracts'
 import { flattenedFolders, folderPath } from './libraryPresentation'
@@ -6,7 +6,8 @@ import { LibraryMenu } from './LibraryMenu'
 import type { LibraryCopy } from './libraryCopy'
 
 export const LIBRARY_DRAG_TYPE = 'application/x-hoodmagic-library-item'
-export function LibraryFolderTree({ folders, selected, trash, t, disabled, onSelect, onNew, onRename, onMove, onDelete, onReorder, onDrop }: Readonly<{
+export function LibraryFolderTree({ project, folders, selected, trash, t, disabled, onSelect, onNew, onRename, onMove, onDelete, onReorder, onDrop }: Readonly<{
+  project?: { title: string; label: string; selected: boolean; onOutputs(): void } | undefined
   folders: readonly LibraryFolder[]; selected: string | null | undefined; trash: boolean; t: LibraryCopy; disabled: boolean
   onSelect(folderId: string | null | undefined, trash?: boolean): void; onNew(parentId: string | null): void; onRename(folder: LibraryFolder): void
   onMove(folder: LibraryFolder): void; onDelete(folder: LibraryFolder): void; onReorder(folder: LibraryFolder, offset: -1 | 1): void; onDrop(event: DragEvent, folderId: string | null): void
@@ -34,7 +35,8 @@ export function LibraryFolderTree({ folders, selected, trash, t, disabled, onSel
   return <aside className="library-folder-sidebar" aria-label={t.folders}>
     <header><strong>{t.folders}</strong><button className="icon-button" type="button" disabled={disabled} onClick={() => onNew(selected ?? null)} aria-label={t.newFolder}><FolderPlus size={17} /></button></header>
     <nav className="library-folder-nav">
-      <button type="button" aria-current={!trash && selected === undefined ? 'page' : undefined} onClick={() => onSelect(undefined)}><Layers size={16} /><span className="selection-label">{t.all}</span></button>
+      <button type="button" aria-current={!trash && !project?.selected && selected === undefined ? 'page' : undefined} title={project?.title} onClick={() => onSelect(undefined)}>{project ? <FolderOpen size={16} /> : <Layers size={16} />}<span className="selection-label">{project?.title ?? t.all}</span></button>
+      {project && <button type="button" data-library-outputs aria-current={project.selected ? 'page' : undefined} onClick={project.onOutputs}><Sparkles size={16} /><span className="selection-label">{project.label}</span></button>}
       <button type="button" data-folder-root="true" aria-current={!trash && selected === null ? 'page' : undefined} className={over === null ? 'library-drop-target' : undefined} onClick={() => onSelect(null)} onDragOver={(event) => dragOver(event, null)} onDragLeave={() => setOver(undefined)} onDrop={(event) => drop(event, null)}><Inbox size={16} /><span className="selection-label">{t.unfiled}</span></button>
       <div className="library-folder-tree">{flattenedFolders(folders, expanded).map(({ folder, depth, hasChildren }) => {
         const { index, length } = siblingPositions.get(folder.id)!
@@ -51,7 +53,7 @@ export function LibraryFolderTree({ folders, selected, trash, t, disabled, onSel
           ]} />
         </div>
       })}</div>
-      <button type="button" className="library-trash-nav" aria-current={trash ? 'page' : undefined} onClick={() => onSelect(undefined, true)}><Trash2 size={16} /><span className="selection-label">{t.trash}</span></button>
     </nav>
+    <button type="button" className="library-trash-nav" aria-current={trash ? 'page' : undefined} onClick={() => onSelect(undefined, true)}><Trash2 size={16} /><span className="selection-label">{t.trash}</span></button>
   </aside>
 }

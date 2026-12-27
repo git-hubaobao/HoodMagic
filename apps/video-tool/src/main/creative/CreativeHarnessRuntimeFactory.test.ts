@@ -8,7 +8,7 @@ import { CreativeExtensions } from './CreativeExtensions'
 import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeProjectService } from './CreativeProjectService'
 import type { AgentModelBinding, CreativeHarnessRuntimeAdapter, CreativeHarnessRuntimeFactory } from './runtime/contracts'
-import { createOpenCodeHarnessRuntime, OpenCodeRuntimeAdapter } from './runtime/OpenCodeRuntimeAdapter'
+import { createNativeHarnessRuntime, NativeAgentRuntime } from './runtime/NativeAgentRuntime'
 
 const binding: AgentModelBinding = {
   providerId: 'local-factory-fixture', modelId: 'factory-model', protocol: 'chat_completions',
@@ -16,17 +16,16 @@ const binding: AgentModelBinding = {
 }
 
 describe('Main runtime factory boundary', () => {
-  it('retains the pinned OpenCode constructor as default without starting it during construction', async () => {
-    const resolveExecutablePath = vi.fn(async () => 'unused-before-start')
-    const runtime = await createOpenCodeHarnessRuntime({
-      resolveExecutablePath, profileDirectory: 'unused', workDirectory: 'unused', binding,
+  it('creates a built-in adapter without resolving or starting an executable', async () => {
+    const runtime = await createNativeHarnessRuntime({
+      profileDirectory: 'unused', binding,
       maxConcurrency: 1, transport: async () => { throw new Error('No provider call allowed.') },
       tools: { definitions: [], execute: async () => { throw new Error('No tool call allowed.') } },
       moduleForTool: {}, progress: { persist: async () => {}, commitStop: async () => undefined },
     })
-    expect(resolveExecutablePath).toHaveBeenCalledTimes(1)
-    expect(runtime).toBeInstanceOf(OpenCodeRuntimeAdapter)
-    if (runtime instanceof OpenCodeRuntimeAdapter) expect(runtime.diagnostics.running).toBe(false)
+    expect(runtime).not.toHaveProperty('child')
+    expect(runtime).toBeInstanceOf(NativeAgentRuntime)
+    if (runtime instanceof NativeAgentRuntime) expect(runtime.diagnostics.running).toBe(false)
     await runtime.close()
   })
 
@@ -53,7 +52,7 @@ describe('Main runtime factory boundary', () => {
       selectNativeModules: () => [], nativeToolSelection: vi.fn(() => undefined),
     }
     const runtimeFactory = vi.fn<CreativeHarnessRuntimeFactory>(() => mockRuntime)
-    const runtimeExecutable = vi.fn(async () => { throw new Error('The injected adapter does not launch OpenCode.') })
+    const runtimeExecutable = vi.fn(async () => { throw new Error('The injected adapter does not launch embedded agent.') })
     const transport = vi.fn(async () => { throw new Error('The fixture never calls a provider.') })
     const service = new CreativeHarnessService({
       projects, directory: path.join(root, 'creative'), animation: {} as AnimationApi, ports: {},

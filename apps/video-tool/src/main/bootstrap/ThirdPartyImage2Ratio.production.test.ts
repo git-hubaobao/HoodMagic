@@ -394,9 +394,12 @@ describe.each(['gpt-image-2', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'])(
       }
     })
 
-    it.each(['chat', 'workflow'] as const)(
-      'reopens %s queued tasks and compiles each frozen ratio once without replaying completed tasks',
-      async (kind) => {
+    it.each([
+      { kind: 'chat', behavior: 'preserves frozen ratios offline without resubmitting legacy tasks' },
+      { kind: 'workflow', behavior: 'compiles each frozen ratio once without replaying completed tasks' },
+    ] as const)(
+      'reopens $kind queued tasks and $behavior',
+      async ({ kind }) => {
         const f = await fixture('third-party-compatible')
         const queued: ReturnType<typeof cloneImageTask>[] = []
         const origin: CreateImageTaskRequest['origin'] =
@@ -433,6 +436,15 @@ describe.each(['gpt-image-2', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'])(
         try {
           expect(f.submitted).toHaveLength(0)
           await recovery.recover()
+          if (kind === 'chat') {
+            // Chat history is read-only. Repeated recovery must not turn it into paid work.
+            await recovery.recover()
+            const restored = await reopened.read()
+            expect(restored.imageTasks).toEqual(queued)
+            expect(restored.imageArtifacts).toHaveLength(0)
+            expect(f.submitted).toHaveLength(0)
+            return
+          }
           await vi.waitFor(
             async () =>
               expect((await reopened.read()).imageTasks.map((task) => task.status)).toEqual(['succeeded', 'succeeded']),

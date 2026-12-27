@@ -18,7 +18,7 @@ import { createCreativeProjectAdmissionBarrier } from './CreativeProjectAdmissio
 import { KnownToolRejectionError } from './CreativeToolRejection'
 import { creativeFingerprint } from './CreativeStore'
 import { HarnessScheduler } from './runtime/HarnessScheduler'
-import type { OpenCodeRuntimeAdapter } from './runtime/OpenCodeRuntimeAdapter'
+import type { NativeAgentRuntime } from './runtime/NativeAgentRuntime'
 import type { RuntimeToolInvocation, RuntimeToolReceipt } from './runtime/contracts'
 
 const cleanup: (() => Promise<unknown> | void)[] = []
@@ -68,7 +68,7 @@ async function fixture(workerProtocol: boolean) {
     resolveModel: forbidden, runtimeExecutable: forbidden, runtimeCheck: forbidden,
   })
   cleanup.push(() => service.close())
-  const runtime = { stop: forbidden, close: async () => {} } as unknown as OpenCodeRuntimeAdapter
+  const runtime = { stop: forbidden, close: async () => {} } as unknown as NativeAgentRuntime
   const scheduler = new HarnessScheduler({
     projectId: created.projectId, runtime, verifyDelivery: async () => false,
     store: {

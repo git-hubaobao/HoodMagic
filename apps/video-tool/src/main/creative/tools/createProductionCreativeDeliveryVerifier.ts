@@ -1,3 +1,6 @@
+import { verifiedShotDraft } from '../CanvasShotDelegation'
+import type { HarnessWork } from '../runtime/HarnessScheduler'
+import sharp from 'sharp'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { GenerationArtifact, GenerationRun } from '@hoodmagic/generation-core'
@@ -17,6 +20,9 @@ import { substantiveCanvasContent, substantiveDirectorContent, substantiveStoryb
 import { parseAnimationContent } from '../../../shared/animation/model'
 import { readDirectorExportSnapshot } from '../../workbench/director/readDirectorExportSnapshot'
 import { resolveAssetOriginal } from '../../assets/AssetOriginalResolver'
+import { checkEditAgentPublication } from '../../editProjects/EditAgentDelivery'
+import type { EditProjectService } from '../../editProjects/EditProjectService'
+import { checkId, photoDir, photoKey, type PhotoRecord } from '../../photo-editor/PhotoFiles'
 
 import { inspectCreativeLocalOriginal as original } from './CreativeLocalOriginal'
 import { readCreativeChatImageOriginals } from './CreativeChatImageOriginals'
@@ -31,6 +37,8 @@ const object = (value: unknown): Record<string, unknown> => libraryRecord(value)
 /** Production Main readers; existence of a project link alone never proves a delivery. */
 export function createProductionCreativeDeliveryVerifier(d: {
   core: MainCoreRuntime; workflows: MainWorkflowRuntime; projects: CreativeProjectService; chatText: ChatTextService; animation: AnimationApi
+  photoEditor?: Pick<import('../../photo-editor/PhotoEditorService').PhotoEditorService, 'assertProject' | 'versions'>
+  editProjects?: Pick<EditProjectService, 'inspectSaved'|'getOperation'>
 }): CreativeDeliveryVerifier {
   // All readers are read-only and may inspect trash. Public verify/collect still
   // require active scope before entering them; deletion is the sole inactive caller.
@@ -44,7 +52,7 @@ export function createProductionCreativeDeliveryVerifier(d: {
     else if (run.owner?.kind === 'storyboard') await linked(scope, { kind: 'storyboard', id: run.owner.bookId })
     else await assertTask(scope.projectId, await canvasTask((await d.workflows.getWorkflowRepository().getWorkflow(run.workflowId)).projectId))
   }
-  const artifactOriginal = async (artifact: GenerationArtifact): Promise<Original> => {
+  const artifactOriginal = async (artifact: GenerationArtifact, ratio?: string): Promise<Original & { wrongRatio?: true }> => {
     if (artifact.availability !== 'available') throw new Error('The generation artifact is unavailable.')
     if (artifact.mediaKind === 'text') {
       const text = await d.workflows.getGenerationRuntimeHost().resolveTextArtifact(artifact)
@@ -55,7 +63,14 @@ export function createProductionCreativeDeliveryVerifier(d: {
     }
     const path = await createControlledGenerationArtifactPathResolver(d.core.getVideoToolDataDir())(artifact)
     if (!path) throw new Error('The managed generation original is missing or corrupt.')
-    return original(artifact.id, path, { sha256: artifact.contentIdentity })
+    const proof = await original(artifact.id, path, { sha256: artifact.contentIdentity })
+    if (artifact.mediaKind === 'image' && ratio && /^[1-9]\d*:[1-9]\d*$/u.test(ratio)) {
+      const { width, height } = await sharp(path).metadata()
+      const [w, h] = ratio.split(':').map(Number)
+      // Compare proportions, allowing 1% for provider grid rounding. Pixel tier is advisory.
+      if (Math.abs(width * h! - height * w!) > height * w! * 0.01) return { ...proof, wrongRatio: true }
+    }
+    return proof
   }
   const outputProofs = async (ref: CreativeObjectRef, ids: readonly string[], failedOutputCount: number, readOriginal: (id: string) => Promise<Original>): Promise<CreativeDeliveryProof[]> => {
     const originals: Original[] = [], proofs: CreativeDeliveryProof[] = []
@@ -79,14 +94,21 @@ export function createProductionCreativeDeliveryVerifier(d: {
     if (/submission_unknown|cancel(?:lation)?_unknown/u.test(run.error?.code??''))return [pending(ref,'unknown')]
     if (run.status !== 'succeeded') return [pending(ref, run.status)]
     const artifacts = await host.queries.getArtifacts(run.id)
+    const evidence = run.outputSummary?.parameterEvidence
+    const ratio = evidence?.intent.aspectRatio ?? evidence?.frozen.aspectRatio
+    let wrongRatio = false
     const proofs = await outputProofs(ref, run.artifactIds, run.outputSummary?.failedOutputCount ?? 0, async id => {
       const artifact = artifacts.find(item => item.id === id && item.runId === run.id && item.workflowId === run.workflowId && item.nodeId === run.nodeId && item.mediaKind === run.mediaKind)
       if (!artifact) throw new Error('The authoritative artifact owner does not match.')
-      return artifactOriginal(artifact)
+      const { wrongRatio: mismatch, ...proof } = await artifactOriginal(artifact, ratio)
+      if (mismatch) wrongRatio = true
+      return proof
     })
+    if (wrongRatio) proofs.push({ ...unavailable(ref, 'The original image does not match the requested aspect ratio.'), terminalFailure: true })
     if (run.owner?.kind === 'chat' && run.mediaKind === 'text') {
-      const view = await d.chatText.generationView({ workspaceItemId: run.owner.workspaceItemId, runId: run.id })
-      if (view.messageId !== run.owner.messageId || view.outputs.length !== run.artifactIds.length || view.outputs.some(output => output.runId !== run.id || !run.artifactIds.includes(output.artifactId) || output.outcome === 'target_deleted')) proofs.push(unavailable(ref, 'Native Chat text has not published its immutable output history.'))
+      const records = await d.projects.store.workbench({ type: 'chatTextGenerationRecords', input: { workspaceItemId: run.owner.workspaceItemId } })
+      const view = records.find(record => record.runId === run.id)
+      if (!view || view.messageId !== run.owner.messageId || view.outputs.length !== run.artifactIds.length || view.outputs.some(output => output.runId !== run.id || !run.artifactIds.includes(output.artifactId) || output.outcome === 'target_deleted')) proofs.push(unavailable(ref, 'Native Chat text has not published its immutable output history.'))
     }
     return proofs
   }
@@ -162,11 +184,67 @@ export function createProductionCreativeDeliveryVerifier(d: {
         }
         return unavailable(ref, 'The created native library folder no longer exists.')
       }
+      case 'edit_project': {
+        await linked(scope, ref)
+        if (!d.editProjects) return unavailable(ref, 'The local editing project service is unavailable.')
+        const project = await d.editProjects.inspectSaved(ref.id), result = object(source.result)
+        if (project.id !== ref.id || ref.revision !== undefined && project.revision < ref.revision)
+          return unavailable(ref, 'The saved sequence revision is unavailable.')
+        if (['editing_assemble','editing_adjust'].includes(source.tool)) {
+          const receipt = object(result.receipt)
+          const saved = typeof receipt.operationId === 'string' && await d.editProjects.getOperation({editProjectId:ref.id, operationId:receipt.operationId})
+          if (!saved || saved.resultingRevision !== ref.revision || saved.editProjectId !== result.editProjectId)
+            return unavailable(ref, 'The original timeline operation is missing.')
+        }
+        if (['editing_preview','editing_review','editing_render'].includes(source.tool) &&
+            (project.revision !== ref.revision || !await checkEditAgentPublication(d.core.getVideoToolDataDir(), project, scope, source.tool, result)))
+          return unavailable(ref, 'The approved edit revision or its registered output changed.')
+        return complete(ref)
+      }
+      case 'photocraft': {
+        await linked(scope, ref)
+        const row = await d.projects.get<PhotoRecord>('settings',photoKey(checkId(ref.id)))
+        const version = ref.revision ? row?.value.versions[ref.revision-1] : row?.value.versions.at(-1)
+        // Toolbox documents live in the local store without a file-project ID.
+        // The grant above proves access to this exact document. Also require
+        // the active editor to recognize both the scope and saved revision.
+        if (row && row.projectId === undefined && d.photoEditor && version) {
+          d.photoEditor.assertProject(scope.projectId)
+          const history = await d.photoEditor.versions(ref.id)
+          if (!history.some(item => item.revision === version.revision))
+            return unavailable(ref, 'The linked local image revision is unavailable.')
+        } else if (row?.projectId !== scope.projectId) {
+          return unavailable(ref, 'The layered image belongs to another project.')
+        }
+        if (!row || row.value.id !== ref.id || !version ||
+            ref.revision !== undefined && version.revision !== ref.revision ||
+            ![version.png,version.source].every(hash => /^[a-f0-9]{64}$/u.test(hash)))
+          return unavailable(ref, 'The original layered version is unavailable.')
+        const result = object(source.result)
+        if (source.tool === 'photocraft_publish' && (result.id !== ref.id || result.revision !== version.revision || result.sha256 !== version.png))
+          return unavailable(ref, 'The PNG belongs to a different document version.')
+        const dir = photoDir(d.core.getVideoToolDataDir())
+        const files = await Promise.all(([[version.source,'.pcraft'],[version.png,'.png']] as const).map(([hash,ext]) =>
+          original(hash + ext, join(dir,hash + ext), { roots:[dir],sha256:hash })))
+        return complete(ref,files)
+      }
       case 'library_entry': {
         await linked(scope, ref)
         const library = d.core.getWorkbenchLibraryService()
         const stored = await library.sources.requireEntry(ref.id)
-        if (!stored.placements.some(item => item.scope.kind === 'local' && !item.deletedAt)) return unavailable(ref, 'There is no active local original placement.')
+        const placement = stored.placements.find(item => item.scope.kind === 'local' && !item.deletedAt && (!ref.parentId || item.id === ref.parentId))
+        if (!placement) return unavailable(ref, 'There is no active local original placement.')
+        if (['photocraft_publish','editing_preview','editing_render','animation_sound_create'].includes(source.tool)) {
+          const result = object(source.result), selected = object(result.selection)
+          if (ref.id !== result.entryId || placement.id !== (result.placementId ?? selected.placementId) ||
+            placement.revision !== (result.placementRevision ?? selected.expectedPlacementRevision) ||
+            stored.entry.revision !== (result.entryRevision ?? selected.expectedEntryRevision) ||
+            ref.revision !== stored.entry.revision || stored.entry.source.kind !== 'managed_file' || stored.entry.source.fileId !== result.contentId)
+            return unavailable(ref, 'The registered publication or its placement changed.')
+          const {content,filePath} = await library.managed.resolve(stored.entry.source.fileId)
+          if (content.sha256 !== result.sha256) return unavailable(ref, 'The original hash differs from the publication receipt.')
+          return complete(ref, [await original(content.id,filePath,{sha256:content.sha256,sizeBytes:content.sizeBytes})])
+        }
         const resolved = await library.sources.resolveLocal(stored.entry)
         return complete(ref, ['text' in resolved ? { id: ref.id, sha256: createHash('sha256').update(resolved.text).digest('hex'), sizeBytes: Buffer.byteLength(resolved.text) } : await original(ref.id, resolved.filePath, { sizeBytes: resolved.sizeBytes })])
       }
@@ -234,6 +312,20 @@ export function createProductionCreativeDeliveryVerifier(d: {
   const inspect = async (source: CreativeToolReceipt, scope: CreativeToolScope): Promise<readonly CreativeDeliveryProof[]> => {
     const result = object(source.result)
     try {
+      if (source.tool === 'canvas_apply') {
+        // Only the committed graph and its changed nodes can attest to this
+        // edit. Historical generations require their own submission receipts.
+        const graph = object(result.workflow)
+        const changed = new Set(Array.isArray(result.changedNodeIds) ? result.changedNodeIds : [])
+        if (result.commandId !== source.operationId || !Number.isSafeInteger(result.graphRevision) ||
+            graph.revision !== result.graphRevision || typeof graph.id !== 'string' ||
+            !source.artifacts.some(ref => ref.kind === 'workflow' && ref.id === graph.id && ref.revision === graph.revision) ||
+            source.artifacts.some(ref => ref.kind === 'generation_run' ||
+              ref.kind === 'workflow' && (ref.id !== graph.id || ref.revision !== graph.revision) ||
+              ref.kind === 'canvas_node' && (ref.parentId !== graph.id || ref.revision !== graph.revision || !changed.has(ref.id)))) {
+          return source.artifacts.map(ref => unavailable(ref, 'The Canvas edit receipt does not match its command or changed targets.'))
+        }
+      }
       if (source.tool === 'library_import' || source.tool === 'library_upload') {
         const library = d.core.getWorkbenchLibraryService()
         // The immutable original batch is keyed by Main's admitted operation, not a model-supplied entry ID.
@@ -338,6 +430,21 @@ export function createProductionCreativeDeliveryVerifier(d: {
     const proofs = await inspect(source, scope)
     if (!proofs.length || proofs.some(proof => proof.state !== 'completed' || proof.terminalFailure)) return false
     if (['canvas_generate', 'chat_text_generate', 'chat_audio_generate', 'chat_image_generate', 'chat_video_generate', 'storyboard_generate', 'director_render', 'animation_render', 'library_import', 'library_upload'].includes(source.tool)) return proofs.some(proof => !!proof.originals?.length)
+    if (source.tool === 'canvas_apply' && scope.workItemId) {
+      const work = await d.projects.get('work', scope.workItemId)
+      const grant = (work?.value as HarnessWork | undefined)?.canvasGrant
+      if (grant?.shots) {
+        if (work?.projectId !== scope.projectId || grant.sessionId !== scope.sessionId || grant.workItemId !== scope.workItemId ||
+            grant.shots.projectId !== scope.projectId || grant.shots.boardId !== grant.boardId) return false
+        const result = source.result as import('@hoodmagic/video-core').CanvasCommandResult
+        if (result.commandId !== source.operationId || result.workflow.id !== grant.workflowId) return false
+        const {workflow,workspaceItemId} = await resolveCreativeCanvasResult({projects:d.projects,repository:d.workflows.getWorkflowRepository()},
+          {projectId:scope.projectId, kind:'workflow',id:grant.workflowId})
+        if (workspaceItemId !== grant.boardId) return false
+        const doc = await d.core.getStoryboardRuntime().documents.get(grant.shots.command.bookId)
+        return verifiedShotDraft(grant.shots, workflow, result, doc)
+      }
+    }
     for (const ref of source.artifacts) {
       if (ref.kind === 'workflow' || ref.kind === 'canvas_node') {
         const { workflow } = await resolveCreativeCanvasResult({ projects: d.projects, repository: d.workflows.getWorkflowRepository() }, { projectId: scope.projectId, kind: ref.kind, id: ref.id, ...(ref.parentId ? { parentId: ref.parentId } : {}) })
@@ -349,6 +456,30 @@ export function createProductionCreativeDeliveryVerifier(d: {
             if (proof.state === 'completed' && proof.originals?.length) return true
           } catch { /* A guessed URL or unrelated asset grants no delivery credit. */ }
         }
+      } else if (ref.kind === 'edit_project') {
+        const project = await d.editProjects?.inspectSaved(ref.id)
+        if (source.tool === 'editing_create' && project && scope.workItemId) {
+          // Only an explicit empty-project assignment can finish at CREATE.
+          // Read the saved sequence, not the model's description of it.
+          const [owner, work] = await Promise.all([
+            d.projects.get('operation', `delegate-turn:${scope.workItemId}`),
+            d.projects.get('work', scope.workItemId),
+          ])
+          const name = owner?.value.emptyEditProjectName, result = object(source.result)
+          return owner?.projectId === scope.projectId && owner.value.sessionId === scope.sessionId &&
+            owner.value.workItemId === scope.workItemId && typeof name === 'string' && !!name.trim() &&
+            work?.projectId === scope.projectId && work.value.sessionId === scope.sessionId &&
+            work.value.role === 'editing' && !work.value.goalScope && !work.value.parentWorkItemId &&
+            !work.value.reviewRequired && !work.value.continuation &&
+            result.editProjectId === ref.id && result.revision === ref.revision && result.name === name &&
+            project.id === ref.id && project.revision === ref.revision && project.name === name &&
+            !project.canvas && project.sequence.tracks.some(track => track.kind === 'video') &&
+            project.sequence.tracks.every(track => track.clips.length === 0)
+        }
+        if (project?.sequence.tracks.some(track => !track.hidden && track.kind === 'video' && track.clips.length > 0) &&
+          ['editing_assemble','editing_adjust','editing_preview','editing_review','editing_render'].includes(source.tool)) return true
+      } else if (ref.kind === 'photocraft') {
+        if (['photocraft_import','photocraft_edit','photocraft_publish'].includes(source.tool)) return true
       } else if (ref.kind === 'chat_message' && ref.parentId) {
         const current = await d.chatText.get({ workspaceItemId: ref.parentId, messageId: ref.id })
         if (current && !current.deletedAt && current.text.trim()) return true

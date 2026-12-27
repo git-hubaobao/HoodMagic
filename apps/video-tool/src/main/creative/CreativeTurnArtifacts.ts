@@ -6,7 +6,7 @@ import type { CreativeProjectService } from './CreativeProjectService'
 import { creativeObjectIdentity } from './CreativeObjectIdentity'
 import { creativeFingerprint } from './CreativeStore'
 
-const kinds = new Set(['document', 'task', 'workflow', 'canvas_node', 'chat_message', 'storyboard', 'director_scene', 'director_export', 'library_entry', 'library_folder', 'asset', 'template', 'generation_run', 'image_task', 'video_task', 'animation', 'edit_project'])
+const kinds = new Set(['document', 'task', 'workflow', 'canvas_node', 'chat_message', 'storyboard', 'director_scene', 'director_export', 'library_entry', 'library_folder', 'asset', 'template', 'generation_run', 'image_task', 'video_task', 'animation', 'edit_project', 'photocraft'])
 export function safeCreativeArtifactRefs(values: readonly unknown[]): CreativeArtifactRef[] {
   const refs = new Map<string, CreativeArtifactRef>()
   for (const value of values) {

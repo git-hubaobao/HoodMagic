@@ -28,7 +28,7 @@ async function create(electronLauncher, options = {}) {
   ]
   t.report.boundary = 'Actual packaged Windows App and production Main/preload/SQLite, local explicitly granted MCP SDK client. Local deterministic model/media fixtures are deny-by-default and need no paid model/media/OAuth requests. This script does not prove real-model autonomous planning or physical Windows IME.'
   t.report.runtimeVersions = await t.s.app.evaluate(({ app }) => ({ app: app.getVersion(), electron: process.versions.electron, node: process.versions.node, chromium: process.versions.chrome, platform: process.platform }))
-  t.report.sourcePins = (() => { const file = path.resolve(__dirname, '../apps/video-tool/package.json'), value = JSON.parse(fs.readFileSync(file, 'utf8')); return { file, app: value.version, mcpSdk: value.dependencies['@modelcontextprotocol/sdk'], openCodeSdk: value.dependencies['@opencode-ai/sdk'] } })()
+  t.report.sourcePins = (() => { const file = path.resolve(__dirname, '../apps/video-tool/package.json'), value = JSON.parse(fs.readFileSync(file, 'utf8')); return { file, app: value.version, mcpSdk: value.dependencies['@modelcontextprotocol/sdk'] } })()
   t.report.optionalProtocol = { tasks: 'Unrun', elicitation: 'Unrun', progress: 'Unrun', subscriptions: 'Unrun', oauthDiscovery: 'Unrun', explanation: 'Not advertised or implemented; base tools/resources/prompts use explicit local Bearer credentials.' }
   t.save(); return t
 }

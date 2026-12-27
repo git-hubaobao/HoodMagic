@@ -10,7 +10,7 @@ ShowInstDetails show
 !define PRODUCT_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HoodMagicPreview"
 !define MUI_ABORTWARNING
 !define MUI_ICON "${PRODUCT_ICON}"
-!define MUI_WELCOMEPAGE_TEXT "This unsigned Windows x64 preview needs an internet connection to download and verify its pinned runtimes from GitHub and npm.$\r$\n$\r$\nUninstall any previous HoodMagic Preview before continuing. Your HoodMagic documents and settings will be kept."
+!define MUI_WELCOMEPAGE_TEXT "This unsigned Windows x64 preview needs an internet connection to download and verify its pinned runtimes from GitHub, npm and python.org.$\r$\n$\r$\nUninstall any previous HoodMagic Preview before continuing. Your HoodMagic documents and settings will be kept."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -49,7 +49,7 @@ Section "HoodMagic Preview"
     FileOpen $3 $2 w
     FileWrite $3 "HoodMagic Setup runtime step exited with $0.$\r$\n$1"
     FileClose $3
-    MessageBox MB_ICONSTOP "Installation failed. Check your access to GitHub and npm and see the log at $2. If the destination already exists, uninstall or choose a different, nonexistent destination with /D=." /SD IDOK
+    MessageBox MB_ICONSTOP "Installation failed. Check your access to GitHub, npm and python.org and see the log at $2. If the destination already exists, uninstall or choose a different, nonexistent destination with /D=." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}

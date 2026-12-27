@@ -30,6 +30,7 @@ export type CreativeStoreCalls = {
   creativeList: { input: { kind: CreativeEntityKind; projectId?: string; limit?: number; afterId?: string }; result: readonly CreativeRecord[] }
   creativeCommit: { input: CreativeCommit; result: unknown }
   creativeReorderProjects: { input: { request: CreativeProjectReorderRequest }; result: CreativeProjectReorderResult }
+  creativeBoardTitles: { input: { boardId: string }; result: readonly string[] }
   creativeReceipt: { input: { operationId: string; fingerprint?: string }; result: { result: unknown } | undefined }
   creativeEvents: { input: { projectId?: string; sessionId?:string; eventType?:string; afterSequence?: number | undefined; limit?: number }; result: readonly CreativeEvent[] }
 }
@@ -49,6 +50,15 @@ export class SqliteCreativeStore {
   list(input: CreativeStoreCalls['creativeList']['input']): readonly CreativeRecord[] {
     const limit=Math.max(1,Math.min(input.limit??200,1000))
     return this.db.prepare(`SELECT * FROM ${this.table(input.kind)} WHERE (? IS NULL OR project_id=?) AND id>? ORDER BY id LIMIT ?`).all(input.projectId??null,input.projectId??null,input.afterId??'',limit).map(row=>this.decode(row,input.kind)!)
+  }
+  // These are lookup hints only. ShotCandidates verifies the exact native
+  // adoption, selection, document, graph and bytes before showing a title.
+  boardTitles({boardId}: {boardId:string}): readonly string[] {
+    return this.db.prepare(`SELECT operation_id FROM creative_receipts
+      WHERE json_extract(result_json, '$.targetKind')='canvas'
+      AND json_extract(result_json, '$.workspaceItemId')=?
+      AND json_type(result_json, '$.renderId')='text'
+      ORDER BY created_at DESC, operation_id DESC LIMIT 64`).all(boardId).map(row=>String(row.operation_id))
   }
   receipt(input: CreativeStoreCalls['creativeReceipt']['input']): {result:unknown}|undefined {
     const row=this.db.prepare('SELECT * FROM creative_receipts WHERE operation_id=?').get(input.operationId) ??
@@ -130,6 +140,9 @@ export class SqliteCreativeStore {
         }
         if(!Number.isInteger(mutation.expectedRevision)||mutation.expectedRevision<0) throw new Error('Invalid revision.')
         const existing=this.get(mutation)
+        if (mutation.kind === 'document' && existing?.value.documentKind === 'legacy_project_history') {
+          throw new CreativeConflictError('history_read_only', 'Imported project history cannot be overwritten.')
+        }
         if((existing?.revision??0)!==mutation.expectedRevision) throw markAuthoritativeCasRefusal(new CreativeConflictError('revision_conflict',`The ${mutation.kind} changed. Read the latest version before merging.`), 'creative')
         if(existing && existing.projectId!==mutation.projectId && mutation.kind!=='task') throw new Error('Project identity cannot be changed.')
         if(mutation.projectId && mutation.kind!=='project' && !this.get({kind:'project',id:mutation.projectId})) throw new Error('Creative project does not exist.')

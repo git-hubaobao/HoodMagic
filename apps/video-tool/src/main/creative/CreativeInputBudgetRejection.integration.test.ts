@@ -10,7 +10,7 @@ import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeExtensions } from './CreativeExtensions'
 
 const native = vi.hoisted(() => ({ mode: 'local' as 'local' | 'supplier' | 'wrong_input' | 'admitted' | 'tool_started' | 'success', sends: 0 }))
-vi.mock('./runtime/OpenCodeRuntimeAdapter', () => ({ OpenCodeRuntimeAdapter: class {
+vi.mock('./runtime/NativeAgentRuntime', () => ({ NativeAgentRuntime: class {
   async start() {} async close() {} async listSessions() { return [] } async messages() { return [] }
   // No native module-load tool has run in this budget-outcome fixture.
   nativeToolSelection(_sessionId: string): undefined { return undefined }

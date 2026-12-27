@@ -10,6 +10,22 @@ export function freezeDirectorRender(scene: DirectorScene, input: DirectorExport
   const request = parseDirectorExportRequest(input)
   if (scene.id !== request.sceneId || scene.deletedAt || scene.revision !== request.expectedRevision) throw new DirectorInputError('director_revision_conflict', 'Save and confirm the current scene before exporting it.')
   const content = parseDirectorSceneContent(scene.content)
+  if(content.desk) {
+    const p=content.desk.project
+    if(request.trajectory || p.panoramaAssetId || p.objects.some(o=>o.visible && o.assetRefId))
+      throw new DirectorInputError('director_scene_version_unsupported','Managed desk rendering supports native geometry and characters only.')
+    const timeline=p.timeline
+    const cameraId=request.shotId==='timeline' ? (timeline?.cuts?.[0]?.cameraId??p.activeCameraId) : request.shotId
+    if(!cameraId || !p.cameras.some(c=>c.id===cameraId))throw new DirectorInputError('director_reference_missing','Use timeline or a valid camera settings ID.')
+    const fps=timeline?.fps??24,frames=Math.max(1,Math.round((timeline?.durationSec??10)*fps))
+    const count=request.kind==='image'?1:Math.max(1,Math.round(frames*request.spec.fps/fps))
+    if(count>1800)throw new DirectorInputError('director_frame_outside_shot','Render at most 1800 frames in one export.')
+    const imageFrame=request.kind==='image'?request.imageFrame??0:undefined
+    if(imageFrame!==undefined && imageFrame>=frames)throw new DirectorInputError('director_frame_outside_shot','Choose a frame inside the timeline.')
+    return {version:1,sceneId:scene.id,sceneRevision:scene.revision,scene:content,sceneHash:workbenchFingerprint(content),
+      shotId:request.shotId,cameraId,firstFrame:0,lastFrame:frames-1,spec:request.spec,...directorExportDimensions(request.spec),
+      kind:request.kind,frameCount:count,...(imageFrame===undefined?{}:{imageFrame})}
+  }
   requireDirectorRecordedPose(content)
   const shot = content.shots.find((shot) => shot.id === request.shotId)
   if (!shot) throw new DirectorInputError('director_reference_missing', 'The selected shot no longer exists.')

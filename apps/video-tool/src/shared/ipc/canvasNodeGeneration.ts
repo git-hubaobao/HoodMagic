@@ -17,6 +17,7 @@ export type CanvasNodeGenerationPreflightResult = Readonly<{
   workflowRevision: number
   mediaKind?: 'text' | 'image' | 'audio' | 'video'
   fingerprint?: string
+  imageSize?: string
   diagnostics: readonly CanvasNodeGenerationDiagnostic[]
 }>
 

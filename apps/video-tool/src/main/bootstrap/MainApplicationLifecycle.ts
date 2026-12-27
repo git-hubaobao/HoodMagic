@@ -25,7 +25,7 @@ export const createMainApplicationLifecycle = (dependencies: {
   initializeAudioRuntime(): void
   registerImageGenerationRuntime(): void
   registerVideoGenerationRuntime(): void
-  synchronizeExistingProviderModels(): Promise<void>
+  synchronizeExistingProviderModels?(): Promise<void>
   initializeAssetPromotion(): void
   recoverDurableGeneration(recoveryMode: StartupRecoveryMode): Promise<void>
   markRecoveryCompleted(): void
@@ -64,7 +64,7 @@ export const createMainApplicationLifecycle = (dependencies: {
       dependencies.registerImageGenerationRuntime()
       dependencies.registerVideoGenerationRuntime()
       void Promise.resolve()
-        .then(() => dependencies.synchronizeExistingProviderModels())
+        .then(() => dependencies.synchronizeExistingProviderModels?.())
         .catch(() => {
           // Discovery refresh is optional at boot; Canvas and Chat IPC must remain available.
           console.error('[video-tool] initial provider model synchronization failed')

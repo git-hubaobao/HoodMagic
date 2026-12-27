@@ -30,10 +30,9 @@ describe('app-wide layout and typography contract', () => {
   })
 
   it('keeps localized accessible names when narrow navigation hides text', () => {
-    expect(sidebar).toContain('aria-label={appCopy.navigation[item.labelKey]}')
-    expect(sidebar).toContain(
-      'title={reopenPanel ? `${appCopy.navigation[item.labelKey]} · ${t.expandTaskPanel}` : appCopy.navigation[item.labelKey]}',
-    )
+    expect(sidebar).toContain('const label = appCopy.navigation[item.labelKey]')
+    expect(sidebar).toContain('aria-label={label}')
+    expect(sidebar).toContain('title={reopenPanel ? `${label} · ${t.expandTaskPanel}` : label}')
     expect(sidebar).toContain('aria-description={reopenPanel ? t.expandTaskPanel : undefined}')
     const taskPanel = readFileSync(new URL('./components/workspace/WorkbenchTaskPanel.tsx', import.meta.url), 'utf8')
     expect(taskPanel).toContain('aria-label={copy.workspace.newTask}')

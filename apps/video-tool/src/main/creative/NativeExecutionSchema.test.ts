@@ -7,6 +7,7 @@ import { migrateGenerationDatabaseLifecycle } from '../features/generation/sqlit
 import { createGenerationDatabaseMigrationPlan } from '../features/generation/sqlite/SqliteGenerationMigrationPlan'
 import { GENERATION_DATABASE_APPLICATION_ID, GENERATION_DATABASE_SCHEMA_V1_CHECKSUM, GENERATION_DATABASE_SCHEMA_V1_SQL, GENERATION_DATABASE_SCHEMA_VERSION } from '../features/generation/sqlite/SqliteGenerationSchema'
 import { CREATIVE_SCHEMA_V24_MIGRATION } from './CreativeSchema'
+import { CREATIVE_SESSION_DELETION_V27_MIGRATION } from './CreativeSessionDeletionSchema'
 import { NATIVE_EXECUTION_V26_MIGRATION } from './NativeExecutionSchema'
 
 describe('V26 native continuation and observation migration', () => {
@@ -33,6 +34,7 @@ describe('V26 native continuation and observation migration', () => {
         { version: 24, checksum_sha256: CREATIVE_SCHEMA_V24_MIGRATION.checksum },
         { version: 25, checksum_sha256: ANIMATION_LIFECYCLE_V25_MIGRATION.checksum },
         { version: 26, checksum_sha256: NATIVE_EXECUTION_V26_MIGRATION.checksum },
+        { version: 27, checksum_sha256: CREATIVE_SESSION_DELETION_V27_MIGRATION.checksum },
       ])
       const put = db.prepare('INSERT INTO creative_continuation VALUES(?,?,?,?,?,?)'), value = { sessionId: 'session-A', sourceOperationId: 'original-operation', stepId: 'adopt', state: 'waiting' }
       put.run('continuation-A', 'project-A', 1, JSON.stringify(value), at, at)

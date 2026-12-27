@@ -13,32 +13,6 @@ const generationMessageCss = readFileSync(
   new URL('./components/generation/generation-message-compact.css', import.meta.url),
   'utf8',
 )
-const generationSourceFiles = [
-  './views/GenerateView.tsx',
-  './views/generation/GenerateViewLayout.tsx',
-  './views/generation/GenerationComposerDock.tsx',
-  './views/generation/GenerationTimelinePane.tsx',
-  './views/generation/ImageGenerationComposer.tsx',
-  './views/generation/VideoGenerationComposer.tsx',
-  './views/generation/AssetReferenceDialog.tsx',
-  './views/generation/useGenerateViewController.tsx',
-  './views/generation/useGenerationTimeline.ts',
-  './views/generation/useImageComposerRuntime.ts',
-  './views/generation/useImageComposerState.ts',
-  './views/generation/useVideoComposerState.ts',
-  './views/generation/generationDerivedState.ts',
-  './views/generation/generationInputActions.ts',
-  './views/generation/imageComposerActions.ts',
-  './views/generation/imageGenerationActions.ts',
-  './views/generation/imageGenerationModel.ts',
-  './views/generation/imageSubmitLifecycle.ts',
-  './views/generation/videoGenerationActions.ts',
-  './views/generation/videoGenerationModel.ts',
-  './views/generation/generateViewContracts.ts',
-] as const
-const generateSource = generationSourceFiles
-  .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
-  .join('\n')
 const historySource = [
   './views/TaskHistoryView.tsx',
   './views/TaskHistoryVideoRow.tsx',
@@ -101,23 +75,23 @@ const semanticTokens = [
 const exactThemeValues = {
   dark: {
     'surface-app': '#121212',
-    'surface-navigation-panel': '#181818',
-    'surface-1': '#181818',
-    'surface-2': '#181818',
+    'surface-navigation-panel': '#191919',
+    'surface-1': '#191919',
+    'surface-2': '#191919',
     'surface-raised': '#242424',
-    'brand-accent': '#1ED760',
-    'brand-solid': '#1ED760',
-    'brand-on-solid': '#071B0D',
+    'brand-accent': '#E6FE15',
+    'brand-solid': '#E6FE15',
+    'brand-on-solid': '#1A1A1A',
   },
   light: {
-    'surface-app': '#F4F4F4',
-    'surface-navigation-panel': '#E6E6E6',
+    'surface-app': '#F5F5F4',
+    'surface-navigation-panel': '#FFFFFF',
     'surface-1': '#FFFFFF',
     'surface-2': '#FFFFFF',
     'surface-raised': '#FFFFFF',
-    'brand-accent': '#167A3D',
-    'brand-solid': '#167A3D',
-    'brand-on-solid': '#FFFFFF',
+    'brand-accent': '#E6FE15',
+    'brand-solid': '#E6FE15',
+    'brand-on-solid': '#1A1A1A',
   },
 } as const
 
@@ -694,7 +668,7 @@ describe('renderer semantic theme contract', () => {
   })
 
   it('routes every former blue caller through semantic tokens', () => {
-    expect(allCss.toLowerCase().match(/#96bfff/gu)).toHaveLength(1)
+    expect(allCss.toLowerCase().match(/#85baff/gu)).toHaveLength(2)
     expect(allCss.toLowerCase().match(/#78a8ff/gu)).toHaveLength(1)
     expect(propertyForSelector('.status-queued', 'color')).toBe('var(--status-info)')
     expect(propertyForSelector('.asset-image', 'color')).toBe('var(--status-info)')
@@ -710,7 +684,7 @@ describe('renderer semantic theme contract', () => {
       width: propertyForSelector(textInput, 'width', undefined, styleRules),
       minHeight: propertyForSelector(textInput, 'min-height', undefined, styleRules),
       padding: propertyForSelector(textInput, 'padding', undefined, styleRules),
-    }).toEqual({ width: '100%', minHeight: '34px', padding: '0 10px' })
+    }).toEqual({ width: '100%', minHeight: 'var(--control-height)', padding: '0 10px' })
     const choiceInput = 'input:where([type="checkbox"], [type="radio"])'
     expect({
       width: propertyForSelector(choiceInput, 'width', undefined, styleRules),
@@ -910,15 +884,15 @@ describe('renderer semantic theme contract', () => {
     expect(contrast(parseColor('var(--focus-fg)', variables), parseColor('var(--focus-bg)', variables))).toBeGreaterThanOrEqual(4.5)
     expect(contrast(parseColor('var(--field-focus-fg)', variables), parseColor('var(--field-focus-bg)', variables))).toBeGreaterThanOrEqual(4.5)
     expect(parseColor('var(--focus-bg)', variables)).not.toEqual(parseColor('var(--selection-bg)', variables))
-    expect(variables.get('border-control')).toBe('transparent')
+    expect(contrast(parseColor('var(--border-control)', variables), parseColor('var(--surface-control)', variables))).toBeGreaterThanOrEqual(3)
   })
 
-  it('keeps green selection separate from neutral compact focus without override escalation', () => {
+  it('keeps selection separate from neutral compact focus without override escalation', () => {
     expect(designSystemCss).not.toContain('!important')
     const tokens = cssByFile.get('styles/tokens.css') ?? ''
-    expect(tokens).toContain('--border-control: transparent;')
-    expect(tokens).toContain('--selection-bg: #1e4b32;')
-    expect(tokens).toContain('--focus-ring: transparent;')
+    expect(tokens).toContain('--border-control: #909090;')
+    expect(tokens).toContain('--selection-bg: #303128;')
+    expect(tokens).toContain('--focus-ring: #85baff;')
     expect(tokens).toContain('--focus-bg: #525252;')
   })
 
@@ -1414,10 +1388,6 @@ describe('renderer semantic theme contract', () => {
       ),
     ).toBe(true)
 
-    expect(generateSource).toContain('<VideoSecondaryOptions')
-    expect(generateSource).toContain('<MediaComposer')
-    expect(generateSource).toContain('<ImageTaskCard')
-    expect(generateSource).toContain('<ReferenceImageTray')
     expect(historySource).toMatch(/['"]task-result-summary['"]/u)
     expect(historySource).toContain('className="row-actions task-row-actions"')
     expect(historySource).not.toContain('className="task-history-image-preview"')

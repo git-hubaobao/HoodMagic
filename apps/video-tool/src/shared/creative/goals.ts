@@ -33,7 +33,9 @@ export type GoalRequirement = Readonly<{ id: string }> & (
       objects: readonly Readonly<{ kind: string; visible: boolean; position: DirectorVector3; quaternion: DirectorQuaternion; scale: DirectorVector3; positionKeys: readonly DirectorPositionKeyframe[] }>[]
       cameras: readonly Readonly<{ keyframes: readonly DirectorCameraKeyframe[] }>[]
       shots: readonly Readonly<{ cameraIndex: number; firstFrame: number; lastFrame: number }>[] }>
-  | Readonly<{ kind: 'animation_structure'; targetSlot: string; width: number; height: number; fps: 24 | 30; frameCount: number
+  | Readonly<{ kind: 'photocraft_structure'; targetSlot: string; width: number; height: number
+      lastEdit?: import('../photo-editor').PhotoEdit['type'] | 'library' | 'place'; layers: readonly Partial<import('../photo-editor').PhotoLayer>[] }>
+  | Readonly<{ kind: 'animation_structure'; targetSlot: string; width: number; height: number; fps: number; frameCount: number
       layers: readonly Readonly<{ kind: string; text?: string; visible: boolean; startFrame: number; endFrame: number
         transform: AnimationTransform; assetSha256?: string
         keyframes: Readonly<Partial<Record<'x' | 'y' | 'scale' | 'rotation' | 'opacity', readonly AnimationKeyframe[]>>> }>[]

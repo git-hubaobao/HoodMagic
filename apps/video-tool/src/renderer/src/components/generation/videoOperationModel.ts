@@ -1,5 +1,10 @@
 import type { VideoGenerationMode, VideoPrimarySourceIdentity } from '@hoodmagic/video-core'
 
+/** Only these modes may be authored on a new Canvas. Historical labels and Chat remain decodable. */
+export const CANVAS_VIDEO_MODES = ['reference', 'edit'] as const
+export function canvasVideoMode(mode: VideoGenerationMode | undefined): VideoGenerationMode {
+  return !mode || mode === 'text_only' ? 'reference' : mode
+}
 export const VIDEO_OPERATION_MODES = [
   'text_only',
   'reference',

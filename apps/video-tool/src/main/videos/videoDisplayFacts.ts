@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, toNamespacedPath } from 'node:path'
 import { bundledVideoTranscoder } from './videoPreviewProxy'
 
 export type VideoDisplayFacts = Readonly<{ displayWidth: number; displayHeight: number }>
@@ -33,7 +33,7 @@ const probe = async (path: string): Promise<VideoDisplayFacts | undefined> => {
           '-max_alloc',
           '67108864',
           '-i',
-          path,
+          toNamespacedPath(path),
           '-map',
           '0:v:0',
           '-an',

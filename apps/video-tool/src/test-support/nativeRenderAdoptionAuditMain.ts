@@ -75,7 +75,7 @@ async function main() {
       let bluePixels = 0, greenPixels = 0
       for (let offset = 0; offset < raw.length; offset += 4) { if (raw[offset + 2]! > raw[offset]! + 70 && raw[offset + 2]! > raw[offset + 1]! + 50) bluePixels++; if (raw[offset + 1]! > 180 && raw[offset]! < 80 && raw[offset + 2]! < 150) greenPixels++ }
       if (name.startsWith('director')) assert(bluePixels > 1000, 'Actual Director PNG must contain the authorized blue texture plane, not just a valid image container.')
-      else assert(greenPixels > 1000, 'Actual Animation PNG must contain the authored green square, not an empty background.')
+      else assert(greenPixels > 1000, 'Authored green square missing: '+JSON.stringify({greenPixels,rgba:raw.subarray(64120,64124).toString('hex')}))
       Object.assign(contentProof, { bluePixels, greenPixels })
     } else if (name.startsWith('animation')) {
       const frame = async (index: number) => (await runFile(bundledVideoTranscoder(), ['-nostdin', '-hide_banner', '-loglevel', 'error', '-i', resolved.filePath, '-vf', `select=eq(n\\,${index})`, '-vsync', '0', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { windowsHide: true, encoding: 'buffer', maxBuffer: 8 * 1024 ** 2 })).stdout
@@ -113,15 +113,16 @@ async function main() {
       const toCanvas = await directorRefs.attach(canvasRequest)
       const currentChat = (await data.readStrict()).workspaceItems.find(item => item.id === chat.workspaceItemId)!
       assert.equal(currentChat.kind, 'chat')
-      const toChat = await directorRefs.attach({ operationId: `director-${done.kind}-chat`, exportId: done.id, target: { kind: 'chat', workspaceItemId: chat.workspaceItemId, expectedDraftRevision: currentChat.kind === 'chat' ? currentChat.videoDraftRevision ?? 0 : 0 } })
-      assert(toCanvas.nodeId); assert.equal(toChat.workspaceItemId, chat.workspaceItemId)
+      await assert.rejects(async () => directorRefs.attach({ operationId: `director-${done.kind}-chat`, exportId: done.id, target: { kind: 'chat', workspaceItemId: chat.workspaceItemId, expectedDraftRevision: currentChat.kind === 'chat' ? currentChat.videoDraftRevision ?? 0 : 0 } } as never), /captured Canvas revision/)
+      assert.deepEqual((await data.readStrict()).workspaceItems.find(item => item.id === chat.workspaceItemId), currentChat)
+      assert(toCanvas.nodeId)
       const adopted = await graph(), moved = await workflows.applyCanvasCommand({ commandId: `human-move-director-${done.kind}`, workflowId: adopted.id, expectedGraphRevision: adopted.revision, operations: [{ type: 'move_nodes', positions: { [toCanvas.nodeId]: { x: 640, y: done.kind === 'image' ? 128 : 360 } } }] })
       assert.deepEqual(await directorRefs.attach(canvasRequest), toCanvas)
       assert.deepEqual(await graph(), moved.workflow)
-      directorAdoptions.push({ kind: done.kind, toCanvas, toChat, movedPosition: moved.workflow.nodes.find(node => node.id === toCanvas.nodeId)!.position }); directorCompleted.push(done)
+      directorAdoptions.push({ kind: done.kind, toCanvas, chatRejected: true, movedPosition: moved.workflow.nodes.find(node => node.id === toCanvas.nodeId)!.position }); directorCompleted.push(done)
     }
     assert.equal((await scenes.get(scene.id)).content.title, humanScene.content.title)
-    report.director = { status: 'Passed', imagePlaneRatio: plane.scale[0] / plane.scale[1], sourceTexture: imported.content, sceneId: scene.id, frozenSourceRevision: renderRevision, humanRevision: humanScene.revision, formats: directorCompleted.map(item => item.kind), canvasAdoptions: 2, chatAdoptions: 2, humanSceneEditPreserved: true, humanCanvasEditPreserved: true, exports: directorCompleted, adoptions: directorAdoptions }
+    report.director = { status: 'Passed', imagePlaneRatio: plane.scale[0] / plane.scale[1], sourceTexture: imported.content, sceneId: scene.id, frozenSourceRevision: renderRevision, humanRevision: humanScene.revision, formats: directorCompleted.map(item => item.kind), canvasAdoptions: 2, chatRejections: 2, humanSceneEditPreserved: true, humanCanvasEditPreserved: true, exports: directorCompleted, adoptions: directorAdoptions }
 
     let doc = await animation.create({ operationId: 'real-animation-create', title: 'Real sandbox animation', template: 'title', width: 320, height: 180, frameCount: 6 })
     doc = await animation.save({ operationId: 'real-animation-source', animationId: doc.id, expectedRevision: doc.revision, content: { ...doc.content, layers: doc.content.layers.filter(layer => layer.kind === 'code'), audio: [], assets: [], source: 'function render(context: AnimationContext){ const {ctx,width,height,frame}=context; ctx.fillStyle="#152c4e";ctx.fillRect(0,0,width,height);ctx.fillStyle="#14e66a";ctx.fillRect(20+frame*12,40,50,50); }' } })
@@ -138,7 +139,8 @@ async function main() {
       assert.equal(done.snapshot.title, doc.content.title)
       await verifyOriginal(done.contentId, `animation.${done.format}`, { width: 320, height: 180, fps: 30, frameCount: done.format === 'png' ? 1 : 6 }, done.format === 'mp4')
       const current = await graph(), canvasRequest = { operationId: `animation-${done.format}-canvas`, renderId: done.id, target: { kind: 'canvas' as const, workspaceItemId: canvas.workspaceItemId, expectedGraphRevision: current.revision } }
-      const toCanvas = await adopter.adopt(canvasRequest), toChat = await adopter.adopt({ operationId: `animation-${done.format}-chat`, renderId: done.id, target: { kind: 'chat', workspaceItemId: chat.workspaceItemId } })
+      const toCanvas = await adopter.adopt(canvasRequest)
+      await assert.rejects(async () => adopter.adopt({ operationId: `animation-${done.format}-chat`, renderId: done.id, target: { kind: 'chat', workspaceItemId: chat.workspaceItemId } } as never), /Canvas or Storyboard/)
       const column = book.columns.find(column => column.kind === (done.format === 'png' ? 'image' : 'motion'))!, cell = book.cells.find(cell => cell.columnId === column.columnId)!, target: StoryboardCellAddress = { bookId: book.book.bookId, rowId: cell.rowId, columnId: cell.columnId, cellId: cell.cellId }
       const toStoryboard = await adopter.adopt({ operationId: `animation-${done.format}-storyboard`, renderId: done.id, target: { kind: 'storyboard', target, expectedValueRevision: 0, role: done.format === 'png' ? 'reference_image' : 'reference_video' } })
       const adopted = await graph(); assert(toCanvas.nodeId)
@@ -153,15 +155,15 @@ async function main() {
         await store.workbench({ type: 'applyStoryboardCommand', input: { commandId: 'human-storyboard-after-adoption', clientId: 'local-native-audit', bookId: target.bookId, guard: { cells: [{ cellId: target.cellId, expectedValueRevision: savedCell.valueRevision }] }, operation: { kind: 'setCellValue', cellId: target.cellId, value: { ...savedCell.value, kind: 'motion', text: 'Human camera note retains the adopted original video' } } } })
         const humanCell = await store.workbench({ type: 'getStoryboardCell', input: { target } }); assert(humanCell.value.kind === 'motion'); assert.equal(humanCell.value.text, 'Human camera note retains the adopted original video'); assert.deepEqual(humanCell.value.slots, savedCell.value.slots)
       }
-      assert(toChat.historyId); const history = await projects.get('document', toChat.historyId); assert(history); assert.equal(history.value.sourceKind, 'animation')
-      animationCompleted.push(done); animationAdoptions.push({ format: done.format, toCanvas, toChat, toStoryboard, cellId: target.cellId, stableSlots: true, humanCanvasPosition: moved.workflow.nodes.find(item => item.id === node.id)!.position })
+      assert.equal(toStoryboard.targetKind, 'storyboard')
+      animationCompleted.push(done); animationAdoptions.push({ format: done.format, toCanvas, chatRejected: true, toStoryboard, cellId: target.cellId, stableSlots: true, humanCanvasPosition: moved.workflow.nodes.find(item => item.id === node.id)!.position })
     }
     const text = await chatText.write({ operationId: 'human-chat-after-adoption', workspaceItemId: chat.workspaceItemId, expectedRevision: 0, role: 'assistant', text: 'Human continues the native Chat beside the adopted PNG and MP4 originals.' })
     assert.equal((await chatText.get({ workspaceItemId: chat.workspaceItemId, messageId: text.id }))!.text, text.text)
     const currentDoc = await animation.get(doc.id); assert.equal(currentDoc.content.source, humanDoc.content.source)
     const reopened = new SqliteGenerationRepository(join(config.profile, 'generation.sqlite'))
     try { const cold = await reopened.workbench({ type: 'animationCall', input: { type: 'get', input: { animationId: doc.id } } }); assert.deepEqual(cold, currentDoc) } finally { await reopened.close() }
-    report.animation = { status: 'Passed', animationId: doc.id, frozenSourceRevision: doc.revision, humanRevision: currentDoc.revision, formats: animationCompleted.map(item => item.format), canvasAdoptions: 2, chatAdoptions: 2, storyboardAdoptions: 2, humanSourceEditPreserved: true, humanCanvasEditPreserved: true, humanStoryboardEditPreserved: true, humanChatTextRetained: true, coldSourceReopen: true, renders: animationCompleted, adoptions: animationAdoptions }
+    report.animation = { status: 'Passed', animationId: doc.id, frozenSourceRevision: doc.revision, humanRevision: currentDoc.revision, formats: animationCompleted.map(item => item.format), canvasAdoptions: 2, chatRejections: 2, storyboardAdoptions: 2, humanSourceEditPreserved: true, humanCanvasEditPreserved: true, humanStoryboardEditPreserved: true, humanChatTextRetained: true, coldSourceReopen: true, renders: animationCompleted, adoptions: animationAdoptions }
     for (const proof of managedProofs) { const resolved = await library.managed.resolve(String(proof.contentId)); assert.equal(sha(await readFile(resolved.filePath)), proof.sha256) }
     report.managedOriginals = managedProofs
     assert.equal(BrowserWindow.getAllWindows().length, 0); assert.equal(networkCalls, 0)

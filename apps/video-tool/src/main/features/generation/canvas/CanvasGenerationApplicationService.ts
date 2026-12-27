@@ -46,6 +46,8 @@ const publicResult = (result: CanvasGenerationPreflight): CanvasGenerationPrefli
     workflowRevision: result.workflowRevision,
     ...(result.mediaKind ? { mediaKind: result.mediaKind } : {}),
     ...(result.fingerprint ? { fingerprint: result.fingerprint } : {}),
+    ...(result.ok && result.mediaKind === 'image' && typeof result.snapshot?.configuration.size === 'string'
+      ? { imageSize: result.snapshot.configuration.size } : {}),
     diagnostics: result.diagnostics,
   })
 

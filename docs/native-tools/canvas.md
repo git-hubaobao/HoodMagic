@@ -37,7 +37,7 @@
 
 完整 schema 来源为 `canvasContract.ts`、`CreativeCanvasToolContract.ts`、`NativeCanvasMaskEdit.ts` 及当前 native registry。`canvas_apply.operations` 的每个操作、节点 `data`、连线绑定、原生选择和归档字段由 `NativeCanvasInputTypes.ts` 的 `CanvasOperation[]` 通过 `scripts/generate-native-output-schemas.mjs` 生成；`--check` 校验数据与原生类型没有漂移。所有 `$ref` 的定义随工具契约发布，写入前按同一结构返回具体字段诊断，再运行原生节点解析和图校验。语义创建优先于自行拼装任意节点 data；读取现有节点后修改必须保留原生字段、候选历史和实际 binding。统一回执分别表达执行、交付、原生 targets/readVersions 和字段 diagnostics。
 
-Chat、Canvas、素材、模板、导入导出和公开模型目录的输出通过 `NativeChatCanvasOutputTypes.ts` 的明确 DTO 生成逐工具 schema，并在 Main 中投影及校验。公开模型 DTO 只有能力、ready/surface 状态和默认模型 ID；供应商 URL、凭据和 endpoint 配置保留在 Main。素材读取保留正式身份和版本，生成资产保留 hash、类型、状态及原件尺寸；传输路径和云对象键不进入模型结果。预览和元数据不替代 `native_observe` 的实际媒体内容观察。
+Canvas、素材、模板、导入导出和公开模型目录的输出通过 `NativeChatCanvasOutputTypes.ts` 的明确 DTO 生成逐工具 schema，并在 Main 中投影及校验。公开模型 DTO 只有能力、ready/surface 状态和默认模型 ID；供应商 URL、凭据和 endpoint 配置保留在 Main。素材读取保留正式身份和版本，生成资产保留 hash、类型、状态及原件尺寸；传输路径和云对象键不进入模型结果。预览和元数据不替代 `native_observe` 的实际媒体内容观察。
 
 ## 蒙版编辑与普通图生图区分
 

@@ -164,6 +164,21 @@ const hasConflictingDirectory = (
     : !directory.responseModalities.some((value) => value === expected))
 }
 
+function protocolLabel({ descriptor, connection }: Pick<SupportedDiscoveredModel, 'descriptor' | 'connection'>) {
+  const { adapterId } = descriptor
+  if (adapterId === 'openai.chat-completions') {
+    const protocol = descriptor.capabilityValues.protocol ?? connection.connection.endpointConfig.textProtocol
+    return protocol === 'responses' ? 'Responses' : 'Chat Completions'
+  }
+  const labels: Record<string, string> = {
+    'chat-completions': 'Chat Completions', responses: 'Responses', anthropic: 'Anthropic Messages',
+    dashscope: 'DashScope', 'openai.images': 'OpenAI Images', 'google.gemini-images': 'Gemini Images',
+    'google.gemini-text': 'Gemini', 'volcengine.ark-images': 'Ark Images', 'volcengine.seedance': 'Seedance',
+    'minimax.h3': 'MiniMax H3', 'bailian.wan': 'Wan', 'minimax.speech': 'MiniMax Speech',
+  }
+  return labels[adapterId] ?? labels[adapterId.split('.').at(-1)!] ?? adapterId.replace(/[.-]/g, ' ')
+}
+
 const explicitlyDeclaresText = (candidate: ProviderModelDiscoveryCandidate): boolean =>
   candidate.directory?.mediaKind === 'text' || candidate.directory?.capabilities.includes('TG') === true
 const sameGenerationAdapterIds = (current: readonly string[], observed: readonly string[]): boolean =>
@@ -913,8 +928,7 @@ export class ProviderModelDiscoveryService {
           conflict ||
           hasConflictingDirectory(candidate, descriptor) ||
           !observation.connection.generationAdapterIds.includes(descriptor.adapterId) ||
-          (previewToken !== undefined &&
-            descriptor.mediaKind === 'video' &&
+          (descriptor.mediaKind === 'video' &&
             !isRunnableVideoConnection(target.providerProfile, observation.connection.connection))
         ) {
           unsupported.push({
@@ -996,6 +1010,7 @@ export class ProviderModelDiscoveryService {
           upstreamModel: model.candidate.upstreamModel,
           displayName: model.candidate.displayLabel,
           mediaKind: model.descriptor.mediaKind,
+          protocolLabel: protocolLabel(model),
           ...(model.candidate.directory ? { directory: model.candidate.directory } : {}),
           supportState: 'supported',
           ...(model.descriptor.evidence.sourceKind === 'protocol_template' ? { textCompatibility: 'unverified' as const } : {}),
@@ -1004,8 +1019,11 @@ export class ProviderModelDiscoveryService {
           alreadyAdded: !!known && !isProviderModelDiscoveryRemoved(discovery, known),
         })
       }
+      const resolvedIds = new Set(supported.map(model => model.candidate.upstreamModel))
       for (const model of unsupported) {
-        if ([...rows.values()].some((row) => row.upstreamModel === model.upstreamModel)) continue
+        // A shared directory may be observed on the image slot before the text slot.
+        // Keep examining slots until we find a compatible protocol for this ID.
+        if (resolvedIds.has(model.upstreamModel)) continue
         const id = randomUUID()
         const candidate = observations
           .find((observation) => observation.connection.connection.id === model.providerConnectionId)
@@ -1036,7 +1054,10 @@ export class ProviderModelDiscoveryService {
             strategy: model.strategy,
             candidate: { ...candidate, upstreamModel: model.upstreamModel, displayLabel: model.displayLabel },
           })
+        if (templates.has(id)) resolvedIds.add(model.upstreamModel)
+        else if (rows.has(model.upstreamModel)) continue
         rows.set(model.upstreamModel, {
+          ...(templates.has(id) ? { protocolLabel: protocolLabel(templates.get(id)!) } : {}),
           id,
           upstreamModel: model.upstreamModel,
           displayName: model.displayLabel,
@@ -1064,7 +1085,7 @@ export class ProviderModelDiscoveryService {
                         descriptor.upstreamModelIds.includes(model.upstreamModel) &&
                         descriptor.mediaKind === 'video',
                     )
-                ? 'official_video_service_required'
+                ? exactDescriptor ? 'official_video_service_required' : 'model_operation_contract_missing'
                 : directory && directory.mediaKind !== 'unclassified'
                   ? 'model_operation_contract_missing'
                   : 'model_support_evidence_missing',

@@ -8,6 +8,7 @@ import type {
 } from '../mediaConfigurationV5Contracts'
 import { COMPATIBLE_TEXT_TEMPLATE_ID, resolveManualModelSupport } from '../discovery/CompatibleTextModelSupport'
 import { createBuiltInModelSupportDescriptors, ModelSupportRegistry } from '../discovery/ModelSupportRegistry'
+import { reviewedVideoProduct } from '../registry/VideoProductPolicy'
 import { toProviderInstallationPublicId } from './ProviderInstallationProjection'
 import { failProviderInstallation } from './ProviderInstallationValidation'
 
@@ -105,6 +106,9 @@ export const resolveManualProviderModelAddition = (
   if (candidates.length !== 1) return failProviderInstallation('provider_installation_model_ambiguous')
   const [connection] = candidates
   if (!connection) return failProviderInstallation('provider_installation_model_ambiguous')
+
+  if (reviewed?.preset.mediaKind === 'video' && !reviewedVideoProduct(reviewed.preset))
+    return failProviderInstallation('provider_installation_model_not_supported')
 
   const identity = {
     providerInstallationId,

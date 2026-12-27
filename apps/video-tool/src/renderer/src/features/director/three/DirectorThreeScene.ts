@@ -1,3 +1,4 @@
+import { sampleActor } from './DirectorActor'
 import * as THREE from 'three'
 import type { DirectorCameraKeyframe, DirectorSceneContent } from '../../../../../shared/workbench/director'
 import { directorCompositionRect, directorLens, evaluateDirectorObjectPosition } from '../../../../../shared/workbench/directorMath'
@@ -6,6 +7,7 @@ import { createDirectorThreeObject, disposeDirectorObject, updateDirectorThreeOb
 /** Shared scene builder for the editor and isolated export page. Helpers belong
  * to the editor only; this class never creates a grid, selection outline or gizmo. */
 export class DirectorThreeScene {
+  private panorama: THREE.Texture | undefined
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.02, 5000)
   readonly objects = new Map<string, THREE.Group>()
@@ -21,7 +23,17 @@ export class DirectorThreeScene {
     this.scene.add(this.ambient, this.keyLight, this.keyLight.target)
   }
   update(document: DirectorSceneContent, textures: ReadonlyMap<string, THREE.Texture> = new Map()): void {
-    this.scene.background = new THREE.Color(document.environment.background)
+    const image = document.panoramaId && textures.get(document.panoramaId)
+    if (this.panorama && (!image || this.panorama.source !== image.source)) {
+      this.panorama.dispose()
+      this.panorama = undefined
+    }
+    if (image && !this.panorama) {
+      this.panorama = image.clone()
+      this.panorama.mapping = THREE.EquirectangularReflectionMapping
+      this.panorama.needsUpdate = true
+    }
+    this.scene.background = this.panorama ?? new THREE.Color(document.environment.background)
     this.ambient.intensity = document.environment.ambientIntensity
     this.keyLight.intensity = document.environment.keyLightIntensity
     this.keyLight.position.fromArray(document.environment.keyLightPosition)
@@ -30,7 +42,7 @@ export class DirectorThreeScene {
     for (const [id, object] of this.objects) if (!wanted.has(id)) { this.objects.delete(id); disposeDirectorObject(object) }
     for (const descriptor of document.objects) {
       let object = this.objects.get(descriptor.id)
-      if (object && (object.userData.kind !== descriptor.kind || object.userData.textureId !== descriptor.textureAssetId)) { disposeDirectorObject(object); this.objects.delete(descriptor.id); object = undefined }
+      if (object && (object.userData.bodyType !== descriptor.actor?.body || object.userData.geometryKey !== JSON.stringify(descriptor.mesh) || object.userData.kind !== descriptor.kind || object.userData.textureId !== descriptor.textureAssetId)) { disposeDirectorObject(object); this.objects.delete(descriptor.id); object = undefined }
       if (!object) { object = createDirectorThreeObject(descriptor, descriptor.textureAssetId ? textures.get(descriptor.textureAssetId) : undefined); this.objects.set(descriptor.id, object); this.scene.add(object) }
       else {
         updateDirectorThreeObject(object, descriptor)
@@ -45,11 +57,17 @@ export class DirectorThreeScene {
     this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(true)
   }
   sampleObjects(document: DirectorSceneContent, frame: number): void {
-    for (const descriptor of document.objects) this.objects.get(descriptor.id)?.position.fromArray(evaluateDirectorObjectPosition(descriptor, frame))
+    for (const descriptor of document.objects) {
+      const group = this.objects.get(descriptor.id)
+      if (!group) continue
+      group.position.fromArray(evaluateDirectorObjectPosition(descriptor, frame))
+      sampleActor(group, descriptor, frame, document.timeline.fps)
+    }
     this.scene.updateMatrixWorld(true)
   }
   dispose(): void {
     for (const object of this.objects.values()) disposeDirectorObject(object)
+    this.panorama?.dispose()
     this.objects.clear(); this.keyLight.shadow.map?.dispose(); this.scene.clear()
   }
 }

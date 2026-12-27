@@ -1,0 +1,74 @@
+.animation-inspector .ani-heading {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.animation-inspector .ani-heading h2, .ani-fields .ani-key-nav h3 { margin-inline-end: auto; }
+.animation-inspector .ani-heading button, .animation-inspector .ani-fields button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  font: 13px/20px var(--font-ui);
+  color: var(--text-secondary);
+}
+.animation-inspector .ani-fields { container-type: inline-size; }
+.animation-inspector .ani-fields section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font: 13px/20px var(--font-ui);
+}
+.ani-fields section + section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.animation-inspector .ani-fields h3 { margin: 0; font: 600 13px/20px var(--font-ui); color: var(--text-primary); }
+.animation-inspector .ani-fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+}
+.animation-inspector .ani-fields .ani-field { grid-template-columns: 40% minmax(0, 1fr); }
+.ani-fields .ani-field small { grid-column: 1 / -1; color: var(--status-danger); font-size: 12px; }
+.animation-inspector .ani-fields :is(input, textarea, .select-menu-button) {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  font: 13px/20px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-control);
+  color: var(--text-primary);
+}
+.animation-inspector .ani-fields :is(input, .select-menu-button) { height: 32px; }
+.animation-inspector .ani-fields textarea { resize: vertical; min-height: 52px; }
+.ani-fields .ani-key-nav, .ani-fields .ani-color { display: flex; align-items: center; gap: 4px; }
+.ani-fields .ani-key-nav { font-size: 12px; font-variant-numeric: tabular-nums; }
+.ani-fields .ani-color span { flex: 1; min-width: 0; }
+.animation-inspector .ani-color input[type=color] { width: 36px; padding: 4px; cursor: pointer; }
+.animation-inspector .ani-color input[type=text] { width: min(50%, 104px); }
+.ani-fields :is(.ani-columns, .ani-preset, .ani-transform, .ani-key-edit) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.ani-fields .ani-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px; }
+.animation-inspector .ani-columns .ani-field { grid-template-columns: minmax(0, 1fr); }
+.ani-fields .ani-key-edit { grid-column: 1 / -1; grid-template-columns: minmax(64px, 38%) minmax(0, 1fr); }
+.ani-fields :is(.form-select, .select-menu-root) { min-width: 0; width: 100%; }
+.animation-inspector .ani-fields .select-menu-button { justify-content: space-between; }
+.animation-inspector .ani-fields .select-menu-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.animation-inspector .ani-transform button[aria-pressed=true] { color: var(--status-info); background: var(--status-info-bg); }
+.animation-editor .animation-inspector :is(input, textarea, button):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.animation-editor .animation-inspector input[aria-invalid=true] { outline: 2px solid var(--status-danger); }
+@container (max-width: 182px) {
+  .ani-fields .ani-columns { grid-template-columns: minmax(0, 1fr); }
+  .animation-inspector .ani-columns .ani-field { grid-template-columns: 40% minmax(0, 1fr); }
+  .ani-fields .ani-key-nav { flex-wrap: wrap; }
+  .ani-fields .ani-key-nav h3 { width: 100%; }
+  .ani-fields .ani-key-edit { grid-template-columns: minmax(0, 1fr); }
+}

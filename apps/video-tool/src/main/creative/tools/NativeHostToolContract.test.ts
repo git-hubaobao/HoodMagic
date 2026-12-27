@@ -6,6 +6,8 @@ import { NATIVE_TOOL_CONTRACT_VERSION } from '../../../shared/nativeTools/contra
 import type { RuntimeToolInvocation, RuntimeToolReceipt } from '../runtime/contracts'
 import { CreativeDirectoryGrants } from '../CreativeDirectoryGrants'
 import { CreativeExtensions } from '../CreativeExtensions'
+import { PhotoEditorService } from '../../photo-editor/PhotoEditorService'
+import { PhotoEditorEngine } from '../../photo-editor/PhotoEditorEngine'
 import { CreativeHarnessService } from '../CreativeHarnessService'
 import { CreativeNativeContextService } from '../CreativeNativeContextService'
 import { CreativeNativeFocus } from '../CreativeNativeFocus'
@@ -46,7 +48,8 @@ async function fixture() {
   await mkdir(directory, { recursive: true }); await writeFile(join(directory, 'native-fixture.txt'), 'Actual granted local file')
   const grant = await grants.grant({ operationId: 'host-grant', projectId: created.projectId, directory }) as { grantId: string }
   const extensions = new CreativeExtensions({ projects, root: join(f.root, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } })
-  const harness = new CreativeHarnessService({ projects, directory: join(f.root, 'creative'), ports: {getChatTextMessage:f.notCalled,getWorkflow:f.notCalled,createTask:f.notCalled}, animation: {} as never, extensions, grants, resolveModel: f.notCalled, runtimeExecutable: f.notCalled, runtimeCheck: f.notCalled })
+  const photoEditor = new PhotoEditorService({ projects, projectId: created.projectId, engine: new PhotoEditorEngine(), data: f.dataDirectory, dialog: f.dialog as never, publish: f.notCalled })
+  const harness = new CreativeHarnessService({ projects, photoEditor, directory: join(f.root, 'creative'), ports: {getChatTextMessage:f.notCalled,getWorkflow:f.notCalled,createTask:f.notCalled}, animation: {} as never, extensions, grants, resolveModel: f.notCalled, runtimeExecutable: f.notCalled, runtimeCheck: f.notCalled })
   let saved: HarnessSchedulerSnapshot | undefined
   // No model transport is involved. This exact lifecycle test runtime returns
   // an empty response; native host reads/writes below remain production code.
@@ -100,7 +103,7 @@ describe('A01 internal host-only complete contracts', () => {
     for (const input of [{ ...native, slots: [] }, { ...native, requirements: [] }, { ...discussion, slots: native.slots }, { proposal: native }, { input: native }, { ...native, extra: true }]) expect(() => validateNativeHostToolInput(descriptor.name, input)).toThrow()
     for (const input of [{}, { sourceOperationId: 'source', offset: 0, limit: 50, expectedSourceRevision: 1 }]) expect(() => validateNativeHostToolInput('native_goal_read', input)).not.toThrow()
     for (const input of [{ offset: 1 }, { sourceOperationId: 'source', limit: 51 }, { sourceOperationId: 'source', confirmed: true }]) expect(() => validateNativeHostToolInput('native_goal_read', input)).toThrow()
-    evidence.push({ status: 'Passed', boundary: 'Discoverable closed host object schemas and original complete proposal variants; the OpenCode plugin alone unwraps args.input before Main validation.' })
+    evidence.push({ status: 'Passed', boundary: 'Discoverable closed host object schemas and original complete proposal variants; the native adapter alone unwraps args.input before Main validation.' })
   })
   it('rejects non-object model arguments before any journal or unknown gate', async () => {
     const f = await fixture()
@@ -162,15 +165,15 @@ describe('A01 internal host-only complete contracts', () => {
       expect(discovery.hasMore).toBe(true)
       expect(discovery.selectableHostTools).toEqual(expect.arrayContaining(['native_modules','native_goal_read']))
       expect(new Set(discovery.selectableHostTools).size).toBe(discovery.selectableHostTools.length)
-      expect(discovery.modules.find(module=>module.module==='chat')).toMatchObject({toolCount:expect.any(Number),schemaHash:expect.stringMatching(/^[a-f0-9]{64}$/u)})
+      expect(discovery.modules.find(module=>module.module==='photocraft')).toMatchObject({toolCount:expect.any(Number),schemaHash:expect.stringMatching(/^[a-f0-9]{64}$/u)})
       // Native business tools and internal host names share the paged catalog.
       // Compact module identities no longer inject every tool name/schema.
-      for(const [query,module] of [['project_create_task','host'],['chat_text_read','chat']]){
+      for(const [query,module] of [['project_create_task','host'],['photocraft_read','photocraft']]){
         const page=(await f.invoke('native_modules',{query,kind:'native',expectedCatalogHash:discovery.catalogHash})).result as {catalogHash:string;items:{name:string;kind:string;module:string}[]}
         expect(page.catalogHash).toBe(discovery.catalogHash)
         expect(page.items).toContainEqual(expect.objectContaining({name:query,kind:'native',module}))
       }
-      await f.invoke('native_load_modules', { modules: ['chat'] })
+      await f.invoke('native_load_modules', { modules: ['photocraft'] })
       const native = f.harness.nativeCatalog()[0]!
       await f.invoke('native_schema_read', { toolName: native.name, schemaType: 'input', expectedSchemaHash: native.schemaHash, limit: 60 })
       const sourceScope = { ...f.created, operationId: 'host-source-operation' }
@@ -196,9 +199,9 @@ describe('A01 internal host-only complete contracts', () => {
       const model={binding:{providerId:'local-contract-fixture',modelId:'fixture',protocol:'chat_completions' as const,toolCallingVerified:true,supportsImages:true,contextTokens:65536,maxOutputTokens:16384},configurationFingerprint:'f'.repeat(64)}
       const capture={projectId:f.created.projectId,sessionId:f.created.sessionId,turnId:'selection-context-input',inputId:'selection-model-input',source:{kind:'primary' as const,inputOperationId:'selection-context-input',sourceSessionId:f.created.sessionId,sourceTurnId:'selection-context-input'},operationRevision:1,goalText:'Read the current selected native tools.',references:[],frozenInput:{admittedAt:new Date().toISOString(),modelConfigId:'fixture',configurationFingerprint:model.configurationFingerprint,projectTitle:project.value.title,projectRevision:project.revision},model,permission,executionObjective:{text:'Read the current selected native tools.',source:{kind:'input' as const,id:'selection-context-input',revision:1,field:'text' as const}}}
       const build=()=>service.build({...capture,dispatch:{runtimeKey:f.context.runtimeKey,runtimeSessionId:f.runtimeSessionId,selection:f.context.runtime.nativeToolSelection()}})
-      const first=await f.invoke('native_load_modules',{modules:['chat'],toolNames:['chat_text_read']})
-      expect((first.result as {selectedToolNames:string[]}).selectedToolNames).toEqual([...NATIVE_DISCOVERY_TOOLS,'chat_text_read'])
-      expect((await build()).dispatch!.modules.loaded[0]!.modules).toMatchObject([{module:'chat',toolNames:['chat_text_read']}])
+      const first=await f.invoke('native_load_modules',{modules:['photocraft'],toolNames:['photocraft_read']})
+      expect((first.result as {selectedToolNames:string[]}).selectedToolNames).toEqual([...NATIVE_DISCOVERY_TOOLS,'photocraft_read'])
+      expect((await build()).dispatch!.modules.loaded[0]!.modules).toMatchObject([{module:'photocraft',toolNames:['photocraft_read']}])
       const second=await f.invoke('native_load_modules',{modules:['canvas'],toolNames:['canvas_read']})
       const latest=await build()
       expect(latest.dispatch!.modules.loaded).toHaveLength(1)

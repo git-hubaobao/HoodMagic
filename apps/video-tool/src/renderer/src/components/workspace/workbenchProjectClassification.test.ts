@@ -1,7 +1,7 @@
 import type { WorkspaceItem } from '@hoodmagic/storage'
 import { describe, expect, it } from 'vitest'
 import type { CreativeProject, CreativeSnapshot, CreativeTask } from '../../../../shared/creative/contracts'
-import { groupWorkbenchProjectItems, workbenchClassificationProjects, workbenchProjectMembership } from './workbenchProjectClassification'
+import { groupWorkbenchProjectItems, preferredProjectBoard, storyboardCanvasTargets, workbenchClassificationProjects, workbenchProjectMembership } from './workbenchProjectClassification'
 
 const project = (id: string, title: string, lifecycle: 'active' | 'archived' | 'trashed' = 'active', sortOrder = 0): CreativeProject => ({ id, kind: 'project', revision: 1, createdAt: 'now', updatedAt: 'now', value: { title, lifecycle, creationMode: 'canvas', brief: '', sortOrder } })
 const task = (id: string, workspaceItemId: string, projectId?: string, phase: 'committed' | 'prepared' = 'committed'): CreativeTask => ({ id, kind: 'task', revision: 7, ...(projectId ? { projectId } : {}), createdAt: 'now', updatedAt: 'now', value: { workspaceItemId, taskKind: workspaceItemId === 'chat-task' ? 'chat' : 'canvas', sortOrder: 0, operationId: id, phase } })
@@ -13,6 +13,20 @@ const items = [
 ] satisfies WorkspaceItem[]
 
 describe('workbench project tree projection', () => {
+  it('opens the selected folder’s active or first board and isolates storyboard targets by owner', () => {
+    const state = snapshot([
+      task('a','canvas-task','A'), task('b','standalone','B'), task('c','third','A'),
+    ], [project('A','Same title'),project('B','Same title')])
+    expect(preferredProjectBoard(state,'A','standalone')).toBe('canvas-task')
+    expect(preferredProjectBoard(state,'A','third')).toBe('third')
+    expect(preferredProjectBoard(state,'B','canvas-task')).toBe('standalone')
+    expect(preferredProjectBoard(state,'unknown','canvas-task')).toBeUndefined()
+    const owned = { ...state.tasks[0]!, kind:'link' as const, value:{objectKind:'storyboard',objectId:'book',relation:'owned',access:'write'} }
+    const reference = { ...owned, projectId:'B',value:{...owned.value,relation:'reference',access:'read'} }
+    expect(storyboardCanvasTargets(items,{...state,links:[owned,reference]},'book')).toEqual([items[0]])
+    expect(storyboardCanvasTargets(items,{...state,links:[reference]},'book')).toEqual([])
+    expect(storyboardCanvasTargets(items,{...state,links:[owned,{...owned,projectId:'B'}]},'book')).toEqual([])
+  })
   it('groups by committed visible task ID, preserving project order and excluding duplicate local rows', () => {
     const state = snapshot([
       task('link-a', 'canvas-task', 'project-a'), task('link-b', 'chat-task', 'project-b'),

@@ -11,7 +11,7 @@ import { templateServiceTestFixture } from '../workbench/templates/templateServi
 import { CreativeExtensions } from './CreativeExtensions'
 import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeProjectService } from './CreativeProjectService'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 import type { AgentModelTransport } from './runtime/contracts'
 import { AGENT_CONTEXT_POLICY, AGENT_REQUEST_OUTPUT_TOKEN_BUDGET, assertAgentModelInputBudget } from './runtime/AgentModelPolicy'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
@@ -19,14 +19,13 @@ import { nativeCanvasInputSchemaData } from './tools/NativeCanvasInputSchemaData
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 // @ts-expect-error Shared local model fixture is outside the application TS project.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Shared parser reads actual official OpenCode tool outputs.
+// @ts-expect-error Shared parser reads actual embedded agent tool outputs.
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 
 type Json = Record<string, unknown>
 type Tool = { function?: { name: string; parameters: Json }; name?: string; parameters?: Json }
 type Call = { id: string; function: { name: string; arguments: string } }
 type Input = { body: Json; tools: Tool[]; requestIndex: number; call(name: string, input: Json): Call }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {}
 
@@ -52,9 +51,8 @@ async function poll(check: () => Promise<boolean>, label: string) {
   while (!await check()) { if (Date.now() - started > 90000) throw new Error(`canvas_schema_runtime_timeout:${label}`); await new Promise(resolve => setTimeout(resolve, 40)) }
 }
 
-describe.skipIf(!executable)('complete Canvas schema through official runtime legacy bridge', () => {
+describe('complete Canvas schema through official runtime legacy bridge', () => {
   it('loads Canvas explicitly, exposes every native operation definition with root-resolvable references, and edits then reads the actual native graph', async () => {
-    expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
     const f = await templateServiceTestFixture(), projects = new CreativeProjectService(f.store, f.data)
     const out = path.resolve('../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native/canvas-schema-budget-wire', path.basename(f.root))
     await mkdir(out, { recursive: true })
@@ -104,7 +102,7 @@ describe.skipIf(!executable)('complete Canvas schema through official runtime le
           const defs = (schema.$defs ?? input.$defs) as Json | undefined, refs = schemaRefs(schema)
           const record = { requestIndex, schema, definitionCount: Object.keys(defs ?? {}).length, refs, validation: undefined as { positive: unknown; negative: unknown } | undefined }
           schemas.push(record)
-          expect(Object.keys(nativeCanvasInputSchemaData.definitions)).toHaveLength(275)
+          expect(Object.keys(nativeCanvasInputSchemaData.definitions)).toHaveLength(313)
           expect((input.properties as Json).operations).toMatchObject({ type: 'array', items: expect.any(Object) })
           expect(refs.length).toBeGreaterThan(0)
           expect(refs.filter(ref => !ref.resolved)).toEqual([])
@@ -133,7 +131,7 @@ describe.skipIf(!executable)('complete Canvas schema through official runtime le
       wireRequests.push({ body: structuredClone(body), runtimeInput: structuredClone(request.runtimeInput), wireBytes: Buffer.byteLength(wire, 'utf8'), estimatedInputTokens: Math.ceil(budgetBytes / 2), outputTokens: binding.maxOutputTokens, reservedTokens: binding.contextPolicy.reservedTokens, toolNames: (Array.isArray(body.tools) ? body.tools : []).map(tool => object(object(tool).function).name ?? object(tool).name) })
       return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: wire, signal: request.signal })
     }
-    const service = new CreativeHarnessService({ projects, directory: path.join(f.root, 'creative'), extensions, animation: {} as AnimationApi, ports: createProductionBusinessPorts({ core, workflows, projects, chatText }), resolveModel: async () => ({ binding, transport }), runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: OPENCODE_VERSION }) })
+    const service = new CreativeHarnessService({ projects, directory: path.join(f.root, 'creative'), extensions, animation: {} as AnimationApi, ports: createProductionBusinessPorts({ core, workflows, projects, chatText }), resolveModel: async () => ({ binding, transport }), runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }) })
     let failure: unknown
     try {
       await service.initialize()
@@ -150,7 +148,7 @@ describe.skipIf(!executable)('complete Canvas schema through official runtime le
       expect((await projects.get('operation', canvasOperationId))?.value.phase).toBe('completed')
       expect(await service.gates.list(created.projectId)).toEqual([])
       expect(f.notCalled).not.toHaveBeenCalled()
-      await writeFile(path.join(out, 'native-canvas-schema-wire-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'Official OpenCode runtime/SDK/plugin legacy JSON-schema bridge + production Harness/Main native ports + actual disk SQLite and workflow original. Production default context/output policy is active. Deterministic local planning model. No paid provider, autonomous real model or packaged UI. This is a native editable prompt delivery, not image generation.', modelBinding: binding, runtimeVersion: OPENCODE_VERSION, profileDirectory: f.root, ...created, workflowId, canvasOperationId, emitted, definitions: schemas[0]?.definitionCount, allRefsRootResolvable: schemas.every(item => item.refs.every(ref => ref.resolved)), schemas, saved, nativeRead: original, wireRequests, compactions, observedReplies: [...observedReplies], modelRequests: fixture.evidence, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2))
+      await writeFile(path.join(out, 'native-canvas-schema-wire-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'embedded agent runtime/SDK/plugin legacy JSON-schema bridge + production Harness/Main native ports + actual disk SQLite and workflow original. Production default context/output policy is active. Deterministic local planning model. No paid provider, autonomous real model or packaged UI. This is a native editable prompt delivery, not image generation.', modelBinding: binding, runtimeVersion: NATIVE_AGENT_VERSION, profileDirectory: f.root, ...created, workflowId, canvasOperationId, emitted, definitions: schemas[0]?.definitionCount, allRefsRootResolvable: schemas.every(item => item.refs.every(ref => ref.resolved)), schemas, saved, nativeRead: original, wireRequests, compactions, observedReplies: [...observedReplies], modelRequests: fixture.evidence, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2))
     } catch (error) { failure = error; throw error }
     finally {
       if (failure) await writeFile(path.join(out, `failure-${Date.now()}.json`), JSON.stringify({ status: 'Failed', profileDirectory: f.root, error: String(failure), stack: failure instanceof Error ? failure.stack : undefined, modelErrors, emitted, schemas, wireRequests, compactions, observedReplies: [...observedReplies], modelRequests: fixture.evidence, operations: await projects.list('operation', created.projectId) }, null, 2))

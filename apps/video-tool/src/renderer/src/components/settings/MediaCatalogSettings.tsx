@@ -19,12 +19,16 @@ export function MediaCatalogSettings({
   onToast,
   captureNotificationOperation,
   onOpenNetworkSettings,
+  onSectionChange,
 }: MediaCatalogSettingsProps): JSX.Element {
-  const [showProviders, setShowProviders] = useState(false)
-  useEffect(() => {
-    if (section) setShowProviders(false)
-  }, [section])
-  const activeSection = showProviders ? 'providers' : section
+  const [localSection, setLocalSection] = useState(section)
+  useEffect(() => setLocalSection(section), [section])
+  const activeSection = onSectionChange ? section : localSection
+  const navigate = (target: 'providers' | 'models') => {
+    if (onSectionChange) onSectionChange(target)
+    else setLocalSection(target)
+    requestAnimationFrame(() => document.getElementById(headingId)?.focus())
+  }
   const copy = useMemo(() => getMediaCatalogCopy(language), [language])
   const publicApi = useMemo(() => createProviderInstallationSettingsApi(api, language), [api, language])
   const settings = useProviderInstallationSettings({ api: publicApi, copy, onError, onToast })
@@ -52,7 +56,7 @@ export function MediaCatalogSettings({
     >
       <header className="settings-panel-heading">
         <div>
-          <h2 id={headingId}>{heading}</h2>
+          <h2 id={headingId} tabIndex={-1}>{heading}</h2>
           <p>{activeSection === 'providers' ? copy.providerHint : copy.modelHint}</p>
         </div>
         <button
@@ -86,6 +90,7 @@ export function MediaCatalogSettings({
             publicApi={publicApi}
             settings={settings}
             preferenceApi={api}
+            onChooseDefaults={() => navigate('models')}
             onOrderError={onError}
             {...(captureNotificationOperation ? { captureNotificationOperation } : {})}
             {...(onOpenNetworkSettings ? { onOpenNetworkSettings } : {})}
@@ -95,10 +100,12 @@ export function MediaCatalogSettings({
       {settings.initialized && activeSection === 'models' ? (
         <div className="settings-model-management-body">
           <MediaCatalogSettingsModelManagement
+            assistantApi={api}
             copy={copy}
             publicApi={publicApi}
             settings={settings}
-            onConfigure={() => setShowProviders(true)}
+            onConfigure={() => navigate('providers')}
+            language={language}
             {...(captureNotificationOperation ? { captureNotificationOperation } : {})}
           />
           {voiceModels.length ? (

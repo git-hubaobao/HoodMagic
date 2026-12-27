@@ -70,5 +70,8 @@ export async function assessCreativeInputDelivery(input: {
   if (observed('cancelled')) return { verified: false, delivery: 'blocked', reason: 'cancelled' }
   if (current.some(receipt => ['accepted', 'waiting'].includes(receipt.state))) return { verified: false, delivery: 'pending' }
   if (!current.length && delegatedDelivery) return { verified: true, delivery: 'ready' }
-  return input.verifier.aggregate({ projectId: input.projectId, sessionId: input.sessionId, ...(input.workItemId ? { id: input.workItemId } : {}) }, current)
+  const assessment=await input.verifier.aggregate({ projectId: input.projectId, sessionId: input.sessionId, ...(input.workItemId ? { id: input.workItemId } : {}) }, current)
+  // An empty board is setup. Its verified worker can own the actual content.
+  if(delegatedDelivery&&assessment.reason==='no_substantive_content'&&current.every(r=>r.tool==='project_create_task'))return {verified:true,delivery:'ready'}
+  return assessment
 }

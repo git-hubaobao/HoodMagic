@@ -19,6 +19,21 @@ const source = {
 }
 
 describe('asset promotion lifecycle', () => {
+  it('does not prewarm private originals and distinguishes a downstream transfer from library publication', async () => {
+    const promote = vi.fn<AssetPromotionMain['promote']>(async request => ({ ...source, targetLibrary: request.targetLibrary, status: 'ready' }))
+    const canPromoteToPublicUrl = vi.fn(async () => true)
+    const main = { promote, canPromoteToPublicUrl } as unknown as AssetPromotionMain
+    const host = { registerPreRecoveryHook: vi.fn(), registerRunUpdatedListener: vi.fn() } as unknown as GenerationRuntimeHost
+    const lifecycle = createAssetPromotionLifecycle({ enabled: () => true, privateProject: true, create: () => ({ host, main }) })
+    lifecycle.initialize()
+    lifecycle.scheduleSucceededImageRun({ mediaKind: 'image', status: 'succeeded' } as GenerationRun)
+    expect(canPromoteToPublicUrl).not.toHaveBeenCalled()
+    const request = { ...source, targetLibrary: 'public_url' as const, name: 'Downstream input' }
+    await lifecycle.promote(request)
+    expect(promote).toHaveBeenCalledOnce()
+    expect(promote).toHaveBeenCalledWith(request, 'transport')
+  })
+
   it('registers promotion recovery before generation startup recovery', async () => {
     let hook: (() => Promise<void>) | undefined
     const recover = vi.fn(async () => ({ recovered: 0, blocked: 0, failed: 0 }))

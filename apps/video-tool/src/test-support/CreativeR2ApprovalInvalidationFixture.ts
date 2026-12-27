@@ -48,7 +48,7 @@ export async function createR2ApprovalInvalidationFixture(kind: R2ApprovalInvali
   await service.request({ type: 'saveSettings', operationId: 'manual-policy', expectedRevision: settings.revision, settings: { ...settings.settings, reviewPolicy: 'manual' } })
   const originalOperationId = `original-reviewed-${kind}`
   const tool = kind === 'revocation' ? 'project_create_task' : 'animation_save'
-  const args = original ? { animationId: original.id, expectedRevision: original.revision, content: { ...original.content, title: 'Must never publish stale Agent content' } } : { kind: 'chat', title: 'Must never create after actual revocation' }
+  const args = original ? { animationId: original.id, expectedRevision: original.revision, content: { ...original.content, title: 'Must never publish stale Agent content' } } : { kind: 'canvas', title: 'Must never create after actual revocation' }
   const pending = service.executeExternalTool(binding, { operationId: originalOperationId, name: tool, args }).catch(error => error as unknown)
   const reviews = async () => (await service.request({ type: 'toolApprovals', ...created, includeResolved: true })).result as CreativeToolApproval[]
   let item: CreativeToolApproval | undefined

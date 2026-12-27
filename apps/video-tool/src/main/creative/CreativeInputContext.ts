@@ -1,4 +1,6 @@
 import { createPrimaryWorkflow, type CanvasGenerationArtifact, type WorkflowDocument } from '@hoodmagic/video-core'
+import { creativeObjectLinks } from './CreativeObjectIdentity'
+import { pluginSources } from '../plugins/PluginBoards'
 import { extname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
@@ -23,6 +25,8 @@ import type { CanvasSelectedImagePin } from './tools/CreativeCanvasFirstFrameAut
 type Dependencies = Readonly<{
   projects: CreativeProjectService; library: WorkbenchLibraryService; workflows: WorkflowRepository
   chatText: ChatTextService; animation: AnimationApi
+  editProjects?: Pick<import('../editProjects/EditProjectService').EditProjectService, 'get'>
+  photoEditor?: Pick<import('../photo-editor/PhotoEditorService').PhotoEditorService, 'assertProject' | 'get'>
   templates?: Pick<WorkbenchTemplateService, 'queryWorkbenchTemplates' | 'getWorkbenchTemplate'>
   selectedCanvasImage?(workflow: WorkflowDocument, nodeId: string, workspaceItemId: string): Promise<CanvasGenerationArtifact | undefined>
   storyboard(id:string):Promise<{book:{revision:number;title:string}}>
@@ -46,8 +50,11 @@ export function createCreativeInputContext(d:Dependencies) {
   const taskSnapshot=async(task:Awaited<ReturnType<CreativeProjectService['list']>>[number])=>{
     const workspaceItemId=String(task.value.workspaceItemId)
     if(task.value.taskKind==='canvas'){
-      const workflow=await d.workflows.getWorkflow(createPrimaryWorkflow(await d.projects.canvasWorkflowOwnerId(workspaceItemId)).id)
-      return {revision:workflow.revision,contentHash:creativeFingerprint({id:workflow.id,revision:workflow.revision}),text:`Canvas task ${workspaceItemId}, workflow ${workflow.id}, revision ${workflow.revision}. Read its current nodes through the native Canvas tools before editing.`}
+      const owner=await d.projects.canvasWorkflowOwnerId(workspaceItemId)
+      const workflowId=createPrimaryWorkflow(owner).id
+      const workflow=await d.workflows.getWorkflow(workflowId)
+      if(workflow.id!==workflowId||workflow.projectId!==owner)throw unavailable()
+      return {workflow,revision:workflow.revision,contentHash:creativeFingerprint({id:workflow.id,revision:workflow.revision}),text:`Canvas task ${workspaceItemId}, workflow ${workflow.id}, revision ${workflow.revision}. Read its current nodes through the native Canvas tools before editing.`}
     }
     let cursor:string|undefined;const messages:{id:string;revision:number;role:string;text:string}[]=[]
     do{const page=await d.chatText.messages({workspaceItemId,limit:100,...(cursor?{cursor}:{})});messages.push(...page.items.map(({id,revision,role,text})=>({id,revision,role,text})));cursor=page.nextCursor}while(cursor)
@@ -77,16 +84,60 @@ export function createCreativeInputContext(d:Dependencies) {
       cursor=page.nextCursor
     }while(cursor)
     for(const doc of await d.projects.list('document',projectId))if(doc.value.kind!=='decision')refs.push({kind:'object',id:doc.id,objectKind:'document',revision:doc.revision,label:String(doc.value.title??doc.id),inputSupport:'text'})
+    const sources = new Map<string, {kind:string; id:string; board?:string; workflowId?:string; nodeId?:string; owner?:string; linked?:boolean; toolbox?:boolean}>()
+    const kinds = { storyboard:'storyboard', editing:'edit_project', director:'director_scene', animation:'animation', photocraft:'photocraft' } as const
     for(const task of await d.projects.list('task',projectId))if(task.value.phase==='committed'){
-      try{const snapshot=await taskSnapshot(task);refs.push({kind:'object',id:String(task.value.workspaceItemId),objectKind:'task',revision:snapshot.revision,contentHash:snapshot.contentHash,label:String(task.value.title??task.value.workspaceItemId),inputSupport:'text'})}
-      catch{/* A missing native object is not an available input reference. */}
-    }
-    for(const link of await d.projects.list('link',projectId)){
-      const kind=String(link.value.objectKind),id=String(link.value.objectId)
       try{
-        if(kind==='animation'){const value=await d.animation.get(id);refs.push({kind:'object',objectKind:kind,id,revision:value.revision,label:value.content.title})}
-        else if(kind==='storyboard_book'||kind==='storyboard'){const value=await d.storyboard(id);refs.push({kind:'object',objectKind:kind,id,revision:value.book.revision,label:value.book.title})}
-        else if(kind==='director_scene'||kind==='director'){const value=await d.director(id);refs.push({kind:'object',objectKind:kind,id,revision:value.revision,label:value.content.title})}
+        const snapshot=await taskSnapshot(task)
+        const board=String(task.value.title??task.value.workspaceItemId)
+        refs.push({kind:'object',id:String(task.value.workspaceItemId),objectKind:'task',revision:snapshot.revision,contentHash:snapshot.contentHash,label:board,inputSupport:'text',contentKind:String(task.value.taskKind)})
+        if('workflow' in snapshot && snapshot.workflow)for(const {pluginId,id,nodeId} of pluginSources(snapshot.workflow)){
+          const kind=kinds[pluginId],key=kind+'/'+id
+          // Older local toolbox versions persisted the native attachment receipt but no project link.
+          const prefix=pluginId==='storyboard'?'toolbox-':'toolbox-source-'
+          const toolbox=snapshot.workflow.appliedCanvasCommands?.some(command=>command.commandId.startsWith(prefix)&&
+            command.nodeIdentityAssignments?.some(item=>item.permanentNodeId===nodeId))===true
+          if(!sources.has(key))sources.set(key,{kind,id,nodeId,board,workflowId:snapshot.workflow.id,owner:snapshot.workflow.projectId,toolbox})
+        }
+      }catch{/* A missing native object is not an available input reference. */}
+    }
+    // Only an isolated project file owns the entire plugin store. In shared
+    // profiles a graph node alone cannot authorize a native document read.
+    const root = sources.size ? await d.projects.get('settings','project-file-root-v2') : undefined
+    const isolated = root?.value.projectId===projectId && (await d.projects.list('project')).length===1
+    const links = await d.projects.list('link',sources.size?undefined:projectId)
+    for(const link of links){
+      if(link.projectId!==projectId)continue
+      if(link.value.unlinkedAt)continue
+      const kind=String(link.value.objectKind),id=String(link.value.objectId)
+      const normalized=kind==='storyboard_book'?'storyboard':kind==='director'?'director_scene':kind
+      const key=normalized+'/'+id
+      const existing=sources.get(key)
+      sources.set(key,{...existing,kind,id,linked:true})
+    }
+    for(const {kind,id,board,workflowId,nodeId,owner,linked,toolbox} of sources.values()){
+      if(kind!=='edit_project'&&!linked&&!isolated){
+        if(!toolbox||creativeObjectLinks(links,{kind,id}).length)continue
+        const previous=await d.projects.get('link','link-'+creativeFingerprint({projectId,kind,id}))
+        if(previous?.value.unlinkedAt)continue
+      }
+      if(isolated&&creativeObjectLinks(links,{kind,id}).some(link=>link.projectId!==projectId))continue
+      try{
+        const add=(title:string,revision:number,tool=false)=>{
+          refs.push({kind:'object',objectKind:kind,id,revision,label:board?title+' · '+board:title,
+            ...(tool?{inputSupport:'tool_reference' as const}:{}),
+            ...(workflowId&&nodeId?{contentHash:creativeFingerprint({workflowId,nodeId,kind,id})}:{})})
+        }
+        if(kind==='photocraft'&&d.photoEditor){
+          d.photoEditor.assertProject(projectId)
+          const photo=await d.photoEditor.get(id)
+          add(photo.title,photo.revision,true)
+        }else if(kind==='edit_project'&&d.editProjects){
+          const edit=await d.editProjects.get(id)
+          if(edit.canvas ? edit.canvas.workflowOwnerId===owner && edit.canvas.workflowId===workflowId && edit.canvas.nodeId===nodeId : linked)add(edit.name,edit.revision,true)
+        }else if(kind==='animation'){const value=await d.animation.get(id);add(value.content.title,value.revision)}
+        else if(kind==='storyboard_book'||kind==='storyboard'){const value=await d.storyboard(id);add(value.book.title,value.book.revision)}
+        else if(kind==='director_scene'||kind==='director'){const value=await d.director(id);add(value.content.title,value.revision)}
       }catch{/* Missing/recycled native objects are not selectable references. */}
     }
     if (d.templates) {
@@ -115,10 +166,35 @@ export function createCreativeInputContext(d:Dependencies) {
   }
   const prepare=async(projectId:string,references:readonly CreativeInputReference[], capturePin?:(referenceId:string,pin:CanvasSelectedImagePin)=>void):Promise<string>=>{
     const sections:string[]=[]
+    const anchors=new Map<string,{workflowId:string;nodeId:string;workspaceItemId:string}>()
+    const bound=references.filter(ref=>ref.kind==='object'&&ref.contentHash&&['photocraft','animation','storyboard','storyboard_book','director_scene','director','edit_project'].includes(ref.objectKind??''))
+    if(bound.length)for(const task of await d.projects.list('task',projectId)){
+      if(task.value.phase!=='committed'||task.value.taskKind!=='canvas')continue
+      const snapshot=await taskSnapshot(task).catch(()=>undefined)
+      if(!snapshot||!('workflow' in snapshot)||!snapshot.workflow)continue
+      const workflowId=snapshot.workflow.id
+      for(const {id,nodeId,pluginId} of pluginSources(snapshot.workflow))for(const reference of bound){
+        if(reference.id!==id)continue
+        const kind=reference.objectKind
+        if((kind==='director_scene'?'director':kind==='storyboard_book'?'storyboard':kind==='edit_project'?'editing':kind)!==pluginId)continue
+        const hash=creativeFingerprint({workflowId,nodeId,kind,id})
+        if(hash===reference.contentHash)anchors.set(hash,{workflowId,nodeId,workspaceItemId:String(task.value.workspaceItemId)})
+      }
+    }
     for(const reference of references){
       if(reference.kind==='canvas_selection'){
         const selected=await canvasSelection(projectId,reference.sessionId,reference)
         const ref=selected.reference
+        if(selected.photo&&d.photoEditor){
+          d.photoEditor.assertProject(projectId)
+          const {id,sourceRevision}=selected.photo
+          const doc=await d.photoEditor.get(id)
+          const latest=await canvasSelection(projectId,ref.sessionId,ref)
+          if(doc.id!==id||doc.revision<sourceRevision||latest.photo?.id!==id||latest.photo.sourceRevision!==sourceRevision||
+            !(await d.projects.list('link',projectId)).some(link=>!link.value.unlinkedAt&&link.value.objectKind==='photocraft'&&link.value.objectId===id))throw unavailable()
+          sections.push(`Selected Canvas node ${JSON.stringify(ref.nodeId)} on workflow ${JSON.stringify(ref.workflowId)} r${ref.sourceGraphRevision} references PhotoEditor photoId ${JSON.stringify(id)}, saved revision ${doc.revision}. Use photocraft_read to inspect that document before editing. This reference carries no pixel observation or new permission.`)
+          continue
+        }
         const pin=await selectedCanvasImagePin(projectId,ref.sessionId,ref)
         if(pin)capturePin?.(ref.id,pin)
         const pinned=pin?` Exact active Canvas image output for this selected source and graph revision; reuse this pinned edge binding as-is, not raw sourceAsset or a newer run: ${JSON.stringify(pin)}. This is identity only, not media observation or a transfer grant.`:''
@@ -146,7 +222,11 @@ export function createCreativeInputContext(d:Dependencies) {
         const task=(await d.projects.list('task',projectId)).find(task=>task.value.workspaceItemId===reference.id&&task.value.phase==='committed');if(!task)throw unavailable()
         const snapshot=await taskSnapshot(task);if(snapshot.revision!==reference.revision||snapshot.contentHash!==reference.contentHash)throw unavailable()
         sections.push(snapshot.text)
-      }else if(reference.kind==='object')sections.push(`Native ${reference.objectKind} ${reference.id}, revision ${reference.revision}. Read the exact native object through its existing tools before editing.`)
+      }else if(reference.kind==='object'){
+        const anchor=reference.contentHash?anchors.get(reference.contentHash):undefined
+        if(bound.includes(reference)&&!anchor)throw unavailable()
+        sections.push(`Native ${reference.objectKind} ${reference.id}, revision ${reference.revision}. ${anchor?'Saved Canvas binding '+JSON.stringify(anchor)+'. ':''}Read the exact native object through its existing tools before editing.`)
+      }
     }
     return sections.join('\n\n')
   }
@@ -194,8 +274,8 @@ export function createCreativeInputContext(d:Dependencies) {
     }
     if(reference.kind==='object'){
       const targetKind=reference.objectKind==='storyboard_book'?'storyboard':reference.objectKind==='director'?'director_scene':reference.objectKind
-      if(!['task','animation','storyboard','director_scene'].includes(targetKind??''))return missing('input_preview_unsupported','此作品请在对应工作区查看。','View this work in its native workspace.')
-      return {...base,kind:'object',state:'available',target:{kind:targetKind as 'task'|'animation'|'storyboard'|'director_scene',id:reference.id,...(reference.revision!==undefined?{revision:reference.revision}:{})}}
+      if(!['task','animation','storyboard','director_scene','photocraft','edit_project'].includes(targetKind??''))return missing('input_preview_unsupported','此作品请在对应工作区查看。','View this work in its native workspace.')
+      return {...base,kind:'object',state:'available',target:{kind:targetKind as 'task'|'animation'|'storyboard'|'director_scene'|'photocraft'|'edit_project',id:reference.id,...(reference.revision!==undefined?{revision:reference.revision}:{})}}
     }
     throw unavailable()
   }

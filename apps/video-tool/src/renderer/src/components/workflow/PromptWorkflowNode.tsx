@@ -1,3 +1,4 @@
+import { PluginCard } from '../../features/canvas/plugins/CanvasPluginSurface'
 import { WorkflowNodeName } from './WorkflowNodeName'
 import type { WorkflowPromptNode } from '@hoodmagic/video-core'
 import type { Node, NodeProps } from '@xyflow/react'
@@ -30,6 +31,7 @@ export const PromptWorkflowNode = ({ id, data, selected }: NodeProps<PromptFlowN
   const templates = useCanvasTemplateTextContext()
   const templateTarget = useTemplateTextTarget({ kind: 'canvas', workspaceItemId: workflow.projectId, workflowId: workflow.id, nodeId: id, field: 'text' }, data.text, (value) => onPromptChange(id, value), () => templates?.readWorkflow())
 
+  if(data.plugin) return <PluginCard {...{id,data,selected,language}} />
   return (
     <article
       ref={nodeRef}

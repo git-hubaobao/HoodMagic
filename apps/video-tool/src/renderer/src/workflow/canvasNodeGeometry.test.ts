@@ -96,6 +96,11 @@ describe('canvas node geometry', () => {
   })
   const workflow = createPrimaryWorkflow('geometry', '2026-08-03T00:00:00.000Z')
 
+  it('reserves the PhotoEditor preview and action before the original loads', () => {
+    expect(defaultCanvasNodeSize({ id: 'photo', type: 'photocraft_source', position: { x: 0, y: 0 },
+      data: { documentId: 'photo', label: 'Poster', sourceRevision: 1 } })).toEqual({ width: 320, height: 344 })
+  })
+
   it('uses compact default preview geometry for every generator node', () => {
     const image = imageNode()
     const video = workflow.nodes.find((node) => node.type === 'video_generation')

@@ -63,11 +63,14 @@ const inspectPageLayout=()=>{
  check(header&&header.contains(visible('.templates-search'))&&header.contains(visible('.templates-sort'))&&header.contains(button(settings.interfaceLanguage==='zh'?'新建模板':'New template',header)),'Search, sort and actions must belong to the right header');
  const n=rect(nav),m=rect(main),p=rect(page),bar=rect(header);check(Math.abs(n.y-p.y)<1&&Math.abs(m.y-p.y)<1&&Math.abs(n.height-p.height)<1&&Math.abs(m.height-p.height)<1,'Navigation and content do not span the whole page height');
  check(Math.abs(n.x+n.width-m.x)<1&&bar.x>=m.x&&bar.width<=m.width+1&&bar.height<m.height/2,'Page retains a gap, spanning header or full-height notification topbar');
- const background=getComputedStyle(page).backgroundColor,navigationBackground=document.documentElement.dataset.theme==='light'?'rgb(230, 230, 230)':'rgb(24, 24, 24)';
+ const background=getComputedStyle(page).backgroundColor,navigationBackground=document.documentElement.dataset.theme==='light'?'rgb(255, 255, 255)':'rgb(25, 25, 25)';
  check(navigationBackground!==background,'Navigation surface must differ slightly from the workspace');
  for(const [element,expected] of [[nav,navigationBackground],[nav.querySelector('.templates-sidebar'),navigationBackground],[main,background],[header,background]]){const s=getComputedStyle(element);check(s.backgroundColor===expected,'Page partition covers its navigation or app surface');check(s.borderRadius==='0px'&&s.boxShadow==='none'&&[s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth].every(width=>width==='0px'),'Page partitions must remain flat and borderless');}
  const tabsBackground=getComputedStyle(nav.querySelector('.templates-tabs')).backgroundColor;check(tabsBackground==='rgba(0, 0, 0, 0)'||tabsBackground===navigationBackground,'Type tabs cover the navigation surface');
- const heading=nav.querySelector('.workspace-page-heading'),title=heading.querySelector('h1'),icon=heading.querySelector('svg');check(getComputedStyle(heading).display==='flex'&&getComputedStyle(heading).gap==='8px'&&rect(icon).width===20&&rect(icon).height===20,'Page heading must use shared icon and spacing');check(getComputedStyle(title).fontSize==='18px'&&getComputedStyle(title).lineHeight==='26px','Page title must use the compact shared typography');
+ const heading=nav.querySelector('.workspace-page-heading'),title=heading.querySelector('h1'),icon=heading.querySelector('svg');check(getComputedStyle(heading).display==='flex'&&getComputedStyle(heading).gap==='8px'&&rect(icon).width===20&&rect(icon).height===20,'Page heading must use shared icon and spacing');
+ const titleStyle=getComputedStyle(title);
+ check(titleStyle.fontSize==='24px'&&titleStyle.lineHeight==='32px'&&titleStyle.fontWeight==='600',
+   'Template page title should use the shared workspace typography: '+JSON.stringify({size:titleStyle.fontSize,line:titleStyle.lineHeight,weight:titleStyle.fontWeight}));
  check(Math.abs(rect(heading).x-p.x-20)<1&&Math.abs(rect(heading).y-p.y-16)<1,'Template heading must align 20px from the work surface and 16px from the top');
  for(const element of [nav,header,header.querySelector('input'),header.querySelector('.templates-sort button'),...header.querySelectorAll('.templates-actions button')])assertWithinViewport(element,'Template navigation / toolbar');
  check(header.scrollWidth<=header.clientWidth+1&&nav.scrollWidth<=nav.clientWidth+1,'Template navigation or toolbar overflows horizontally');
@@ -91,9 +94,8 @@ const nativeKey=async(keyCode,panel,shift=false)=>{
     if(keyCode==='Escape')keyboard.escape++;else if(shift)keyboard.shiftTab++;else keyboard.tab++;
   }finally{document.removeEventListener('keydown',receive,true);}
 };
-const closePreferenceMenu=async()=>{
- for(const type of ['keyDown','keyUp'])await auditBridge().input({type,keyCode:'Escape'});
- await wait(()=>!visible('[role=listbox]'),'Preference menu Escape');
+const checkPreferenceClosed=async()=>{
+ await wait(()=>!visible('[role=listbox]'),'Single selection closes its list');
 };
 const checkTopLock=panel=>{
   check(panel.closest('.modal-surface-backdrop').dataset.modalTop==='true','Expected modal is not the top lock owner');
@@ -101,6 +103,21 @@ const checkTopLock=panel=>{
   check(!panel.closest('[inert]'),'Top modal was locked');
   check(document.querySelector('.app-shell').closest('[inert]'),'Background AppShell became interactive');
   check(document.body.style.overflow==='hidden','Background scroll lock was released early');
+};
+const checkEditorField=input=>{
+  const style=getComputedStyle(input);
+  check(style.borderWidth==='0px'&&style.boxShadow==='none','Field gained an extra boundary');
+  if(!input.matches(':focus-visible')){
+    check(style.outlineStyle==='none','Inactive editor field retained the focus ring');
+    return;
+  }
+  const probe=document.createElement('span');
+  probe.style.cssText='position:absolute;visibility:hidden;outline:2px solid var(--focus-ring);outline-offset:2px';
+  input.parentElement.append(probe);
+  const expected=getComputedStyle(probe);
+  check(style.outline===expected.outline&&style.outlineOffset===expected.outlineOffset,
+    'Template editor field needs a visible focus ring: '+JSON.stringify({field:input.parentElement.innerText,outline:style.outline,offset:style.outlineOffset}));
+  probe.remove();
 };
 const keyboardCycle=async(panel,name)=>{
   const controls=[...panel.querySelectorAll('button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])')].filter(element=>element.tabIndex>=0&&element.getClientRects().length&&!element.closest('[hidden],[inert],[aria-hidden="true"]'));
@@ -112,6 +129,10 @@ const keyboardCycle=async(panel,name)=>{
     check(document.activeElement===controls[expected],'Native '+(shift?'Shift+Tab':'Tab')+' order/wrap failed in '+name+'; expected='+controls[expected].tagName+'.'+controls[expected].className+'; actual='+document.activeElement?.tagName+'.'+document.activeElement?.className);
     check(panel.contains(document.activeElement),'Native Tab focused another modal or background');
     if(shift&&index===0)backwardWrap=true;if(!shift&&index===controls.length-1)forwardWrap=true;
+    if(panel.matches('.template-editor-dialog')&&document.activeElement.matches('input:not([type=checkbox]),textarea')){
+      check(document.activeElement.matches(':focus-visible'),'Native Tab did not show keyboard focus');
+      checkEditorField(document.activeElement);
+    }
     index=expected;checkTopLock(panel);
   }
   check(forwardWrap&&backwardWrap,'Both focus-trap boundaries were not exercised');
@@ -154,8 +175,8 @@ runRendererAudit(async()=>{
  const label=editor().querySelector('.template-checkbox'),control=label.querySelector('input');check(rect(control).width===16&&rect(control).height===16,'Favorite checkbox not compact');check(rect(label.querySelector('span')).x>rect(control).x&&rect(label.querySelector('span')).width>=50&&rect(label.querySelector('span')).height<28,'Favorite text squeezed into a vertical column');
  const editorFooter=rect(editor().querySelector('footer')),fields=editor().querySelector('.template-editor-scroll');fields.scrollTop=fields.scrollHeight;await paint();check(JSON.stringify(editorFooter)===JSON.stringify(rect(editor().querySelector('footer'))),'Editor footer scrolls with fields');
  await setValue(editor().querySelector('textarea'),longText+'edited');await nativeClick(button('保存',editor()));await wait(()=>!editor(),'save acknowledged');check(rows.get('prompt-0').prompt===longText+'edited','Save lost full text');await closePreview();await auditBridge().capture('templates-prompt-two-columns');
- await nativeClick(button('新建模板'));await wait(editor,'new prompt editor');await setValue(editor().querySelector('input[required]'),'new prompt');await setValue(editor().querySelector('textarea'),longText);await setViewport({width:980,height:640,zoom:1.5});checkPanel(editor());const bodyRect=rect(editor().querySelector('textarea')),footerRect=rect(editor().querySelector('footer'));check(bodyRect.y+96<=footerRect.y&&bodyRect.height>=96,'Template body needs visible editing space at 150%');const inputs=[...editor().querySelectorAll('input:not([type=checkbox]),textarea')];for(const input of inputs){const style=getComputedStyle(input);check(style.backgroundColor!==getComputedStyle(editor()).backgroundColor&&style.backgroundColor!=='rgba(0, 0, 0, 0)','Editable field needs a stable visible surface');check(style.outlineWidth==='0px'&&style.boxShadow==='none','Field must stay borderless');}await auditBridge().capture('templates-long-editor-150');await nativeClick(button('保存',editor()));await wait(()=>!editor(),'new prompt save');check(rows.has('saved-prompt'),'New prompt identity missing');
- await setViewport({width:1329,height:781,zoom:1});await nativeClick(button('设置'));await wait(()=>visible('.general-settings-panel'),'General settings');await nativeClick(button('选择界面主题'));await nativeClick(button('浅色',visible('[role=listbox]')));await wait(()=>document.documentElement.dataset.theme==='light','light theme');await closePreferenceMenu();await nativeClick(button('选择界面语言'));await nativeClick(button('English',visible('[role=listbox]')));await closePreferenceMenu();await nativeClick(button('Close',visible('.settings-modal')));await wait(()=>visible('.templates-navigation h1')?.textContent==='Templates','English templates');inspectPageLayout();matrix.push({kind:'prompt',theme:'light',language:'en',zoom,...inspectGrid()});
+ await nativeClick(button('新建模板'));await wait(editor,'new prompt editor');await setValue(editor().querySelector('input[required]'),'new prompt');await setValue(editor().querySelector('textarea'),longText);await setViewport({width:980,height:640,zoom:1.5});checkPanel(editor());const bodyRect=rect(editor().querySelector('textarea')),footerRect=rect(editor().querySelector('footer'));check(bodyRect.y+96<=footerRect.y&&bodyRect.height>=96,'Template body needs visible editing space at 150%');const inputs=[...editor().querySelectorAll('input:not([type=checkbox]),textarea')];for(const input of inputs){const style=getComputedStyle(input);check(style.backgroundColor!==getComputedStyle(editor()).backgroundColor&&style.backgroundColor!=='rgba(0, 0, 0, 0)','Editable field needs a stable visible surface');checkEditorField(input);}await auditBridge().capture('templates-long-editor-150');await nativeClick(button('保存',editor()));await wait(()=>!editor(),'new prompt save');check(rows.has('saved-prompt'),'New prompt identity missing');
+ await setViewport({width:1329,height:781,zoom:1});await nativeClick(button('设置'));await wait(()=>visible('.general-settings-panel'),'General settings');await nativeClick(button('选择界面主题'));await nativeClick(button('浅色',visible('[role=listbox]')));await wait(()=>document.documentElement.dataset.theme==='light','light theme');await checkPreferenceClosed();await nativeClick(button('选择界面语言'));await nativeClick(button('English',visible('[role=listbox]')));await checkPreferenceClosed();await nativeClick(button('Close',visible('.settings-modal')));await wait(()=>visible('.templates-navigation h1')?.textContent==='Templates','English templates');inspectPageLayout();matrix.push({kind:'prompt',theme:'light',language:'en',zoom,...inspectGrid()});
  await nativeClick(card('prompt-0'));await wait(preview,'English preview');checkPanel(preview());await auditBridge().capture('templates-preview-light-en');await closePreview();
  await nativeClick(button('Canvases',visible('.templates-tabs')));await wait(()=>card('canvas-0'),'English Canvas');check(button('New template',visible('.templates-header')),'Canvas creation label differs');check(!editor(),'Canvas type switch opened an empty template editor');await auditBridge().capture('templates-canvas-light-en');
  // Preference saves intentionally remain visible over the App. At 150% the
@@ -186,7 +207,7 @@ runRendererAudit(async()=>{
  await setValue(search(),'镜头');await setValue(tag(),'灯光');await wait(()=>!list().matches('[aria-busy="true"]'),'prompt filtered');
  // Distinct title order proves sorting changes presentation without changing identity.
  rows.get('prompt-7').template.title='阿尔法镜头';changed();await wait(()=>card('prompt-7')?.textContent.includes('阿尔法'),'title refreshed');
- const before=ids();await nativeClick(sort());await nativeClick(button('按名称',visible('[role=listbox]')));check(sort().getAttribute('aria-expanded')==='true','Select must preserve the shared keep-open interaction');await closePreferenceMenu();
+ const before=ids();await nativeClick(sort());await nativeClick(button('按名称',visible('[role=listbox]')));check(sort().getAttribute('aria-expanded')==='false'&&document.activeElement===sort(),'Sort should close and return focus');await checkPreferenceClosed();
  const expected=[...rows.values()].filter(d=>d.template.kind==='prompt').map(d=>d.template).sort((a,b)=>a.title.localeCompare(b.title,'zh')).map(t=>t.id);check(JSON.stringify(ids())===JSON.stringify(expected)&&JSON.stringify(ids())!==JSON.stringify(before),'Name sort did not reorder the loaded template identities');
  list().scrollTop=240;await paint();const promptScroll=list().scrollTop;check(promptScroll>0,'Prompt fixture must scroll');
  await nativeClick(button('画板',visible('.templates-tabs')));await wait(()=>card('canvas-0')&&!list().matches('[aria-busy="true"]'),'canvas page');
@@ -196,7 +217,7 @@ runRendererAudit(async()=>{
  check(search().value==='镜头'&&tag().value==='灯光'&&Math.abs(list().scrollTop-promptScroll)<1&&sort().dataset.value==='title','Prompt query, scroll or sort was lost');
  await nativeClick(button('画板',visible('.templates-tabs')));await wait(()=>card('canvas-0')&&!list().matches('[aria-busy="true"]'),'Canvas restored');await paint();
  check(search().value==='分镜'&&tag().value==='测试'&&Math.abs(list().scrollTop-canvasScroll)<1&&sort().dataset.value==='updated','Canvas query, scroll or sort was lost');
- for(const size of [{width:640,height:600,zoom:1},{width:980,height:640,zoom:1.5}]){await setViewport(size);inspectGrid();await nativeClick(sort());await nativeClick(button('最近更新',visible('[role=listbox]')));await closePreferenceMenu();}
+ for(const size of [{width:640,height:600,zoom:1},{width:980,height:640,zoom:1.5}]){await setViewport(size);inspectGrid();await nativeClick(sort());await nativeClick(button('最近更新',visible('[role=listbox]')));await checkPreferenceClosed();}
  await auditBridge().capture('templates-navigation-narrow');
  return{queryAndScrollRetained:true,sortRetained:true,narrowToolbarReachable:true};
 });`,

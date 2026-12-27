@@ -6,12 +6,13 @@ import type { WorkbenchLibraryService } from '../workbench/library/WorkbenchLibr
 import { withContentPublication } from '../persistence/ContentPublicationGate'
 
 export type AnimationLibraryImportRequest = Readonly<{ operationId: string; animationId: string; expectedRevision: number } & LibraryOriginalSelection>
-/** Project and tool authority are asserted by the Harness caller. This helper
+/** Use the current project's library from Main or the authorized Harness. This helper
  * accepts only an exact registered local placement, never a native path, URL,
  * caller-supplied MIME/hash or an interactive file chooser. */
 export async function importAnimationLibraryAsset(
   dependencies: Readonly<{ animation: Pick<AnimationApi, 'get' | 'save' | 'versions'>; library: WorkbenchLibraryService }>,
   input: AnimationLibraryImportRequest,
+  editorId?: string,
 ): Promise<AnimationDocument> {
   const { animation, library } = dependencies
   if (!input || typeof input !== 'object' || Object.keys(input).some(key => !['operationId', 'animationId', 'expectedRevision', 'entryId', 'placementId', 'expectedEntryRevision', 'expectedPlacementRevision'].includes(key)) || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1 || !Number.isSafeInteger(input.expectedEntryRevision) || input.expectedEntryRevision < 1 || !Number.isSafeInteger(input.expectedPlacementRevision) || input.expectedPlacementRevision < 0) throw new AnimationError('animation_library_selection_invalid', 'Select an exact current registered library original.')
@@ -31,6 +32,7 @@ export async function importAnimationLibraryAsset(
     await library.sources.requireSelection(input.entryId, input.placementId, input.expectedEntryRevision, input.expectedPlacementRevision)
     // The native SQLite save receipt protects acknowledgement loss; exact source
     // versions reconstruct the same request even after a newer human edit.
-    return animation.save({ operationId: input.operationId, animationId: current.id, expectedRevision: input.expectedRevision, content: next })
+    return animation.save({ operationId: input.operationId, animationId: current.id, expectedRevision: input.expectedRevision, content: next,
+      ...(editorId ? {editorId} : {}) })
   })
 }

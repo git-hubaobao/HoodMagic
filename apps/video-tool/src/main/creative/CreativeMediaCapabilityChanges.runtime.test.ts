@@ -16,7 +16,7 @@ import { creativeMediaWire } from './CreativeMediaWire'
 import { CreativeProjectService } from './CreativeProjectService'
 import { creativeFingerprint } from './CreativeStore'
 import type { AgentModelBinding, AgentModelTransport } from './runtime/contracts'
-import { OPENCODE_VERSION } from './runtime/contracts'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 // @ts-expect-error Reusable local model protocol fixture is outside the application TS project.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
 
@@ -27,7 +27,7 @@ const cleanup: (() => void | Promise<unknown>)[] = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 const out = path.resolve('../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native/d08-capability-changes')
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-const boundary = { deterministicNativeMain: 'Passed', autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun', details: 'Actual production Harness/public send and updateSession APIs, SQLite, native Library import and production input media reader, official pinned OpenCode runtime, Main gateway and deterministic local model protocol fixture. Explicit preparation/transport barriers and Main-resolved capability changes are controlled. No Electron GUI, supplier, cloud, OAuth, paid model or other application profile. Isolated fixture profiles and ephemeral localhost ports; only owned processes are closed.' } as const
+const boundary = { deterministicNativeMain: 'Passed', autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun', details: 'Actual production Harness/public send and updateSession APIs, SQLite, native Library import and production input media reader, embedded agent, Main gateway and deterministic local model protocol fixture. Explicit preparation/transport barriers and Main-resolved capability changes are controlled. No Electron GUI, supplier, cloud, OAuth, paid model or other application profile. Isolated fixture profiles and ephemeral localhost ports; only owned processes are closed.' } as const
 function deferred() { let release!: () => void; const promise = new Promise<void>(resolve => { release = resolve }); return { promise, release } }
 async function poll(check: () => Promise<boolean>, label: string) {
   await vi.waitFor(async () => { expect(await check(), label).toBe(true) }, { timeout: 90000, interval: 30 })
@@ -72,7 +72,7 @@ async function fixture(options: { prepare?(value: Prepared, binding: AgentModelB
       const modelId = settings.modelId || 'test-vision-model'
       const binding: AgentModelBinding = { providerId: 'test-d08-local-fixture', modelId, protocol: 'chat_completions', toolCallingVerified: true, supportsImages: modelId === 'test-vision-model' && visionCapability, maxOutputTokens: 4096, contextTokens: 64000 }
       return { binding, configurationFingerprint: creativeFingerprint(binding), transport }
-    }, runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: OPENCODE_VERSION }),
+    }, runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }),
   }); cleanup.push(() => service.close())
   await service.initialize()
   const settings = await service.settings(); await service.request({ type: 'saveSettings', operationId: 'test-d08-settings', expectedRevision: settings.revision, settings: { ...settings.settings, modelId: 'test-vision-model', reviewPolicy: 'automatic' } })
@@ -93,7 +93,7 @@ async function fixture(options: { prepare?(value: Prepared, binding: AgentModelB
   const selectText = async () => { const session = await projects.session(created.sessionId); await service.request({ type: 'updateSession', operationId: 'test-d08-select-text', sessionId: session.id, expectedRevision: session.revision, modelId: 'test-text-model' }) }
   const observe = () => projects.list('observation', created.projectId)
   const save = async (name: string, status: 'Passed' | 'Failed', details: unknown) => {
-    await writeFile(path.join(out, `${name}.json`), JSON.stringify({ status, boundary, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, runtimeVersion: OPENCODE_VERSION, profileDirectory: f.root, databasePath: f.databasePath, created, original: { reference, sha256: sha(bytes) }, details, preparations, requests, observations: await observe(), operations: await projects.list('operation', created.projectId), fixtureRequests: local.evidence, fixtureDiagnostics: local.diagnostics }, null, 2))
+    await writeFile(path.join(out, `${name}.json`), JSON.stringify({ status, boundary, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, runtimeVersion: NATIVE_AGENT_VERSION, profileDirectory: f.root, databasePath: f.databasePath, created, original: { reference, sha256: sha(bytes) }, details, preparations, requests, observations: await observe(), operations: await projects.list('operation', created.projectId), fixtureRequests: local.evidence, fixtureDiagnostics: local.diagnostics }, null, 2))
   }
   return { f, projects, service, inputs, created, reference, originalHash: sha(bytes), requests, preparations, send, completed, selectText, observe, save, setVisionCapability: (value: boolean) => { visionCapability = value } }
 }
@@ -118,7 +118,7 @@ async function assertTextOnly(f: Fixture, operationId: string) {
   return op
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('D08 dynamic visual capability through actual Harness and official runtime', () => {
+describe('D08 dynamic visual capability through actual Harness and official runtime', () => {
   it('changes one conversation from a visual model to a text-only model without lending old observations or image parts to the new input', async () => checked('same-session-vision-to-text', {}, async f => {
     await f.send('test-d08-visual-first'); await f.completed('test-d08-visual-first')
     const first = (await f.projects.get('operation', 'test-d08-visual-first'))!, observed = await f.observe(), firstWire = inputRequests(f, first.value.inputId)

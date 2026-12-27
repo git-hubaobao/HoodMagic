@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { createDefaultVideoToolData } from '@hoodmagic/storage'
 import { createPrimaryWorkflow, type VideoTask, type WorkflowDocument } from '@hoodmagic/video-core'
@@ -33,7 +34,12 @@ vi.mock('../../features/generation/sqlite/SqliteGenerationWorker?nodeWorker', as
       outDir: workerBundle.directory,
       rollupOptions: {
         input: resolve(__dirname, '../../features/generation/sqlite/SqliteGenerationWorker.ts'),
-        output: { entryFileNames: 'worker.mjs' },
+        // Keep sharp beside its platform-specific native dependencies when the worker runs under tmp.
+        external: ['sharp'],
+        output: {
+          entryFileNames: 'worker.mjs',
+          paths: { sharp: pathToFileURL(createRequire(import.meta.url).resolve('sharp')).href },
+        },
       },
       ssr: true,
       target: 'node24',

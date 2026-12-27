@@ -1,28 +1,29 @@
 import type { VideoTask } from '@hoodmagic/video-core'
 import type { VideoToolSettings, WorkspaceItem } from '@hoodmagic/storage'
 
+
+
 import { viewForWorkspaceItem } from './workspace/workspaceModel'
 
 export const APP_NAVIGATION = [
   { key: 'assistant', labelKey: 'assistant' },
-  { key: 'workspace', labelKey: 'workspace' },
-  { key: 'storyboard', labelKey: 'storyboard' },
-  { key: 'videoEditing', labelKey: 'videoEditing' },
-  { key: 'director', labelKey: 'director' },
-  { key: 'animation', labelKey: 'animation' },
+  { key: 'workspace', labelKey: 'board' },
+  { key: 'toolbox', labelKey: 'toolbox' },
   { key: 'assets', labelKey: 'assets' },
   { key: 'templates', labelKey: 'templates' },
+  { key: 'tasks', labelKey: 'tasks' },
 ] as const
 
-/** Legacy task/usage intents are accepted only to redirect into Settings. */
-export type ViewKey = (typeof APP_NAVIGATION)[number]['key'] | 'tasks' | 'usage'
+/** Older usage links resolve to the same task workspace. */
+export type ViewKey = (typeof APP_NAVIGATION)[number]['key'] | 'usage' | 'storyboard' | 'director' | 'photocraft' | 'animation' | 'videoEditing'
 
-export const DEFAULT_VIEW: ViewKey = 'workspace'
+export const DEFAULT_VIEW: ViewKey = 'assistant'
 
-export type RenderedView = 'assistant' | 'animation' | 'canvas' | 'generate' | 'assets' | 'templates' | 'director' | 'storyboard' | 'videoEditing' | 'empty'
+export type RenderedView = 'tasks' | 'toolbox' | 'assistant' | 'photocraft' | 'animation' | 'canvas' | 'assets' | 'templates' | 'director' | 'storyboard' | 'videoEditing' | 'empty'
 
 export const resolveRenderedView = (view: ViewKey, activeItem: WorkspaceItem | undefined): RenderedView => {
-  if (view === 'assistant' || view === 'animation' || view === 'assets' || view === 'templates' || view === 'director' || view === 'storyboard' || view === 'videoEditing') return view
+  if (view === 'tasks' || view === 'usage') return 'tasks'
+  if (view === 'toolbox' || view === 'assistant' || view === 'photocraft' || view === 'animation' || view === 'assets' || view === 'templates' || view === 'director' || view === 'storyboard' || view === 'videoEditing') return view
   return activeItem ? viewForWorkspaceItem(activeItem.kind) : 'empty'
 }
 

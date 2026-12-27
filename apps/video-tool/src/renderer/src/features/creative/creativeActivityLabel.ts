@@ -1,21 +1,43 @@
 import type { CreativeConversationEvent, CreativeEvent, CreativeRunState } from '../../../../shared/creative/contracts'
 
-const workStatusLabels: Readonly<Record<string, readonly [string, string]>> = {
-  queued: ['排队中', 'Queued'], ready: ['准备就绪', 'Ready'], running: ['执行中', 'Running'],
-  waiting_dependency: ['等待依赖成果', 'Waiting for dependencies'], waiting_generation: ['等待生成', 'Waiting for generation'],
-  waiting_user: ['等待你的操作', 'Waiting for you'], paused: ['已暂停', 'Paused'], succeeded: ['已完成', 'Succeeded'],
-  failed: ['失败', 'Failed'], cancelled: ['已取消', 'Cancelled'], reconciliation_required: ['需要核对', 'Needs reconciliation'],
+const roles: Record<string, readonly [string, string]> = {
+  canvas_production: ['画板调度', 'Canvas coordinator'], canvas: ['画板', 'Canvas'],
+  generation: ['媒体生成', 'Generation'], plugin: ['插件', 'Plugin'],
+  director: ['导演台', 'Director'], photocraft: ['图片编辑', 'Image editor'], creative: ['创作', 'Creative'],
+  animation: ['动画', 'Animation'], sound: ['声音', 'Sound'], editing: ['剪辑', 'Editing'],
+  review: ['审核', 'Review'], storyboard: ['分镜', 'Storyboard'],
 }
 
+export function creativeRoleLabel(role: string, language: 'zh' | 'en'): string {
+  return Object.hasOwn(roles, role) ? roles[role]![language === 'zh' ? 0 : 1] : language === 'zh' ? '协作任务' : 'Agent task'
+}
+
+export function creativeWorkIssue(state: string, error: unknown, language: 'zh' | 'en'): string | undefined {
+  const zh = language === 'zh'
+  if (state === 'reconciliation_required') return zh ? '结果尚未确认。请核对原任务，避免重复提交。' : 'Check the original task before submitting again. Its outcome is unknown.'
+  if (state !== 'failed') return
+  if (error === 'canvas_production_plan_missing') return zh ? '画板助手未提交制作计划，生成尚未开始。' : 'The canvas agent did not submit a plan. Generation has not started.'
+  if (error === 'goal_conditions_incomplete') return zh ? '部分要求尚未完成，请对照指令检查已保存的作品。' : 'Some requirements are unmet. Check the saved work against the instruction.'
+  if (error === 'delivery_check_failed') return zh ? '未能核实完整交付，请检查已保存的作品和原件。' : 'Delivery could not be verified. Check the saved work and originals.'
+  return zh ? '任务未能完成，请查看执行记录。' : 'The task could not finish. Review its activity.'
+}
+
+export const workStatusLabels = {
+  queued: ['排队中', 'Queued'], ready: ['准备就绪', 'Ready'], running: ['执行中', 'Running'],
+  waiting_dependency: ['等待依赖成果', 'Waiting for dependencies'], waiting_generation: ['等待生成', 'Waiting for generation'],
+  waiting_user: ['等待你的操作', 'Waiting for you'], paused: ['已暂停', 'Paused'], succeeded: ['已完成', 'Completed'],
+  failed: ['失败', 'Failed'], cancelled: ['已取消', 'Cancelled'], reconciliation_required: ['待核对', 'Needs reconciliation'],
+} as const
+
 export function creativeWorkStatusLabel(state: string, language: 'zh' | 'en'): string {
-  return workStatusLabels[state]?.[language === 'zh' ? 0 : 1] ?? (language === 'zh' ? `未知状态：${state}` : `Unknown state: ${state}`)
+  return Object.hasOwn(workStatusLabels, state) ? workStatusLabels[state as keyof typeof workStatusLabels][language === 'zh' ? 0 : 1] : language === 'zh' ? '状态未知' : 'Unknown state'
 }
 
 const runStatusLabels: Readonly<Record<CreativeRunState, readonly [string, string]>> = {
   idle: ['等待输入', 'Ready'], submitting: ['提交中', 'Submitting'], queued: ['已排队', 'Queued'],
   running: ['执行中', 'Running'], waiting_tool: ['工具执行中', 'Running tool'], waiting_media: ['等待媒体生成', 'Waiting for media'],
   waiting_user: ['等待你的操作', 'Waiting for you'], paused: ['已暂停', 'Paused'], stopping: ['正在停止', 'Stopping'],
-  interrupted: ['执行中断，待核对', 'Interrupted; review required'], reconciliation_required: ['需要核对', 'Needs reconciliation'],
+  interrupted: ['执行中断，待核对', 'Interrupted; review required'], reconciliation_required: ['待核对', 'Needs reconciliation'],
   completed: ['已完成', 'Completed'], failed_before_submit: ['尚未提交', 'Not submitted'], failed: ['执行失败', 'Failed'],
 }
 
@@ -34,6 +56,7 @@ const toolFamilyLabels = [
   ['chat_image_', ['Chat 图片', 'Chat image']], ['chat_video_', ['Chat 视频', 'Chat video']],
   ['chat_media_', ['Chat 媒体', 'Chat media']], ['chat_', ['聊天作品操作', 'Chat content action']],
   ['storyboard_', ['分镜操作', 'Storyboard action']], ['director_', ['导演台操作', 'Director action']],
+  ['photocraft_', ['图片编辑', 'Image editor']],
   ['animation_', ['动画操作', 'Animation action']], ['generation_', ['媒体生成', 'Media generation']],
   ['library_', ['素材操作', 'Asset action']], ['template_', ['模板操作', 'Template action']],
   ['project_', ['项目操作', 'Project action']], ['harness_', ['协作任务', 'Agent task']],
@@ -70,6 +93,8 @@ const toolActionLabels: Readonly<Record<string, readonly [string, string]>> = {
   storyboard_window: ['读取分镜行与单元格', 'Read storyboard rows and cells'],
   director_create: ['创建导演场景', 'Create director scene'], director_apply: ['修改导演场景', 'Edit director scene'],
   director_render: ['渲染导演场景', 'Render director scene'], director_list: ['查看导演场景列表', 'List director scenes'],
+  photocraft_list: ['列出图片作品', 'List image documents'], photocraft_read: ['读取图层', 'Read image layers'],
+  photocraft_create: ['新建图片', 'Create image'], photocraft_edit: ['编辑图片', 'Edit image'],
   animation_create: ['创建动画工程', 'Create animation'], animation_get: ['读取动画工程', 'Read animation'],
   animation_compile: ['编译动画', 'Compile animation'], animation_preview: ['预览动画', 'Preview animation'],
   animation_render: ['渲染动画', 'Render animation'], animation_adopt: ['采用动画结果', 'Adopt animation result'],
@@ -90,7 +115,7 @@ export function creativeToolActionLabel(event: CreativeActivityEvent, language: 
     ?? (language === 'zh' ? event.messageZh : event.messageEn) ?? event.text ?? creativeToolLabel(event.tool, language)
 }
 
-const readActions = new Set(['project_context', 'project_context_page', 'project_context_read', 'project_session_messages', 'project_files', 'models_available', 'native_modules', 'native_schema_read', 'native_goal_read', 'read_decision', 'harness_work', 'canvas_read', 'storyboard_list', 'storyboard_window', 'director_list', 'animation_get', 'library_read', 'library_list', 'template_list', 'template_read'])
+const readActions = new Set(['project_context', 'project_context_page', 'project_context_read', 'project_session_messages', 'project_files', 'models_available', 'native_modules', 'native_schema_read', 'native_goal_read', 'read_decision', 'harness_work', 'canvas_read', 'storyboard_list', 'storyboard_window', 'director_list', 'photocraft_list', 'photocraft_read', 'animation_get', 'library_read', 'library_list', 'template_list', 'template_read'])
 
 export function creativeActivityIsRead(event: CreativeActivityEvent): boolean {
   return event.activity?.category === 'read' || (!event.activity?.category && !!event.tool && readActions.has(event.tool))

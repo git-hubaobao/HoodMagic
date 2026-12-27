@@ -15,7 +15,8 @@ const cleanup: (() => Promise<unknown>)[] = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 let fixtureDirectory: string, bundle: string
 beforeAll(async () => {
-  const temporary = resolve('../../tmp/autonomy-r2-runtime/process-crash'); await mkdir(temporary, { recursive: true })
+  // Keep the child bundle under the app so Node resolves its external workspace dependencies.
+  const temporary = resolve('tmp/autonomy-r2-runtime/process-crash'); await mkdir(temporary, { recursive: true })
   fixtureDirectory = await mkdtemp(join(temporary, 'run-')); bundle = join(fixtureDirectory, 'runtime-progress-crash-child.cjs')
   await build({ configFile: false, logLevel: 'error', ssr: { noExternal: [/^@hoodmagic\//] }, build: { ssr: true, minify: false, emptyOutDir: false, outDir: fixtureDirectory, lib: { entry: resolve('src/main/creative/runtime/fixtures/RuntimeProgressCrashChild.ts'), formats: ['cjs'], fileName: () => basename(bundle) }, rollupOptions: { external: [/^node:/], output: { entryFileNames: basename(bundle), format: 'cjs' } } } })
 }, 30000)

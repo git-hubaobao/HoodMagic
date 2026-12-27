@@ -195,6 +195,31 @@ describe('ProviderInstallationService', () => {
     expect(catalogStore.catalog.defaults.defaultTextModelId).toBeUndefined()
   })
 
+  it('selects the first ready model, keeps a manual choice and falls back after disabling it', async () => {
+    const { facade, catalogStore, mediaConfigurationV5Service } = createFacade()
+    const { registryFingerprint } = await facade.listProviderDefinitions()
+    const installation = await facade.upsertProviderInstallation({
+      registryFingerprint, providerDefinitionId: 'openai-compatible', connectionKind:'custom',
+      url:privateBaseUrl, apiKey:privateCredential,
+    })
+    const add = (upstreamModel:string) => facade.addManagedModel({
+      registryFingerprint, providerInstallationId:installation.id, upstreamModel, templateId:'openai-compatible-text-v1',
+    })
+    const check = async (id:string) => {
+      expect((await facade.listManagedModels()).filter(m=>m.isDefault).map(m=>m.id)).toEqual([id])
+      expect((await mediaConfigurationV5Service.listRendererGenerationRuntimeCatalog()).defaults.text).toBe(id)
+    }
+    const first = await add('Org/Z-Text')
+    const second = await add('Org/B-Text')
+    await check(first.id)
+    expect(catalogStore.catalog.defaults).toEqual({})
+    await facade.setDefaultManagedModel({registryFingerprint,mediaKind:'text',modelConfigId:second.id})
+    await add('Org/A-Text')
+    await check(second.id)
+    await facade.setManagedModelEnabled({registryFingerprint,modelConfigId:second.id,enabled:false})
+    await check(first.id)
+  })
+
   it('roundtrips connection defaults through URL/key, advanced-only save, rename, rotation and restart', async () => {
     const { facade, catalogStore, credentialStore, mediaConfigurationV5Service } = createFacade()
     const { registryFingerprint } = await facade.listProviderDefinitions()
@@ -421,7 +446,7 @@ describe('ProviderInstallationService', () => {
       enabled: true,
       catalogSource: 'manual',
       supportState: 'supported',
-      isDefault: false,
+      isDefault: true,
     })
     const stored = catalogStore.catalog.mediaModelConfigs.find((candidate) => candidate.id === model.id)
     const connection = catalogStore.catalog.providerConnections.find(

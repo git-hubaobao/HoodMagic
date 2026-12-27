@@ -8,11 +8,12 @@ export function useAppNotifications() {
   const app = useMemo(() => channels.bind(appNotificationSource), [channels])
   useEffect(() => () => channels.dispose(), [channels])
   const bindNotifications = useCallback((source: NotificationSource) => channels.bind(source), [channels])
-  /** Call at operation initiation, before await. A later opened modal is unrelated. */
+  /** An explicit owner survives a closing confirmation. Otherwise capture the active modal before awaiting. */
   const captureNotificationOperation = useCallback(
-    (fallback: NotificationSource = appNotificationSource) => {
+    (owner?: NotificationSource) => {
+      if (owner) return channels.bind(owner, crypto.randomUUID())
       const root = typeof document === 'undefined' ? null : activeModalRoot(document)
-      const source: NotificationSource = root ? { kind: 'modal', instanceId: modalNotificationId(root) } : fallback
+      const source: NotificationSource = root ? { kind: 'modal', instanceId: modalNotificationId(root) } : appNotificationSource
       return channels.bind(source, crypto.randomUUID())
     },
     [channels],

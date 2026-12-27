@@ -1,3 +1,5 @@
+import { freezeDirectorRender, parseDirectorRenderSnapshot } from '../../workbench/director/DirectorSnapshots'
+import { applyTimelineToCamera, applyTimelineToObject, timelineCameraId } from '../../../renderer/src/features/director/agentic/editor/timeline/animationTimeline'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -69,7 +71,8 @@ async function fixture() {
       const realm = { Image, document: { getElementById: (id: string) => { expect(id).toBe('frame'); return canvas }, fonts: { ready: Promise.resolve() } } } as {
         Image: typeof Image; document: unknown; __hoodAnimationReady?: Promise<void>; __hoodAnimationFrame?: (index: number) => Promise<{ frame: number; width: number; height: number }>
       }
-      const html = animationPage(content, javascript, assets), script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'))
+      const originals = assets.map(({id, mimeType, bytes}) => ({id, mimeType, dataUrl: `data:${mimeType};base64,${Buffer.from(bytes).toString('base64')}`}))
+      const html = animationPage(content, javascript, originals), script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'))
       runInNewContext(script, realm, { timeout: 1000, contextCodeGeneration: { strings: false, wasm: false } })
       await realm.__hoodAnimationReady
       return { frame: async index => {
@@ -105,7 +108,111 @@ async function fixture() {
   return { directory, repository, projects, scenes, animation, library, harness, created, call, forbidden, rendered, disposed, receipts, reopen }
 }
 
+
 describe('B11 and B13 actual native semantic editing chains', () => {
+  it('persists an Agent-built native mesh and motion alongside a legacy prop',async()=>{
+    const f=await fixture()
+    const first=await f.call<DirectorScene>('director_create',{title:'Solid',editor:'agentic'},'solid-create')
+    const sceneId=first.id
+    const stand={type:'desk_add',key:'stand',kind:'box',solid:true,scale:[2,.5,2],bevel:.06,holeRadius:.25}
+    const edit=(edits:unknown[],op:string)=>f.call<DirectorScene>('director_edit',{sceneId,expectedRevision:1,edits},op)
+    await expect(edit([{...stand,holeRadius:2}],'bad-hole')).rejects.toMatchObject({outcome:'not_executed'})
+    const saved=await edit([stand,{type:'desk_move',objectId:'stand',points:[{timeSec:0,position:[0,0,0]},{timeSec:1,position:[1,0,0]}]}],'good-stand')
+    expect(saved.revision).toBe(2)
+    const current=await f.scenes.get(sceneId)
+    const prop=current.content.desk!.project.objects.find(o=>o.name==='stand')!
+    expect(prop.solid?.triangles.length).toBeGreaterThan(108)
+    expect(prop.solid?.source).toContain('cut(cyl(')
+    expect(prop.solid?.version).toBe('hoodmagic-solid/1')
+    expect(prop.transform.scale).toEqual([1,1,1])
+    expect(await f.reopen().workbench({type:'getDirectorScene',input:{sceneId}})).toEqual(current)
+    // A saved prop remains authoritative even when its GLB digest predates native modeling.
+    const legacy = {version:'sculta 0.4.7',source:'model = box(1,1,1)',sha256:'c'.repeat(64),triangles:[0,0,0,1,0,0,0,1,0]}
+    prop.solid = legacy
+    await f.scenes.save({sceneId,expectedRevision:2,operationId:'legacy-snapshot',content:current.content})
+    await f.call<DirectorScene>('director_edit',{sceneId,expectedRevision:3,edits:[{...stand,key:'second'},{type:'desk_add',key:'plate',kind:'program',source:'base = box(1,1,0.2) | cut(cyl(0.1,1)) | color(1,0,0)'}]},'add-second')
+    const mixed=await f.scenes.get(sceneId)
+    expect(mixed.content.desk!.project.objects.find(o=>o.name==='stand')?.solid).toEqual(legacy)
+    const plate = mixed.content.desk!.project.objects.find(o=>o.name==='plate')?.solid
+    expect(plate?.colors?.[0]).toBe(0xff0000)
+    expect(plate?.version).toBe('hoodmagic-solid/2')
+    expect(mixed.content.desk!.project.objects.find(o=>o.name==='second')?.solid?.version).toBe('hoodmagic-solid/1')
+    expect(await f.reopen().workbench({type:'getDirectorScene',input:{sceneId}})).toEqual(mixed)
+    const objectId = mixed.content.desk!.project.objects.find(o=>o.name==='plate')!.id
+    const update = (source:string,op:string) => f.call<DirectorScene>('director_edit',{sceneId,expectedRevision:mixed.revision,
+      edits:[{type:'desk_update',objectId,source}]},op)
+    await expect(update('broken = invalid(', 'invalid-program')).rejects.toMatchObject({outcome:'not_executed'})
+    await update('plate = box(2,1,0.1)', 'update-program')
+    const revised = await f.scenes.get(sceneId)
+    expect(revised.content.desk!.project.objects.find(o=>o.id===objectId)?.solid?.source).toBe('plate = box(2,1,0.1)')
+  })
+  it('saves custom architecture, a turned vessel and a curved rail in one Agent edit',async()=>{
+    const {archProfile,vaseProfile,railSection,curvedRail}=await import('../../../shared/workbench/modelProfiles')
+    const f=await fixture()
+    const scene=await f.call<DirectorScene>('director_create',{title:'Courtyard',editor:'agentic'},'profile-create')
+    const edits=[
+      {type:'desk_add',key:'arch',kind:'extrude',scale:[3,4,.5],profile:archProfile},
+      {type:'desk_add',key:'vase',kind:'revolve',scale:[1,1.6,1],profile:vaseProfile,position:[2,0,0]},
+      {type:'desk_add',key:'rail',kind:'sweep',scale:[4,1.5,1],profile:railSection,rail:curvedRail}
+    ]
+    const submit=(operations:unknown[],key:string)=>f.call('director_edit',{sceneId:scene.id,expectedRevision:1,edits:operations},key)
+    await expect(submit([edits[0],{...edits[1],profile:[[1,1],[.5,0],[.8,1]]}],'bad-profile')).rejects.toMatchObject({outcome:'not_executed'})
+    await submit(edits,'make-courtyard')
+    const saved=await f.scenes.get(scene.id)
+    expect(saved.revision).toBe(2)
+    const models=saved.content.desk!.project.objects.filter(o=>o.solid)
+    expect(models).toHaveLength(3)
+    for(const [index,model] of models.entries()){
+      const mesh=model.solid!
+      expect(mesh.triangles.length).toBeGreaterThan(108)
+      expect(mesh.source).toContain(edits[index]!.kind)
+      for(const axis of [0,1,2]){
+        const values=mesh.triangles.filter((_,i)=>i%3===axis)
+        expect(Math.max(...values)-Math.min(...values)).toBeCloseTo(edits[index]!.scale[axis]!,3)
+        if(axis===1)expect(Math.min(...values)).toBeCloseTo(0)
+      }
+    }
+    expect(await f.reopen().workbench({type:'getDirectorScene',input:{sceneId:scene.id}})).toEqual(saved)
+  })
+  it('edits the visible desk atomically, survives reopening and samples 144 frames with a moving subject and exact cut',async()=>{
+    const f=await fixture()
+    const first=await f.call<DirectorScene>('director_create',{title:'Street',editor:'agentic'},'street-1')
+    const sceneId=first.id
+    const edits=[
+      {type:'desk_add',key:'road',kind:'box',scale:[8,.03,20],color:'#3A4050'},
+      {type:'desk_add',key:'lamp',kind:'cylinder',position:[3,0,0],scale:[.15,3,.15]},
+      {type:'desk_add',key:'light',kind:'sphere',position:[3,3.6,0],scale:[.5,.5,.5],color:'#FFEBAA'},
+      {type:'desk_move',objectId:'char_default_a',motion:'walk',points:[{timeSec:0,position:[0,0,0]},{timeSec:6,position:[3,0,0]}]},
+      {type:'desk_shot',objectId:'cam_object_1',move:'orbit',degrees:180,startSec:0,endSec:4,subjectId:'char_default_a'},
+      {type:'desk_add',key:'near',kind:'camera',position:[0,1.2,4]},
+      {type:'desk_shot',objectId:'near',move:'push',startSec:4,endSec:6,distance:.5,subjectId:'char_default_a'},
+      {type:'desk_timeline',fps:24,durationSec:6,cuts:[{firstFrame:0,objectId:'cam_object_1'},{firstFrame:96,objectId:'near'}]}
+    ]
+    const data={sceneId,expectedRevision:1,edits}
+    const saved=await f.call<DirectorScene>('director_edit',data,'street-2')
+    expect(saved.revision).toBe(2)
+    expect(await f.call('director_edit',data,'street-2')).toEqual(saved)
+    expect(JSON.stringify(saved)).not.toContain('keyframes":[{"id":"track-')
+    const current=await f.scenes.get(sceneId)
+    expect(await f.reopen().workbench({type:'getDirectorScene',input:{sceneId}})).toEqual(current)
+    const snapshot=freezeDirectorRender(current,{sceneId,expectedRevision:2,operationId:'street-render',shotId:'timeline',kind:'video',spec:{resolution:'720p',fps:24,aspect:'16:9'}})
+    expect(snapshot.frameCount).toBe(144)
+    const p=parseDirectorRenderSnapshot(snapshot).scene.desk!.project
+    for(let i=0;i<144;i++){
+      const at=i/24, id=timelineCameraId(p.timeline,at,p.activeCameraId)
+      expect(id).toBe(p.cameras[i<96?0:1]!.id)
+      const camera=applyTimelineToCamera(p.cameras.find(c=>c.id===id)!,p.objects.find(o=>o.linkedCameraId===id),p.timeline,at,p.objects)
+      const actor=applyTimelineToObject(p.objects[0]!,p.timeline,at)
+      expect(camera.target[0]).toBeCloseTo(actor.transform.position[0])
+      expect(camera.target[1]).toBeCloseTo(1.05)
+    }
+    await expect(f.call('director_edit',{sceneId,expectedRevision:2,edits:[{type:'slow_push_in',shotId:current.content.activeShotId}]},'street-3')).rejects.toMatchObject({outcome:'not_executed'})
+    await expect(f.call('director_edit',data,'street-4')).rejects.toMatchObject({outcome:'not_executed'})
+    p.objects[1]!.locked=true
+    const locked=await f.scenes.save({sceneId,expectedRevision:2,operationId:'human-lock',content:{...current.content,desk:{...current.content.desk!,project:p}}})
+    await expect(f.call('director_edit',{sceneId,expectedRevision:3,edits:edits.slice(2,5)},'street-5')).rejects.toMatchObject({outcome:'not_executed'})
+    expect(await f.scenes.get(sceneId)).toEqual(locked)
+  })
   it('persists Main-issued geometry/camera/keyframes and protects a later human revision against stale Director edits', async () => {
     const f = await fixture(), first = await f.call<DirectorScene>('director_create', { title: 'Native editable Director scene' }, 'director-create')
     const populated = await f.call<DirectorScene>('director_edit', { sceneId: first.id, expectedRevision: first.revision, edits: [{ type: 'add_object', kind: 'sphere', language: 'en' }, { type: 'add_camera' }] }, 'director-add-native-objects')
@@ -177,7 +284,7 @@ describe('B11 and B13 actual native semantic editing chains', () => {
       await mkdir(output, { recursive: true }); const file = join(output, `b13-animation-frame-${frame}.png`); await writeFile(file, bytes)
       previews.push({ animationId: preview.animationId, revision: preview.revision, frame, sourceHash: preview.sourceHash, pngHash: sha(bytes), file })
     }
-    expect(f.rendered.map(value => value.frame)).toEqual([0, 9]); expect(f.disposed).toHaveLength(2)
+    expect(f.rendered.map(value => value.frame)).toEqual([0, 9])
     await expect(f.call('animation_preview', { animationId: saved.id, expectedRevision: saved.revision, frame: 10 }, 'animation-preview-out-of-bounds')).rejects.toMatchObject({
       code: 'animation_frame_invalid', outcome: 'not_executed',
       diagnostics: [expect.objectContaining({ path: '$.frame', effect: 'none', recovery: 'after_correction' })],
@@ -190,6 +297,8 @@ describe('B11 and B13 actual native semantic editing chains', () => {
     expect(diagnosis.ok).toBe(false); expect(diagnosis.diagnostics.length).toBeGreaterThan(0)
     expect(diagnosis.diagnostics[0]).toMatchObject({ line: 1, column: expect.any(Number), code: expect.any(Number), message: expect.any(String) })
     await expect(f.call('animation_preview', { animationId: broken.id, expectedRevision: broken.revision, frame: 0 }, 'animation-broken-preview')).rejects.toBeDefined()
+    await f.animation.dispose()
+    expect(f.disposed).toHaveLength(1)
     expect(f.rendered).toHaveLength(2)
     const human = await f.animation.save({ operationId: 'human-animation-save', animationId: saved.id, expectedRevision: broken.revision, content: { ...saved.content, title: 'Human continued native animation', values: { ...saved.content.values, accent: '#ffff00' } } })
     await expect(f.call('animation_save', { animationId: saved.id, expectedRevision: broken.revision, content: broken.content }, 'animation-stale-after-human')).rejects.toMatchObject({ outcome: 'not_executed' })

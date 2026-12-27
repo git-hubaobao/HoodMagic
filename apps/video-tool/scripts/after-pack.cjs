@@ -1,10 +1,10 @@
-const { existsSync, readFileSync } = require('node:fs')
+const { copyFileSync, existsSync, readdirSync } = require('node:fs')
+const { createRequire } = require('node:module')
 const { join, resolve } = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { verifySharpRuntime } = require('./verify-sharp-runtime.cjs')
 const { verifySqliteRuntime } = require('./verify-sqlite-runtime.cjs')
 const { verifyPdfRuntime } = require('./verify-pdf-runtime.cjs')
-const { readRuntimeContract, verifyRuntimeBundle } = require('../../../scripts/lib/opencode-runtime-bundle.cjs')
 
 module.exports = async function afterPack(context) {
   if (context.electronPlatformName !== 'win32') {
@@ -12,12 +12,10 @@ module.exports = async function afterPack(context) {
   }
 
   const projectDir = context.packager.projectDir
-  const runtimeContract = await readRuntimeContract(resolve(projectDir, '../..'))
-  await verifyRuntimeBundle(
-    join(context.appOutDir, 'resources', 'creative-runtime'),
-    runtimeContract,
-    readFileSync(resolve(projectDir, '../../docs/creative-harness-runtime-LICENSE.txt')),
-  )
+  for (const file of readdirSync(join(context.appOutDir, 'resources'), { recursive: true })) {
+    if (/(^|[\\/])(opencode\.exe|opencode-windows-x64\.zip|photocraft-cli\.exe|sculta\.exe)$/i.test(file))
+      throw new Error('External creative runtime in packaged resources: ' + file)
+  }
   const iconPath = join(projectDir, 'build', 'icon.ico')
   const exePath = join(context.appOutDir, `${context.packager.appInfo.productFilename}.exe`)
   const rceditCandidates = [
@@ -44,10 +42,15 @@ module.exports = async function afterPack(context) {
     throw new Error(`Packaged executable not found: ${exePath}`)
   }
   verifySharpRuntime(join(context.appOutDir, 'resources'))
+  // pnpm's optional native package can be omitted by the Electron dependency collector.
+  const compiler = createRequire(require.resolve('esbuild')).resolve('@esbuild/win32-x64/esbuild.exe')
+  const packagedCompiler = join(context.appOutDir, 'resources', 'esbuild.exe')
+  copyFileSync(compiler, packagedCompiler)
+  const probe = spawnSync(packagedCompiler, ['--version'], { encoding: 'utf8', windowsHide: true })
+  if (probe.status !== 0 || probe.stdout.trim() !== require('esbuild').version)
+    throw new Error('Packaged animation compiler is unavailable or incompatible.')
   verifySqliteRuntime(exePath)
   verifyPdfRuntime(exePath, join(context.appOutDir, 'resources'))
-  const pluginPath = join(context.appOutDir, 'resources', 'app.asar.unpacked', 'node_modules', '@opencode-ai', 'plugin')
-  if (JSON.parse(readFileSync(join(pluginPath, 'package.json'), 'utf8')).version !== '1.19.5' || !existsSync(join(pluginPath, 'dist', 'tool.js'))) throw new Error('Packaged pinned OpenCode tool helper is unavailable outside ASAR.')
   if (!existsSync(join(context.appOutDir, 'resources', 'CREATIVE-HARNESS-RUNTIME-LICENSE.txt'))) throw new Error('OpenCode runtime license is missing.')
   const ffmpegPath = join(context.appOutDir, 'resources', 'app.asar.unpacked', 'node_modules', '@ffmpeg-installer', 'win32-x64', 'ffmpeg.exe')
   const ffmpeg = spawnSync(ffmpegPath, ['-version'], { encoding: 'utf8', windowsHide: true })

@@ -1,3 +1,4 @@
+import { createActor, sampleActor } from './DirectorActor'
 import * as THREE from 'three'
 import type { DirectorObject } from '../../../../../shared/workbench/director'
 
@@ -17,10 +18,22 @@ export function createDirectorThreeObject(object: DirectorObject, texture?: THRE
   switch (object.kind) {
     case 'floor': { const floor = box(1, 0.04, 1, [0, -0.02, 0]); floor.castShadow = false; break }
     case 'wall': box(1, 1, 0.12); break
-    case 'box': box(1, 1, 1); break
+    case 'box': {
+      if (!object.mesh) box(1,1,1)
+      else {
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(object.mesh.triangles, 3))
+        geometry.computeVertexNormals()
+        material.side = THREE.DoubleSide
+        mesh(geometry)
+        group.userData.geometryKey = JSON.stringify(object.mesh)
+      }
+      break
+    }
     case 'sphere': mesh(new THREE.SphereGeometry(0.5, 24, 16)); break
     case 'cylinder': cylinder(0.5, 1, [0, 0, 0]); break
     case 'person':
+      if (object.actor) { createActor(group, object.actor, material); break }
       mesh(new THREE.SphereGeometry(0.135, 16, 12), [0, 1.665, 0])
       mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.57, 16), [0, 1.205, 0])
       cylinder(0.075, 0.88, [-0.105, 0.47, 0]); cylinder(0.075, 0.88, [0.105, 0.47, 0])
@@ -60,6 +73,7 @@ export function updateDirectorThreeObject(group: THREE.Group, object: DirectorOb
     const materials = Array.isArray(child.material) ? child.material : [child.material]
     for (const material of materials) if (material instanceof THREE.MeshStandardMaterial && !material.userData.fixedColor) material.color.set(object.color)
   })
+  sampleActor(group, object, 0, 24)
   group.updateMatrixWorld(true)
 }
 export function disposeDirectorObject(object: THREE.Object3D): void {

@@ -1,7 +1,7 @@
 .text-asset-preview {
   align-items: flex-start;
-  background: color-mix(in srgb, var(--surface-raised, #20252f) 92%, #5163a3 8%);
-  color: var(--text-muted, #9ca6ba);
+  background: var(--surface-control);
+  color: var(--text-secondary);
   display: flex;
   justify-content: space-between;
   min-height: 96px;
@@ -13,10 +13,9 @@
 }
 
 .text-asset-excerpt {
-  color: var(--text-muted, #9ca6ba);
+  color: var(--text-secondary);
   display: -webkit-box;
-  font-size: 0.78rem;
-  line-height: 1.35;
+  font: var(--type-parameter)/var(--line-body) var(--font-ui);
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -24,12 +23,12 @@
 }
 
 .text-asset-preview-dialog {
-  background: var(--surface-raised, #20252f);
-  border: 0;
-  border-radius: 10px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-composer);
   bottom: 24px;
-  box-shadow: none;
-  color: var(--text-primary, #f3f5f8);
+  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
   left: 50%;
   max-height: min(70vh, 680px);
   max-width: min(760px, calc(100vw - 48px));
@@ -48,6 +47,7 @@
 }
 
 .text-asset-preview-dialog pre {
+  font: var(--type-reading)/var(--line-reading) var(--font-ui);
   max-height: 48vh;
   overflow: auto;
   user-select: text;

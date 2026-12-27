@@ -8,7 +8,7 @@ import type { CreativeToolReceipt } from '../../shared/creative/tools'
 import { creativeFingerprint } from './CreativeStore'
 
 export const CREATIVE_GOAL_REPAIR_LIMIT=3
-type Result='complete'|'waiting_native'|'repair_queued'|'waiting_user'|'unresolved'|'stopped'|'unknown'
+type Result='complete'|'waiting_native'|'waiting_worker'|'repair_queued'|'waiting_user'|'unresolved'|'stopped'|'unknown'
 
 /** Root-owned durable missing-work budget. It never retries an old operation;
  * new steps receive only exact missing conditions plus all existing receipts. */
@@ -28,10 +28,20 @@ export async function continueCreativeGoal(d:{projects:CreativeProjectService;ga
   if(documents.some(record=>record.value.sessionId===sessionId&&record.value.kind==='decision'&&(record.value.status==='pending'||record.value.reviewRequired))||approvals.some(record=>record.value.kind==='tool_approval'&&(record.value.scope as {sessionId?:unknown}|undefined)?.sessionId===sessionId&&record.value.status==='pending'))return 'waiting_user'
   if(evaluation.conditions.some(condition=>condition.code==='native_outcome_unknown'))return 'unknown'
   const ids=[...new Set([...(Array.isArray(root.value.toolOperationIds)?root.value.toolOperationIds as string[]:[]),...(Array.isArray(input.value.toolOperationIds)?input.value.toolOperationIds as string[]:[])])]
-  let waiting=false
+  let waiting=false,delegated=false,workerStopped=false
   for(const id of ids){
     const source=await p.get('operation',id),receipt=source?.value.receipt as CreativeToolReceipt|undefined
     if(source?.value.phase!=='completed'||!receipt||receipt.sessionId!==sessionId||!['accepted','waiting'].includes(receipt.phase))continue
+    // Delegation has a scheduler receipt, not a media original. Its worker owns
+    // any native follow-up. Polling the delegation as media can never finish.
+    if (receipt.tool === 'harness_delegate') {
+      const work = await p.get('work', id)
+      if (!work || work.projectId !== projectId || work.value.sessionId !== sessionId ||
+          (receipt.result as { workItemId?: unknown } | undefined)?.workItemId !== id || work.value.state === 'reconciliation_required') return 'unknown'
+      if (['failed','cancelled','paused'].includes(String(work.value.state))) workerStopped = true
+      else if (work.value.state !== 'succeeded' || work.value.reviewRequired) delegated = true
+      continue
+    }
     // Collection observes the exact existing task; no generate/submit is called.
     const active=(await d.continuations.list(projectId,sessionId)).find(record=>record.value.sourceOperationId===id&&record.value.goalScope?.rootTurnId===rootId)
     if(active?.value.state==='completed')continue
@@ -41,6 +51,8 @@ export async function continueCreativeGoal(d:{projects:CreativeProjectService;ga
     waiting=true
   }
   if(waiting)return 'waiting_native'
+  if(delegated)return 'waiting_worker'
+  if(workerStopped)return 'stopped'
   if(!evaluation.conditions.length)return 'unresolved'
   const missing=evaluation.conditions.filter(item=>item.status!=='Passed')
   // Missing native readers/authority and terminal provider failures cannot be

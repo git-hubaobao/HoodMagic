@@ -12,7 +12,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
   if (!hook.initialized) { hook.value = initial; hook.initialized = true }
   return [hook.value, (value: unknown) => { hook.value = value }]
 } }))
-vi.mock('./LibraryMenu', () => ({ LibraryMenu: () => null }))
+vi.mock('./LibraryMenu', async original => ({ ...await original<typeof import('./LibraryMenu')>(), LibraryMenu: () => null }))
 beforeEach(() => { hook.initialized = false; hook.value = undefined })
 function imageIn(node: ReactNode): ReactElement<{ onError(): void }> | undefined {
   if (!isValidElement<{ children?: ReactNode }>(node)) return undefined

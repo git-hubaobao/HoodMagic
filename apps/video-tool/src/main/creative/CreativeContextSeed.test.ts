@@ -15,6 +15,14 @@ describe('public frozen history and worker inheritance',()=>{
     expect(seed.text.length).toBeLessThanOrEqual(1800)
     expect(seed.text).not.toContain('do not dispatch')
   })
+  it('keeps the selected work and board when the coordinator is assigned a workflow alias',()=>{
+    const context=creativeWorkerContext({goal:'Use the selected storyboard',frozenInput:{},messages:[],turnId:'turn',targets:['flow-B'],
+      board:{boardId:'B',workflowId:'flow-B'},references:[
+        {kind:'object',objectKind:'task',id:'A'},{kind:'object',objectKind:'task',id:'B'},
+        {kind:'object',objectKind:'storyboard',id:'selected',contentHash:'exact-binding'},
+        {kind:'object',objectKind:'storyboard',id:'unbound'}]})
+    expect(context.references.map(ref=>ref.id)).toEqual(['B','selected'])
+  })
   it('inherits the original goal/model/history and clips object references to the explicit worker grant',()=>{
     const frozen={brief:'Use the confirmed blue design',modelConfigId:'model-a',configurationFingerprint:'frozen-a'}
     const context=creativeWorkerContext({goal:'Create the selected version',frozenInput:frozen,messages:[message('prior','user','Preserve manual text')],turnId:'turn',targets:['allowed'],references:[{kind:'object',id:'allowed',objectKind:'canvas',revision:2},{kind:'object',id:'other',objectKind:'canvas',revision:1},{kind:'object',id:'doc',objectKind:'document',revision:1}]})

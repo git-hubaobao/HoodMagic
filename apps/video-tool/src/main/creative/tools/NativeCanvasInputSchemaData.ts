@@ -508,16 +508,16 @@ export const nativeCanvasInputSchemaData = {
     "c30_object": {
       "anyOf": [
         {
-          "const": "text"
+          "const": "video"
         },
         {
           "const": "audio"
         },
         {
-          "const": "image"
+          "const": "text"
         },
         {
-          "const": "video"
+          "const": "image"
         },
         {
           "const": "sequence"
@@ -1219,16 +1219,16 @@ export const nativeCanvasInputSchemaData = {
     "c72_object": {
       "anyOf": [
         {
-          "const": "text"
+          "const": "video"
         },
         {
           "const": "audio"
         },
         {
-          "const": "image"
+          "const": "text"
         },
         {
-          "const": "video"
+          "const": "image"
         }
       ]
     },
@@ -1536,13 +1536,13 @@ export const nativeCanvasInputSchemaData = {
     "c86_object": {
       "anyOf": [
         {
+          "const": "video"
+        },
+        {
           "const": "audio"
         },
         {
           "const": "image"
-        },
-        {
-          "const": "video"
         },
         {
           "const": "document"
@@ -1552,13 +1552,13 @@ export const nativeCanvasInputSchemaData = {
     "c87_object": {
       "anyOf": [
         {
-          "const": "missing"
-        },
-        {
           "const": "unretained"
         },
         {
           "const": "retained"
+        },
+        {
+          "const": "missing"
         }
       ]
     },
@@ -1690,12 +1690,6 @@ export const nativeCanvasInputSchemaData = {
     "c95_WorkflowRecipeReferenceAsset": {
       "type": "object",
       "properties": {
-        "status": {
-          "$ref": "#/$defs/c76_AssetStatus"
-        },
-        "assetId": {
-          "type": "string"
-        },
         "name": {
           "type": "string"
         },
@@ -1705,6 +1699,9 @@ export const nativeCanvasInputSchemaData = {
         "height": {
           "type": "number"
         },
+        "assetId": {
+          "type": "string"
+        },
         "assetUrl": {
           "type": "string"
         },
@@ -1713,6 +1710,9 @@ export const nativeCanvasInputSchemaData = {
         },
         "previewUrl": {
           "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/c76_AssetStatus"
         },
         "namespace": {
           "$ref": "#/$defs/c77_object"
@@ -1728,10 +1728,10 @@ export const nativeCanvasInputSchemaData = {
         }
       },
       "required": [
-        "status",
-        "assetId",
         "name",
+        "assetId",
         "assetUrl",
+        "status",
         "namespace",
         "mediaType"
       ],
@@ -1861,12 +1861,6 @@ export const nativeCanvasInputSchemaData = {
     "c102_WorkflowEmbeddedAsset": {
       "type": "object",
       "properties": {
-        "status": {
-          "$ref": "#/$defs/c76_AssetStatus"
-        },
-        "assetId": {
-          "type": "string"
-        },
         "name": {
           "type": "string"
         },
@@ -1875,6 +1869,9 @@ export const nativeCanvasInputSchemaData = {
         },
         "height": {
           "type": "number"
+        },
+        "assetId": {
+          "type": "string"
         },
         "assetUrl": {
           "type": "string"
@@ -1885,15 +1882,18 @@ export const nativeCanvasInputSchemaData = {
         "previewUrl": {
           "type": "string"
         },
+        "status": {
+          "$ref": "#/$defs/c76_AssetStatus"
+        },
         "namespace": {
           "$ref": "#/$defs/c77_object"
         }
       },
       "required": [
-        "status",
-        "assetId",
         "name",
+        "assetId",
         "assetUrl",
+        "status",
         "namespace"
       ],
       "additionalProperties": false
@@ -1998,7 +1998,7 @@ export const nativeCanvasInputSchemaData = {
           "const": "text-to-video"
         },
         "provider": {
-          "$ref": "#/$defs/c178_VideoProviderType"
+          "$ref": "#/$defs/c180_VideoProviderType"
         },
         "model": {
           "type": "string"
@@ -2007,7 +2007,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "resolution": {
-          "$ref": "#/$defs/c179_VideoResolution"
+          "$ref": "#/$defs/c178_VideoResolution"
         },
         "ratio": {
           "$ref": "#/$defs/c181_VideoRatio"
@@ -2028,7 +2028,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "boolean"
         },
         "seed": {
-          "$ref": "#/$defs/c180_object"
+          "$ref": "#/$defs/c179_object"
         },
         "generationMode": {
           "$ref": "#/$defs/c182_VideoGenerationMode"
@@ -2103,13 +2103,13 @@ export const nativeCanvasInputSchemaData = {
     "c107_object": {
       "anyOf": [
         {
+          "const": "video"
+        },
+        {
           "const": "audio"
         },
         {
           "const": "image"
-        },
-        {
-          "const": "video"
         }
       ]
     },
@@ -2440,10 +2440,10 @@ export const nativeCanvasInputSchemaData = {
     "c128_object": {
       "anyOf": [
         {
-          "const": "origin"
+          "const": "auto"
         },
         {
-          "const": "auto"
+          "const": "origin"
         }
       ]
     },
@@ -2504,10 +2504,10 @@ export const nativeCanvasInputSchemaData = {
     "c133_object": {
       "anyOf": [
         {
-          "const": "image"
+          "const": "video"
         },
         {
-          "const": "video"
+          "const": "image"
         }
       ]
     },
@@ -3057,10 +3057,10 @@ export const nativeCanvasInputSchemaData = {
     "c169_Readonly": {
       "type": "object",
       "properties": {
-        "modelConfigId": {
+        "mode": {
           "$ref": "#/$defs/c170_object"
         },
-        "mode": {
+        "modelConfigId": {
           "$ref": "#/$defs/c170_object"
         },
         "aspectRatio": {
@@ -3104,10 +3104,10 @@ export const nativeCanvasInputSchemaData = {
     "c172_object": {
       "anyOf": [
         {
-          "const": "modelConfigId"
+          "const": "mode"
         },
         {
-          "const": "mode"
+          "const": "modelConfigId"
         },
         {
           "const": "aspectRatio"
@@ -3196,26 +3196,23 @@ export const nativeCanvasInputSchemaData = {
     "c177_Omit": {
       "type": "object",
       "properties": {
-        "modelConfigId": {
-          "type": "string"
-        },
-        "provider": {
-          "$ref": "#/$defs/c178_VideoProviderType"
-        },
         "prompt": {
           "type": "string"
         },
         "model": {
           "type": "string"
         },
+        "modelConfigId": {
+          "type": "string"
+        },
         "resolution": {
-          "$ref": "#/$defs/c179_VideoResolution"
+          "$ref": "#/$defs/c178_VideoResolution"
         },
         "generateAudio": {
           "type": "boolean"
         },
         "seed": {
-          "$ref": "#/$defs/c180_object"
+          "$ref": "#/$defs/c179_object"
         },
         "label": {
           "type": "string"
@@ -3276,6 +3273,9 @@ export const nativeCanvasInputSchemaData = {
         },
         "requiredCapability": {
           "const": "text-to-video"
+        },
+        "provider": {
+          "$ref": "#/$defs/c180_VideoProviderType"
         },
         "ratio": {
           "$ref": "#/$defs/c181_VideoRatio"
@@ -3338,32 +3338,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c178_VideoProviderType": {
-      "anyOf": [
-        {
-          "const": "hoodmagic"
-        },
-        {
-          "const": "minimax"
-        },
-        {
-          "const": "kling"
-        },
-        {
-          "const": "bailian"
-        },
-        {
-          "const": "volcengine"
-        },
-        {
-          "const": "google"
-        },
-        {
-          "const": "moyu"
-        }
-      ]
-    },
-    "c179_VideoResolution": {
+    "c178_VideoResolution": {
       "anyOf": [
         {
           "const": "360p"
@@ -3394,8 +3369,33 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c180_object": {
+    "c179_object": {
       "type": "number"
+    },
+    "c180_VideoProviderType": {
+      "anyOf": [
+        {
+          "const": "hoodmagic"
+        },
+        {
+          "const": "minimax"
+        },
+        {
+          "const": "kling"
+        },
+        {
+          "const": "bailian"
+        },
+        {
+          "const": "volcengine"
+        },
+        {
+          "const": "google"
+        },
+        {
+          "const": "moyu"
+        }
+      ]
     },
     "c181_VideoRatio": {
       "anyOf": [
@@ -3603,26 +3603,23 @@ export const nativeCanvasInputSchemaData = {
     "c192_Omit": {
       "type": "object",
       "properties": {
-        "modelConfigId": {
-          "type": "string"
-        },
-        "provider": {
-          "$ref": "#/$defs/c178_VideoProviderType"
-        },
         "prompt": {
           "type": "string"
         },
         "model": {
           "type": "string"
         },
+        "modelConfigId": {
+          "type": "string"
+        },
         "resolution": {
-          "$ref": "#/$defs/c179_VideoResolution"
+          "$ref": "#/$defs/c178_VideoResolution"
         },
         "generateAudio": {
           "type": "boolean"
         },
         "seed": {
-          "$ref": "#/$defs/c180_object"
+          "$ref": "#/$defs/c179_object"
         },
         "storyboardInput": {
           "$ref": "#/$defs/c167_Readonly"
@@ -3686,6 +3683,9 @@ export const nativeCanvasInputSchemaData = {
         },
         "requiredCapability": {
           "const": "text-to-video"
+        },
+        "provider": {
+          "$ref": "#/$defs/c180_VideoProviderType"
         },
         "ratio": {
           "$ref": "#/$defs/c181_VideoRatio"
@@ -3848,13 +3848,13 @@ export const nativeCanvasInputSchemaData = {
     "c199_object": {
       "anyOf": [
         {
-          "const": "available"
-        },
-        {
           "const": "missing"
         },
         {
           "const": "none"
+        },
+        {
+          "const": "available"
         }
       ]
     },
@@ -4780,22 +4780,22 @@ export const nativeCanvasInputSchemaData = {
     "c240_WorkflowSourceHandle": {
       "anyOf": [
         {
-          "const": "text"
+          "const": "video"
         },
         {
           "const": "audio"
-        },
-        {
-          "const": "image"
-        },
-        {
-          "const": "video"
         },
         {
           "const": "silentVideo"
         },
         {
           "const": "separatedAudio"
+        },
+        {
+          "const": "text"
+        },
+        {
+          "const": "image"
         },
         {
           "const": "sequence"
@@ -4941,6 +4941,9 @@ export const nativeCanvasInputSchemaData = {
     "c245___type": {
       "type": "object",
       "properties": {
+        "plugin": {
+          "$ref": "#/$defs/c246_WorkflowPluginData"
+        },
         "label": {
           "type": "string"
         },
@@ -4954,14 +4957,76 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c246_WorkflowTextGenerationNode": {
+    "c246_WorkflowPluginData": {
+      "type": "object",
+      "properties": {
+        "pluginId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "number"
+        },
+        "fields": {
+          "$ref": "#/$defs/c247_Record"
+        },
+        "assets": {
+          "$ref": "#/$defs/c248_Array"
+        }
+      },
+      "required": [
+        "pluginId",
+        "nodeId",
+        "version",
+        "fields",
+        "assets"
+      ],
+      "additionalProperties": false
+    },
+    "c247_Record": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "c249___type": {
+      "type": "object",
+      "properties": {
+        "contentId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "number"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "contentId",
+        "version",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "c248_Array": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/c249___type"
+      }
+    },
+    "c250_WorkflowTextGenerationNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "position": {
-          "$ref": "#/$defs/c247___type"
+          "$ref": "#/$defs/c251___type"
         },
         "groupId": {
           "type": "string"
@@ -4973,7 +5038,7 @@ export const nativeCanvasInputSchemaData = {
           "const": "text_generation"
         },
         "data": {
-          "$ref": "#/$defs/c248_object"
+          "$ref": "#/$defs/c252_object"
         }
       },
       "required": [
@@ -4984,7 +5049,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c247___type": {
+    "c251___type": {
       "type": "object",
       "properties": {
         "x": {
@@ -5000,7 +5065,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c248_object": {
+    "c252_object": {
       "type": "object",
       "properties": {
         "label": {
@@ -5016,7 +5081,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "documentGuard": {
-          "$ref": "#/$defs/c249_Readonly"
+          "$ref": "#/$defs/c253_Readonly"
         },
         "generationPrompt": {
           "type": "string"
@@ -5028,13 +5093,13 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "attachments": {
-          "$ref": "#/$defs/c251_ReadonlyArray"
+          "$ref": "#/$defs/c255_ReadonlyArray"
         },
         "videoContextProcessing": {
-          "$ref": "#/$defs/c260_Readonly"
+          "$ref": "#/$defs/c264_Readonly"
         },
         "audioContextProcessing": {
-          "$ref": "#/$defs/c263_Readonly"
+          "$ref": "#/$defs/c267_Readonly"
         },
         "modelConfigId": {
           "type": "string"
@@ -5065,7 +5130,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c249_Readonly": {
+    "c253_Readonly": {
       "type": "object",
       "properties": {
         "instanceId": {
@@ -5075,7 +5140,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "number"
         },
         "appliedGeneration": {
-          "$ref": "#/$defs/c250_Readonly"
+          "$ref": "#/$defs/c254_Readonly"
         }
       },
       "required": [
@@ -5084,7 +5149,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c250_Readonly": {
+    "c254_Readonly": {
       "type": "object",
       "properties": {
         "runId": {
@@ -5100,7 +5165,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c253_Readonly": {
+    "c257_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5143,7 +5208,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c254_Readonly": {
+    "c258_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5179,7 +5244,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c255_Readonly": {
+    "c259_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5198,7 +5263,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "format": {
-          "$ref": "#/$defs/c256_object"
+          "$ref": "#/$defs/c260_object"
         },
         "mimeType": {
           "type": "string"
@@ -5210,7 +5275,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "number"
         },
         "processing": {
-          "$ref": "#/$defs/c257_object"
+          "$ref": "#/$defs/c261_object"
         },
         "pageCount": {
           "type": "number"
@@ -5230,7 +5295,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c256_object": {
+    "c260_object": {
       "anyOf": [
         {
           "const": "markdown"
@@ -5261,7 +5326,7 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c257_object": {
+    "c261_object": {
       "anyOf": [
         {
           "const": "text-extraction"
@@ -5271,7 +5336,7 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c258_Readonly": {
+    "c262_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5290,7 +5355,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "mimeType": {
-          "$ref": "#/$defs/c259_object"
+          "$ref": "#/$defs/c263_object"
         },
         "sizeBytes": {
           "type": "number"
@@ -5305,7 +5370,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "number"
         },
         "processing": {
-          "$ref": "#/$defs/c260_Readonly"
+          "$ref": "#/$defs/c264_Readonly"
         }
       },
       "required": [
@@ -5321,7 +5386,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c259_object": {
+    "c263_object": {
       "anyOf": [
         {
           "const": "video/mp4"
@@ -5334,11 +5399,11 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c260_Readonly": {
+    "c264_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/c261_object"
+          "$ref": "#/$defs/c265_object"
         },
         "startSeconds": {
           "type": "number"
@@ -5358,7 +5423,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c261_object": {
+    "c265_object": {
       "anyOf": [
         {
           "const": "native"
@@ -5368,7 +5433,7 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c262_Readonly": {
+    "c266_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5396,7 +5461,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "number"
         },
         "processing": {
-          "$ref": "#/$defs/c263_Readonly"
+          "$ref": "#/$defs/c267_Readonly"
         }
       },
       "required": [
@@ -5411,11 +5476,11 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c263_Readonly": {
+    "c267_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/$defs/c264_object"
+          "$ref": "#/$defs/c268_object"
         },
         "transcriptionModelConfigId": {
           "type": "string"
@@ -5426,7 +5491,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c264_object": {
+    "c268_object": {
       "anyOf": [
         {
           "const": "native"
@@ -5436,32 +5501,32 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c252_WorkflowTextGenerationAttachment": {
+    "c256_WorkflowTextGenerationAttachment": {
       "anyOf": [
         {
-          "$ref": "#/$defs/c253_Readonly"
-        },
-        {
-          "$ref": "#/$defs/c254_Readonly"
-        },
-        {
-          "$ref": "#/$defs/c255_Readonly"
+          "$ref": "#/$defs/c257_Readonly"
         },
         {
           "$ref": "#/$defs/c258_Readonly"
         },
         {
+          "$ref": "#/$defs/c259_Readonly"
+        },
+        {
           "$ref": "#/$defs/c262_Readonly"
+        },
+        {
+          "$ref": "#/$defs/c266_Readonly"
         }
       ]
     },
-    "c251_ReadonlyArray": {
+    "c255_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/c252_WorkflowTextGenerationAttachment"
+        "$ref": "#/$defs/c256_WorkflowTextGenerationAttachment"
       }
     },
-    "c265_WorkflowAudioResultNode": {
+    "c269_WorkflowAudioResultNode": {
       "type": "object",
       "properties": {
         "id": {
@@ -5480,7 +5545,7 @@ export const nativeCanvasInputSchemaData = {
           "const": "audio_result"
         },
         "data": {
-          "$ref": "#/$defs/c266___type"
+          "$ref": "#/$defs/c270___type"
         }
       },
       "required": [
@@ -5491,14 +5556,14 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c266___type": {
+    "c270___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "binding": {
-          "$ref": "#/$defs/c267_Readonly"
+          "$ref": "#/$defs/c271_Readonly"
         }
       },
       "required": [
@@ -5507,7 +5572,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c267_Readonly": {
+    "c271_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
@@ -5531,7 +5596,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c268_WorkflowVideoResultNode": {
+    "c272_WorkflowVideoResultNode": {
       "type": "object",
       "properties": {
         "id": {
@@ -5550,7 +5615,7 @@ export const nativeCanvasInputSchemaData = {
           "const": "video_result"
         },
         "data": {
-          "$ref": "#/$defs/c269___type"
+          "$ref": "#/$defs/c273___type"
         }
       },
       "required": [
@@ -5561,17 +5626,17 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c269___type": {
+    "c273___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "source": {
-          "$ref": "#/$defs/c270_VideoArtifactSource"
+          "$ref": "#/$defs/c274_VideoArtifactSource"
         },
         "snapshot": {
-          "$ref": "#/$defs/c273_WorkflowRunOutput"
+          "$ref": "#/$defs/c277_WorkflowRunOutput"
         }
       },
       "required": [
@@ -5581,7 +5646,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c271___type": {
+    "c275___type": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5601,7 +5666,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c272___type": {
+    "c276___type": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5617,21 +5682,21 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c270_VideoArtifactSource": {
+    "c274_VideoArtifactSource": {
       "anyOf": [
         {
-          "$ref": "#/$defs/c271___type"
+          "$ref": "#/$defs/c275___type"
         },
         {
-          "$ref": "#/$defs/c272___type"
+          "$ref": "#/$defs/c276___type"
         }
       ]
     },
-    "c273_WorkflowRunOutput": {
+    "c277_WorkflowRunOutput": {
       "type": "object",
       "properties": {
         "availability": {
-          "$ref": "#/$defs/c274_object"
+          "$ref": "#/$defs/c278_object"
         },
         "videoUrl": {
           "type": "string"
@@ -5640,7 +5705,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "usage": {
-          "$ref": "#/$defs/c275_VideoTaskUsage"
+          "$ref": "#/$defs/c279_VideoTaskUsage"
         },
         "createdAt": {
           "type": "string"
@@ -5652,20 +5717,20 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c274_object": {
+    "c278_object": {
       "anyOf": [
         {
-          "const": "available"
+          "const": "missing"
         },
         {
-          "const": "missing"
+          "const": "available"
         },
         {
           "const": "remote_expired"
         }
       ]
     },
-    "c275_VideoTaskUsage": {
+    "c279_VideoTaskUsage": {
       "type": "object",
       "properties": {
         "totalTokens": {
@@ -5675,13 +5740,13 @@ export const nativeCanvasInputSchemaData = {
           "type": "number"
         },
         "toolUsage": {
-          "$ref": "#/$defs/c276___type"
+          "$ref": "#/$defs/c280___type"
         }
       },
       "required": [],
       "additionalProperties": false
     },
-    "c276___type": {
+    "c280___type": {
       "type": "object",
       "properties": {
         "webSearch": {
@@ -5691,7 +5756,7 @@ export const nativeCanvasInputSchemaData = {
       "required": [],
       "additionalProperties": false
     },
-    "c277_WorkflowImageResultNode": {
+    "c281_WorkflowImageResultNode": {
       "type": "object",
       "properties": {
         "id": {
@@ -5710,7 +5775,7 @@ export const nativeCanvasInputSchemaData = {
           "const": "image_result"
         },
         "data": {
-          "$ref": "#/$defs/c278_object"
+          "$ref": "#/$defs/c282_object"
         }
       },
       "required": [
@@ -5721,14 +5786,14 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c279___type": {
+    "c283___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "binding": {
-          "$ref": "#/$defs/c280_Readonly"
+          "$ref": "#/$defs/c284_Readonly"
         }
       },
       "required": [
@@ -5737,7 +5802,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c280_Readonly": {
+    "c284_Readonly": {
       "type": "object",
       "properties": {
         "mode": {
@@ -5761,17 +5826,17 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c281___type": {
+    "c285___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "source": {
-          "$ref": "#/$defs/c282_WorkflowImageArtifactSource"
+          "$ref": "#/$defs/c286_WorkflowImageArtifactSource"
         },
         "snapshot": {
-          "$ref": "#/$defs/c285_Readonly"
+          "$ref": "#/$defs/c289_Readonly"
         }
       },
       "required": [
@@ -5781,7 +5846,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c283_Readonly": {
+    "c287_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5809,7 +5874,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c284_Readonly": {
+    "c288_Readonly": {
       "type": "object",
       "properties": {
         "kind": {
@@ -5825,17 +5890,17 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c282_WorkflowImageArtifactSource": {
+    "c286_WorkflowImageArtifactSource": {
       "anyOf": [
         {
-          "$ref": "#/$defs/c283_Readonly"
+          "$ref": "#/$defs/c287_Readonly"
         },
         {
-          "$ref": "#/$defs/c284_Readonly"
+          "$ref": "#/$defs/c288_Readonly"
         }
       ]
     },
-    "c285_Readonly": {
+    "c289_Readonly": {
       "type": "object",
       "properties": {
         "id": {
@@ -5866,7 +5931,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "number"
         },
         "source": {
-          "$ref": "#/$defs/c286_object"
+          "$ref": "#/$defs/c290_object"
         },
         "contentHash": {
           "type": "string"
@@ -5878,7 +5943,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "promotions": {
-          "$ref": "#/$defs/c287_ReadonlyArray"
+          "$ref": "#/$defs/c291_ReadonlyArray"
         },
         "createdAt": {
           "type": "string"
@@ -5898,7 +5963,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c286_object": {
+    "c290_object": {
       "anyOf": [
         {
           "const": "provider_url"
@@ -5908,14 +5973,14 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c288_Readonly": {
+    "c292_Readonly": {
       "type": "object",
       "properties": {
         "targetKind": {
-          "$ref": "#/$defs/c289_object"
+          "$ref": "#/$defs/c293_object"
         },
         "status": {
-          "$ref": "#/$defs/c290_object"
+          "$ref": "#/$defs/c294_object"
         },
         "updatedAt": {
           "type": "string"
@@ -5931,7 +5996,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c289_object": {
+    "c293_object": {
       "anyOf": [
         {
           "const": "public_url"
@@ -5941,11 +6006,8 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c290_object": {
+    "c294_object": {
       "anyOf": [
-        {
-          "const": "failed"
-        },
         {
           "const": "processing"
         },
@@ -5957,36 +6019,39 @@ export const nativeCanvasInputSchemaData = {
         },
         {
           "const": "ready"
-        }
-      ]
-    },
-    "c287_ReadonlyArray": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/c288_Readonly"
-      }
-    },
-    "c278_object": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/c279___type"
         },
         {
-          "$ref": "#/$defs/c281___type"
+          "const": "failed"
         }
       ]
     },
-    "c291_NativeEmptyTimeline": {
+    "c291_ReadonlyArray": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/c292_Readonly"
+      }
+    },
+    "c282_object": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/c283___type"
+        },
+        {
+          "$ref": "#/$defs/c285___type"
+        }
+      ]
+    },
+    "c295_AgentVideoNode": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
-        "type": {
-          "const": "edit_sequence"
-        },
         "position": {
           "$ref": "#/$defs/c11_WorkflowPosition"
+        },
+        "type": {
+          "const": "video_generation"
         },
         "importedSelection": {
           "$ref": "#/$defs/c5_WorkflowImportedSelection"
@@ -5995,25 +6060,217 @@ export const nativeCanvasInputSchemaData = {
           "type": "string"
         },
         "data": {
-          "$ref": "#/$defs/c292___type"
+          "$ref": "#/$defs/c296_object"
         }
       },
       "required": [
         "id",
-        "type",
         "position",
+        "type",
         "data"
       ],
       "additionalProperties": false
     },
-    "c292___type": {
+    "c296_object": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "modelConfigId": {
+          "type": "string"
+        },
+        "resolution": {
+          "$ref": "#/$defs/c178_VideoResolution"
+        },
+        "generateAudio": {
+          "type": "boolean"
+        },
+        "seed": {
+          "$ref": "#/$defs/c179_object"
+        },
+        "storyboardInput": {
+          "$ref": "#/$defs/c167_Readonly"
+        },
+        "label": {
+          "type": "string"
+        },
+        "labelMode": {
+          "$ref": "#/$defs/c82_WorkflowGenerationNodeLabelMode"
+        },
+        "transferRecipe": {
+          "$ref": "#/$defs/c83_Readonly"
+        },
+        "officialRegistrations": {
+          "$ref": "#/$defs/c105_ReadonlyArray"
+        },
+        "minimax": {
+          "$ref": "#/$defs/c109_Readonly"
+        },
+        "kling": {
+          "$ref": "#/$defs/c112_Readonly"
+        },
+        "providerResources": {
+          "$ref": "#/$defs/c119_ReadonlyArray"
+        },
+        "bailian": {
+          "$ref": "#/$defs/c121_Readonly"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "avatar": {
+          "$ref": "#/$defs/c149_Readonly"
+        },
+        "lipSync": {
+          "$ref": "#/$defs/c150_Readonly"
+        },
+        "motionControl": {
+          "$ref": "#/$defs/c151_Readonly"
+        },
+        "annotationPrompt": {
+          "$ref": "#/$defs/c152_Readonly"
+        },
+        "annotationDocument": {
+          "$ref": "#/$defs/c155_Readonly"
+        },
+        "attachments": {
+          "$ref": "#/$defs/c156_ReadonlyArray"
+        },
+        "outputFormat": {
+          "$ref": "#/$defs/c160_object"
+        },
+        "primarySource": {
+          "$ref": "#/$defs/c161_VideoPrimarySourceIdentity"
+        },
+        "editRange": {
+          "$ref": "#/$defs/c166_Readonly"
+        },
+        "requiredCapability": {
+          "const": "text-to-video"
+        },
+        "provider": {
+          "$ref": "#/$defs/c180_VideoProviderType"
+        },
+        "ratio": {
+          "$ref": "#/$defs/c181_VideoRatio"
+        },
+        "duration": {
+          "type": "number"
+        },
+        "enableWebSearch": {
+          "type": "boolean"
+        },
+        "watermark": {
+          "type": "boolean"
+        },
+        "returnLastFrame": {
+          "type": "boolean"
+        },
+        "primarySourceNodeId": {
+          "type": "string"
+        },
+        "operationReferenceAssets": {
+          "$ref": "#/$defs/c94_ReadonlyArray"
+        },
+        "videoOperationDrafts": {
+          "$ref": "#/$defs/c191_Partial"
+        },
+        "videoOperationSourceDrafts": {
+          "$ref": "#/$defs/c193_Record"
+        },
+        "sourceAsset": {
+          "$ref": "#/$defs/c102_WorkflowEmbeddedAsset"
+        },
+        "selectedRunId": {
+          "type": "string"
+        },
+        "selection": {
+          "$ref": "#/$defs/c197_Readonly"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "functionMode": {
+          "$ref": "#/$defs/c297_object"
+        },
+        "generationMode": {
+          "$ref": "#/$defs/c298_object"
+        }
+      },
+      "required": [
+        "resolution",
+        "generateAudio",
+        "label",
+        "ratio",
+        "duration",
+        "enableWebSearch",
+        "watermark",
+        "returnLastFrame"
+      ],
+      "additionalProperties": false
+    },
+    "c297_object": {
+      "anyOf": [
+        {
+          "const": "generate"
+        },
+        {
+          "const": "video_editor"
+        }
+      ]
+    },
+    "c298_object": {
+      "anyOf": [
+        {
+          "const": "reference"
+        },
+        {
+          "const": "edit"
+        }
+      ]
+    },
+    "c299_NativeEmptyTimeline": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/c11_WorkflowPosition"
+        },
+        "type": {
+          "const": "edit_sequence"
+        },
+        "importedSelection": {
+          "$ref": "#/$defs/c5_WorkflowImportedSelection"
+        },
+        "groupId": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/c300___type"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "c300___type": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
         },
         "sequence": {
-          "$ref": "#/$defs/c293___type"
+          "$ref": "#/$defs/c301___type"
         }
       },
       "required": [
@@ -6022,17 +6279,17 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c293___type": {
+    "c301___type": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "revision": {
-          "$ref": "#/$defs/c294_object"
+          "$ref": "#/$defs/c302_object"
         },
         "tracks": {
-          "$ref": "#/$defs/c295_ReadonlyArray"
+          "$ref": "#/$defs/c303_ReadonlyArray"
         }
       },
       "required": [
@@ -6042,7 +6299,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c294_object": {
+    "c302_object": {
       "anyOf": [
         {
           "const": 0
@@ -6052,17 +6309,17 @@ export const nativeCanvasInputSchemaData = {
         }
       ]
     },
-    "c296___type": {
+    "c304___type": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/c297_object"
+          "$ref": "#/$defs/c305_object"
         },
         "clips": {
-          "$ref": "#/$defs/c298_object"
+          "$ref": "#/$defs/c306_object"
         }
       },
       "required": [
@@ -6072,25 +6329,25 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c297_object": {
+    "c305_object": {
       "anyOf": [
         {
-          "const": "audio"
+          "const": "video"
         },
         {
-          "const": "video"
+          "const": "audio"
         }
       ]
     },
-    "c298_object": {
+    "c306_object": {
       "type": "array",
       "items": false,
       "maxItems": 0
     },
-    "c295_ReadonlyArray": {
+    "c303_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/c296___type"
+        "$ref": "#/$defs/c304___type"
       }
     },
     "c34_object": {
@@ -6120,28 +6377,28 @@ export const nativeCanvasInputSchemaData = {
           "$ref": "#/$defs/c244_WorkflowPromptNode"
         },
         {
-          "$ref": "#/$defs/c246_WorkflowTextGenerationNode"
+          "$ref": "#/$defs/c250_WorkflowTextGenerationNode"
         },
         {
           "$ref": "#/$defs/c80_WorkflowAudioGenerationNode"
         },
         {
-          "$ref": "#/$defs/c265_WorkflowAudioResultNode"
+          "$ref": "#/$defs/c269_WorkflowAudioResultNode"
         },
         {
-          "$ref": "#/$defs/c103_WorkflowVideoGenerationNode"
-        },
-        {
-          "$ref": "#/$defs/c268_WorkflowVideoResultNode"
+          "$ref": "#/$defs/c272_WorkflowVideoResultNode"
         },
         {
           "$ref": "#/$defs/c200_WorkflowImageGenerationNode"
         },
         {
-          "$ref": "#/$defs/c277_WorkflowImageResultNode"
+          "$ref": "#/$defs/c281_WorkflowImageResultNode"
         },
         {
-          "$ref": "#/$defs/c291_NativeEmptyTimeline"
+          "$ref": "#/$defs/c295_AgentVideoNode"
+        },
+        {
+          "$ref": "#/$defs/c299_NativeEmptyTimeline"
         }
       ]
     },
@@ -6151,7 +6408,7 @@ export const nativeCanvasInputSchemaData = {
         "$ref": "#/$defs/c34_object"
       }
     },
-    "c299_object": {
+    "c307_object": {
       "type": "object",
       "properties": {
         "type": {
@@ -6161,7 +6418,7 @@ export const nativeCanvasInputSchemaData = {
           "type": "number"
         },
         "nodes": {
-          "$ref": "#/$defs/c300_ReadonlyArray"
+          "$ref": "#/$defs/c308_ReadonlyArray"
         }
       },
       "required": [
@@ -6170,7 +6427,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c301_object": {
+    "c309_AgentCanvasNode": {
       "anyOf": [
         {
           "$ref": "#/$defs/c35_WorkflowLocalMediaRecipeNode"
@@ -6197,42 +6454,42 @@ export const nativeCanvasInputSchemaData = {
           "$ref": "#/$defs/c244_WorkflowPromptNode"
         },
         {
-          "$ref": "#/$defs/c246_WorkflowTextGenerationNode"
+          "$ref": "#/$defs/c250_WorkflowTextGenerationNode"
         },
         {
           "$ref": "#/$defs/c80_WorkflowAudioGenerationNode"
         },
         {
-          "$ref": "#/$defs/c265_WorkflowAudioResultNode"
+          "$ref": "#/$defs/c269_WorkflowAudioResultNode"
         },
         {
-          "$ref": "#/$defs/c103_WorkflowVideoGenerationNode"
-        },
-        {
-          "$ref": "#/$defs/c268_WorkflowVideoResultNode"
+          "$ref": "#/$defs/c272_WorkflowVideoResultNode"
         },
         {
           "$ref": "#/$defs/c200_WorkflowImageGenerationNode"
         },
         {
-          "$ref": "#/$defs/c277_WorkflowImageResultNode"
+          "$ref": "#/$defs/c281_WorkflowImageResultNode"
+        },
+        {
+          "$ref": "#/$defs/c295_AgentVideoNode"
         }
       ]
     },
-    "c300_ReadonlyArray": {
+    "c308_ReadonlyArray": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/c301_object"
+        "$ref": "#/$defs/c309_AgentCanvasNode"
       }
     },
-    "c302_object": {
+    "c310_object": {
       "type": "object",
       "properties": {
         "type": {
           "const": "replace_nodes"
         },
         "nodes": {
-          "$ref": "#/$defs/c300_ReadonlyArray"
+          "$ref": "#/$defs/c308_ReadonlyArray"
         }
       },
       "required": [
@@ -6241,7 +6498,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c303_object": {
+    "c311_object": {
       "type": "object",
       "properties": {
         "type": {
@@ -6260,7 +6517,7 @@ export const nativeCanvasInputSchemaData = {
       ],
       "additionalProperties": false
     },
-    "c304_object": {
+    "c312_object": {
       "type": "object",
       "properties": {
         "type": {
@@ -6300,16 +6557,16 @@ export const nativeCanvasInputSchemaData = {
           "$ref": "#/$defs/c32_object"
         },
         {
-          "$ref": "#/$defs/c299_object"
+          "$ref": "#/$defs/c307_object"
         },
         {
-          "$ref": "#/$defs/c302_object"
+          "$ref": "#/$defs/c310_object"
         },
         {
-          "$ref": "#/$defs/c303_object"
+          "$ref": "#/$defs/c311_object"
         },
         {
-          "$ref": "#/$defs/c304_object"
+          "$ref": "#/$defs/c312_object"
         }
       ]
     },

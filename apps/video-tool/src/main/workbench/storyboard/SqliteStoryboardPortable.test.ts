@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { storyboardColumnCategory } from '../../../shared/workbench/storyboardColumnCategories'
 import { storyboardMentionBindingId, storyboardMentionMarker } from '../../../shared/workbench/storyboardMentions'
 import { afterEach, expect, it } from 'vitest'
 import {
@@ -185,6 +186,11 @@ it('keeps missing original placeholders and includes stable adopted and draft me
     },
   ]
   doc.contents = [{ kind: 'missing', dependencyId: contentId, label: 'Missing original' }]
+  const nonMedia=mutable(doc),wrongKind=mutable(doc)
+  nonMedia.books[0]!.versions[0]={versionId:'version',cellId:c.cellId,createdAt:now(),origin:'generation',text:'Not an original'}
+  wrongKind.books[0]!.versions[0]!.mediaSource!.mediaKind='video'
+  expect(()=>parsePortableStoryboard(nonMedia)).toThrow('requires a media version')
+  expect(()=>parsePortableStoryboard(wrongKind)).toThrow('does not match its column type')
   const mapped = remapPortableStoryboard(parsePortableStoryboard(doc), allocateStoryboardIdentities(doc)),
     result = f.call('importStoryboardPortable', { operationId: 'missing', document: mapped })
   const exported = f.call('captureStoryboardPortable', { bookIds: result.bookIds, includeHistory: false })
@@ -254,4 +260,47 @@ it('keeps official registration recipes but requires rebinding on export and imp
   expect(JSON.stringify(exported)).not.toContain('private-registration')
   const imported = remapPortableStoryboard(exported, allocateStoryboardIdentities(exported))
   expect(imported.books[0]!.document.cells[0]!.draft.parameters.officialRegistrations).toEqual(refs)
+})
+
+it('imports old nine-column packages with a separate read-only video record and never promotes the record by media kind',()=>{
+  const f=fixture(),book=f.call('createStoryboardBook',{commandId:'legacy',title:'Legacy'})
+  const payload=mutable(f.call('captureStoryboardPortable',{bookIds:[book.book.bookId],includeHistory:true}))
+  const doc=payload.books[0]!.document
+  const retained=['duration','storyboard_visual_prompt','storyboard_visual_reference','camera_motion','subject_reference','sound_description','audio_reference','aspect_ratio','resolution','video_reference']
+  doc.columns=doc.columns.filter(column=>retained.includes(storyboardColumnCategory(column)!))
+  doc.cells=doc.cells.filter(cell=>doc.columns.some(column=>column.columnId===cell.columnId))
+  const oldVideo=doc.columns.find(c=>c.kind==='video')!,visual=doc.columns.find(c=>storyboardColumnCategory(c)==='storyboard_visual_prompt')!
+  oldVideo.binding={kind:'record_only'}
+  visual.binding={kind:'prompt',role:'visual',semanticOrder:100}
+  const identities=allocateStoryboardIdentities(payload)
+  const result=f.call('importStoryboardPortable',{operationId:'legacy-package',document:remapPortableStoryboard(payload,identities)})
+  const bookId=result.bookIds[0]!,saved=f.call('getStoryboardBook',{bookId})
+  expect(saved.columns).toHaveLength(18)
+  expect(saved.cells).toHaveLength(18)
+  expect(saved.columns.filter(c=>storyboardColumnCategory(c)==='storyboard_visual_prompt').map(c=>c.columnId)).toEqual([identities.columns[visual.columnId]])
+  expect(saved.columns.filter(c=>storyboardColumnCategory(c)==='video_reference')).toHaveLength(1)
+  const record=saved.columns.find(c=>c.columnId===identities.columns[oldVideo.columnId])!
+  expect(record.binding).toEqual({kind:'record_only'})
+  const cellId=saved.cells.find(c=>c.columnId===record.columnId)!.cellId
+  expect(()=>f.call('applyStoryboardCommand',{bookId,clientId:'test',commandId:'write-record',guard:{cells:[{cellId,expectedValueRevision:0}]},operation:{kind:'setCellValue',cellId,value:{kind:'empty'}}})).toThrowError(expect.objectContaining({code:'storyboard_column_read_only'}))
+  expect(f.call('getStoryboardBook',{bookId})).toEqual(saved)
+})
+it('saves linked column metadata and round-trips empty projections without allowing forged cell contents', () => {
+  const f = fixture(), { book } = f.call('createStoryboardBook', { commandId: 'book', title: 'Outputs' })
+  const { bookId } = book
+  const column = { title: 'Outputs', kind: 'linked_outputs' as const, binding: { kind: 'linked_outputs' as const }, options: [] }
+  // Legacy books could contain linked output columns. Simulate one without exposing insertion today.
+  f.db.prepare("UPDATE storyboard_columns SET kind='linked_outputs',binding_json=? WHERE book_id=? AND kind='video'").run(JSON.stringify(column.binding),bookId)
+  const current = f.call('getStoryboardBook', { bookId })
+  const columnId = current.columns.find(c => c.kind === 'linked_outputs')!.columnId
+  const cellId = current.cells.find(c => c.columnId === columnId)!.cellId
+  f.call('applyStoryboardCommand', { bookId, clientId: 'test', commandId: 'rename', guard: { structureRevision: current.book.structureRevision },
+    operation: { kind: 'updateColumn', columnId, column: { ...column, title: 'Linked results' }, preserveIncompatible: false } })
+  expect(() => f.call('applyStoryboardCommand', { bookId, clientId: 'test', commandId: 'write', guard: { cells: [{ cellId, expectedValueRevision: 0 }] },
+    operation: { kind: 'setCellValue', cellId, value: { kind: 'empty' } } })).toThrow('read-only')
+  const captured = mutable(f.call('captureStoryboardPortable', { bookIds: [bookId], includeHistory: true }))
+  const doc = captured.books[0]!.document
+  expect(doc.columns.find(c => c.columnId === columnId)?.title).toBe('Linked results')
+  doc.cells.find(c => c.cellId === cellId)!.value = { kind: 'text', text: 'forged' }
+  expect(() => parsePortableStoryboard(captured)).toThrow('read-only')
 })

@@ -96,6 +96,22 @@ const observedEdgeIterations = (
 }
 
 describe('WorkflowNodeActionsStore', () => {
+  it('projects once per provider snapshot even for multiple consumers and refreshes offscreen reads', () => {
+    const initial = actions({ workflow: largeWorkflow() })
+    const reads = vi.spyOn(initial.runsByNodeId, 'get')
+    const store = createWorkflowNodeActionsStore(initial)
+    const first = store.getSnapshot('node-100')
+    const cost = reads.mock.calls.length
+    expect(cost).toBeGreaterThan(0)
+    for (let i = 0; i < 20; i++) expect(store.getSnapshot('node-100')).toBe(first)
+    expect(reads).toHaveBeenCalledTimes(cost)
+    store.update({ ...initial, modifiedNodeIds: new Set(['node-100']) })
+    const updated = store.getSnapshot('node-100')
+    expect(updated).not.toBe(first)
+    expect(updated.modifiedNodeIds.has('node-100')).toBe(true)
+    expect(store.getSnapshot('node-100')).toBe(updated)
+  })
+
   it('notifies only the node whose normalized runtime projection changed', () => {
     const initial = actions()
     const store = createWorkflowNodeActionsStore(initial)

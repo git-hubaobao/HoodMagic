@@ -1,7 +1,6 @@
 import type { RendererGenerationRuntimeCatalogDto } from '../../shared/providerConfigurationV5Contracts'
 import { audioIntentForAdapter, isAudioAdapterId } from '../features/generation/audio/AudioProviderAdapter'
 import { MediaConfigurationV5ServiceInstallationBase } from './MediaConfigurationV5ServiceInstallationBase'
-import { GenerationModelResolver } from './runtime/GenerationModelResolver'
 import type {
   CreateMediaModelV5Input,
   CreateProviderConnectionV5Input,
@@ -346,17 +345,16 @@ export class MediaConfigurationV5Service extends MediaConfigurationV5ServiceInst
       ...(modelInput.templateId ? { catalogSource: 'manual' as const } : {}),
       enabled: raw.enabled === undefined ? true : this.validateBoolean(raw.enabled, 'invalid_provider_catalog'),
     }
-    const admission = new GenerationModelResolver(this.modelSupportDescriptors, this.registry.protocolAvailability).resolve(profile, candidate)
-    if (admission.reasonCode === 'model_support_evidence_missing' || admission.reasonCode === 'model_support_evidence_conflict')
-      return fail('model_policy_invalid')
+    this.assertModelWriteAdmission(profile, connection, candidate)
     const directoryEvidence = await this.modelDiscoveryReadinessResolver?.(candidate)
-    if (directoryEvidence?.state === 'unavailable' && directoryEvidence.reasonCode === 'model_support_evidence_conflict')
+    if (directoryEvidence?.state === 'unavailable' && (candidate.mediaKind === 'video' || directoryEvidence.reasonCode === 'model_support_evidence_conflict'))
       return fail('model_policy_invalid')
     const catalog = await this.transactCatalog(async (next) => {
       this.assertUnusedIdentity(next, modelId)
       const nextProfile = this.requireProfile(next, profile.id)
       const nextConnection = this.requireConnection(next, connection.id)
       this.requireConnectionProfile(nextConnection, nextProfile.id)
+      if (candidate.mediaKind === 'video') this.assertModelWriteAdmission(nextProfile, nextConnection, candidate)
       this.assertNoModelIdentityConflict(next, candidate)
       return this.reconcileDefaults({
         ...next,
@@ -408,7 +406,7 @@ export class MediaConfigurationV5Service extends MediaConfigurationV5ServiceInst
     this.requireConnectionProfile(currentConnection, profileId)
     if (normalizedEnabled) {
       const directoryEvidence = await this.modelDiscoveryReadinessResolver?.(currentModel)
-      if (directoryEvidence?.state === 'unavailable' && directoryEvidence.reasonCode === 'model_support_evidence_conflict')
+      if (directoryEvidence?.state === 'unavailable' && (currentModel.mediaKind === 'video' || directoryEvidence.reasonCode === 'model_support_evidence_conflict'))
         return fail('model_policy_invalid')
     }
     if (currentModel.enabled && !normalizedEnabled) {
@@ -431,11 +429,7 @@ export class MediaConfigurationV5Service extends MediaConfigurationV5ServiceInst
       const definition = this.requireProviderDefinition(profile)
       const slot = this.requireSlot(definition, connection.slotId)
       this.assertConnectionMatchesAdapter(profile, connection, slot, adapter)
-      if (normalizedEnabled) {
-        const admission = new GenerationModelResolver(this.modelSupportDescriptors, this.registry.protocolAvailability).resolve(profile, model)
-        if (admission.reasonCode === 'model_support_evidence_missing' || admission.reasonCode === 'model_support_evidence_conflict')
-          return fail('model_policy_invalid')
-      }
+      if (normalizedEnabled) this.assertModelWriteAdmission(profile, connection, model)
       const defaults = { ...current.defaults }
       if (!normalizedEnabled) {
         for (const key of [

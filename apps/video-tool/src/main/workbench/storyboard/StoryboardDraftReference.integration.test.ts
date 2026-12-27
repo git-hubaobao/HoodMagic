@@ -114,7 +114,7 @@ it('compiles and freezes a restored adopted original using current Main file ver
       return { kind: 'managed_input', inputId: hash, contentIdentity: 'sha256:' + hash, contentHash: hash, mimeType: 'image/png', width: 36, height: 24, sizeBytes: bytes.length }
     })
     const factory = new StoryboardCellInvocationFactory({ store, library, image: { persistInput }, catalog: async () => ({ mediaModelConfigs: [model], providerConnections: [{ id: 'connection', providerProfileId: 'profile' }] }) } as unknown as StoryboardInvocationDependencies)
-    const compile = () => compiler.compile(document, cell.rowId, { configuration: { modelConfigId: 'target-video-model' } })
+    const compile = () => compiler.compile(document, cell.rowId, { configuration: { modelConfigId: 'target-video-model' }, prompt: { mode: 'replace', text: 'Use the restored original.' } })
     expect(await media.original(contentId)).toBeUndefined()
     const before = await compile()
     expect(before.preview.state).toBe('preparing')

@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import type { CreateImageTaskRequest, ImageTask } from '@hoodmagic/image-core'
 import type { StagedImageReferencePublicDto } from '@hoodmagic/image-core'
 import type { ListImageArtifactsRequest } from '../../shared/video'
 import { IMAGE_IPC_CHANNELS } from '../../shared/video'
@@ -10,7 +9,6 @@ import { safeHandler } from './registerImageIpcSafety'
 import {
   assertArgumentCount,
   fail,
-  parseCreateTask,
   parseIdentifier,
   parseObjectRequest,
   parseStageRequest,
@@ -28,53 +26,6 @@ export const registerImageDomainIpcHandlers = (
       throw new Error('Image operation failed.')
     return original
   }
-
-  const regeneration = new Map<string, Promise<ImageTask>>()
-  const recipe = async (workspaceItemId: string, taskId: string) => {
-    const task = (await dependencies.taskCoordinator.list()).find(item => item.id === taskId)
-    if (!task || task.request.origin.kind !== 'chat' || task.request.origin.workspaceItemId !== workspaceItemId) throw new Error('Historical image owner unavailable.')
-    const r = task.request, references: StagedImageReferencePublicDto[] = []
-    let unavailableReferenceCount = 0
-    for (const reference of r.referenceImages ?? []) {
-      try {
-        if (!dependencies.stagingService.restageHistoricalReference) throw new Error('Unavailable')
-        references.push(await dependencies.stagingService.restageHistoricalReference(reference.referenceId))
-      } catch { unavailableReferenceCount += 1 }
-    }
-    unavailableReferenceCount += Math.max(0, (r.referenceImageCount ?? 0) - (r.referenceImages?.length ?? 0))
-    if (r.mask) unavailableReferenceCount += 1
-    const request: CreateImageTaskRequest = { providerProfileId:r.providerProfileId, modelConfigId:r.modelConfigId, prompt:r.prompt, size:r.size,
-      quality:r.quality, outputFormat:r.outputFormat, count:r.count, origin:r.origin,
-      ...(r.parameterSelection ? {parameterSelection:r.parameterSelection} : {}),
-      ...(references.length ? {referenceImages:references.map(item=>({source:'staged_file' as const, referenceId:item.referenceId})), editMode:'reference' as const} : {}),
-    }
-    return {task, request, references, unavailableReferenceCount}
-  }
-  handle(IMAGE_IPC_CHANNELS.taskRecipe, async (_event, ...args) => {
-    const r = parseObjectRequest(args, ['workspaceItemId','taskId'])
-    const {task: _task, ...result} = await recipe(parseIdentifier(r.workspaceItemId,'workspaceItemId'), parseIdentifier(r.taskId,'taskId'))
-    return result
-  })
-  handle(IMAGE_IPC_CHANNELS.regenerateTask, async (_event, ...args) => {
-    const r = parseObjectRequest(args, ['workspaceItemId','taskId','commandId'])
-    const workspaceItemId = parseIdentifier(r.workspaceItemId,'workspaceItemId'), sourceId = parseIdentifier(r.taskId,'taskId'), commandId = parseIdentifier(r.commandId,'commandId')
-    const taskId = `regenerate-${createHash('sha256').update(JSON.stringify([workspaceItemId,sourceId,commandId])).digest('hex').slice(0,40)}`
-    const pending = regeneration.get(taskId)
-    if (pending) return projectTask(await pending)
-    const operation = (async () => {
-      const existing = (await dependencies.taskCoordinator.list()).find(item => item.id === taskId)
-      if (existing) return existing
-      const result = await recipe(workspaceItemId, sourceId)
-      if (!['succeeded','failed','cancelled'].includes(result.task.status) || result.unavailableReferenceCount) {
-        if (result.references.length) await dependencies.stagingService.release(result.references.map(item=>item.referenceId))
-        throw new Error('Historical image references are unavailable or the previous outcome is unknown. Re-edit before generating.')
-      }
-      try { return await dependencies.taskCoordinator.create(result.request, {taskId}) }
-      catch (error) { if(result.references.length) await dependencies.stagingService.release(result.references.map(item=>item.referenceId)); throw error }
-    })()
-    regeneration.set(taskId, operation)
-    try { return projectTask(await operation) } finally { regeneration.delete(taskId) }
-  })
 
   handle(IMAGE_IPC_CHANNELS.pickAndStageReferences, async (_event, ...args) => {
     assertArgumentCount(args, 0)
@@ -135,10 +86,6 @@ export const registerImageDomainIpcHandlers = (
     if (new Set(referenceIds).size !== referenceIds.length) fail('referenceIds must not contain duplicates.')
     await dependencies.stagingService.release(referenceIds)
   })
-
-  handle(IMAGE_IPC_CHANNELS.createTask, async (_event, ...args) =>
-    projectTask(await dependencies.taskCoordinator.create(parseCreateTask(args))),
-  )
 
   handle(IMAGE_IPC_CHANNELS.cancelTask, async (_event, ...args) => {
     assertArgumentCount(args, 1)

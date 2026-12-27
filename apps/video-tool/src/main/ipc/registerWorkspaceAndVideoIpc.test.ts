@@ -86,9 +86,9 @@ describe('registerWorkspaceAndVideoIpc', () => {
         operationId: crypto.randomUUID(), clientId: 'window-test', sequence: 1, patch: { appearanceTheme: theme },
       }) as Promise<unknown>
     await save('light')
-    expect(onAppearanceThemeSaved).toHaveBeenLastCalledWith('light')
+    expect(onAppearanceThemeSaved).toHaveBeenLastCalledWith('light', undefined)
     await patch('dark')
-    expect(onAppearanceThemeSaved).toHaveBeenLastCalledWith('dark')
+    expect(onAppearanceThemeSaved).toHaveBeenLastCalledWith('dark', undefined)
     onAppearanceThemeSaved.mockClear()
     await handlers.get('video-tool:patch-user-preferences')!({}, { operationId: 'library-test:1', clientId: 'library-test', sequence: 1, patch: { libraryViewPreferences: { version: 1, activeTab: 'portrait', filters: {} } } })
     expect(onAppearanceThemeSaved).not.toHaveBeenCalled()
@@ -96,22 +96,6 @@ describe('registerWorkspaceAndVideoIpc', () => {
     await expect(save('light')).rejects.toThrow('write failed')
     await expect(patch('light')).rejects.toThrow('write failed')
     expect(onAppearanceThemeSaved).not.toHaveBeenCalled()
-  })
-  it('regenerates a historical video through creation once, preserving original model and owner', async () => {
-    const source = {id:'source',conversationId:'chat',status:'succeeded',request:{provider:'hoodmagic',providerAttachments:[{type:'link',url:'https://private.invalid/signed'}],callbackUrl:'https://private.invalid/callback',modelConfigId:'original-model',model:'original',prompt:'Old prompt',mode:'text_only',content:[],resolution:'720p',ratio:'16:9',duration:5,generateAudio:false}}
-    const data = {tasks:[source],workspaceItems:[{id:'chat',kind:'chat'}]}
-    const createTask = vi.fn(async(request,origin,options)=>{const task={...source,id:options.taskId,request,origin};data.tasks.push(task);return task})
-    registerWorkspaceAndVideoIpc({dataStore:{} as never,readData:async()=>data as never,redactSettings:value=>value,getProjectCleanupCoordinator:()=>({}) as never,getVideoTaskCoordinator:()=>({createTask}) as never})
-    const call = (request:unknown) => handlers.get('video-tool:regenerate-video-task')!({},request) as Promise<{id:string}>
-    const request={workspaceItemId:'chat',taskId:'source',commandId:'once'}
-    const [a,b]=await Promise.all([call(request),call(request)])
-    expect(a.id).not.toBe(source.id);expect(a.id).toBe(b.id);expect(createTask).toHaveBeenCalledOnce()
-    expect(createTask.mock.calls[0]![0]).toMatchObject({modelConfigId:'original-model'})
-    expect(createTask.mock.calls[0]![0]).not.toHaveProperty('providerAttachments')
-    expect(createTask.mock.calls[0]![0]).not.toHaveProperty('callbackUrl')
-    await call(request);expect(createTask).toHaveBeenCalledOnce()
-    await expect(call({...request,workspaceItemId:'other'})).rejects.toThrow()
-    source.status='unknown';await expect(call({...request,commandId:'new'})).rejects.toThrow();expect(createTask).toHaveBeenCalledOnce()
   })
   it('keeps workspace and video task handlers behind one registrar boundary', async () => {
     const dataStore = {
@@ -140,9 +124,7 @@ describe('registerWorkspaceAndVideoIpc', () => {
       expect.arrayContaining([
         'video-tool:get-settings',
         'video-tool:get-session-state',
-        'video-tool:create-conversation',
         'video-tool:save-settings',
-        'video-tool:create-video-task',
         'video-tool:download-video',
       ]),
     )
@@ -158,32 +140,9 @@ describe('registerWorkspaceAndVideoIpc', () => {
     expect(settings).not.toHaveProperty('defaultObjectStorageConnectionId')
     expect(settings).not.toHaveProperty('seedanceAssetRegistration')
 
-    const request = {
-      provider: 'hoodmagic',
-      model: 'renderer-placeholder',
-      modelConfigId: 'video-model-v5',
-      conversationId: 'conversation-1',
-      prompt: 'A paper kite over the sea',
-      mode: 'text_only',
-      content: [{ type: 'text', text: 'A paper kite over the sea' }],
-      resolution: '720p',
-      ratio: '16:9',
-      duration: 5,
-      generateAudio: false,
+    for (const name of ['create-conversation','create-project','set-active-conversation','create-video-task','video-task-recipe','regenerate-video-task']) {
+      expect(handlers.has('video-tool:' + name)).toBe(false)
     }
-    await (handlers.get('video-tool:create-video-task') as (event: unknown, request: unknown) => Promise<unknown>)(
-      {},
-      request,
-    )
-    expect(tasks.createTask).toHaveBeenCalledWith(request, {
-      kind: 'quick_generate',
-      conversationId: 'conversation-1',
-    })
-    await expect(
-      (handlers.get('video-tool:create-video-task') as (event: unknown, request: unknown) => Promise<unknown>)(
-        {},
-        { ...request, modelConfigId: '' },
-      ),
-    ).rejects.toThrow('model_protocol_retired')
+    expect(tasks.createTask).not.toHaveBeenCalled()
   })
 })

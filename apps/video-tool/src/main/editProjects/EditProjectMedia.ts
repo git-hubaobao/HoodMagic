@@ -8,7 +8,7 @@ import { hasExactKeys, isRecord } from '@hoodmagic/video-core/src/workflowSaniti
 import type { EditProject, EditProjectExportRequest, EditProjectExportResult, EditProjectExportIdentity, EditProjectExportJob, StartEditProjectExportResult, EditProjectThumbnailRequest, EditProjectPlayback, EditProjectRevision } from '../../shared/ipc/editProjects'
 import { atomicWriteJson } from '../persistence/atomicJson'
 import { LocalVideoMediaService } from '../videos/LocalVideoMediaService'
-import { SequenceRenderService } from '../videos/SequenceRenderService'
+import { SequenceRenderService, type SequenceRenderResult, type SequenceRenderSpec } from '../videos/SequenceRenderService'
 import { EditProjectThumbnails } from './EditProjectThumbnails'
 import { EditProjectWaveforms } from './EditProjectWaveforms'
 import type { EditProjectService } from './EditProjectService'
@@ -35,6 +35,11 @@ const hashFile = async (file: string) => {
 
 export class EditProjectMedia {
   private exporting = false
+  private publish?: (project: EditProject, stage: string, sha256: string) => Promise<void>
+  bindProjectPublisher(publish: NonNullable<EditProjectMedia['publish']>) {
+    this.publish = publish
+    return () => { if (this.publish === publish) delete this.publish }
+  }
   private active?: Running
   private readonly thumbnailsCache: EditProjectThumbnails
   private readonly waveforms: EditProjectWaveforms
@@ -216,15 +221,42 @@ export class EditProjectMedia {
     } finally { this.exporting = false }
   }
 
+  private sequenceRenderer(project: EditProject) {
+    const sources = new Map(project.sequence.tracks.flatMap(track => track.clips.map(clip => [sourceIdentity(clip.source), clip.source])))
+    return new SequenceRenderService(new LocalVideoMediaService({ outputDirectory: this.outputDirectory, resolveOriginal: async (identity, signal) => {
+      const source = sources.get(sourceIdentity(identity))
+      return source ? (await this.resolveOriginal(project, source, signal))?.filePath : undefined
+    } }))
+  }
+
+  /** Main-only. Never accept a path from the caller or open a save dialog.
+   * The consumer must retain the verified original before the ephemeral stage is removed. */
+  async renderManaged<T>(project: EditProject, spec: SequenceRenderSpec, signal: AbortSignal,
+    consume: (output: SequenceRenderResult) => Promise<T>): Promise<T> {
+    if (this.exporting) throw new Error('edit_project_export_busy')
+    this.exporting = true
+    let stage: string | undefined
+    try {
+      const frozen = await this.freeze({ editProjectId: project.id, expectedRevision: project.revision })
+      if (JSON.stringify(frozen.sequence) !== JSON.stringify(project.sequence)) throw new Error('edit_project_revision_conflict')
+      const output = await this.sequenceRenderer(frozen).render(frozen.sequence, spec, signal)
+      stage = output.video.filePath
+      signal.throwIfAborted()
+      return await consume(output)
+    } finally {
+      this.exporting = false
+      if (stage) {
+        await unlink(stage).catch(() => undefined)
+        await rmdir(dirname(stage)).catch(() => undefined)
+      }
+    }
+  }
+
   private async renderTo(project: EditProject, spec: ReturnType<EditProjectMedia['spec']>, destination: string,
     signal: AbortSignal | undefined, authorize: () => void, running?: Running) {
     let stage: string | undefined
     try {
-      const sources = new Map(project.sequence.tracks.flatMap(track => track.clips.map(clip => [sourceIdentity(clip.source), clip.source])))
-      const render = new SequenceRenderService(new LocalVideoMediaService({ outputDirectory: this.outputDirectory, resolveOriginal: async (identity, signal) => {
-        const source = sources.get(sourceIdentity(identity))
-        return source ? (await this.resolveOriginal(project, source, signal))?.filePath : undefined
-      } }))
+      const render = this.sequenceRenderer(project)
       const update = (progress: number) => {
         if (running && Number.isFinite(progress)) running.record.job = { ...running.record.job, progress: Math.max(running.record.job.progress, Math.min(.98, progress)) }
       }
@@ -246,6 +278,12 @@ export class EditProjectMedia {
         signal?.throwIfAborted()
         if (running) running.publishing = true
         await link(incoming, destination)
+        // The user's file has been published. A secondary project copy failing
+        // must not cause a second export or fabricate an assistant result.
+        if (running?.record.sha256 && this.publish) {
+          try { await this.publish(project, stage, running.record.sha256) }
+          catch { console.warn('edit_project_library_publication_failed') }
+        }
       } finally { if (ownsIncoming) await unlink(incoming).catch(() => undefined) }
     } finally {
       if (stage) {

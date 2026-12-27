@@ -1,4 +1,4 @@
-import { isBailianOfficialHost } from '@hoodmagic/video-core'
+import { isBailianAudioBaseUrl, isBailianImageBaseUrl, isVolcengineSpeechBaseUrl } from '@hoodmagic/video-core'
 import type { ProviderCapabilityRegistry } from '../registry/ProviderCapabilityRegistry'
 
 export type MainOnlyProviderTransportBindingInput = Readonly<{
@@ -93,7 +93,7 @@ const customHttpsEndpoint = (endpointConfig: MainOnlyProviderTransportBindingInp
 
 const bailianImageEndpoint = (config: MainOnlyProviderTransportBindingInput['endpointConfig']): URL => {
   const endpoint = customHttpsEndpoint(config)
-  if (!isBailianOfficialHost(endpoint.hostname) || endpoint.port || !['/', '/api/v1'].includes(endpoint.pathname)) {
+  if (!isBailianImageBaseUrl(endpoint)) {
     throw new TypeError('Bailian image service root is invalid.')
   }
   return endpoint
@@ -302,8 +302,16 @@ export const createBuiltInProviderTransportBindingResolver = (
       { id: 'resolver.kling.custom-base-url.v1', resolve: klingOfficialEndpoint },
       { id: 'resolver.bailian-image.custom-base-url.v1', resolve: bailianImageEndpoint },
       { id: 'resolver.bailian-wan.custom-base-url.v1', resolve: customHttpsEndpoint },
-      { id: 'resolver.bailian-audio.custom-base-url.v1', resolve: customHttpsEndpoint },
-      { id: 'resolver.volcengine-seed-tts-url.custom-base-url.v1', resolve: customHttpsEndpoint },
+      { id: 'resolver.bailian-audio.custom-base-url.v1', resolve: (config) => {
+        const endpoint = customHttpsEndpoint(config)
+        if (!isBailianAudioBaseUrl(endpoint)) throw new TypeError('Bailian audio service root is invalid.')
+        return endpoint
+      } },
+      { id: 'resolver.volcengine-seed-tts-url.custom-base-url.v1', resolve: (config) => {
+        const endpoint = customHttpsEndpoint(config)
+        if (!isVolcengineSpeechBaseUrl(endpoint)) throw new TypeError('Volcengine TTS service root is invalid.')
+        return endpoint
+      } },
       { id: 'resolver.google-gemini.custom-base-url.v1', resolve: customHttpsEndpoint },
       {
         id: 'resolver.openai-compatible.custom-base-url.v1',

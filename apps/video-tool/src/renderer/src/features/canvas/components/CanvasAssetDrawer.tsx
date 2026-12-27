@@ -110,6 +110,16 @@ export const CanvasAssetDrawer = ({
     const disabled = mutationsDisabled || (!effectiveBindingMode && !nodeCapacityAvailable)
     if (item.kind === 'library') {
       const { entry, placement } = item.item
+      if (entry.contentKind === 'text') {
+        const available = placement.scope.kind === 'local' && !placement.deletedAt && entry.availability === 'available'
+        return {
+          id: placement.id, name: entry.title, text: true, description: libraryMetadataLine(item.item, language),
+          disabled: disabled || Boolean(effectiveBindingMode) || !available || !onAddLibrary,
+          reason: available ? undefined : language === 'zh' ? '原文不可用' : 'Original text unavailable',
+          onSelect: () => onAddLibrary?.(item.item),
+          onActive: () => setActiveAssetId(placement.id),
+        }
+      }
       const mediaType = entry.contentKind === 'image' ? 'Image' : entry.contentKind === 'video' ? 'Video' : 'Audio'
       const available = entry.availability === 'available' || placement.scope.kind === 'cloud' && entry.availability === 'remote'
       const canDrag = item.cachedAsset !== undefined && !disabled && available && !assetSelectionDisabledReason(item.cachedAsset, language)

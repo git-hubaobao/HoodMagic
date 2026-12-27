@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { runElectronRendererAudit } from '../../../../test-support/runElectronRendererAudit'
 
 it.each(['compact', 'media'] as const)('keeps %s storyboard row hit targets inside their virtual allocation', async (density) => {
-  const { result } = await runElectronRendererAudit<{ passed: boolean }>({
+  const { result } = await runElectronRendererAudit<{ samples: { zoom: number; rowHeight: number }[]; writes: number; generations: number }>({
     label: 'storyboard-row-geometry-' + density,
     evidenceDirectory: 'storyboard-details-2026-10-19',
     width: 1440,
@@ -20,7 +20,7 @@ const draft={prompt:'',parameters:{},contextSelections:[],mediaSelections:[]};
 const columns=['text','number','image'].map(kind=>({columnId:kind,bookId:'book',kind,binding:kind==='text'?{kind:'prompt',role:'visual',semanticOrder:0}:kind==='image'?{kind:'reference',role:'reference_image',semanticOrder:1}:{kind:'parameter',parameterKey:'durationSeconds'},title:kind,revision:1,options:[],generationDefaults:draft}));
 const rows=Array.from({length:80},(_,index)=>({rowId:'row-'+index,bookId:'book',orderKey:index,shotNumber:String(index+1),title:'',revision:1}));
 const doc={book:{bookId:'book',title:'Row geometry',schemaVersion:1,revision:1,structureRevision:1,defaultsRevision:1,defaults:{configuration:{}},globalContext:'',createdAt:'2026-10-17T00:00:00Z',updatedAt:'2026-10-17T00:00:00Z'},columns,rows,cells:rows.flatMap(row=>columns.map(column=>({bookId:'book',rowId:row.rowId,columnId:column.columnId,cellId:row.rowId+'-'+column.columnId,value:{kind:'empty'},valueRevision:1,draftRevision:1,revision:1,draft})))};
-let writes=0,generations=0;const opened=[];
+let writes=0,generations=0;const opened=[],samples=[];
 const api={listStoryboardBookGenerations:async()=>[],getStoryboardBook:async()=>structuredClone(doc),onStoryboardChanged:()=>()=>{},onStoryboardGenerationChanged:()=>()=>{},getStoryboardViewPreferences:async()=>({columns:[],rowHeight:density,search:'',sort:'manual'}),saveStoryboardViewPreferences:async()=>{},getStoryboardCellPreviews:async()=>[],listStoryboardCellVersions:async target=>{opened.push(target.cellId);return []},listStoryboardCellGenerations:async()=>[],startStoryboardCellGeneration:async()=>{generations++;throw Error('geometry cannot generate')},applyStoryboardCommand:async()=>{writes++;throw Error('geometry cannot mutate the document')}};
 const root=document.createElement('main');root.style.cssText='height:100vh;width:100vw';document.body.append(root);createRoot(root).render(h(StoryboardSheet,{api,bookId:'book',language:'en',catalog:{schemaVersion:1,models:[],defaults:{},retiredModels:[]},onBack:async()=>{}}));
 function geometry(element){const r=element.getBoundingClientRect(),s=getComputedStyle(element);return{tag:element.tagName,cls:element.className,rect:r.toJSON(),height:s.height,minHeight:s.minHeight,maxHeight:s.maxHeight,gridTemplateRows:s.gridTemplateRows,padding:s.padding,boxSizing:s.boxSizing,flexShrink:s.flexShrink}}
@@ -64,18 +64,34 @@ runRendererAudit(async()=>{
    await escape();await wait(()=>textarea.readOnly&&document.activeElement===textarea.closest('[role=gridcell]'),'Escape returns to same row anchor');
   }
   const scrollBeforeKeyboard=document.querySelector('.storyboard-grid').scrollTop;
-  for(const key of ['Up','Right','Right'])await nativeKey(key);
+  // The fixed duration column precedes visual prompt and visual reference in a new sheet.
+  const focusPath=[];
+  for(const [key,address] of [['Up','row-0-text'],['Right','row-0-image'],['Left','row-0-text'],['Left','row-0-number']]){
+   await nativeKey(key);
+   const focused=await wait(()=>document.activeElement?.dataset.gridAddress===address&&document.activeElement,'native '+key+' focuses '+address);
+   check(focused.getAttribute('aria-selected')==='true','selection follows keyboard to '+address);
+   focusPath.push(focused.dataset.gridAddress);
+  }
   const numberCell=document.querySelector('[data-grid-address="row-0-number"]'),numberButton=numberCell.querySelector('button'),sticky=document.querySelector('.storyboard-grid-header');
-  await wait(()=>document.activeElement===numberCell,'native keyboard locates first-row parameter cell');check(numberButton.getBoundingClientRect().top>=sticky.getBoundingClientRect().bottom-1,'production keyboard navigation reveals parameter below sticky header');
+  const clearance=numberButton.getBoundingClientRect().top-sticky.getBoundingClientRect().bottom;
+  check(clearance>=-1,'production keyboard navigation reveals parameter below sticky header');
+  const rowHeight=numberCell.closest('.storyboard-grid-row').getBoundingClientRect().height;
+  await auditBridge().capture('row-hit-targets-'+density+'-'+Math.round(nativeZoom*100));
   await nativeKey('Enter');await wait(()=>document.querySelector('[role=listbox]'),'native keyboard opens visible parameter');await escape();await wait(()=>!document.querySelector('[role=listbox]'),'keyboard parameter closes');
   const beforePointer=document.querySelector('.storyboard-grid');beforePointer.scrollTop=scrollBeforeKeyboard;beforePointer.dispatchEvent(new Event('scroll',{bubbles:true}));await paint();
   await nativeClick(numberButton);await wait(()=>document.querySelector('[role=listbox]'),'parameter hit opens shared selector');await escape();await wait(()=>!document.querySelector('[role=listbox]'),'parameter selector closes without mutation');
   const grid=document.querySelector('.storyboard-grid');grid.scrollTop=height*60;grid.dispatchEvent(new Event('scroll',{bubbles:true}));await paint();assertRows();
-  check(document.querySelectorAll('.storyboard-grid-row').length<40,'virtual scroll remains bounded');grid.scrollTop=0;grid.dispatchEvent(new Event('scroll',{bubbles:true}));await paint();
+  await wait(()=>document.querySelector('[data-grid-address="row-60-text"]'),'virtual scroll renders row 61');
+  const renderedRows=document.querySelectorAll('.storyboard-grid-row').length;
+  check(renderedRows<40,'virtual scroll remains bounded');
+  samples.push({...viewport,focusPath,clearance,rowHeight,renderedRows});
+  grid.scrollTop=0;grid.dispatchEvent(new Event('scroll',{bubbles:true}));await paint();
  }
- check(writes===0,'geometry interactions wrote data');check(generations===0,'geometry interactions generated');await auditBridge().capture('row-hit-targets-'+density);return{passed:true};
+ check(writes===0,'geometry interactions wrote data');check(generations===0,'geometry interactions generated');return{samples,writes,generations};
 });
 `,
   })
-  expect(result.passed).toBe(true)
+  expect(result.samples.map(sample => sample.zoom)).toEqual([1, 1.25])
+  for (const sample of result.samples) expect(sample.rowHeight).toBeCloseTo(density === 'compact' ? 66 : 126, 0)
+  expect(result).toMatchObject({ writes: 0, generations: 0 })
 }, 65000)

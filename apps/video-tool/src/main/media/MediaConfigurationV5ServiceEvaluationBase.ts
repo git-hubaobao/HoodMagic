@@ -9,7 +9,7 @@ import type { TextInputPolicyPublicDto } from '../../shared/textInputPolicy'
 import { supportsVideoAnnotationEditing } from '../features/generation/video/VideoAnnotationPreparation'
 import { createAudioParameterSchemaRegistry } from '../features/generation/audio/AudioParameterSchema'
 import { audioIntentForAdapter, audioParameterSchemaForAdapter, isAudioAdapterId, isActiveAudioModel, normalizeAudioExecutionCapabilities, type AudioUpstreamModel } from '../features/generation/audio/AudioProviderAdapter'
-import { getVideoModelInputRules, getVideoOperationAvailability, getVideoOutputFormats, miniMaxVideoAgentTemplatesForEndpoint, type VideoGenerationMode } from '@hoodmagic/video-core'
+import { getVideoModelInputRules, getVideoOutputFormats, miniMaxVideoAgentTemplatesForEndpoint, type VideoGenerationMode } from '@hoodmagic/video-core'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { buildImageSizeSelections } from '@hoodmagic/image-core'
 import { reconcileProviderConfigurationV5Defaults } from '@hoodmagic/storage'
@@ -181,7 +181,9 @@ export abstract class MediaConfigurationV5ServiceEvaluationBase extends MediaCon
           this.textInputPolicyFor(model, connection))
       }),
     )
-    const defaults = await this.reconciledDefaults(catalog)
+    const defaults = this.runtimeDefaults(catalog, new Set(models.flatMap(model =>
+      model.runtimeReadiness.state === 'ready' && (model.mediaKind !== 'video' || model.surfaceAvailability?.canvas.state === 'ready') ? [model.id] : [],
+    )))
     return {
       version: 5,
       providerProfiles: catalog.providerProfiles.map((profile) => this.projectProfile(profile)),
@@ -247,7 +249,9 @@ export abstract class MediaConfigurationV5ServiceEvaluationBase extends MediaCon
           this.textInputPolicyFor(model, connection), connection.endpointConfig)
       }),
     )
-    const defaults = await this.reconciledDefaults(catalog)
+    const defaults = this.runtimeDefaults(catalog, new Set(models.flatMap(model =>
+      model?.readiness === 'ready' && (model.mediaKind !== 'video' || model.surfaces.canvas === 'ready') ? [model.modelConfigId] : [],
+    )))
     const projectedDefaults: Partial<Record<MediaKind | 'speech' | 'music' | 'video_to_sound' | 'text_to_sound', string>> = {}
     if (defaults.defaultTextModelId) projectedDefaults.text = defaults.defaultTextModelId
     if (defaults.defaultImageModelId) projectedDefaults.image = defaults.defaultImageModelId
@@ -582,6 +586,20 @@ export abstract class MediaConfigurationV5ServiceEvaluationBase extends MediaCon
     return { endpoint, credential, configurationStatus: { state: 'complete' } }
   }
 
+  protected assertModelWriteAdmission(
+    profile: ProviderConfigurationV5ProviderProfile,
+    connection: ProviderConfigurationV5ProviderConnection,
+    model: ProviderConfigurationV5MediaModelConfig,
+  ): void {
+    const support = this.generationModelResolver.resolve(profile, model)
+    if (support.reasonCode === 'model_support_evidence_missing' || support.reasonCode === 'model_support_evidence_conflict')
+      return fail('model_policy_invalid')
+    if (model.mediaKind === 'video' && (!isRunnableVideoConnection(profile, connection) ||
+        !support.supported || support.surfaces.canvas.state !== 'ready' ||
+        this.registry.adapters.get(model.adapterId, model.contractVersion)?.buildStatus.state !== 'supported'))
+      return fail('model_policy_invalid')
+  }
+
   protected async evaluateModel(
     catalog: ProviderConfigurationV5Catalog,
     model: ProviderConfigurationV5MediaModelConfig,
@@ -645,7 +663,7 @@ export abstract class MediaConfigurationV5ServiceEvaluationBase extends MediaCon
       }
       const support = this.generationModelResolver.resolve(profile, model)
       surfaceAvailability = support.surfaces
-      runtimeReadiness = support.supported
+      runtimeReadiness = support.supported && (model.mediaKind !== 'video' || support.surfaces.canvas.state === 'ready')
         ? { state: 'ready' }
         : { state: 'unavailable', reasonCode: support.reasonCode ?? 'model_runtime_unavailable' }
     }
@@ -660,6 +678,33 @@ export abstract class MediaConfigurationV5ServiceEvaluationBase extends MediaCon
 
   protected async reconcileDefaults(catalog: ProviderConfigurationV5Catalog): Promise<ProviderConfigurationV5Catalog> {
     return { ...catalog, defaults: await this.reconciledDefaults(catalog) }
+  }
+
+  // Resolve against this read's evaluated snapshot only. Never persist an automatic
+  // fallback over the user's choice during a temporary connection failure.
+  private runtimeDefaults(catalog: ProviderConfigurationV5Catalog, ready: ReadonlySet<string>) {
+    const defaults = { ...reconcileProviderConfigurationV5Defaults(catalog) }
+    for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+      if (!ready.has(defaults[key] ?? '')) delete defaults[key]
+    }
+    const legacy = catalog.mediaModelConfigs.find(model => model.id === defaults.defaultAudioModelId)
+    if (legacy && isAudioAdapterId(legacy.adapterId)) {
+      const intent = audioIntentForAdapter(legacy.adapterId)
+      if (intent === 'music') defaults.defaultMusicModelId ??= legacy.id
+      if (intent === 'speech') defaults.defaultSpeechModelId ??= legacy.id
+    }
+    for (const model of catalog.mediaModelConfigs) {
+      if (!model.enabled || !ready.has(model.id)) continue
+      if (model.mediaKind === 'text') defaults.defaultTextModelId ??= model.id
+      else if (model.mediaKind === 'image') defaults.defaultImageModelId ??= model.id
+      else if (model.mediaKind === 'video') defaults.defaultVideoModelId ??= model.id
+      else if (isAudioAdapterId(model.adapterId)) {
+        const intent = audioIntentForAdapter(model.adapterId)
+        if (intent === 'speech') defaults.defaultSpeechModelId ??= model.id
+        if (intent === 'music') defaults.defaultMusicModelId ??= model.id
+      }
+    }
+    return defaults
   }
 
   protected async reconciledDefaults(catalog: ProviderConfigurationV5Catalog) {
@@ -682,7 +727,8 @@ export abstract class MediaConfigurationV5ServiceEvaluationBase extends MediaCon
         delete defaults[key]
         continue
       }
-      const modelProfile = this.requireProfile(catalog, this.requireConnection(catalog, model.providerConnectionId).providerProfileId)
+      const connection = this.requireConnection(catalog, model.providerConnectionId)
+      const modelProfile = this.requireProfile(catalog, connection.providerProfileId)
       const support = this.generationModelResolver.resolve(modelProfile, model)
       if (isOfficialModelRetired(modelProfile.providerDefinitionId, model.upstreamModel) || !model.enabled || !modelProfile.enabled || support.reasonCode === 'model_support_evidence_missing' || support.reasonCode === 'model_support_evidence_conflict') {
         delete defaults[key]
@@ -695,13 +741,7 @@ export abstract class MediaConfigurationV5ServiceEvaluationBase extends MediaCon
         delete defaults[key]
         continue
       }
-      const connection = catalog.providerConnections.find((candidate) => candidate.id === model.providerConnectionId)
-      const profile =
-        connection && catalog.providerProfiles.find((candidate) => candidate.id === connection.providerProfileId)
-      if (
-        model.mediaKind === 'video' &&
-        (!connection || !profile || !isRunnableVideoConnection(profile, connection))
-      )
+      if (model.mediaKind === 'video' && (!connection.enabled || !isRunnableVideoConnection(modelProfile, connection)))
         delete defaults[key]
     }
     return defaults

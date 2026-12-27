@@ -1,3 +1,4 @@
+import { sanitizeDesktopPreferences } from './desktopPreferences'
 import { sanitizeLibraryViewPreferences } from './libraryViewPreferences'
 import { sanitizeProviderOrderPreferences } from './providerOrderPreferences'
 import {
@@ -332,6 +333,7 @@ export const mergeRedactedObjectStorageConfig = (
 export const sanitizeVideoToolSettings = (value: unknown): VideoToolSettings => {
   const defaults = createDefaultVideoToolSettings()
   const record = asRecord(value)
+  const desktopPreferences = sanitizeDesktopPreferences(record.desktopPreferences)
   const libraryViewPreferences = sanitizeLibraryViewPreferences(record.libraryViewPreferences)
   const providerOrderPreferences = sanitizeProviderOrderPreferences(record.providerOrderPreferences)
   const networkRecord = asRecord(record.network)
@@ -379,6 +381,7 @@ export const sanitizeVideoToolSettings = (value: unknown): VideoToolSettings => 
 
   return {
     appearanceTheme: isAppearanceTheme(record.appearanceTheme) ? record.appearanceTheme : defaults.appearanceTheme,
+    ...(desktopPreferences ? { desktopPreferences } : {}),
     ...(libraryViewPreferences ? { libraryViewPreferences } : {}),
     ...(providerOrderPreferences ? { providerOrderPreferences } : {}),
     interfaceLanguage: isInterfaceLanguage(record.interfaceLanguage)

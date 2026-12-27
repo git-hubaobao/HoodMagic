@@ -1,3 +1,5 @@
+import { useDesktopCommands } from './useDesktopCommands'
+import { useProjectFileSave } from './useProjectFileSave'
 import type { JSX } from 'react'
 import { useWorkbenchTaskPanel } from '../components/workspace/useWorkbenchTaskPanel'
 import type { AppActions } from './AppActions'
@@ -12,7 +14,9 @@ export function AppView({
   runtime,
   actions,
 }: Readonly<{ runtime: AppRuntimeState; actions: AppActions }>): JSX.Element {
-  const taskPanel = useWorkbenchTaskPanel(runtime.view)
+  useProjectFileSave(runtime)
+  const taskPanel = useWorkbenchTaskPanel(runtime.view, runtime.settings?.desktopPreferences?.rememberPanels)
+  useDesktopCommands(runtime, actions)
   if (!runtime.bridgeReady || !runtime.api) {
     return (
       <main className="bridge-missing">

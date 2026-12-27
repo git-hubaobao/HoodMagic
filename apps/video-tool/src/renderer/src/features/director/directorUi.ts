@@ -2,12 +2,20 @@ import type { DirectorExportState } from '../../../../shared/workbench/director'
 export type DirectorLanguage = 'zh' | 'en'
 export const directorText = (language: DirectorLanguage) => (zh: string, en: string): string => language === 'zh' ? zh : en
 const messages: Record<string, readonly [string, string]> = {
+  director_purge_canvas_referenced: ['画板仍在引用这个场景。请先移除画板上的场景节点。','Remove the scene nodes from Canvas before deleting this scene.'],
+  director_purge_requires_trash: ['请先移入回收站。','Move to trash first.'],
+  director_purge_unverified: ['暂时无法核对画板引用，请刷新后重试。','Cannot check Canvas references. Refresh and retry.'],
+  director_model_invalid: ['请使用 8 MB 以内、不含外部贴图且最多一万三角面的静态 OBJ 或 FBX。', 'Select a static OBJ or FBX up to 8 MB and 10,000 triangles without external textures.'],
+  director_scene_version_unsupported: ['当前版本无法读取这个场景。原件已保留，请返回目录并用兼容版本打开。','Unsupported scene. The original is preserved. Return to the catalog and open in a compatible version.'],
+  director_track_unsupported: ['角色轨道无法读取，原件已保留。','Unsupported actor track. The original is preserved.'],
+  director_path_invalid: ['请绘制更长的路径，镜头至少需要两帧。','Draw a longer path and use at least two frames.'],
   director_pose_pending: ['请先记录机位或放弃本次机位，再跳转、播放或离开。待记录姿态已随场景保留。', 'Record or discard the pending pose before seeking, playing or leaving. The pending pose is preserved with the scene.'],
   director_keyframes_missing: ['当前镜头内还没有已记录机位。', 'This shot has no recorded camera poses.'],
   director_preview_invalid: ['场景预览无法读取，场景内容仍保留。', 'The scene preview could not be read. Scene content is preserved.'],
   director_revision_conflict: ['场景已在其他位置更新。本地草稿仍在，请查看恢复副本后决定使用哪一版。', 'The saved scene changed elsewhere. Your local draft is preserved; review the recovery copies before deciding.'],
   director_recovery_conflict: ['恢复副本已更新，请重新查看。没有覆盖较新的副本。', 'The recovery copy changed. Review the available copies again; newer work was not overwritten.'],
   director_recovery_acknowledgement_pending: ['上次恢复操作尚未确认。请先重试同一操作，不要切换恢复决定。', 'The previous recovery decision is not acknowledged. Retry that same action before choosing a different version.'],
+  director_save_acknowledgement_invalid: ['保存回执与提交的场景不一致。当前草稿仍在，请重试保存后再离开。', 'The save response did not match the submitted scene. Your draft is still open. Retry before leaving.'],
   director_acknowledgement_timeout: ['操作回复超时，结果尚未确认。重试会沿用同一操作身份，不会重复创建。', 'The acknowledgement timed out. Retry retains the same operation identity rather than creating a duplicate.'],
   director_scene_unavailable: ['场景不存在或已移入回收站。原导出文件不受影响。', 'The scene is missing or in the recycle bin. Existing export originals are unchanged.'],
   director_source_unavailable: ['导出来源暂时不可用。请保留原件并重试读取。', 'The export source is unavailable. Keep the original and retry reading it.'],

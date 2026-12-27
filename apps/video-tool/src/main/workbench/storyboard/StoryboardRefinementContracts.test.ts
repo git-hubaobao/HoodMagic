@@ -47,12 +47,11 @@ it('appends a media batch once with stable slots, preserves camera text, and rol
  expect(f.call('listStoryboardBooks',{}).items[0]?.cover).toMatchObject({contentId:contentIds[0],mediaKind:'video'})
 })
 
-it('keeps repeated nonparameter categories before parameters and rejects a second parameter controller',()=>{
+it('rejects added content and duplicate parameter columns without moving existing columns',()=>{
  const f=fixture(),bookId=f.document.book.bookId
- for(let index=0;index<2;index++)f.call('applyStoryboardCommand',{commandId:'column-'+index,clientId:'test',bookId,guard:{structureRevision:f.call('getStoryboardBook',{bookId}).book.structureRevision},operation:{kind:'insertColumn',column:storyboardColumnDefinition('visual','自定义描述'+index)}})
- const document=f.call('getStoryboardBook',{bookId}),firstParameter=document.columns.findIndex(c=>c.kind==='parameter')
- expect(document.columns.slice(-3).map(c=>c.binding)).toEqual(f.document.columns.slice(-3).map(c=>c.binding))
- expect(document.columns.slice(firstParameter-2,firstParameter).map(c=>c.title)).toEqual(['自定义描述0','自定义描述1'])
+ expect(()=>f.call('applyStoryboardCommand',{commandId:'add',clientId:'test',bookId,guard:{structureRevision:f.document.book.structureRevision},operation:{kind:'insertColumn',column:storyboardColumnDefinition('storyboard_visual_prompt')}})).toThrowError(expect.objectContaining({code:'storyboard_columns_fixed'}))
+ const document=f.call('getStoryboardBook',{bookId})
+ expect(document).toEqual(f.document)
  expect(()=>f.call('applyStoryboardCommand',{commandId:'duplicate-ratio',clientId:'test',bookId,guard:{structureRevision:document.book.structureRevision},operation:{kind:'insertColumn',column:storyboardColumnDefinition('aspect_ratio')}})).toThrowError(expect.objectContaining({code:'storyboard_parameter_duplicate'}))
 })
 

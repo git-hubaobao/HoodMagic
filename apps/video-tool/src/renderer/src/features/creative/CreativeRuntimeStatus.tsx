@@ -3,6 +3,12 @@ import { creativeRuntimeCanUpdate, creativeRuntimePhaseLabel, creativeRuntimeSta
 
 export function CreativeRuntimeStatus({ runtime, language }: Readonly<{ runtime: CreativeReadiness['runtime'] | undefined; language: 'zh' | 'en' }>) {
   const c = (zh: string, en: string) => language === 'zh' ? zh : en
+  if (runtime?.source === 'bundled' && runtime.state === 'ready') return (
+    <div className="creative-settings-status creative-runtime-status" role="status" data-runtime-state="ready">
+      <strong>{c('内置创作助手已就绪', 'Built-in assistant ready')}</strong>
+      <small>{c('助手随 HoodMagic 更新。模型连接和工具调用能力可单独测试。', 'The assistant updates with HoodMagic. Test the model connection and tool calling separately.')}</small>
+    </div>
+  )
   const phase = creativeRuntimePhaseLabel(runtime?.phase, language)
   return <div className="creative-settings-status creative-runtime-status" role="status" data-runtime-state={runtime?.state ?? 'checking'}>
     <strong>{creativeRuntimeStateLabel(runtime?.state, language)}</strong>

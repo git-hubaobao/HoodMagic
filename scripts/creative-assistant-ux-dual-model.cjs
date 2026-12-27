@@ -117,7 +117,6 @@ async function prepare(t, { reuseConfiguration = t.dualModelReuse } = {}) {
     assert.notEqual(configuration.a.installationId, configuration.b.installationId)
     t.s.options.providerChainTest = false
     delete t.s.env.HOODMAGIC_CREATIVE_FIXTURE_URL
-    delete t.s.env.HOODMAGIC_OPENCODE_EXE
     delete t.s.env.HOODMAGIC_PROVIDER_CHAIN_FIXTURE
     t.s.env.B15_PACKAGED_E2E = '1'
     t.s.env.NODE_EXTRA_CA_CERTS = certificate

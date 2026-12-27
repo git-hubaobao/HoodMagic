@@ -1,5 +1,5 @@
 import { createAcceptedGenerationRun, type GenerationRun } from '@hoodmagic/generation-core'
-import { projectNativeChatCanvasResult } from './NativeChatCanvasResultSchemas'
+import { createPrimaryWorkflow, type WorkflowDocument } from '@hoodmagic/video-core'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_TEXT_SCHEMA_SQL } from '../../workbench/chatText/SqliteChatTextSchema'
@@ -22,14 +22,47 @@ function fixture(extra: CreativeBusinessPorts = {}) {
   const authorize = vi.fn(async (_scope: CreativeToolScope, targets: readonly { id: string }[]) => { if (targets.some(ref => ref.id === 'outside-project')) throw new Error('project_scope_denied') })
   const onCreated = vi.fn(async () => {})
   const tools = new CreativeBusinessTools({ ports: {
-    writeChatText: async input => catalog.write(input), listChatTextMessages: async input => catalog.messages(input),
     ...extra,
   }, journal, authorize, onCreated })
   return { db, catalog, tools, authorize, onCreated }
 }
 const nativeRun=(id:string,status:GenerationRun['status'])=>({...createAcceptedGenerationRun({type:'start_generation',commandId:`original-${id}`,workflowId:'workflow-a',nodeId:'node-a',mediaKind:'text',inputSnapshot:{},configurationSnapshot:{},submittedBy:'user',expectedNodeRevision:0},1,{clock:{now:()=> '2026-11-13T00:00:00.000Z'},ids:{nextId:()=>id}}),status})
-const nativeTextView=(id:string,status:GenerationRun['status'])=>({workspaceItemId:'chat-a',messageId:`message-${id}`,run:nativeRun(id,status),artifacts:[],outputs:[]})
 describe('production business tool boundary', () => {
+  it.each([
+    [{ kind: 'image', key: 'a' }, 'position'],
+    [{ kind: 'image', key: 'a', position: { x: 4, y: null } }, 'position.y'],
+    [{ kind: 'image', key: 'a', position: { x: 4, y: 4 }, aspectRatio: 'square' }, 'aspectRatio'],
+    [{ kind: 'image', key: 'a', position: { x: 4, y: 4 }, count: 2 }, 'count'],
+    [{ kind: 'image_generation', key: 'a' }, 'kind'],
+  ] as const)('reports the exact rejected canvas draft field before any write (%s)', async (invalid, field) => {
+    const createCanvasNodes = vi.fn(async (): Promise<never> => { throw Error('unexpected write') })
+    const f = fixture({ createCanvasNodes })
+    const nodes = [{ kind: 'image', key: 'b', position: { x: 1, y: 1 } }, invalid]
+    await expect(f.tools.execute('canvas_create_nodes', { workflowId: 'graph', expectedGraphRevision: 1, nodes }, scope()))
+      .rejects.toMatchObject({ outcome: 'not_executed', diagnostics: [{ path: 'nodes[1].' + field, effect: 'none' }] })
+    expect(createCanvasNodes).not.toHaveBeenCalled()
+  })
+  it('keeps inherited Canvas text runs out of new delivery grants while still authorizing explicit run inputs', async () => {
+    const data = { label: 'Text', prompt: 'Draft', providerId: '', model: '', temperature: 0.7, maxTokens: 512 }
+    const graph: WorkflowDocument = { ...createPrimaryWorkflow('canvas-a'), revision: 4, nodes: [
+      { id: 'original', type: 'text_generation', position: { x: 0, y: 0 }, data: { ...data, documentText: 'original', documentGuard: {
+        instanceId: 'original-instance', bodyRevision: 1, appliedGeneration: { runId: 'prior-run', artifactId: 'original-text' },
+      } } },
+      { id: 'body', type: 'text_generation', position: { x: 500, y: 0 }, data: { ...data, documentText: 'continued' } },
+    ] }
+    const apply = vi.fn(async () => ({ commandId: 'merge', workflow: graph, graphRevision: graph.revision, changedNodeIds: ['body'], changedEdgeIds: [], nodeIdentityAssignments: [], duplicate: false }))
+    const f = fixture({ applyCanvasCommand: apply })
+    const edit = { type: 'edit_text_document', nodeId: 'body', documentText: 'continued' }
+    const target = { workflowId: graph.id, expectedGraphRevision: 3 }
+    const receipt = await f.tools.execute('canvas_apply', { ...target, operations: [edit] }, scope('merge'))
+    const expected = [{ kind: 'workflow', id: graph.id, revision: 4 }, { kind: 'canvas_node', id: 'body', parentId: graph.id, revision: 4 }]
+    expect(receipt.artifacts).toEqual(expected)
+    expect(f.onCreated).toHaveBeenCalledWith(scope('merge'), expected, 'canvas_apply', expect.objectContaining({ workflow: graph }))
+    const selection = { runId: 'outside-project', artifactId: 'forbidden', revision: 1 }
+    await expect(f.tools.execute('canvas_apply', { ...target, operations: [{ ...edit, selection }] }, scope('outside'))).rejects.toThrow('project_scope_denied')
+    expect(apply).toHaveBeenCalledOnce()
+    expect(f.onCreated).toHaveBeenCalledOnce()
+  })
   it('rechecks current worker authority and project transfer permission against the native execution snapshot before submit', async () => {
     const requirements = { kind: 'video' as const, modelConfigId: 'effective-main-model', hasReferences: true, hasVideoReferences: false }
     const submit = vi.fn(async () => nativeRun('native-canvas-run', 'accepted'))
@@ -83,39 +116,15 @@ describe('production business tool boundary', () => {
     await expect(f.tools.execute('template_save_commit', { ...input, scope: actor }, scope('forged-template-scope'))).rejects.toMatchObject({ code: 'creative_tool_input_invalid' })
     expect(publish).toHaveBeenCalledOnce()
   })
-  it('writes real Chat text with trusted provenance, immutable versions, identity receipts and no Canvas', async () => {
-    const f = fixture()
-    const input = { workspaceItemId: 'chat-a', text: '产品文案', expectedRevision: 0 }
-    const receipt = await f.tools.execute('chat_text_write', input, scope())
-    expect(receipt).toMatchObject({ phase: 'completed', operationId: 'operation-a', artifacts: [{ kind: 'task', id: 'chat-a' }, { kind: 'chat_message', parentId: 'chat-a', revision: 1 }] })
-    expect(f.catalog.messages({ workspaceItemId: 'chat-a' }).items[0]).toMatchObject({ role: 'assistant', text: '产品文案', provenance: { sessionId: 'session-a', workItemId: 'worker-a', operationId: 'operation-a' } })
-    expect(f.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%workflow%' OR name LIKE '%canvas%'").all()).toEqual([])
-    expect(f.onCreated).toHaveBeenCalledOnce()
-    expect(await f.tools.execute('chat_text_write', input, scope())).toEqual(receipt)
-    expect(f.onCreated).toHaveBeenCalledOnce()
-    const second = await f.tools.execute('chat_text_write', input, scope('operation-b'))
-    expect(f.catalog.messages({ workspaceItemId: 'chat-a' }).total).toBe(2)
-    expect(second.operationId).not.toBe(receipt.operationId)
-    expect(await f.tools.execute('chat_text_write', input, scope('operation-b'))).toEqual(second)
-    expect(f.catalog.messages({ workspaceItemId: 'chat-a' }).total).toBe(2)
-    await expect(f.tools.execute('chat_text_write', { ...input, text: 'different' }, scope())).rejects.toThrow('operation_conflict')
-  })
-  it('does not publish an unbound tool and rejects authority injection and cross-project targets before a mutation', async () => {
-    const f = fixture()
-    expect(f.tools.catalog().map(item => item.name)).toEqual(['chat_text_list', 'chat_text_write'])
-    expect(f.tools.capabilities().find(item => item.tool === 'canvas_generate')?.status).toBe('unsupported')
-    await expect(f.tools.execute('canvas_generate', {}, scope())).rejects.toMatchObject({ code: 'creative_tool_unavailable' })
-    await expect(f.tools.execute('chat_text_write', { workspaceItemId: 'chat-a', text: 'x', expectedRevision: 0, actorId: 'administrator' }, scope())).rejects.toMatchObject({ code: 'creative_tool_input_invalid' })
-    await expect(f.tools.execute('chat_text_write', { workspaceItemId: 'outside-project', text: 'x', expectedRevision: 0 }, scope())).rejects.toThrow('project_scope_denied')
-    expect(f.catalog.messages({ workspaceItemId: 'outside-project' }).total).toBe(0)
-  })
-  it('rejects version conflicts without overwriting human text and gives no delivery credit for reads', async () => {
+  it('never writes, lists or regenerates old Chat records via native tools, preserving manual revisions', async () => {
     const f = fixture(), first = f.catalog.write({ operationId: 'human-original', workspaceItemId: 'chat-a', expectedRevision: 0, role: 'assistant', text: 'original' })
     f.catalog.write({ operationId: 'human-edit', workspaceItemId: 'chat-a', messageId: first.id, expectedRevision: 1, role: 'assistant', text: 'human latest' })
-    await expect(f.tools.execute('chat_text_write', { workspaceItemId: 'chat-a', messageId: first.id, expectedRevision: 1, text: 'stale Agent' }, scope())).rejects.toMatchObject({ code: 'chat_text_revision_conflict' })
-    const read = await f.tools.execute('chat_text_list', { workspaceItemId: 'chat-a' }, scope('read'))
-    expect(read.artifacts).toEqual([]); expect(f.onCreated).not.toHaveBeenCalled()
-    expect(f.catalog.get({ workspaceItemId: 'chat-a', messageId: first.id })!.text).toBe('human latest')
+    for (const name of ['chat_text_write', 'chat_text_list', 'chat_text_generate', 'chat_text_generations']) {
+      await expect(f.tools.execute(name, { workspaceItemId: 'chat-a', messageId: first.id }, scope())).rejects.toMatchObject({ code: 'creative_tool_unavailable' })
+    }
+    expect(f.catalog.get({ workspaceItemId: 'chat-a', messageId: first.id })).toMatchObject({ revision: 2, text: 'human latest' })
+    expect(f.authorize).not.toHaveBeenCalled()
+    expect(f.onCreated).not.toHaveBeenCalled()
   })
   it('reports accepted, unknown, failure and completed phases separately and strips Main-only locations', async () => {
     const start = vi.fn(async () => ({ ...nativeRun('run-a','submission_unknown'), privateData: { apiKey: 'do-not-export' }, filePath: 'C:/private/file' }))
@@ -136,15 +145,6 @@ describe('production business tool boundary', () => {
     await f.tools.execute('storyboard_apply', { bookId: 'book-a', guard: { bookRevision: 1,structureRevision:1 }, operation: { kind: 'insertRows', count: 6 } }, scope('storyboard'))
     expect(storyboard).toHaveBeenCalledWith({ bookId: 'book-a', guard: { bookRevision: 1,structureRevision:1 }, operation: { kind: 'insertRows', count: 6 }, commandId: 'storyboard', clientId: 'harness:session-a' })
     await expect(f.tools.execute('storyboard_apply', { bookId: 'book-a', guard: { bookRevision: 1, structureRevision: 1, cells: [{ cellId: 'cell-a', expectedDraftRevision: 0 }] }, operation: { kind: 'saveCellDraft', cellId: 'cell-a', draft: { prompt: '', parameters: {}, contextSelections: [], mediaSelections: [], audioParameterState: { schemaId: 'native-audio-schema', values: { actorId: 'fake' } } } } }, scope('bad'))).rejects.toMatchObject({ code: 'creative_tool_authority_invalid' })
-  })
-  it('exposes unknown runs inside native history arrays without promoting reads to deliveries or rejecting failed history', async () => {
-    const list = vi.fn(async () => [nativeTextView('old-failed','failed'),nativeTextView('pending','submission_unknown'),nativeTextView('good','succeeded')])
-    const f = fixture({ listChatTextGenerations: list as never })
-    const read = await f.tools.execute('chat_text_generations', { workspaceItemId: 'chat-a' }, scope('history'))
-    expect(read.phase).toBe('outcome_unknown'); expect(read.artifacts).toEqual([]); expect(f.onCreated).not.toHaveBeenCalled()
-    expect(read.result).toEqual(projectNativeChatCanvasResult('chat_text_generations',await list()))
-    list.mockResolvedValueOnce([nativeTextView('old-failed','failed')] as never)
-    expect((await f.tools.execute('chat_text_generations', { workspaceItemId: 'chat-a' }, scope('failed-history'))).phase).toBe('completed')
   })
   it('passes explicit native shot overrides without injecting execution authority or granting delivery credit', async () => {
     const preview = vi.fn(async () => ({ bookId: 'book-a', rowId: 'row-a', state: 'ready', configuration: { modelConfigId: 'video-a', mode: 'reference' } }))

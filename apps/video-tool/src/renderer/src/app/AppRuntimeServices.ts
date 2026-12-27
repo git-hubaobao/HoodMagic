@@ -8,7 +8,4 @@ export {
 } from './AppImageState'
 export {
   createAppEffectGenerationGuard,
-  runWorkspaceItemDeletion,
-  stageImageReferenceForCapturedChat,
 } from './AppOperations'
-export { createCapturedChatReferenceHandoff } from './CapturedChatReferenceHandoff'

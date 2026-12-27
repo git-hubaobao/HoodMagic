@@ -45,29 +45,27 @@ const workspaceItem = (kind: 'chat' | 'canvas'): WorkspaceItem =>
 
 describe('Workspace App integration', () => {
   it('keeps a localized Workspace between the assistant and the object workspaces', () => {
-    expect(DEFAULT_VIEW).toBe('workspace')
+    expect(DEFAULT_VIEW).toBe('assistant')
     expect(APP_NAVIGATION).toEqual([
       { key: 'assistant', labelKey: 'assistant' },
-      { key: 'workspace', labelKey: 'workspace' },
-      { key: 'storyboard', labelKey: 'storyboard' },
-      { key: 'videoEditing', labelKey: 'videoEditing' },
-      { key: 'director', labelKey: 'director' },
-      { key: 'animation', labelKey: 'animation' },
+      { key: 'workspace', labelKey: 'board' },
+      { key: 'toolbox', labelKey: 'toolbox' },
       { key: 'assets', labelKey: 'assets' },
       { key: 'templates', labelKey: 'templates' },
+      { key: 'tasks', labelKey: 'tasks' },
     ])
-    expect(getCopy('zh').navigation.workspace).toBe('工作台')
+    expect(APP_NAVIGATION.map((item) => getCopy('zh').navigation[item.labelKey])).toEqual([
+      '创作助手', '画板', '工具箱', '素材库', '模板库', '生成任务历史',
+    ])
     expect(getCopy('zh').navigation.videoEditing).toBe('视频剪辑')
     expect(resolveRenderedView('videoEditing', undefined)).toBe('videoEditing')
     expect(APP_NAVIGATION.map((item) => getCopy('en').navigation[item.labelKey])).toEqual([
       'Creative Assistant',
-      'Workbench',
-      'Storyboard',
-      'Video editing',
-      'Director',
-      'Animation',
+      'Canvas',
+      'Toolbox',
       'Assets',
       'Templates',
+      'Generation task history',
     ])
   })
 
@@ -83,11 +81,11 @@ describe('Workspace App integration', () => {
     expect(appSource).toContain('onSelectScene={openDirector}')
     expect(appSource).toContain('onOpenTarget={openDirectorReferenceTarget}')
     expect(appSource).toContain('navigateWorkspace(')
-    // Legacy links do not replace the active document with a second history UI.
-    expect(resolveRenderedView('tasks', chat)).toBe('generate')
-    expect(resolveRenderedView('usage', chat)).toBe('generate')
-    expect(resolveRenderedView('tasks', canvas)).toBe('canvas')
-    expect(resolveRenderedView('workspace', chat)).toBe('generate')
+    for (const item of [chat, canvas, undefined]) {
+      expect(resolveRenderedView('tasks', item)).toBe('tasks')
+      expect(resolveRenderedView('usage', item)).toBe('tasks')
+    }
+    expect(resolveRenderedView('workspace', chat)).toBe('empty')
     expect(resolveRenderedView('workspace', canvas)).toBe('canvas')
     expect(resolveRenderedView('workspace', undefined)).toBe('empty')
   })
@@ -99,11 +97,9 @@ describe('Workspace App integration', () => {
     expect(appSource).toContain('api.setActiveWorkspaceItem(itemId)')
   })
 
-  it('strictly filters Quick Generate by the active Chat while Assets and History stay global', () => {
-    expect(appSource).toMatch(
-      /activeItem\?\.kind === ['"]chat['"][\s\S]*?filterQuickGenerateTasks\(tasks, activeItem\.id\)[\s\S]*?: \[\]/u,
-    )
-    expect(appSource).toContain("resolveRenderedView(legacySettingsSection ? 'workspace' : view, activeItem)")
+  it('keeps the old generation view out of the routes and retains Settings and Templates', () => {
+    expect(appSource).not.toContain('filterQuickGenerateTasks(')
+    expect(appSource).toContain('resolveRenderedView(view, activeItem)')
     expect(appSource).toContain("setView('assets')")
     expect(appSource).toContain("renderedView === 'templates'")
     expect(appSource).toContain('<WorkbenchTemplatesView')
@@ -112,7 +108,8 @@ describe('Workspace App integration', () => {
     expect(overlaySource).toContain('target={promptTemplateRequest.target}')
     expect(overlaySource).not.toContain('onApply={promptTemplateRequest.onApply}')
     expect(appSource).toContain('openSettingsSection(nextView)')
-    expect(appSource).not.toContain("setView('tasks')")
+    expect(appSource).toMatch(/section === 'tasks' \|\| section === 'usage'\)\s*\{\s*setView\('tasks'\)/u)
+    expect(appSource).toMatch(/renderedView === 'tasks'[\s\S]*?<CanonicalUsagePanel[^>]*mode="tasks"[^>]*initialTarget=\{runtime.taskHistoryTarget\}/u)
     expect(appSource).not.toContain("setView('usage')")
     expect(appSource).not.toContain('<UsageStatisticsView')
     expect(settingsSource).toMatch(/\(\['tasks'\] as const\)\.map\(\(section\) =>\s+visitedSections\.current\.has\(section\)/u)
@@ -181,7 +178,7 @@ describe('Workspace App integration', () => {
     expect(appSource).toContain('className="workspace-content"')
     expect(appSource).toMatch(/className="workbench-editor-pane"\s+hidden=\{view !== ['"]workspace['"]\}/u)
     expect(appSource).toMatch(/<CanvasWorkbench\b[^>]*\bkey=\{activeItem\.id\}/u)
-    expect(appSource).toMatch(/<GenerateView\b[^>]*\bkey=\{`\$\{activeItem\.id\}:\$\{directorDraftRefreshes\[activeItem\.id\]/u)
+    expect(appSource).not.toContain('<GenerateView')
     expect(appSource).not.toContain('<main className="view-stage" key={view}>')
     expect(canvasSource).toContain('key={workflow.id}')
   })

@@ -1,13 +1,23 @@
-/** Reuses the already-authorized local PNG provider pattern from
- * NativeChatImageChain.integration.test.ts. All business services are production;
+/** Local gated PNG provider with the Canvas image generation runtime. All business services are production;
  * the only media transport is this isolated in-memory response and wait gate. */
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createDefaultProviderConfigurationV5, type ChatVideoDraft, type VideoToolData } from '@hoodmagic/storage'
+import { createDefaultProviderConfigurationV5, desktopDefaults, type VideoToolData } from '@hoodmagic/storage'
 import sharp from 'sharp'
 import { expect, vi } from 'vitest'
-import { canvasImageDefaults } from '../../../../shared/nativeTools/canvasDefaults'
+import { getAssetLibraryKind, type AssetItem } from '@hoodmagic/video-core'
+import { GenerationRuntimeHost } from '../../../features/generation/GenerationRuntimeHost'
+import { resolveGenerationCatalogCapability } from '../../../features/generation/GenerationCatalogCapabilityResolver'
+import { CanvasGenerationApplicationService } from '../../../features/generation/canvas/CanvasGenerationApplicationService'
+import type { CanvasAssetAdoptionService } from '../../../features/generation/canvas/CanvasAssetAdoptionService'
+import { CanvasGenerationBindingResolver } from '../../../features/generation/canvas/CanvasGenerationBindingResolver'
+import { CanvasGenerationPreflightService } from '../../../features/generation/canvas/CanvasGenerationPreflightService'
+import { createCanvasGenerationOwnerResolver } from '../../../features/generation/canvas/CanvasGenerationOwnerResolver'
+import { CanvasImageInvocationBindingResolver } from '../../../features/generation/canvas/CanvasImageInvocationBindingResolver'
+import { createMainImageExecutionConfiguration } from '../../../features/generation/image/ImageGenerationRequestPreparerSnapshot'
+import { createAuthoritativeImageAssetResolver, createImageGenerationComposition } from '../../../features/generation/image/imageGenerationComposition'
+import { SqliteGenerationRepository } from '../../../features/generation/sqlite/SqliteGenerationRepository'
 import type { MainCoreRuntime } from '../../../bootstrap/MainCoreRuntime'
 import type { MainWorkflowRuntime } from '../../../bootstrap/MainWorkflowRuntime'
 import { createMainCoreImageProviderService, lookupImageArtifactInVideoToolData } from '../../../bootstrap/MainCoreImageProviderService'
@@ -31,7 +41,7 @@ import { CreativeProjectService } from '../../CreativeProjectService'
 import { createProductionBusinessPorts } from '../../tools/createProductionBusinessPorts'
 import { createProductionCreativeDeliveryVerifier } from '../../tools/createProductionCreativeDeliveryVerifier'
 
-export async function runtimeImageContinuationFixture(prompt: string) {
+export async function runtimeImageContinuationFixture() {
   const f = await templateServiceTestFixture(), directory = f.dataDirectory
   const credentials = new CredentialStore({ filePath: join(directory, 'runtime-image-fixture-credentials.json'), safeStorage: { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(`fixture:${value}`), decryptString: value => value.toString().replace(/^fixture:/u, '') } })
   const catalogStore: ProviderConfigurationV5CatalogStore = { read: async () => (await f.data.read()).providerConfigurationV5 ?? createDefaultProviderConfigurationV5(), transact: async mutate => {
@@ -61,19 +71,38 @@ export async function runtimeImageContinuationFixture(prompt: string) {
   const preview = await installations.previewProviderModels({ providerInstallationId: installation.id }), selected = preview.items.find(item => item.upstreamModel === 'gpt-image-2')!
   const model = (await installations.addSelectedProviderModels({ registryFingerprint, providerInstallationId: installation.id, previewToken: preview.previewToken, selectedModelIds: [selected.id] })).models[0]!
   await installations.setDefaultManagedModel({ registryFingerprint, mediaKind: 'image', modelConfigId: model.id })
-  const projects = new CreativeProjectService(f.store, f.data), created = await projects.createProject({ operationId: 'image-continuation-project', title: 'Durable original PNG job', creationMode: 'mixed' }) as { projectId: string; sessionId: string }
+  const projects = new CreativeProjectService(f.store, f.data), created = await projects.createProject({ operationId: 'image-continuation-project', title: 'Durable original PNG job', creationMode: 'canvas' }) as { projectId: string; sessionId: string }
+  const getWorkflow = (id: string) => f.repository.getWorkflow(id)
+  // The host shares the actual SQLite store. The fixture owns its final close.
+  const store = new Proxy(f.database as SqliteGenerationRepository, { get(target, key) { if (key === 'close') return async () => {}; const value: unknown = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value } })
+  const host = new GenerationRuntimeHost({ dataDirectory: directory, store, getWorkflow, getRuntimeCatalog: () => configuration.listRuntimeCatalog(), resolveCanvasOwner: createCanvasGenerationOwnerResolver(async () => (await f.data.readStrict()).workspaceItems), reconcileDelayMs: 0 })
   const lookup = async (id: string) => lookupImageArtifactInVideoToolData(await f.data.readStrict(), id)
   const staging = new ImageReferenceStagingService({ directory: join(directory, 'image-references'), artifactDirectory: join(directory, 'image-artifacts'), lookupArtifact: lookup, readArtifact: artifact => readFile(artifact.filePath), readTasks: async () => (await f.data.read()).imageTasks })
   const coordinator = new ImageTaskCoordinator({ dataStore: f.data, providerService: provider, stagingService: staging, artifactStore: new ImageArtifactStore({ directory: join(directory, 'image-artifacts') }), eventBus: new ImageTaskEventBus() })
-  const core = { readVideoToolData: () => f.data.readStrict(), getVideoToolDataDir: () => directory, getVideoToolDataStore: () => f.data, getWorkbenchLibraryService: () => f.library, getWorkbenchTemplateService: () => f.service, getWorkbenchProjectRuntime: () => f.projects, getMediaConfigurationV5Service: () => configuration, getImageTaskCoordinator: () => coordinator, getImageReferenceStagingService: () => staging, lookupImageArtifact: lookup } as unknown as MainCoreRuntime
-  const workflows = { getWorkflowRepository: () => f.repository } as unknown as MainWorkflowRuntime
-  const chatText = new ChatTextService({ store: f.store, chatExists: async id => (await f.data.readStrict()).workspaceItems.some(item => item.id === id && item.kind === 'chat') })
-  const animation = {} as never, verifier = createProductionCreativeDeliveryVerifier({ core, workflows, projects, chatText, animation }), ports = createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier: verifier })
-  const catalog = await configuration.listRendererGenerationRuntimeCatalog(), defaults = canvasImageDefaults(catalog, model.id, 'chat'), binding = await configuration.resolveRuntimeBinding(model.id, 'image')
+  const resolveAsset = createAuthoritativeImageAssetResolver({ readData: () => f.data.readStrict(), lookupOwnedArtifact: lookup, isLocalAsset: asset => getAssetLibraryKind(asset) === 'local' })
+  const composition = createImageGenerationComposition({ getHost: () => host, dataDirectory: directory, getWorkflow, legacyRuns: { getRun: (workflowId, runId) => f.repository.getRun(workflowId, runId) }, resolveAsset, resolveActiveText: async () => undefined, resolveRuntimeBinding: async id => createMainImageExecutionConfiguration(await configuration.resolveRuntimeBinding(id, 'image')), runtimeV2Enabled: true,
+    getRegistration: () => ({ coordinator, dataStore: f.data, readArtifact: artifact => readFile(artifact.filePath), downloadAsset: f.notCalled, staging }),
+    getReferenceResolverOptions: () => { throw Error('Legacy reference resolver must not run.') },
+  })
+  composition.registerRuntime(); const image = composition.getRuntime(); activateImageProviderRuntimes(adapters, 'canvas', image)
+  const getAsset = async (id: string): Promise<AssetItem> => { const asset = (await f.data.readStrict()).assetCache.items.find(item => item.id === id); if (!asset) throw Error('Asset missing'); return asset }
+  const application = new CanvasGenerationApplicationService({ generationHost: host, preflight: new CanvasGenerationPreflightService({ getWorkflow, resolveCatalogCapability: async node => resolveGenerationCatalogCapability(node, await configuration.listRuntimeCatalog()),
+    bindings: new CanvasGenerationBindingResolver({ queries: host.queries, getAsset }),
+    imageInvocationBindings: new CanvasImageInvocationBindingResolver({ queries: host.queries, resolveAsset, resolveManagedInput: composition.resolveManagedInput, getLegacyArtifact: lookup, getLegacyRun: (workflowId, runId) => f.repository.getRun(workflowId, runId) }),
+    resolveStaticAssetContentIdentity: async ({ assetId }) => { const asset = await getAsset(assetId); return asset.contentHash ? `sha256:${asset.contentHash}` : undefined }, resolveAssetMediaKind: async () => 'image',
+  }) })
+  const core = { readVideoToolData: () => f.data.readStrict(), getVideoToolDataDir: () => directory, getVideoToolDataStore: () => f.data, getWorkbenchLibraryService: () => f.library, getWorkbenchTemplateService: () => f.service, getWorkbenchProjectRuntime: () => f.projects,
+    getMediaConfigurationV5Service: () => configuration, getImageGenerationRuntime: () => image, resolveAuthoritativeImageAsset: resolveAsset, resolveManagedImageInput: composition.resolveManagedInput, lookupImageArtifact: lookup, getImageReferenceStagingService: () => staging,
+  } as unknown as MainCoreRuntime
+  const workflows = { getWorkflowRepository: () => f.repository, getGenerationRuntimeHost: () => host } as MainWorkflowRuntime
+  const chatText = new ChatTextService({ store: f.store, chatExists: async () => false })
+  const animation = {} as never, verifier = createProductionCreativeDeliveryVerifier({ core, workflows, projects, chatText, animation })
+  const ports = createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier: verifier, canvas: { application, assetAdoption: {} as CanvasAssetAdoptionService } })
+  const catalog = await configuration.listRendererGenerationRuntimeCatalog()
   const configuredModel = catalog.models.find(item => item.modelConfigId === model.id)
-  const square = configuredModel?.mediaKind === 'image' ? configuredModel.capabilities.sizeSelections?.find(option => option.available && option.aspectRatio === '1:1' && !!option.size && option.size !== 'auto') : undefined
-  if (!square?.size) throw Error('Exact supported native Chat square image option required')
-  const parameterSelection = { aspectRatio: square.aspectRatio, resolutionTier: square.resolutionTier }
-  const draft: ChatVideoDraft = { videoGenerationMode: 'text_only', modelConfigId: '', resolution: '720p', ratio: '16:9', duration: 5, generateAudio: false, useWebSearch: false, returnLastFrame: false, watermark: false, seed: '', composer: { videoPrompt: '', videoReferences: [], imagePrompt: prompt, image: { modelConfigId: model.id, providerProfileId: binding.providerProfileId, size: square.size, ...parameterSelection, explicitPixels: false, quality: defaults.quality, outputFormat: defaults.outputFormat, count: 1, references: [] } } }
-  return { f, created, projects, coordinator, verifier, ports, draft, modelConfigId: model.id, parameterSelection, size: square.size, submissions, originals, release, close: async () => { release(); await coordinator.dispose(); await f.close({ preserveFiles: true }) } }
+  const square = configuredModel?.mediaKind === 'image' ? configuredModel.capabilities.sizeSelections?.find(option => option.available && option.aspectRatio === '1:1' && option.resolutionTier === '2k' && !!option.size && option.size !== 'auto') : undefined
+  if (!square?.size) throw Error('Exact supported Canvas square image option required')
+  await f.data.transact(async data => ({ ...data, settings: { ...data.settings, desktopPreferences: { ...desktopDefaults, ...data.settings.desktopPreferences, imageAspect: '1:1', imageResolution: '2k' } } }))
+  return { f, created, projects, coordinator, host, getWorkflow, verifier, ports, modelConfigId: model.id, size: square.size, submissions, originals, release,
+    close: async () => { release(); await host.waitForIdle(); await coordinator.dispose(); await host.dispose(); await f.close({ preserveFiles: true }) } }
 }

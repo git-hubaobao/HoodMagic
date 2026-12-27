@@ -144,7 +144,7 @@ async function fixture() {
 async function finishChain(f: Awaited<ReturnType<typeof fixture>>, label: string, nodeId: string, expectedMode: 'text_to_image' | 'image_to_image' | 'edit', expectedHashes: readonly string[], extraProof: Record<string, unknown> = {}) {
   const workflow = await f.getWorkflow(f.canvas.workflowId), node = workflow.nodes.find(item => item.id === nodeId) as WorkflowImageGenerationNode
   const identity = { workflowId: workflow.id, nodeId, expectedWorkflowRevision: workflow.revision }
-  expect((await f.execute('canvas_preflight', identity, `${label}:preflight`)).result).toMatchObject({ ok: true })
+  expect((await f.execute('canvas_preflight', identity, `${label}:preflight`)).result).toMatchObject({ ok: true, imageSize: node.data.size })
   const accepted = (await f.execute('canvas_generate', identity, `${label}:generate`)).result as GenerationRun
   await vi.waitFor(async () => expect(['succeeded', 'failed', 'submission_unknown', 'cancelled']).toContain((await f.host.queries.requireRun(accepted.id)).status), { timeout: 20000 })
   const completed = await f.host.queries.requireRun(accepted.id), artifacts = await f.host.queries.getArtifacts(accepted.id), artifact = artifacts[0]!
@@ -180,9 +180,10 @@ describe('B05/B06 independent complete native Canvas image chains', () => {
     const f = await fixture()
     try {
       const workflow = await f.getWorkflow(f.canvas.workflowId)
-      const created = (await f.execute('canvas_create_nodes', { workflowId: workflow.id, expectedGraphRevision: workflow.revision, nodes: [{ key: 'text-only-generate', kind: 'image', position: { x: 0, y: 0 }, imageIntent: 'text_to_image', prompt: 'Create a green square in a quiet studio.' }] }, 'text-only:create')).result as CanvasCommandResult
+      const created = (await f.execute('canvas_create_nodes', { workflowId: workflow.id, expectedGraphRevision: workflow.revision, nodes: [{ key: 'text-only-generate', kind: 'image', position: { x: 0, y: 0 }, imageIntent: 'text_to_image', aspectRatio: '1:1', resolutionTier: '2k', prompt: 'Create a green square in a quiet studio.' }] }, 'text-only:create')).result as CanvasCommandResult
       const nodeId = created.nodeIdentityAssignments[0]!.permanentNodeId
       await finishChain(f, 'B05-text-to-image', nodeId, 'text_to_image', [])
+      expect(f.submissions[0]!.fields.size).toBe('1920x1920')
     } finally { await f.close() }
   }, 60000)
   it('B05 creates an ordinary reference-image generate node, generates actual bytes, observes, adopts and permits native human continuation', async () => {

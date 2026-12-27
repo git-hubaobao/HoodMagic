@@ -80,7 +80,7 @@ describe('durable director export queue, receipts and recovery', () => {
     const first = await f.service.start(f.request)
     await vi.waitFor(() => expect(f.render).toHaveBeenCalledOnce())
     const second = await f.service.start({ ...f.request, operationId: 'queued-B' })
-    await f.db.workbench({ type: 'saveDirectorScene', input: { operationId: 'later-save', sceneId: f.scene.id, expectedRevision: 1, content: { ...f.content, title: 'Later scene', objects: [] } } })
+    await f.db.workbench({ type: 'saveDirectorScene', input: { operationId: 'later-save', sceneId: f.scene.id, expectedRevision: 1, content: { ...f.content, title: 'Later scene', objects: f.content.objects.filter(item => item.locked) } } })
     release(); await f.settled(first.id); await f.settled(second.id)
     expect(f.render.mock.calls[1]![0].scene).toEqual(f.content)
     expect((await f.service.snapshot(second.id)).scene.title).toBe('Frozen source')

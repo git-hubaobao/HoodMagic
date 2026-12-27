@@ -21,11 +21,13 @@ const api={onCreativeConversation:fn=>{listeners.add(fn);return()=>{listeners.de
  calls.push(structuredClone(request));
  if(request.type==='snapshot')return{snapshot:structuredClone(state)};
  if(request.type==='readiness')return{result:{runtime:{state:'ready',version:'fixture'},effectiveModel:{modelConfigId:'fixture',label:'Local fixture',source:'settings'},model:{state:'ready'},models:[],canSubmit:true,blockers:[],controls:{canStart:true,canQueue:false,canStop:false,canResume:false},run:{state:'completed',turnId:'turn-'+request.sessionId,unresolvedOperationIds:[]},queue:[]}};
- if(['toolApprovals','effectGates','nativeContinuations'].includes(request.type))return{result:[]};
+ if(['recentProjectFolders','inspectCanvasOriginal','toolApprovals','effectGates','nativeContinuations'].includes(request.type))return{result:[]};
  if(request.type==='reviewLocations')return{result:{items:[]}};
  if(request.type==='conversationEvents'){
   if(request.sessionId==='A-epoch'&&nextAHold){const hold=nextAHold;nextAHold=undefined;return hold.promise;}
-  return{result:{events:structuredClone(pages[request.sessionId]??[]),lastSequence:Math.max(0,...(pages[request.sessionId]??[]).map(row=>row.sequence))}};
+  const events=structuredClone(pages[request.sessionId]??[]);
+  // A deliberately injected foreign event must not advance the owning Main cursor.
+  return{result:{events,lastSequence:Math.max(0,...events.filter(row=>row.sessionId===request.sessionId).map(row=>row.sequence))}};
  }
  throw Error('Unexpected async-boundary write or read '+request.type);
 }};

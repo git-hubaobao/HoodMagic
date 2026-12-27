@@ -264,7 +264,7 @@ describe('registerImageIpc', () => {
         (channel) => channel !== MEDIA_IPC_CHANNELS.provisionCanvasAcceptanceFixture,
       ),
       ...Object.values(PROVIDER_INSTALLATION_IPC_CHANNELS),
-      ...Object.values(IMAGE_IPC_CHANNELS).filter((channel) => channel !== IMAGE_IPC_CHANNELS.taskEvent),
+      ...Object.values(IMAGE_IPC_CHANNELS).filter((channel) => !new Set<string>([IMAGE_IPC_CHANNELS.taskEvent, IMAGE_IPC_CHANNELS.createTask, IMAGE_IPC_CHANNELS.taskRecipe, IMAGE_IPC_CHANNELS.regenerateTask]).has(channel)),
     ].sort()
     expect([...handlers.keys()].sort()).toEqual(expected)
 
@@ -427,22 +427,10 @@ describe('registerImageIpc', () => {
         entries: [{ name: 'input.png', declaredMimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]).buffer }],
       }),
     ).resolves.toEqual([staged()])
-    await expect(
-      invoke(IMAGE_IPC_CHANNELS.createTask, {
-        providerProfileId: 'profile-1',
-        modelConfigId: 'model-1',
-        prompt: 'Make an image',
-        size: '1024x1024',
-        quality: 'auto',
-        outputFormat: 'png',
-        count: 1,
-        origin: { kind: 'chat', workspaceItemId: 'chat-1' },
-      }),
-    ).resolves.toMatchObject({ id: 'task-1', type: 'image_generation' })
     await expect(invoke(IMAGE_IPC_CHANNELS.listArtifacts, { taskId: 'task-1' })).resolves.toEqual([
       expect.objectContaining({ id: 'artifact-1', taskId: 'task-1' }),
     ])
     expect(dependencies.stagingService.stageBytes).toHaveBeenCalledOnce()
-    expect(dependencies.taskCoordinator.create).toHaveBeenCalledOnce()
+    expect(dependencies.taskCoordinator.create).not.toHaveBeenCalled()
   })
 })

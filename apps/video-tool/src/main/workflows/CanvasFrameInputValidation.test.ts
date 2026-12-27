@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { GenerationArtifact, GenerationRun } from '@hoodmagic/generation-core'
-import { createPrimaryWorkflow, type WorkflowDocument, type WorkflowVideoGenerationNode } from '@hoodmagic/video-core'
+import { compileCanvasGraphGenerationInput, createPrimaryWorkflow, type WorkflowDocument, type WorkflowVideoGenerationNode } from '@hoodmagic/video-core'
 import { frameFixture } from '@hoodmagic/video-core/src/test-support/frameInputsFixture'
 import { describe, expect, it, vi } from 'vitest'
 import { CanvasGenerationBindingResolver } from '../features/generation/canvas/CanvasGenerationBindingResolver'
@@ -146,7 +146,7 @@ describe('Main Canvas frame ownership and exact references', () => {
     await expect(validateCanvasFrameInputChanges(empty(first), first, { ...dependencies, getRun, getArtifacts }))
       .rejects.toThrow('belongs to another source')
   })
-  it('verifies only selected A/B, supplies hashes, and makes final Main input identities exact', async () => {
+  it('preserves exact pinned A/B identities for historical reads and rejects new frame-mode submissions', async () => {
     const f = state(),
       workflow = frameFixture()
     const accepted = await validateCanvasFrameInputChanges(empty(workflow), workflow, f.dependencies)
@@ -180,9 +180,21 @@ describe('Main Canvas frame ownership and exact references', () => {
       nodeId: 'video',
       expectedWorkflowRevision: accepted.revision,
     })
-    expect(result.ok).toBe(true)
-    if (!result.ok || !result.snapshot) return
-    const refs = normalizeVideoGenerationReferences(result.snapshot.references, 'first_last_frame', true)!
+    expect(result.ok).toBe(false)
+    expect(result.diagnostics).toMatchObject([{
+      code: 'invalid_request', nodeId: 'video', portId: 'model', path: 'nodes.video.data.generationMode',
+      message: expect.stringContaining('旧视频模式'),
+    }])
+    expect(result.snapshot).toBeUndefined()
+    // Reconstruct historical references from Main's resolved bindings without admitting a new task.
+    if (!result.bindings || !result.capability) throw new Error('Missing resolved frame bindings or capability')
+    const { selections, candidates, artifacts } = result.bindings
+    const compiled = compileCanvasGraphGenerationInput({
+      workflow: accepted, targetNodeId: 'video', selections, candidates, artifacts, catalog: () => result.capability!,
+    })
+    expect(compiled.ok).toBe(true)
+    if (!compiled.ok) throw new Error('Historical frame references did not compile')
+    const refs = normalizeVideoGenerationReferences(compiled.snapshot.references, 'first_last_frame', true)!
     const canonical = videoGenerationBindingsFromReferences(refs)!
     expect(parseVideoGenerationInputSnapshot({ prompt: 'Animate', references: canonical })?.references).toEqual(
       canonical,

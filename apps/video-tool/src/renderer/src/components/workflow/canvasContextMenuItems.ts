@@ -1,4 +1,5 @@
 import {
+  Box,
   Cloud,
   FolderOpen,
   NotebookTabs,
@@ -6,6 +7,7 @@ import {
   Copy,
   HardDrive,
   Image as ImageIcon,
+  ImagePlus,
   type LucideIcon,
   Maximize2,
   MessageSquarePlus,
@@ -63,6 +65,18 @@ export const canvasMenuItems = (state: CanvasMenuState, language: 'zh' | 'en'): 
         label: language === 'zh' ? '分镜节点' : 'Storyboard node',
         icon: NotebookTabs,
         command: { type: 'create-storyboard', position: state.flowPoint },
+        mutates: true,
+      },
+      {
+        label: language === 'zh' ? '3D 导演台节点' : '3D Director node',
+        icon: Box,
+        command: { type: 'create-director', position: state.flowPoint },
+        mutates: true,
+      },
+      {
+        label: language === 'zh' ? '图片编辑 节点' : 'Image editor node',
+        icon: ImagePlus,
+        command: { type: 'create-photocraft', position: state.flowPoint },
         mutates: true,
       },
       {

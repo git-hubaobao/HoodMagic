@@ -386,7 +386,9 @@ window.__runTextNodeActionAudit = async () => {
   alternateModel.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
   alternateModel.click();
   await settle();
-  composerModelSelectionWorked = composerCloseRestoreFocusValues.length === composerCloseCountBeforeModelSelection &&
+  composerModelSelectionWorked = !modelMenu.isConnected && document.activeElement === modelTrigger &&
+    modelTrigger.getAttribute("aria-expanded") === "false" &&
+    composerCloseRestoreFocusValues.length === composerCloseCountBeforeModelSelection &&
     composerUpdates.some((update) => update.patch.model === "model-2" && update.patch.providerId === "provider-2");
   document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
   await settle();
@@ -513,6 +515,7 @@ const xyflowMockModule = `
 import { createElement } from "react";
 export const Position = { Left: "left", Right: "right" };
 export const Handle = (props) => createElement("span", props);
+export const useReactFlow = () => ({ screenToFlowPosition: point => point });
 export const useInternalNode = () => undefined;
 export const useStoreApi = () => ({ getState: () => ({ updateNodeInternals: () => undefined }) });
 export const useUpdateNodeInternals = () => () => undefined;

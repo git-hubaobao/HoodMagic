@@ -1,4 +1,7 @@
 /** Product identities deliberately do not reuse workflow.projectId or folderId. */
+export type CreativeToolTarget = { kind:'photocraft'|'director_scene'|'storyboard'|'edit_project'|'animation'; id:string; revision:number }
+export type ProductionMode = 'generation' | 'vibe_motion'
+export type LocalAssistantSession = Readonly<{ projectId: string; sessionId: string }>
 export type CreationMode = 'canvas' | 'chat' | 'mixed'
 export type CreativeEntityKind = 'project' | 'workspace' | 'session' | 'task' | 'link' | 'document' | 'work' | 'operation' | 'extension' | 'settings' | 'lease' | 'continuation' | 'observation'
 export type CreativeRecord<T = Record<string, unknown>> = Readonly<{
@@ -6,8 +9,8 @@ export type CreativeRecord<T = Record<string, unknown>> = Readonly<{
   value: T; createdAt: string; updatedAt: string
 }>
 export type CreativeProject = CreativeRecord<{ title: string; creationMode: CreationMode; lifecycle: 'active' | 'archived' | 'trashed'; brief: string; modelId?:string; sortOrder?:number; contextRevision?:number }>
-export type CreativeSession = CreativeRecord<{ title: string; workspaceId: string; role: 'primary' | 'worker'; runtimeSessionId?: string; runtimeBinding?: string; runtimeHistoryInvalidationId?: string; lifecycle?: 'active' | 'archived'; modelId?: string; paused?: boolean; queueStopPending?: string; messages: readonly CreativeMessage[]; messageCount?:number; draft: string; draftContext?:readonly import('./assistant').CreativeInputReference[] }>
-export type CreativeMessage = Readonly<{ id: string; role: 'user' | 'assistant' | 'system'; text: string; createdAt: string; refs?: readonly CreativeTarget[]; inputReferences?:readonly import('./assistant').CreativeInputReference[]; turnId?:string; editOfMessageId?:string; answerSourceTurnId?:string; parts?:readonly Readonly<{type:'text';text:string}>[]; status?:'queued'|'running'|'completed'|'cancelled'|'failed_before_submit'|'reconciliation_required' }>
+export type CreativeSession = CreativeRecord<{ agentWork?: Pick<CreativeToolTarget,'kind'|'id'> | {kind:'canvas';id:string}; productionMode?: ProductionMode; title: string; workspaceId: string; role: 'primary' | 'worker'; runtimeSessionId?: string; runtimeBinding?: string; runtimeHistoryInvalidationId?: string; lifecycle?: 'active' | 'archived'; modelId?: string; paused?: boolean; queueStopPending?: string; messages: readonly CreativeMessage[]; messageCount?:number; draft: string; draftContext?:readonly import('./assistant').CreativeInputReference[] }>
+export type CreativeMessage = Readonly<{ toolTarget?: CreativeToolTarget; productionMode?: ProductionMode; id: string; role: 'user' | 'assistant' | 'system'; text: string; createdAt: string; refs?: readonly CreativeTarget[]; inputReferences?:readonly import('./assistant').CreativeInputReference[]; turnId?:string; editOfMessageId?:string; answerSourceTurnId?:string; parts?:readonly Readonly<{type:'text';text:string}>[]; status?:'queued'|'running'|'completed'|'cancelled'|'failed_before_submit'|'reconciliation_required' }>
 export type CreativeTarget = Readonly<{ kind: string; id: string; revision?: number; parentId?: string; workspaceItemId?: string }>
 export type CreativeTask = CreativeRecord<{ workspaceItemId: string; taskKind: 'chat' | 'canvas'; sortOrder: number; operationId: string; phase: 'prepared' | 'committed'; title?: string; sessionId?: string }>
 export type CreativeEvent = Readonly<{ sequence: number; projectId: string; sessionId?: string | undefined; workItemId?: string | undefined; operationId?: string | undefined; type: string; data: unknown; createdAt: string }>
@@ -24,7 +27,7 @@ export type CreativeProjectReorderResult = Readonly<{ scope: 'active'; projects:
 export type CreativeQueuedInputChangeRequest = Readonly<{ type: 'updateQueuedInput'; operationId: string; sessionId: string; inputOperationId: string; expectedRevision: number; text?: string; remove?: boolean }>
 export type CreativeQueuedInputChangeReceipt = Readonly<{ operationId: string; state: 'withdrawn' | 'queued' }>
 export type CreativeQueuedInputChangeRead = Readonly<{ state: 'applied'; receipt: CreativeQueuedInputChangeReceipt } | { state: 'not_recorded' }>
-export type CreativeSettings = Readonly<{ modelId: string; providerId: string; runtimeExecutable: string; inferenceConcurrency: number; mediaConcurrency?: number; generationBudget: number; renderConcurrency: number; creationMode: CreationMode; reviewPolicy?: import('./approvals').CreativeReviewPolicy }>
+export type CreativeSettings = Readonly<{ modelId: string; providerId: string; runtimeExecutable: string; inferenceConcurrency: number; mediaConcurrency?: number; generationBudget: number; renderConcurrency: number; reviewPolicy?: import('./approvals').CreativeReviewPolicy }>
 export type CreativeAgentModelProbeStatus = Readonly<{ state: 'passed' | 'retest_required' | 'untested' | 'unavailable'; evidenceVersion?: number }>
 /** Main validates incoming control requests into this scope before any effect.
  * An omitted scope is retained only for old clients/receipts; an explicit scope
@@ -36,6 +39,7 @@ export type CreativeScopedControl =
   | Readonly<{ scope: 'object'; targetId: string; sessionId?: string; workItemId?: string; action: 'takeover' | 'release' }>
 export type CanvasOriginalRetryEntry = Readonly<{ originalOperationId:string; turnId:string; operationRevision:number; workflowId:string; graphRevision:number }>
 export type CreativeRequest =
+  | import('./legacyMigration').LegacyMigrationRequest
   | import('../nativeTools/mcp').NativeMcpRequest
   | { type: 'nativeCapabilities' }
   | { type: 'nativeContinuations'; projectId: string; sessionId: string }
@@ -52,8 +56,32 @@ export type CreativeRequest =
   | CreativeQueuedInputChangeRequest
   | { type: 'readQueuedInputChange'; original: CreativeQueuedInputChangeRequest }
   | { type: 'restoreQueuedDraft'; operationId: string; sessionId: string; inputOperationId: string; expectedSessionRevision: number; expectedInputRevision: number }
-  | { type: 'snapshot'; projectId?: string; afterSequence?: number }
+  | { type: 'snapshot'; projectId?: string; agentSessionId?: string; afterSequence?: number }
+  | { type: 'openToolAgent'; target: CreativeToolTarget; projectId?:string }
   | { type: 'sessionMessages'; sessionId:string; beforeId?:string; limit?:number }
+  | import('./canvasIntent').CanvasIntentRequest
+  | { type: 'openCanvasAgent'; boardId: string }
+  | import('./canvasWorker').CanvasWorkerRequest
+  | import('../plugins/catalog').UndoPluginAdoption
+  | import('./storyboardPlan').StoryboardPlanRequest
+  | import('./shotAssembly').ShotRequest
+  | import('./canvasPlan').CanvasPlanRequest
+  | import('./projectMaterial').MaterialRequest
+  | import('./projectTemplate').ProjectTemplateRequest
+  | import('../plugins/catalog').PluginRequest
+  | { type: 'copyProjectFile'; operationId: string; projectId: string }
+  | { type: 'createProjectFolder'; operationId: string; title: string }
+  | { type: 'openProjectFolder'; operationId: string }
+  | { type: 'bindProjectFolder'; operationId: string; projectId: string }
+  | { type: 'recentProjectFolders' }
+  | { type: 'reopenProjectFolder'; operationId: string; key: string }
+  | { type: 'revealProjectFolder'; projectId: string }
+  | { type: 'createProjectFile'; operationId: string; title: string }
+  | { type: 'startLocalAssistant'; operationId: string }
+  | { type: 'recentProjectFiles' }
+  | { type: 'reopenProjectFile'; key: string; operationId: string }
+  | { type: 'openProjectFile'; operationId: string }
+  | { type: 'saveProjectFile'; operationId: string; projectId: string }
   | { type: 'createProject'; operationId: string; title: string; creationMode: CreationMode }
   | { type: 'sessionDeletionImpact'; projectId: string; sessionId: string }
   | ({ type: 'deleteSession' } & import('./sessionDeletion').CreativeSessionDeletionRequest)
@@ -70,7 +98,7 @@ export type CreativeRequest =
   | { type: 'saveSessionDraft'; operationId: string; sessionId: string; expectedRevision: number; draft: string; context?: readonly import('./assistant').CreativeInputReference[] }
   | { type: 'createTask'; operationId: string; projectId: string; sessionId?: string; kind: 'chat' | 'canvas'; title: string }
   | { type: 'moveTask'; operationId: string; workspaceItemId: string; projectId?: string; expectedRevision: number }
-  | { type: 'send'; operationId: string; sessionId: string; text: string; context?: readonly import('./assistant').CreativeInputReference[]; editOfMessageId?: string }
+  | { type: 'send'; toolTarget?: CreativeToolTarget; productionMode?: ProductionMode; operationId: string; sessionId: string; text: string; context?: readonly import('./assistant').CreativeInputReference[]; editOfMessageId?: string }
   | { type: 'reanswer'; operationId: string; sessionId: string; sourceTurnId: string }
   | { type: 'continueAnswer'; operationId: string; sessionId: string; sourceAnswerId: string }
   | { type: 'control'; operationId: string; projectId: string; sessionId?: string; scope?: CreativeScopedControl['scope']; workItemId?: string; targetId?: string; action: CreativeScopedControl['action'] }
@@ -107,7 +135,7 @@ export type CreativeRequest =
   | { type: 'exportProject'; operationId: string; projectId: string }
   | { type: 'importProject'; operationId: string }
 export type CreativeResponse = Readonly<{ snapshot?: CreativeSnapshot; result?: unknown; error?: import('./assistant').CreativeAssistantError }>
-export interface CreativeApi { creative(request: CreativeRequest): Promise<CreativeResponse>; onCreativeConversation?(listener:(event:{sessionId:string})=>void):()=>void }
+export interface CreativeApi { readonly projectFileWindow?: boolean; creative(request: CreativeRequest): Promise<CreativeResponse>; onCreativeConversation?(listener:(event:{sessionId:string})=>void):()=>void }
 export const CREATIVE_CHANNEL = 'hoodmagic:creative:request'
 export type { CreativeArtifactPresentation, CreativeArtifactRef } from './artifacts'
 export type { CreativeReviewPolicy, CreativeToolApproval, CreativeToolApprovalResolution } from './approvals'

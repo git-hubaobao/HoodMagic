@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { runElectronRendererAudit } from '../../../test-support/runElectronRendererAudit'
 import { CanvasStageOverlays } from '../features/canvas/components/CanvasStageOverlays'
 
 const inspectorShellSource = readFileSync(
@@ -187,8 +188,8 @@ describe('CanvasWorkbench minimal surface layout', () => {
     expect(flowStagePropsSource).toMatch(/panOnDrag: spacePanActive \? \[0, 1\] : \[1\]/u)
     expect(flowStagePropsSource).toContain("selectionKeyCode: 'Shift'")
     expect(flowStagePropsSource).toMatch(/selectionOnDrag: !spacePanActive/u)
-    expect(flowStagePropsSource).toContain('zoomOnScroll: true')
-    expect(flowStagePropsSource).toContain('panOnScroll: false')
+    const presentation = readFileSync(new URL('../features/canvas/hooks/useCanvasSurfacePresentation.ts', import.meta.url), 'utf8')
+    expect(presentation).toContain('wheel: settings.desktopPreferences?.wheel')
     expect(flowStagePropsSource).not.toContain('zoomActivationKeyCode')
     expect(flowStagePropsSource).not.toContain('PanOnScrollMode')
     expect(flowStageSource).toContain("data-space-pan={spacePanActive ? 'true' : 'false'}")
@@ -196,6 +197,85 @@ describe('CanvasWorkbench minimal surface layout', () => {
     expect(promptEditorSource).not.toContain('nowheel')
     expect(imageNodeSource).not.toContain('nowheel')
   })
+
+  it('zooms by default, pans by preference and leaves Space in the focused editor', async () => {
+    type Viewport = { x: number; y: number; zoom: number }
+    const { result } = await runElectronRendererAudit<Array<{
+      wheel: string
+      editorIsolated: boolean
+      spacePan: boolean
+      marquee: boolean
+      before: Viewport
+      after: Viewport
+    }>>({
+      label: 'workbench-wheel-and-focus', graphics: 'warp', width: 800, height: 640,
+      module: `
+import '@xyflow/react/dist/style.css'
+import '/src/renderer/src/styles/renderer.css'
+import { createElement as h, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import { CanvasFlowStage } from '/src/renderer/src/features/canvas/components/CanvasFlowStage.tsx'
+import { useCanvasFlowStageProps } from '/src/renderer/src/features/canvas/hooks/useCanvasFlowStageProps.ts'
+import { useCanvasWorkbenchOverlayState } from '/src/renderer/src/features/canvas/hooks/useCanvasWorkbenchOverlayState.ts'
+import { auditBridge, nextPaint, runRendererAudit, waitForAudit as wait } from '/src/test-support/rendererAuditClient.ts'
+const host = document.body.appendChild(document.createElement('main'))
+host.className = 'canvas-workbench'
+host.style.cssText = 'position:fixed;inset:0;display:grid;grid-template:100% / 100%'
+const root = createRoot(host)
+const noop = () => {}
+let flow, moves, stageProps
+function Stage({wheel}) {
+  const overlay = useCanvasWorkbenchOverlayState()
+  stageProps = useCanvasFlowStageProps({
+    ...overlay, wheel, canvasElementRef: useRef(null), flowNodes: [], flowEdges: [],
+    initialViewport: {x:0, y:0, zoom:1}, theme:'dark', stageAriaLabel:'Canvas', graphAriaLabel:'Graph',
+    closeCanvasMenu: noop, handleMoveEnd: () => moves++,
+  })
+  return h(CanvasFlowStage, {...stageProps, onInit: api => { flow = api }},
+    h('input', {className:'nokey nodrag', 'aria-label':'Draft'}))
+}
+runRendererAudit(async () => {
+  const cases = []
+  for (const wheel of [undefined, 'zoom', 'pan']) {
+    flow = undefined
+    moves = 0
+    root.render(h(Stage, {key: wheel ?? 'default', wheel}))
+    await wait(() => flow?.viewportInitialized, 'stage viewport')
+    const stage = host.querySelector('.canvas-stage'), input = host.querySelector('input')
+    const space = async type => { await auditBridge().input({type, keyCode:'Space'}); await nextPaint() }
+    input.focus()
+    await space('keyDown')
+    const editorIsolated = document.activeElement === input && stage.dataset.spacePan === 'false'
+    await space('keyUp')
+    stage.focus()
+    await space('keyDown')
+    const spacePan = stage.dataset.spacePan === 'true' && !stageProps.selectionOnDrag && stageProps.panOnDrag.join() === '0,1'
+    await space('keyUp')
+    const marquee = stage.dataset.spacePan === 'false' && stageProps.selectionOnDrag && stageProps.panOnDrag.join() === '1'
+    const before = flow.getViewport()
+    const previousMoves = moves
+    await auditBridge().input({type:'mouseWheel', x:400, y:320, deltaY:-120})
+    await wait(() => moves > previousMoves, 'wheel gesture completed')
+    const after = flow.getViewport()
+    cases.push({wheel: wheel ?? 'default', editorIsolated, spacePan, marquee, before, after})
+  }
+  root.unmount()
+  return cases
+})
+`,
+    })
+    expect(result.map(({ wheel }) => wheel)).toEqual(['default', 'zoom', 'pan'])
+    for (const entry of result) {
+      expect(entry).toMatchObject({ editorIsolated: true, spacePan: true, marquee: true })
+      const { before, after } = entry
+      if (entry.wheel === 'pan') {
+        expect(after.zoom).toBe(before.zoom)
+        expect(after.y).not.toBe(before.y)
+      } else {
+        expect(after.zoom).not.toBe(before.zoom)
+      }
+    }
+  }, 75_000)
 
   it('omits retired toolbar creation and template entries while retaining persistence metadata', () => {
     expect(toolbarSource).not.toContain('CanvasCreationIsland')

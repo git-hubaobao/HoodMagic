@@ -30,6 +30,8 @@ const protectedActionsSelector = [
 const layouts = new WeakMap<Document, NotificationLayout>()
 const gap = 8
 const edge = 16
+// Compact cards still fit a 32px dismiss target, 8px vertical padding and borders.
+const minimumCardHeight = 32 + 2 * (8 + 1)
 
 /** One measured column per window, independent of React's Host grouping.
  * Manual popovers retain their physical owner while escaping transformed or
@@ -138,23 +140,36 @@ class NotificationLayout {
     // Inert background bars still describe the window's safe title/topbar area.
     let top = Math.max(bars.length ? 0 : WINDOW_TITLEBAR_HEIGHT, ...bars.map((element) => element.getBoundingClientRect().bottom)) + 12
     for (const bar of modalBars) if (intersectsColumn(bar)) top = Math.max(top, bar.getBoundingClientRect().bottom + 12)
-    let limit = view.innerHeight - edge
+    const limit = view.innerHeight - edge
     const actions = mediaOwner
       ? [...mediaOwner.querySelectorAll(protectedActionsSelector)].filter(
           (element) => measurable(element) && !element.closest('[inert]'),
         )
       : []
-    for (const action of actions) {
-      const box = action.getBoundingClientRect()
-      if (intersectsColumn(action) && box.top > top) limit = Math.min(limit, box.top - 12)
-    }
     const hosts = [...this.hosts].filter((host) => host.isConnected && host.ownerDocument === this.document)
     // Removing a native popover closes its top-layer presentation. Reconnection
     // must re-open the same registered Host without another React effect or
     // moving its DOM/focus out of the legitimate modal interaction root.
     for (const host of hosts) if (!host.matches(':popover-open')) host.showPopover()
     const cards = hosts.flatMap((host) => [...host.querySelectorAll<HTMLElement>('.notification-card')])
-    const budget = Math.max(56, (limit - top - gap * Math.max(0, cards.length - 1)) / Math.max(1, cards.length))
+    // A save action immediately below the header can leave too little room even
+    // for a single compact card. Prefer the first free interval that fits.
+    const gaps = gap * Math.max(0, cards.length - 1)
+    const needed = minimumCardHeight * cards.length + gaps
+    const intervals: { start: number; height: number }[] = []
+    let start = top
+    const boxes = actions.filter(intersectsColumn).map(action => action.getBoundingClientRect())
+      .sort((a, b) => a.top - b.top)
+    for (const box of boxes) {
+      if (box.bottom + 12 <= start) continue
+      if (box.top - 12 > start) intervals.push({ start, height: box.top - 12 - start })
+      start = Math.max(start, box.bottom + 12)
+    }
+    if (start < limit) intervals.push({ start, height: limit - start })
+    const available = intervals.find(interval => interval.height >= needed) ??
+      intervals.sort((a, b) => b.height - a.height)[0]
+    if (available) top = available.start
+    const budget = Math.max(minimumCardHeight, ((available?.height ?? limit - top) - gaps) / Math.max(1, cards.length))
     const targets = new Set<Element>([this.document.documentElement, ...bars, ...modalBars, ...actions, ...hosts])
     for (const target of this.observed)
       if (!targets.has(target)) {

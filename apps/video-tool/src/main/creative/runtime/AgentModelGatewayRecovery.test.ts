@@ -25,7 +25,7 @@ async function setup(protocol: AgentModelBinding['protocol'], execute?: (invocat
   gateways.push(gateway); await gateway.start()
   gateway.registerSession('session-a'); gateway.registerSession('session-b')
   const post = (route: string, body: unknown, sessionId = 'session-a') => fetch(gateway.connection.origin + route, {
-    method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-opencode-session-id': sessionId }, body: JSON.stringify(body),
+    method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': sessionId }, body: JSON.stringify(body),
   })
   const route = protocol === 'responses' ? '/v1/responses' : '/v1/chat/completions'
   const model = (text: string, sessionId = 'session-a', summary = false) => post(route, {
@@ -133,7 +133,7 @@ describe('Main recovery context after official runtime context overflow', () => 
     })
     gateways.push(gateway); await gateway.start(); gateway.registerSession('owner'); gateway.registerSession('other')
     gateway.beginInput('owner', 'old-input'); gateway.beginInput('other', 'other-input')
-    const send = (sessionId: string, text: string) => fetch(gateway.connection.origin + '/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-opencode-session-id': sessionId }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: text }] }) })
+    const send = (sessionId: string, text: string) => fetch(gateway.connection.origin + '/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': sessionId }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: text }] }) })
     const first = await send('other', 'Own the inference slot')
     const queued = send('owner', 'Original old-input body')
     // Read only the queue length to establish this exact race boundary. All
@@ -164,7 +164,7 @@ describe('Main recovery context after official runtime context overflow', () => 
       transport: async request => { submitted.push(request); return new Response('Unexpected submission') },
     })
     gateways.push(gateway); await gateway.start(); gateway.registerSession('owner'); gateway.beginInput('owner', 'old-input')
-    const responsePromise = fetch(gateway.connection.origin + '/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-opencode-session-id': 'owner' }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: 'Original body' }] }) })
+    const responsePromise = fetch(gateway.connection.origin + '/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': 'owner' }, body: JSON.stringify({ model: 'creative-agent', messages: [{ role: 'user', content: 'Original body' }] }) })
     await flushing
     if (mode === 'stop') gateway.endInput('owner')
     else gateway.beginInput('owner', 'new-input')

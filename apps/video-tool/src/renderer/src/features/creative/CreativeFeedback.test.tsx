@@ -71,10 +71,10 @@ describe('creative assistant user feedback behaviors', () => {
     expect(html).not.toMatch(/data-workspace-id=|creative-project-level-works|native-foreign-project/)
   })
   it('exposes automatic and manual review without weakening existing authorization or making a model call', () => {
-    const draft: CreativeSettings = { modelId: '', providerId: '', runtimeExecutable: '', inferenceConcurrency: 2, generationBudget: 20, renderConcurrency: 1, creationMode: 'mixed' }
+    const draft: CreativeSettings = { modelId: '', providerId: '', runtimeExecutable: '', inferenceConcurrency: 2, generationBudget: 20, renderConcurrency: 1 }
     const actions = { onUpdate: vi.fn(), onSave: vi.fn(), onDiscard: vi.fn(), onRuntime: vi.fn(), onCancel: vi.fn(), onTest: vi.fn() }
     for (const language of ['zh', 'en'] as const) {
-      const html = renderToStaticMarkup(<CreativeAssistantSettingsView language={language} runtime={{ state: 'ready', version: '1.19.5' }} draft={draft} busy={false} cancelling={false} dirty={false} catalogState="ready" models={[]} {...actions} />)
+      const html = renderToStaticMarkup(<CreativeAssistantSettingsView language={language} runtime={{ state: 'ready', version: '1.19.5' }} draft={draft} effectiveId="" busy={false} cancelling={false} dirty={false} catalogState="ready" models={[]} {...actions} />)
       expect(html).toContain('data-value="automatic"')
       expect(html).toContain(language === 'zh' ? '执行审核' : 'Execution review')
       expect(html).toContain(language === 'zh' ? '切换策略不会批准已经等待审核的操作' : 'Changing this setting does not approve actions already awaiting review')

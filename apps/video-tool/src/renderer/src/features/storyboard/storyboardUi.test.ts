@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StoryboardColumn, StoryboardDocument } from '../../../../shared/workbench/storyboardContracts'
+import { storyboardColumnDefinition } from '../../../../shared/workbench/storyboardColumnCategories'
 import { storyboardPaste, storyboardScalarInput } from './storyboardUi'
 const column = (kind: StoryboardColumn['kind'], id = kind): StoryboardColumn => ({
   bookId: 'book',
@@ -51,6 +52,19 @@ function document(): StoryboardDocument {
   }
 }
 describe('Storyboard rectangle validation', () => {
+  it('checks the complete rectangle including generated fields, shot size and fixed parameter ranges', () => {
+    const doc = document()
+    const columns = doc.columns.map((c,i) => ({ ...c, ...storyboardColumnDefinition((['shot_size', 'duration', 'storyboard_video_prompt'] as const)[i]!) }))
+    const paste = (data: string) => storyboardPaste({...doc, columns}, ['r0','r1'], ['text','number','boolean'], 'r0text', data)
+    expect(paste('全景\t4\n近景\t30')).toMatchObject({ kind:'batchSetValues', values: [{value:{value:'全景'}},{value:{value:4}},{value:{value:'近景'}},{value:{value:30}}] })
+    expect(() => paste('全景\t4\n近景\t3')).toThrow('duration_invalid')
+    expect(() => paste('全景\t4\n近景\t4.5')).toThrow('duration_invalid')
+    expect(() => paste('景色')).toThrow('option_invalid')
+    expect(() => paste('全景\t4\t直接写入')).toThrow('readonly')
+    const resolution = {...column('parameter'), ...storyboardColumnDefinition('resolution')}
+    expect(() => storyboardScalarInput(resolution, '1080P')).toThrow('option_invalid')
+    expect(storyboardScalarInput(resolution, '2K')).toEqual({ kind:'scalar', value:'2k' })
+  })
   it('builds a single atomic batch preserving typed false and zero', () => {
     const op = storyboardPaste(
       document(),

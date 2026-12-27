@@ -2,25 +2,18 @@
 
 // Reuses the caller's unique packaged App and fresh isolated profile. Settings
 // mutations only use visible UI controls. Main/API/file probes below are reads.
-// The caller prepares the hash-pinned official ZIP test transport before launch.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { captureNativeWindow } = require('./creative-harness-native-window-capture.cjs')
 const root = path.resolve(__dirname, '..')
-const pinned = {
-  version: '1.19.5', commit: '810c0eba1a7348036f8bdf61e6632d0c36c6876c',
-  zipSha256: '09a6e693157f0887e504f2cf4357a8cbddc5ead5d0dffb9a269dcc47c48640f5',
-  exeSha256: 'd7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa',
-}
+const { verifyNativeBuild } = require('./lib/native-engines.cjs')
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const labels = {
   assistant: /^(创作助手|Creative Assistant)$/u, animation: /^(动画环境|Animation environment)$/u,
   general: /^(通用|General)$/u, save: /^(保存|Save)$/u,
-  checkRuntime: /^(检查 OpenCode 运行时|Check OpenCode runtime)$/u,
-  install: /^(安装固定版本 1\.19\.5|Install pinned 1\.19\.5)$/u,
   testModel: /^(测试模型工具能力|Test model tools)$/u,
   checkAnimation: /^(检查动画环境|Check animation environment)$/u,
   repair: /^(修复内置动画环境|Repair bundled environment)$/u,
@@ -40,8 +33,9 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
   assert(s?.app && s?.page && s?.profile, 'Reuse the caller unique packaged App and isolated profile.')
   requireWithin(path.join(root, 'output/creative-harness'), output, 'Settings evidence')
   fs.mkdirSync(output, { recursive: true })
+  const pinned = verifyNativeBuild(root,{resources:path.join(root,'apps/video-tool/release/win-unpacked/resources')})
   const report = { status: 'Running', startedAt: new Date().toISOString(), modelId, pinned,
-    evidenceClass: 'Caller unique packaged Windows App / actual Settings UI / production Main, preload and persistence / official OpenCode ZIP via explicit local test transport',
+    evidenceClass: 'Caller unique packaged Windows App / actual Settings UI / production Main, preload and persistence / embedded agent with local model fixture',
     businessPublicApiWrites: 0, paidRequests: 0, realExternalModel: 'Unrun', realMediaSupplier: 'Unrun',
     checks: [], actions: [], captures: [], modelToolsButtonClicks: 0 }
   const reportFile = path.join(output, 'settings-ui-report.json')
@@ -64,7 +58,7 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
   const requestCount = () => s.modelRequestCount()
   const capture = async name => { const facts = await captureNativeWindow({ application: s.app, page: s.page, file: path.join(output, name + '.png') }); report.captures.push(facts); save(); return facts }
   const readOutput = async predicate => waitFor(async () => {
-    const text = await panel().locator('output').innerText().catch(() => '')
+    const text = await panel().locator('output').textContent({timeout:500}).catch(() => '')
     let value; try { value = JSON.parse(text) } catch { return false }
     return predicate(value) ? value : false
   }, 'Settings UI output for ' + report.checks.at(-1)?.id)
@@ -80,7 +74,7 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
     }
     await waitFor(async () => (await s.page.evaluate(() => window.videoTool.getSettings())).interfaceLanguage === language, 'language persisted by native settings UI')
   }
-  let fixture, originalLanguage, opened = false, runtime, transportBefore = 0
+  let originalLanguage, opened = false, runtime
   try {
     await step('caller-unique-package-isolation-and-official-archive-preflight', async () => {
       assert.equal(typeof modelId, 'string'); assert(modelId)
@@ -89,25 +83,18 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
       assert(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname), 'Only the explicit caller local model fixture is authorized.')
       requireWithin(path.join(root, 'tmp'), s.profile, 'Isolated settings profile')
       const fixtureFile = s.env?.HOODMAGIC_PROVIDER_CHAIN_FIXTURE
-      assert(fixtureFile, 'Prepare explicit pinned ZIP transport before launching App.')
-      requireWithin(path.join(root, 'tmp'), fixtureFile, 'Test transport fixture')
-      fixture = JSON.parse(fs.readFileSync(fixtureFile, 'utf8'))
-      assert(fixture.opencodeArchiveFile, 'Missing official ZIP fixture: refusing accidental external download.')
-      requireWithin(path.join(root, 'tmp'), fixture.opencodeArchiveFile, 'Official ZIP test fixture')
-      assert.equal(sha256(fixture.opencodeArchiveFile), pinned.zipSha256)
-      transportBefore = fs.existsSync(fixture.logPath) ? fs.readFileSync(fixture.logPath, 'utf8').split(/\r?\n/u).filter(Boolean).length : 0
+      requireWithin(path.join(root,'tmp'),fixtureFile,'Test transport fixture')
       const caller = await s.app.browserWindow(s.page)
       const senderId = await caller.evaluate(window => window.webContents.id)
       runtime = await s.app.evaluate(({ app, BrowserWindow }, senderId) => {
         const windows = BrowserWindow.getAllWindows().filter(window => window.webContents.getURL().includes('/renderer/index.html'))
         if (windows.length !== 1 || windows[0].webContents.id !== senderId) throw Error('Settings acceptance requires the caller sole App renderer.')
         return { packaged: app.isPackaged, executable: process.execPath, profile: app.getPath('userData'), asar: app.getAppPath(), senderId,
-          explicitTestMode: process.argv.includes('--provider-chain-test'), runtimeExecutableOverride: process.env.HOODMAGIC_OPENCODE_EXE || null }
+          explicitTestMode: process.argv.includes('--provider-chain-test') }
       }, senderId)
       assert(runtime.packaged && runtime.explicitTestMode)
       assert.equal(path.resolve(runtime.executable).toLowerCase(), path.join(root, 'apps/video-tool/release/win-unpacked/HoodMagic.exe').toLowerCase())
       assert.equal(path.resolve(runtime.profile).toLowerCase(), path.resolve(s.profile).toLowerCase())
-      assert.equal(runtime.runtimeExecutableOverride, null, 'Omit HOODMAGIC_OPENCODE_EXE so capability testing uses the newly UI-installed private binary.')
       report.runtime = { ...runtime, executableSha256: sha256(runtime.executable), asarSha256: sha256(runtime.asar) }
       originalLanguage = (await s.page.evaluate(() => window.videoTool.getSettings())).interfaceLanguage
       assert(['zh', 'en'].includes(originalLanguage))
@@ -117,61 +104,41 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
       report.modelLabel = `${selected.display.groupLabel} · ${selected.display.modelLabel}`
       report.modelRequestsBefore = await requestCount()
       assert.equal(await s.page.locator('.settings-modal:visible').count(), 0, 'Caller must close any existing settings draft before this helper.')
-      return { package: report.runtime, modelLabel: report.modelLabel, archiveSha256: pinned.zipSha256, setupOnly: true }
+      return { package: report.runtime, modelLabel: report.modelLabel, mainSha256: pinned.sha256, setupOnly: true }
     })
-    await step('native-global-agent-model-and-mixed-default-save-readback', async () => {
+    await step('native-global-agent-model-save-readback', async () => {
       const before = await settings(); report.settingsBefore = before
       await click(s.page.locator('.app-settings-button'), 'open Settings'); opened = true
       await openSection(labels.assistant)
-      const modelControl = panel().locator('label').filter({ hasText: /^(Agent 模型|Agent model)/u }).getByRole('button')
+      const modelControl = panel().locator('label').filter({ hasText: /^(默认文本模型|Default text model)/u }).getByRole('button')
       await click(modelControl, 'Agent model menu')
-      await click(s.page.getByRole('option', { name: report.modelLabel, exact: true }), 'select supplied local Agent model')
+      await click(s.page.locator('[role="option"][data-value=' + JSON.stringify(modelId) + ']'), 'select supplied local Agent model')
       await s.page.keyboard.press('Escape')
-      const modeControl = panel().locator('label').filter({ hasText: /^(默认创作方式|Default creation mode)/u }).getByRole('button')
-      await click(modeControl, 'default creation mode menu')
-      await click(s.page.getByRole('option', { name: /^(混合|Mixed)$/u, exact: true }), 'choose Mixed default')
-      await s.page.keyboard.press('Escape')
+      const advanced = panel().locator('details.creative-advanced')
+      if (!await advanced.evaluate(node => node.open)) await click(advanced.locator('summary'), 'open advanced assistant settings')
+      assert.equal(await advanced.locator('label').filter({ hasText: /默认作品落点偏好|Preferred workspace for new work/u }).count(), 0)
+      const budget = advanced.locator('label').filter({ hasText: /每个项目生成预算|Generation budget per project/u }).locator('input')
+      const newBudget = before.settings.generationBudget === 21 ? 20 : 21
+      await budget.fill(String(newBudget))
       assert(await button(labels.save).isEnabled(), 'This fresh acceptance must actually change and save global settings.')
-      await click(button(labels.save), 'save global Agent model and Mixed default')
-      const after = await waitFor(async () => { const value = await settings(); return value.revision === before.revision + 1 && value.settings.modelId === modelId && value.settings.creationMode === 'mixed' ? value : false }, 'global settings persisted exactly one revision')
+      await click(button(labels.save), 'save global Agent model and generation budget')
+      const after = await waitFor(async () => { const value = await settings(); return value.revision === before.revision + 1 && value.settings.modelId === modelId && value.settings.generationBudget === newBudget ? value : false }, 'global settings persisted exactly one revision')
       await waitFor(async () => !await button(labels.save).isEnabled(), 'saved settings no longer dirty')
       assert.equal(await modelControl.getAttribute('data-value'), modelId)
-      assert.equal(await modeControl.getAttribute('data-value'), 'mixed')
-      await capture('assistant-model-mixed-saved')
+      assert.equal(await budget.inputValue(), String(newBudget))
+      assert(!('creationMode' in after.settings))
+      await capture('assistant-model-budget-saved')
       return { beforeRevision: before.revision, afterRevision: after.revision, settings: after.settings }
     })
-    await step('native-runtime-check-uninstalled', async () => {
-      await click(button(labels.checkRuntime), 'Check OpenCode runtime before installation')
-      const ui = await readOutput(value => value.version === pinned.version && value.installed === false)
-      assert.deepEqual(await runtimeCheck(), ui)
+    await step('embedded-agent-ready-on-first-load', async () => {
+      const current = await runtimeCheck()
+      assert.equal(current.version, pinned.version)
+      assert.equal(current.state, 'ready')
+      assert.equal(current.source, 'bundled')
+      assert.equal(current.executablePath, undefined)
       assert.equal(await requestCount(), report.modelRequestsBefore)
-      await capture('runtime-uninstalled')
-      return { result: ui, modelRequests: 0 }
-    })
-    await step('native-install-fixed-runtime-private-hash-version-and-manifest', async () => {
-      await click(button(labels.install), 'install official fixed OpenCode 1.19.5 from explicit pinned ZIP transport')
-      const ui = await readOutput(value => value.version === pinned.version && value.installed === true)
-      requireWithin(s.profile, ui.executablePath, 'Main-managed runtime executable')
-      assert.equal(ui.sha256, pinned.exeSha256)
-      assert.deepEqual(await runtimeCheck(), ui)
-      const executablePath = ui.executablePath
-      const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(executablePath), 'installation.json'), 'utf8'))
-      assert.equal(sha256(executablePath), pinned.exeSha256)
-      assert.deepEqual(manifest, { version: pinned.version, commit: pinned.commit, archiveSha256: pinned.zipSha256, executableSha256: pinned.exeSha256, license: 'MIT' })
-      assert.match(fs.readFileSync(path.join(path.dirname(executablePath), 'LICENSE.txt'), 'utf8'), /MIT License/u)
-      const transport = fs.readFileSync(fixture.logPath, 'utf8').split(/\r?\n/u).filter(Boolean).slice(transportBefore).map(line => JSON.parse(line)).filter(row => row.pinnedRuntimeArchive)
-      assert.equal(transport.length, 1, 'Actual UI installation must fetch the official archive once through the prepared transport.')
-      assert.equal(transport[0].sha256, pinned.zipSha256)
-      assert.equal(await requestCount(), report.modelRequestsBefore)
-      await capture('runtime-installed-private')
-      report.installed = ui
-      return { result: ui, manifest, transport, modelRequests: 0 }
-    })
-    await step('native-runtime-recheck-no-reinstall', async () => {
-      await click(button(labels.checkRuntime), 'recheck installed fixed runtime')
-      const ui = await readOutput(value => value.installed === true && value.sha256 === pinned.exeSha256)
-      assert.deepEqual(await runtimeCheck(), ui)
-      return { result: ui }
+      await capture('embedded-agent')
+      return { result: current, modelRequests: 0 }
     })
     await step('native-model-tools-single-click-real-runtime-receipt-and-continuation', async () => {
       const countBefore = await requestCount()
@@ -181,7 +148,7 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
       const evidence = await readOutput(value => typeof value.id === 'string' && typeof value.toolCallCount === 'number')
       assert.equal(evidence.status, 'passed', JSON.stringify(evidence))
       assert.equal(evidence.evidenceVersion, 2)
-      assert.equal(evidence.runtimeVersion, pinned.version); assert.equal(evidence.sdkVersion, pinned.version)
+      assert.equal(evidence.runtimeVersion, pinned.version); assert.equal(evidence.sdkVersion, undefined)
       assert.equal(evidence.toolCallCount, 1); assert.equal(evidence.correctNonceReturned, true); assert.equal(evidence.continuedAfterToolResult, true)
       assert.equal(evidence.returnedNonceVerified, true); assert.match(evidence.returnNonceHash, /^[a-f\d]{64}$/u); assert.notEqual(evidence.returnNonceHash, evidence.nonceHash)
       assert.match(evidence.configurationFingerprint, /\S/u); assert.match(evidence.nonceHash, /^[a-f\d]{64}$/u)
@@ -200,7 +167,7 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
       assert.equal(report.modelToolsButtonClicks, 1)
       await capture('model-tools-native-probe')
       return { evidence, modelFixtureReceipts, modelFixtureReply, countBefore, countAfter, modelTransportRequests: countAfter - countBefore,
-        buttonInvocations: 1, requestMeaning: 'One explicit settings capability-test action; the real runtime may make separate tool-call and post-receipt continuation HTTP requests.', executable: report.installed.executablePath }
+        buttonInvocations: 1, requestMeaning: 'One explicit settings capability-test action; the real runtime may make separate tool-call and post-receipt continuation HTTP requests.', mainSha256:pinned.sha256 }
     })
     await step('native-animation-environment-check-repair-and-durable-logs', async () => {
       const countBefore = await requestCount()
@@ -233,7 +200,7 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
         await openSection(section)
         const text = await panel().innerText()
         assert(!text.includes('\uFFFD'), 'No replacement glyphs in settings copy.')
-        for (const name of section === labels.assistant ? [labels.install, labels.testModel, labels.checkRuntime] : [labels.checkAnimation, labels.repair, labels.logs]) {
+        for (const name of section === labels.assistant ? [labels.testModel] : [labels.checkAnimation, labels.repair, labels.logs]) {
           const control = button(name); assert(await control.isVisible()); assert(await control.isEnabled())
           await control.scrollIntoViewIfNeeded()
           const geometry = await control.evaluate(element => {
@@ -251,20 +218,20 @@ async function runCreativeHarnessSettingsPackagedAcceptance({ s, modelId, output
     await step('restore-language-close-settings-and-final-readback', async () => {
       await changeLanguage(originalLanguage)
       await openSection(labels.assistant)
-      const saved = await settings(); assert.equal(saved.settings.modelId, modelId); assert.equal(saved.settings.creationMode, 'mixed')
+      const saved = await settings(); assert.equal(saved.settings.modelId, modelId); assert(!('creationMode' in saved.settings))
       assert.equal(await button(labels.save).isEnabled(), false)
       await click(s.page.locator('.settings-modal-header button').last(), 'close saved Settings')
       await s.page.locator('.settings-modal').waitFor({ state: 'hidden' }); opened = false
       report.modelRequestsAfter = await requestCount()
       return { settingsRevision: saved.revision, language: originalLanguage, finalRuntime: await runtimeCheck(),
-        retainedOnPurpose: 'Selected global Agent model, Mixed default and private runtime installation are the requested acceptance result.' }
+        retainedOnPurpose: 'Selected global Agent model, generation budget and embedded agent are the requested acceptance result.' }
     })
     report.status = 'Passed'
   } catch (error) {
     report.status = 'Failed'; report.error = String(error.stack || error)
     try { await capture('failed-' + (report.failedStep || 'preflight')) } catch (captureError) { report.captureError = String(captureError.message || captureError) }
     // Retain the failing UI and setup state. No retries, silent save, discard or
-    // cleanup may turn a failed install/probe into a claimed successful case.
+    // cleanup may turn a failed probe into a claimed successful case.
     throw error
   } finally {
     report.settingsLeftOpen = opened; report.finishedAt = new Date().toISOString(); save()

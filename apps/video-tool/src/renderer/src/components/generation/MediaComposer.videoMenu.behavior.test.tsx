@@ -1,135 +1,83 @@
-import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SelectMenu, type SelectMenuProps } from '../SelectMenu'
-import { ComposerSelect } from './MediaComposer'
+import { describe, expect, it } from 'vitest'
+import { runElectronRendererAudit } from '../../../../test-support/runElectronRendererAudit'
 
-const hooks = vi.hoisted(() => ({ cursor: 0, states: [] as unknown[] }))
-vi.mock('react', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react')>()
-  return {
-    ...actual,
-    useId: () => 'video-choice-list',
-    useRef: <T,>(value: T) => ({ current: value }),
-    useEffect: () => undefined,
-    useState: <T,>(value: T) => {
-      const index = hooks.cursor++
-      if (!(index in hooks.states)) hooks.states[index] = value
-      return [
-        hooks.states[index] as T,
-        (next: T) => {
-          hooks.states[index] = next
-        },
-      ]
-    },
+const fixture = `
+import {createElement as h, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {flushSync} from 'react-dom';
+import {ComposerSelect} from '/src/renderer/src/components/generation/MediaComposer.tsx';
+import {assertAudit as check, clickAudit as click, nextPaint as paint, runRendererAudit} from '/src/test-support/rendererAuditClient.ts';
+import {key} from '/src/renderer/src/uiOptimizationAuditHelpers.ts';
+import '/src/renderer/src/styles/renderer.css';
+
+const changes=[];
+const host=document.createElement('main');
+document.body.append(host);
+const root=createRoot(host);
+function Choice({model}){
+  const [value,setValue]=useState('edit');
+  const options=[
+    {value:'edit',label:'Edit video',group:'Video operations'},
+    {value:'extend',label:'Extend video',group:'Video operations'},
+    {value:'later',label:'Not available',disabled:true,disabledReason:'Not integrated yet'}
+  ];
+  const onChange=next=>{changes.push(next);setValue(next)};
+  return h(ComposerSelect,{model,choice:{value,options,onChange,label:'Video operation'}});
+}
+const render=model=>flushSync(()=>root.render(h(Choice,{model})));
+render(false);
+const trigger=host.querySelector('button');
+const option=value=>document.querySelector('[role=option][data-value="'+value+'"]');
+const closed=()=>!document.querySelector('[role=listbox]')&&trigger.getAttribute('aria-expanded')==='false';
+`
+
+describe('shared video single-select behavior', () => {
+  it('restores focus after each choice and retains the exact ID across presentation changes and Tab', async () => {
+    const { result } = await runElectronRendererAudit({
+      label: 'video-choice-controlled',
+      module: `${fixture}
+runRendererAudit(async()=>{
+  for(const value of ['extend','edit']){
+    await click(trigger);
+    check(option(trigger.dataset.value).getAttribute('aria-selected')==='true','Current value was not selected');
+    await click(option(value));
+    check(closed()&&document.activeElement===trigger&&trigger.dataset.value===value,'Choice failed to close, focus or commit');
   }
-})
-
-type ButtonProps = {
-  children?: ReactNode
-  role?: string
-  'data-value'?: string
-  'aria-selected'?: boolean
-  'aria-disabled'?: boolean
-  disabled?: boolean
-  onClick?: () => void
-  onKeyDown?: (event: {
-    key: string
-    nativeEvent: { isComposing: boolean; keyCode: number }
-    stopPropagation(): void
-  }) => void
-}
-
-const find = (tree: ReactNode, predicate: (node: ReactElement<ButtonProps>) => boolean): ReactElement<ButtonProps> => {
-  let found: ReactElement<ButtonProps> | undefined
-  const walk = (node: ReactNode): void => {
-    Children.forEach(node, (child) => {
-      if (!isValidElement<ButtonProps>(child)) return
-      if (predicate(child)) found ??= child
-      if (!found) walk(child.props.children)
+  await click(trigger);
+  render(true);
+  await paint();
+  check(host.querySelector('.media-composer__model')&&option('edit').getAttribute('aria-selected')==='true','Model display lost selection');
+  await key('Tab');
+  check(closed()&&trigger.dataset.value==='edit','Tab changed the selection or left the list open');
+  root.unmount();
+  return changes;
+});
+`,
     })
-  }
-  walk(tree)
-  if (!found) throw new Error('Expected video choice control was not rendered')
-  return found
-}
+    expect(result).toEqual(['extend', 'edit'])
+  }, 60_000)
 
-const renderMenu = (props: SelectMenuProps) => {
-  hooks.cursor = 0
-  return SelectMenu(props)
-}
-const option = (tree: ReactNode, value: string) =>
-  find(tree, (node) => node.type === 'button' && node.props.role === 'option' && node.props['data-value'] === value)
-
-describe('video choices use the shared persistent selection contract', () => {
-  beforeEach(() => {
-    hooks.states.length = 0
-    hooks.cursor = 0
-  })
-
-  it('keeps the list open across controlled selections and changing the model presentation', () => {
-    let value = 'edit'
-    const onChange = vi.fn((next: string) => {
-      value = next
+  it('keeps a disabled choice inert and skips it during keyboard navigation', async () => {
+    const { result } = await runElectronRendererAudit({
+      label: 'video-choice-disabled',
+      module: `${fixture}
+runRendererAudit(async()=>{
+  await click(trigger);
+  const disabled=option('later');
+  check(disabled.disabled&&disabled.getAttribute('aria-disabled')==='true','Disabled semantics missing');
+  disabled.click();
+  await paint();
+  check(option('edit').getAttribute('aria-selected')==='true'&&!closed(),'Disabled option committed or dismissed');
+  option('edit').focus();
+  await key('End');
+  check(document.activeElement===option('extend'),'Disabled option took keyboard focus');
+  await key('Escape');
+  check(closed()&&document.activeElement===trigger,'Escape lost trigger focus');
+  root.unmount();
+  return changes;
+});
+`,
     })
-    const adapter = (model = false) =>
-      ComposerSelect({
-        model,
-        choice: {
-          value,
-          label: 'Video operation',
-          options: [
-            { value: 'edit', label: 'Edit video', group: 'Video operations' },
-            { value: 'extend', label: 'Extend video', group: 'Video operations' },
-          ],
-          onChange,
-        },
-      }) as ReactElement<SelectMenuProps>
-    let tree = renderMenu(adapter().props)
-    find(tree, (node) => node.type === 'button' && !node.props.role).props.onClick?.()
-    tree = renderMenu(adapter().props)
-    option(tree, 'extend').props.onClick?.()
-    tree = renderMenu(adapter().props)
-    expect(option(tree, 'extend').props['aria-selected']).toBe(true)
-    expect(onChange).toHaveBeenCalledExactlyOnceWith('extend')
-    option(tree, 'edit').props.onClick?.()
-    tree = renderMenu(adapter(true).props)
-    expect(option(tree, 'edit').props['aria-selected']).toBe(true)
-    expect(onChange.mock.calls).toEqual([['extend'], ['edit']])
-    expect(find(tree, (node) => node.props.role === 'listbox')).toBeDefined()
-    find(tree, (node) => node.props.role === 'presentation').props.onKeyDown?.({
-      key: 'Tab',
-      nativeEvent: { isComposing: false, keyCode: 9 },
-      stopPropagation: vi.fn(),
-    })
-    tree = renderMenu(adapter(true).props)
-    expect(() => option(tree, 'edit')).toThrow('Expected video choice control')
-    expect(value).toBe('edit')
-  })
-
-  it('does not select a disabled choice or close the list', () => {
-    const onChange = vi.fn()
-    const props = (
-      ComposerSelect({
-        choice: {
-          value: 'edit',
-          label: 'Video operation',
-          options: [
-            { value: 'edit', label: 'Edit video' },
-            { value: 'later', label: 'Not available', disabled: true, disabledReason: 'Not integrated yet' },
-          ],
-          onChange,
-        },
-      }) as ReactElement<SelectMenuProps>
-    ).props
-    let tree = renderMenu(props)
-    find(tree, (node) => node.type === 'button' && !node.props.role).props.onClick?.()
-    tree = renderMenu(props)
-    const disabled = option(tree, 'later')
-    expect(disabled.props.disabled).toBe(true)
-    expect(disabled.props['aria-disabled']).toBe(true)
-    disabled.props.onClick?.()
-    tree = renderMenu(props)
-    expect(option(tree, 'edit').props['aria-selected']).toBe(true)
-    expect(onChange).not.toHaveBeenCalled()
-  })
+    expect(result).toEqual([])
+  }, 60_000)
 })

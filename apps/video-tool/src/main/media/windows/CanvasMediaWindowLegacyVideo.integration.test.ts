@@ -1,3 +1,4 @@
+import * as admission from '../../features/generation/video/CanvasVideoCreationAdmission'
 import { CanvasGenerationPreflightService } from '../../features/generation/canvas/CanvasGenerationPreflightService'
 import { CanvasGenerationBindingResolver } from '../../features/generation/canvas/CanvasGenerationBindingResolver'
 import { createLegacyCanvasPickBinding, ownsRetainedLegacyPick } from './CanvasLegacyPickBinding'
@@ -128,7 +129,7 @@ describe('pure legacy Canvas video task to retained native editing input', () =>
       objects: [{ id: 'mark', type: 'rectangle', color: '#ff0000', width: 0.01, points: [{ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.8 }] }] }], editRange: { startSeconds: 1, endSeconds: 3 } })
     const draft: CanvasMediaWindowDraft = { kind: 'video', operationDraft: { source: source.primarySource, modelConfigId: 'model', prompt: 'edit exact legacy pixels',
       duration: -1, resolution: '720p', aspectRatio: 'adaptive', direction: 'forward', outputFormat: 'mp4', annotationDocument: annotation, editRange: { startSeconds: 1, endSeconds: 3 } } }
-    const capability: CanvasCatalogModelCapability = { providerId: 'profile', modelId: model, modelConfigId: 'model', outputMediaKind: 'video', acceptedInputMediaKinds: ['video', 'image'], annotationEditing: true }
+    const capability: CanvasCatalogModelCapability = { providerId: 'profile', modelId: model, modelConfigId: 'model', outputMediaKind: 'video', acceptedInputMediaKinds: ['video', 'image'], videoOperations: { reference: 'ready', edit: 'ready' }, annotationEditing: true }
     const generation = createCanvasMediaGeneration({ core, workflows, resolveSource, resolveCapability: async () => capability })
     const result = await generation.submit(request, source, draft, { commandId: 'edit-run', graphCommandId: 'edit-graph', targetNodeId: 'derived' })
     const command = startCanvas.mock.calls[0]?.[0]
@@ -195,7 +196,12 @@ describe('pure legacy Canvas video task to retained native editing input', () =>
     resolveWorkspace.mockResolvedValueOnce('foreign-canvas')
     await expect(validateCanvasReferenceChanges(pickedGraph.workflow, connected, validation)).rejects.toThrow('belong')
     const preflight=new CanvasGenerationPreflightService({getWorkflow:async()=>JSON.parse(JSON.stringify(connected)),resolveCatalogCapability:async()=>capability,bindings:new CanvasGenerationBindingResolver({queries:nativeQueries as never}),resolveStaticAssetContentIdentity:async({assetId})=>assetId===picked.assetId?`sha256:${originalHash}`:undefined,resolveAssetMediaKind:async()=> 'video'})
-    const checked=await preflight.preflight({workflowId:original.id,nodeId:result.nodeId!,expectedWorkflowRevision:connected.revision})
+    const identity = {workflowId:original.id,nodeId:result.nodeId!,expectedWorkflowRevision:connected.revision}
+    expect(await preflight.preflight(identity)).toMatchObject({ok:false,diagnostics:[{code:'invalid_request'}]})
+    // The old extension graph must still resolve its original pinned bytes below product admission.
+    const historical = vi.spyOn(admission,'canvasVideoCreationDenial').mockReturnValueOnce(undefined)
+    const checked = await preflight.preflight(identity)
+    historical.mockRestore()
     expect(checked.diagnostics).toEqual([])
     expect(checked.snapshot?.references).toEqual([expect.objectContaining({source:{kind:'asset',assetId:picked.assetId},bindingMode:'pinned',contentIdentity:`sha256:${originalHash}`})])
     const beforeInvalid = await repository.getWorkflow(original.id)

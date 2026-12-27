@@ -18,7 +18,8 @@ const fixture = vi.hoisted(() => ({
   nativeTheme: { themeSource: 'system' },
 }))
 vi.mock('electron', () => ({
-  app: { isPackaged: false, getAppPath: () => '/fixture' },
+  screen: { getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({workArea:{x:0,y:0,width:1920,height:1080}}), on:vi.fn(), off:vi.fn() },
+  app: { getPath: () => '/fixture', commandLine: {hasSwitch:()=>false}, isPackaged: false, getAppPath: () => '/fixture' },
   nativeTheme: fixture.nativeTheme,
   BrowserWindow: class {
     webEvents = new Map<string, (...args: unknown[]) => void>()
@@ -89,7 +90,7 @@ describe('main window appearance', () => {
       appearanceTheme: 'dark',
       canFullscreenVideoPreview: () => false,
     })
-    expect(fixture.options[0]).toMatchObject({ width: 1280, height: 820, minWidth: 800, minHeight: 640 })
+    expect(fixture.options[0]).toMatchObject({ width: 1440, height: 900, minWidth: 800, minHeight: 640 })
   })
   it('uses fullscreen event intent even when Windows has not updated its state getter', async () => {
     const { createElectronMainWindow } = await import('./ElectronMainWindow')
@@ -138,11 +139,11 @@ describe('main window appearance', () => {
       canFullscreenVideoPreview: () => false,
     })
     expect(fixture.options[0]).toMatchObject({
-      backgroundColor: theme === 'light' ? '#fafafa' : '#0d0d0d',
+      backgroundColor: theme === 'light' ? '#eeeeec' : '#0c0c0c',
       titleBarStyle: 'hidden',
       titleBarOverlay: {
-        color: theme === 'light' ? '#fafafa' : '#0d0d0d',
-        symbolColor: theme === 'light' ? '#181818' : '#f5f5f5',
+        color: theme === 'light' ? '#eeeeec' : '#0c0c0c',
+        symbolColor: theme === 'light' ? '#17171c' : '#f5f5f5',
         height: 28,
       },
       webPreferences: {
@@ -166,8 +167,8 @@ describe('main window appearance', () => {
     const window = fixture.windows[0]
     if (!window) throw new Error('Window not constructed')
     updateElectronMainWindowAppearance('light')
-    expect(window.overlay).toHaveBeenLastCalledWith({ color: '#fafafa', symbolColor: '#181818', height: 28 })
-    expect(window.background).toHaveBeenLastCalledWith('#fafafa')
+    expect(window.overlay).toHaveBeenLastCalledWith({ color: '#eeeeec', symbolColor: '#17171c', height: 28 })
+    expect(window.background).toHaveBeenLastCalledWith('#eeeeec')
     window.closed?.()
     window.overlay.mockClear()
     updateElectronMainWindowAppearance('dark')
@@ -191,20 +192,20 @@ describe('main window appearance', () => {
     receive?.({ senderFrame: first.frame }, { windowId: 123, color: 'red' })
     expect(first.overlay).not.toHaveBeenCalled()
     receive?.({ senderFrame: first.frame }, layers)
-    expect(first.overlay).toHaveBeenLastCalledWith({ color: '#969696', symbolColor: '#181818', height: 28 })
+    expect(first.overlay).toHaveBeenLastCalledWith({ color: '#8f8f8e', symbolColor: '#17171c', height: 28 })
     expect(second.overlay).not.toHaveBeenCalled()
     updateElectronMainWindowAppearance('dark')
-    expect(first.overlay).toHaveBeenLastCalledWith({ color: '#080808', symbolColor: '#f5f5f5', height: 28 })
-    expect(second.overlay).toHaveBeenLastCalledWith({ color: '#0d0d0d', symbolColor: '#f5f5f5', height: 28 })
+    expect(first.overlay).toHaveBeenLastCalledWith({ color: '#070707', symbolColor: '#f5f5f5', height: 28 })
+    expect(second.overlay).toHaveBeenLastCalledWith({ color: '#0c0c0c', symbolColor: '#f5f5f5', height: 28 })
     first.webEvents.get('did-start-navigation')?.({}, 'file:///', false, false)
-    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#080808' }))
+    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#070707' }))
     first.webEvents.get('did-start-navigation')?.({}, 'file:///#canvas', true, true)
-    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#080808' }))
+    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#070707' }))
     first.webEvents.get('did-start-navigation')?.({}, 'file:///', false, true)
-    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#0d0d0d' }))
+    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#0c0c0c' }))
     receive?.({ senderFrame: first.frame }, layers)
     first.webEvents.get('render-process-gone')?.()
-    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#0d0d0d' }))
+    expect(first.overlay).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#0c0c0c' }))
     first.closed?.()
     expect(first.ipcEvents.size).toBe(0)
     expect(first.webEvents.has('render-process-gone')).toBe(false)
@@ -213,7 +214,7 @@ describe('main window appearance', () => {
   it('keeps caption glyphs readable on a dark media scrim in the light theme', async () => {
     const { windowAppearance } = await import('./ElectronWindowAppearance')
     expect(windowAppearance('light', [{ red: 0, green: 0, blue: 0, alpha: 0.85 }])).toEqual({
-      color: '#262626', symbolColor: '#f5f5f5', height: 28,
+      color: '#242423', symbolColor: '#f5f5f5', height: 28,
     })
   })
 

@@ -1,3 +1,4 @@
+import { useMediaNodeInternals } from './nodeInternalsBatcher'
 import { WorkflowNodeName } from './WorkflowNodeName'
 import { useCanvasVideoEditor } from '../../features/canvas/components/CanvasVideoEditorHost'
 import { useImportedGenerationResult } from '../../features/projects/ImportedCanvasResultsContext'
@@ -6,7 +7,7 @@ import { composerInputsForNode, primaryVideoComposerInput } from '../../features
 import type { WorkflowVideoGenerationNode } from '@hoodmagic/video-core'
 import { type Node, type NodeProps } from '@xyflow/react'
 import { Brush, Film } from 'lucide-react'
-import { type JSX, useEffect, useState } from 'react'
+import { type JSX, useState } from 'react'
 import { resolveCanvasArtifactAspectRatio } from '../../workflow/canvasNodeGeometry'
 import { canvasNodeDisplayLabel, formatMessage, getCopy, rendererVideoFailureDetail } from '../../i18n'
 import { resolveGenerationVideoArtifactPreview } from '../../workflow/videoGenerationState'
@@ -18,7 +19,6 @@ import {
   resolveEditorSourcePreview,
   resolveWorkflowVideoPreview,
   selectVideoRunForPreview,
-  useBatchedNodeInternals,
 } from './nodeParts'
 import { resolveVideoGenerationNodeRuntime } from './VideoGenerationNodeRuntime'
 import { WorkflowNodeGenerationStatus } from './WorkflowNodeControls'
@@ -42,7 +42,6 @@ export const VideoGenerationWorkflowNode = ({
 }: NodeProps<VideoGenerationFlowNode>): JSX.Element => {
   const actions = useWorkflowNodeActions(id)
   const openAdvanced = useCanvasVideoEditor()
-  const nodeInternals = useBatchedNodeInternals()
   const runs = actions.runsByNodeId.get(id) ?? []
   const videoView = actions.videoGenerationViews?.get(id)
   const runtime = resolveVideoGenerationNodeRuntime(runs, videoView)
@@ -131,11 +130,7 @@ export const VideoGenerationWorkflowNode = ({
     missing,
   })
   const mediaGeometry = mediaPresentation.geometry
-  useEffect(() => {
-    if (mediaGeometry.width <= 0 || mediaGeometry.height <= 0) return
-    nodeInternals.request(id)
-    return () => nodeInternals.cancel(id)
-  }, [id, mediaGeometry.height, mediaGeometry.width, nodeInternals])
+  useMediaNodeInternals(id, mediaGeometry.width, mediaGeometry.height)
   return (
     <article
       aria-label={formatMessage(t.videoNodeAria, { name: displayLabel })}

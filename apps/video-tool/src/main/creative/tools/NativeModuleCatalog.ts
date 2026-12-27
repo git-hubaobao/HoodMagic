@@ -1,4 +1,4 @@
-export const NATIVE_TOOL_MODULES=['chat','canvas','storyboard','director','animation','assets'] as const
+export const NATIVE_TOOL_MODULES=['canvas','storyboard','director','animation','assets','photocraft'] as const
 export type NativeToolModule=typeof NATIVE_TOOL_MODULES[number]
 /** This is discovery organization only. Main authorization is independent. */
 export function nativeToolModule(name:string):NativeToolModule|undefined {

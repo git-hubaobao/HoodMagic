@@ -55,9 +55,9 @@ const runtimeCatalog = (
   }>[],
 ): ProviderConfigurationV5RuntimeCatalogPublicDto => ({
   version: 5,
-  providerProfiles: input.map(({ providerId }) => ({
+  providerProfiles: input.map(({ providerId, model }) => ({
     id: providerId,
-    providerDefinitionId: 'openai-compatible',
+    providerDefinitionId: model.adapterId === 'volcengine.seedance' ? 'volcengine' : 'openai-compatible',
     name: providerId,
     enabled: true,
   })),
@@ -1176,9 +1176,9 @@ describe('GenerationRuntimeHost', () => {
               mediaKind: 'video',
               label: 'Seedance 2.0 Fast',
               upstreamModel: 'doubao-seedance-2-0-fast-260128',
-              adapterId: 'hoodmagic.seedance',
+              adapterId: 'volcengine.seedance',
               contractVersion: 1,
-              capabilitySchemaId: 'capability.hoodmagic.seedance.v1',
+              capabilitySchemaId: 'capability.volcengine.seedance.v1',
               capabilityValues: {
                 supportedResolutions: ['480p', '720p'],
                 supportedRatios: ['16:9'],

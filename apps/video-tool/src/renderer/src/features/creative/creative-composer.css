@@ -1,3 +1,9 @@
+.creative-composer[data-dragging-files=true] {
+  outline: 2px dashed var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 16px;
+}
+
 .creative-composer {
   box-sizing: border-box;
   flex: 0 0 auto;

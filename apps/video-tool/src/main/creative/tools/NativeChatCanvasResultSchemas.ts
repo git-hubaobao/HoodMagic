@@ -15,7 +15,7 @@ const resolve = (schema: Schema): Schema => {
 }
 
 /** The owner places $defs at the common receipt root and this $ref in result.
- * Only reachable definitions are included, so a Chat text read never carries
+ * Only reachable definitions are included, so a Canvas read never carries
  * all Canvas, video, audio and archive contracts. */
 export function schemaForNativeChatCanvasResult(name: string): Schema | undefined {
   const source = schemas[name]
@@ -78,6 +78,7 @@ function project(input: Schema, value: unknown, path: string, depth = 0): unknow
  * retain their owner's output and are not advertised by this module. */
 export function projectNativeChatCanvasResult(name: string, value: unknown): unknown {
   const schema = schemas[name]
+  if (name.startsWith('chat_')) throw new Error(`native_result_tool_schema_missing:${name}`)
   return schema ? project(schema, value, '$.result') : value
 }
 export const nativeChatCanvasResultSchemaNames: readonly string[] = Object.keys(schemas)

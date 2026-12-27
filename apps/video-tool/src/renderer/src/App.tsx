@@ -4,6 +4,8 @@ import { useAppRuntimeState } from './app/AppRuntimeState'
 import { AppView } from './app/AppView'
 import { VideoOperationDialogHost } from './components/generation/VideoOperationDialog'
 import { DesktopWindowFrame } from './app/DesktopWindowFrame'
+import { desktopDefaults } from '@hoodmagic/storage'
+import { AgentSendKey } from './features/creative/agentSendKey'
 
 export {
   type AppImageSnapshot,
@@ -16,20 +18,16 @@ export {
 export {
   type AppEffectGenerationGuard,
   createAppEffectGenerationGuard,
-  runWorkspaceItemDeletion,
-  stageImageReferenceForCapturedChat,
 } from './app/AppOperations'
-export {
-  type CapturedChatReferenceHandoff,
-  createCapturedChatReferenceHandoff,
-} from './app/CapturedChatReferenceHandoff'
 
 export default function App(): JSX.Element {
   const runtime = useAppRuntimeState()
   const actions = useAppActions(runtime)
   return (
     <DesktopWindowFrame>
-      <AppView actions={actions} runtime={runtime} />
+      <AgentSendKey.Provider value={runtime.settings?.desktopPreferences?.agentSendKey ?? desktopDefaults.agentSendKey}>
+        <AppView actions={actions} runtime={runtime} />
+      </AgentSendKey.Provider>
       <VideoOperationDialogHost />
     </DesktopWindowFrame>
   )

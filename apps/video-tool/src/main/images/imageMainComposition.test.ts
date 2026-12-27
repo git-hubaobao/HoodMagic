@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -9,6 +10,7 @@ const electron = vi.hoisted(() => {
   return {
     app: {
       isPackaged: false,
+      commandLine: { hasSwitch: vi.fn((_name: string) => false) },
       getAppPath: vi.fn(() => 'C:\\app'),
       getPath: vi.fn(() => 'C:\\user-data'),
       whenReady: vi.fn(() => ready),
@@ -450,8 +452,14 @@ describe('image Main composition', () => {
     expect(coreSource).toContain('registerImageArtifactProtocol')
   })
 
-  it('uses one explicit video-tool root with dedicated generated image and video result folders', () => {
-    expect(coreRuntimeSupportSource).toContain("join(app.getPath('userData'), 'video-tool')")
+  it('isolates home and project originals while keeping dedicated generated image and video folders', async () => {
+    const { createMainCoreRuntimePaths } = await import('../bootstrap/MainCoreRuntimeSupport')
+    const { photoDir } = await import('../photo-editor/PhotoFiles')
+    for (const [project, root] of [[false, 'creative-home'], [true, 'video-tool']] as const) {
+      electron.app.commandLine.hasSwitch.mockImplementationOnce(name => project && name === 'hoodmagic-project')
+      const directory = createMainCoreRuntimePaths().getVideoToolDataDir()
+      expect(photoDir(directory)).toBe(join(electron.app.getPath(), root, 'photocraft'))
+    }
     expect(coreRuntimeSupportSource).toContain(
       "const getGeneratedResultsDir = (): string => join(getVideoToolDataDir(), 'generated-results')",
     )

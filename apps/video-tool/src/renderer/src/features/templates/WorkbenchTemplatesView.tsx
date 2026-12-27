@@ -1,5 +1,6 @@
-import { FileText, LayoutTemplate, Plus, Search, Star, Upload, X } from 'lucide-react'
+import { FileText, Layers, LayoutTemplate, PanelsTopLeft, Plus, Search, Star, Upload, X } from 'lucide-react'
 import { type RefObject, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { CreativeApi } from '../../../../shared/creative/contracts'
 import type { PortableProjectApi } from '../../../../shared/workbench/portableProject'
 import type {
   CanvasSequenceSlotBinding,
@@ -11,7 +12,8 @@ import type {
 } from '../../../../shared/workbench/templates'
 import { CanvasComposerModalScope, ModalSurface } from '../../components/ModalSurface'
 import { SelectMenu } from '../../components/SelectMenu'
-import { LibraryMenu } from '../library/LibraryMenu'
+import { cardMenuEvents, LibraryMenu } from '../library/LibraryMenu'
+import { ProjectTemplates } from './ProjectTemplates'
 import { type TemplateAction, TemplateActionDialog } from './TemplateActionDialog'
 import { TemplateEditorDialog, type TemplateEditorSeed, type TemplateEditorValue } from './TemplateEditorDialog'
 import { TemplateFolderSidebar } from './TemplateFolderSidebar'
@@ -36,7 +38,7 @@ type TransferConfiguration = Readonly<
   { kind: 'import'; folderId: string | null } | { kind: 'export'; templateId: string; version: number }
 >
 export type WorkbenchTemplatesViewProps = Readonly<{
-  api: WorkbenchTemplatesApi & PortableProjectApi & Partial<SequenceTemplateLibrary>
+  api: WorkbenchTemplatesApi & PortableProjectApi & Partial<SequenceTemplateLibrary & CreativeApi>
   language: 'zh' | 'en'
   mode?: 'page' | 'picker'
   target?: CapturedTemplateTextTarget
@@ -45,6 +47,10 @@ export type WorkbenchTemplatesViewProps = Readonly<{
   onPublished?(): Promise<void>
   onOpenCanvas?(workspaceItemId: string): Promise<void>
 }>
+
+function supportsProjects(api: Partial<CreativeApi>): api is CreativeApi {
+  return typeof api.creative === 'function'
+}
 
 export function WorkbenchTemplatesView({
   api,
@@ -59,6 +65,9 @@ export function WorkbenchTemplatesView({
   const c = templateCopy(language),
     titleId = useId(),
     picker = mode === 'picker'
+  const [showProjects, setShowProjects] = useState(false)
+  const projectApi = !picker && supportsProjects(api) ? api : undefined
+  const projects = showProjects && projectApi
   const controller = useMemo(() => new TemplateQueryController(api), [api])
   const details = useMemo(() => new TemplateDetailController(api), [api])
   const sequenceLibrary = useMemo(() => typeof api.listWorkbenchLibrary === 'function' && typeof api.prepareWorkbenchLibraryAsset === 'function'
@@ -98,11 +107,11 @@ export function WorkbenchTemplatesView({
   })
   const restoreScroll = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (!state.loading && state.page && restoreScroll.current !== undefined && listRef.current) {
+    if (!projects && !state.loading && state.page && restoreScroll.current !== undefined && listRef.current) {
       listRef.current.scrollTop = restoreScroll.current
       restoreScroll.current = undefined
     }
-  }, [state.loading, state.page])
+  }, [state.loading, state.page, projects])
   useEffect(() => {
     life.current.live = true
     const off = controller.connect()
@@ -133,7 +142,7 @@ export function WorkbenchTemplatesView({
     setNotice('')
     details.close()
     const kind = state.query.kind ?? 'prompt'
-    kindMemory.current[kind] = { query: state.query, scroll: listRef.current?.scrollTop ?? 0 }
+    if (!projects) kindMemory.current[kind] = { query: state.query, scroll: listRef.current?.scrollTop ?? 0 }
     if (query.kind !== kind) restoreScroll.current = kindMemory.current[query.kind ?? 'prompt'].scroll
     else restoreScroll.current = 0
     controller.setQuery(query)
@@ -421,7 +430,13 @@ export function WorkbenchTemplatesView({
       }}
     />
   )
-  const filters = (
+  const filtering = Boolean(state.query.search || state.query.tag || state.query.favorite)
+  const showFilters = items.length > 0 || filtering || (picker && (!state.page || state.loading))
+  const clearFilters = () => {
+    const { search: _search, tag: _tag, favorite: _favorite, cursor: _cursor, ...scope } = state.query
+    setQuery(scope)
+  }
+  const filters = showFilters && (
     <div className="templates-filter-bar">
       <div className="templates-search">
         <Search size={15} />
@@ -473,35 +488,61 @@ export function WorkbenchTemplatesView({
                 <LayoutTemplate size={20} aria-hidden="true" />
                 <h1 id={titleId}>{c.title}</h1>
               </div>
-              <fieldset className="templates-tabs" aria-label={c.title}>
+              <nav className="templates-tabs library-scope-tabs" aria-label={c.title}>
                 <button
                   type="button"
-                  aria-pressed={state.query.kind === 'prompt'}
+                  aria-pressed={!projects && state.query.kind === 'prompt'}
                   onClick={() => {
+                    setShowProjects(false)
                     if (state.query.kind !== 'prompt') setQuery(kindMemory.current.prompt.query)
                   }}
                 >
+                  <FileText size={17} aria-hidden="true" />
                   <span className="selection-label">{c.prompts}</span>
                 </button>
                 <button
                   type="button"
-                  aria-pressed={state.query.kind === 'canvas'}
+                  aria-pressed={!projects && state.query.kind === 'canvas'}
                   onClick={() => {
+                    setShowProjects(false)
                     if (state.query.kind !== 'canvas') setQuery(kindMemory.current.canvas.query)
                   }}
                 >
+                  <PanelsTopLeft size={17} aria-hidden="true" />
                   <span className="selection-label">{c.canvases}</span>
                 </button>
-              </fieldset>
+                {projectApi && (
+                  <button
+                    className="project-templates-tab"
+                    type="button"
+                    aria-pressed={!!projects}
+                    disabled={openingCanvas}
+                    onClick={() => {
+                      if (projects) return
+                      ++life.current.query
+                      ++editingIntent.current
+                      details.close()
+                      const scroll = listRef.current?.scrollTop ?? 0
+                      kindMemory.current[kind] = { query: state.query, scroll }
+                      restoreScroll.current = scroll
+                      setShowProjects(true)
+                    }}
+                  >
+                    <Layers size={17} aria-hidden="true" />
+                    <span className="selection-label">{language === 'zh' ? '整套模板' : 'Project templates'}</span>
+                  </button>
+                )}
+              </nav>
             </div>
-            {folders}
+            {!projects && folders}
           </aside>
         )}
+        {projects ? <ProjectTemplates api={projects} language={language} /> : (
         <section className="templates-main">
           {picker ? filters : (
             <header className="templates-header">
               {filters}
-              <SelectMenu
+              {items.length > 1 && <SelectMenu
                 className="templates-sort"
                 appearance="text"
                 menuSize="compact"
@@ -517,7 +558,7 @@ export function WorkbenchTemplatesView({
                   setKindSort((previous) => ({ ...previous, [kind]: value }))
                   if (listRef.current) listRef.current.scrollTop = 0
                 }}
-              />
+              />}
               <div className="templates-actions">
                 <button
                   className="secondary-button"
@@ -564,7 +605,7 @@ export function WorkbenchTemplatesView({
             </div>
           ) : null}
           {notice ? <output className="template-notice">{notice}</output> : null}
-          {!picker ? (
+          {!picker && items.length > 0 ? (
             <div className="templates-selection">
               <label>
                 <input
@@ -576,7 +617,7 @@ export function WorkbenchTemplatesView({
                     setSelected(event.target.checked ? new Set(items.map((item) => item.id)) : new Set())
                   }
                 />{' '}
-                {selected.size} {c.selected}
+                {selectedItems.length ? `${selectedItems.length} ${c.selected}` : (language === 'zh' ? '选择当前页' : 'Select page')}
               </label>
               {selectedItems.length ? (
                 <div className="templates-actions">
@@ -627,6 +668,7 @@ export function WorkbenchTemplatesView({
           <div ref={listRef} className="template-list" aria-busy={state.loading}>
             {items.map((item) => (
               <article
+                {...cardMenuEvents}
                 key={item.id}
                 className="template-card"
                 data-kind={item.kind}
@@ -723,15 +765,16 @@ export function WorkbenchTemplatesView({
                 <h2>
                   {state.loading
                     ? c.loading
-                    : state.query.search || state.query.tag || state.query.favorite
-                      ? c.noMatches
-                      : c.empty}
+                    : filtering ? c.noMatches
+                      : state.query.trash ? (language === 'zh' ? '回收站为空' : 'Trash is empty') : c.empty}
                 </h2>
-                <p>{state.query.search || state.query.tag || state.query.favorite ? c.noMatchesHint : c.emptyHint}</p>
+                {!state.loading && (filtering ? (
+                  <button type="button" className="secondary-button" onClick={clearFilters}>{c.clear}</button>
+                ) : !state.query.trash && <p>{c.emptyHint}</p>)}
               </div>
             ) : null}
           </div>
-          <footer className="templates-pagination">
+          {state.page?.nextCursor && <footer className="templates-pagination">
             <span>
               {items.length} / {state.page?.total ?? 0} {c.page}
             </span>
@@ -745,8 +788,9 @@ export function WorkbenchTemplatesView({
                 {c.loadMore}
               </button>
             ) : null}
-          </footer>
+          </footer>}
         </section>
+        )}
       </div>
     </div>
   )

@@ -164,7 +164,7 @@ describe('real Main review closure, execution admission and permanent deletion',
   it('deletes in the approval-to-admission gap and refuses the stale invocation without recreating context', async () => {
     const f=await fixture(),actualWait=f.service.toolApprovals.wait.bind(f.service.toolApprovals),hold=latch();let entered=false
     vi.spyOn(f.service.toolApprovals,'wait').mockImplementation(async(...args)=>{await actualWait(...args);entered=true;await hold.promise})
-    const execution=observe(f.invoke('project_create_task',{kind:'chat',title:'Must not resurrect'},'approval-gap')),review=await f.nextReview()
+    const execution=observe(f.invoke('project_create_task',{kind:'canvas',title:'Must not resurrect'},'approval-gap')),review=await f.nextReview()
     await f.answer(review,'approve');await wait(()=>entered)
     await f.admission.runDeletion(f.created.projectId,async()=>{
       const project=await f.projects.requireProject(f.created.projectId,false)
@@ -180,7 +180,7 @@ describe('real Main review closure, execution admission and permanent deletion',
   it('waits for actual native task completion and durable journal settlement, then deletes while preserving the created task', async () => {
     const f = await fixture(), hold = latch(); let inPort = false
     f.control.task = async (_request, actual) => { inPort = true; await hold.promise; return actual() }
-    const execution = observe(f.invoke('project_create_task', { kind: 'chat', title: 'Actual newly created task' }, 'in-flight-task')), review = await f.nextReview()
+    const execution = observe(f.invoke('project_create_task', { kind: 'canvas', title: 'Actual newly created task' }, 'in-flight-task')), review = await f.nextReview()
     await f.answer(review, 'approve'); await wait(() => inPort)
     const scope = (await f.projects.get('operation', review.id))!.value.scope as CreativeToolScope
     expect((await f.projects.get('operation', scope.operationId))?.value.phase).toBe('executing')
@@ -209,7 +209,7 @@ describe('real Main review closure, execution admission and permanent deletion',
   it('retains an actual native side effect and unknown gate after the port loses its completion acknowledgement', async () => {
     const f = await fixture(); let nativeId = ''
     f.control.task = async (_request, actual) => { const result = await actual() as { workspaceItemId: string }; nativeId = result.workspaceItemId; throw new Error('local acknowledgement lost after native task persisted') }
-    const execution = observe(f.invoke('project_create_task', { kind: 'chat', title: 'Persisted before lost acknowledgement' }, 'unknown-native-task')), review = await f.nextReview()
+    const execution = observe(f.invoke('project_create_task', { kind: 'canvas', title: 'Persisted before lost acknowledgement' }, 'unknown-native-task')), review = await f.nextReview()
     await f.answer(review, 'approve'); expect((await execution).error).toBeInstanceOf(Error)
     expect(f.taskCalls()).toBe(1); expect((await f.data.read()).workspaceItems.some(task => task.id === nativeId)).toBe(true)
     const scope = (await f.projects.get('operation', review.id))!.value.scope as CreativeToolScope
@@ -223,7 +223,7 @@ describe('real Main review closure, execution admission and permanent deletion',
     await f.service.close(); await f.repo.close()
     const restarted = new SqliteGenerationRepository(f.databasePath); cleanup.push(() => restarted.close())
     const reopened = new CreativeProjectService(restarted, new VideoToolDataStore(path.join(f.directory, 'data.json'))), approvals = new CreativeToolApprovals(reopened); cleanup.push(() => approvals.close())
-    await approvals.interrupt(); await expect(approvals.wait({ scope, toolName: 'project_create_task', args: { kind: 'chat', title: 'Persisted before lost acknowledgement' }, summary: { zh: '旧请求', en: 'Old request' } }, new AbortController().signal)).rejects.toThrow()
+    await approvals.interrupt(); await expect(approvals.wait({ scope, toolName: 'project_create_task', args: { kind: 'canvas', title: 'Persisted before lost acknowledgement' }, summary: { zh: '旧请求', en: 'Old request' } }, new AbortController().signal)).rejects.toThrow()
     expect((await reopened.get('operation', scope.operationId))?.value.phase).toBe('reconciliation_required')
     expect(f.taskCalls()).toBe(1)
   })

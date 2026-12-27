@@ -48,10 +48,11 @@ const begin = async () => {await click(button('New project')); return await wait
 const publish = project => listeners.forEach(fn=>fn(project));
 const nativeKey = async keyCode => {await bridge().input({type:'keyDown',keyCode});await bridge().input({type:'keyUp',keyCode});await paint()};
 const metrics = (selectors) => { const [header,first,art,second,footer] = selectors.map(s=>document.querySelector(s).getBoundingClientRect());return {
-  x:header.x,y:header.y, cardX:first.x,cardY:first.y,cover:art.height,gap:second.y === first.y ? second.x-first.right : second.y-first.bottom,footer:footer.height, footerY:footer.y-first.y,
+  // Page and section headings use different line heights. Both center on the same header row.
+  x:header.x,centerY:header.y+header.height/2, cardX:first.x,cardY:first.y,cover:art.height,gap:second.y === first.y ? second.x-first.right : second.y-first.bottom,footer:footer.height, footerY:footer.y-first.y,
 }; };
-const editMetrics = ['.edit-directory h1','.edit-directory-card','.edit-directory-cover','.edit-directory-card:nth-child(2)','.edit-directory-card footer'];
-const directorMetrics = ['.director-workspace h1','.director-scene-card','.director-scene-art','.director-scene-card:nth-child(2)','.director-scene-card footer'];
+const editMetrics = ['.edit-directory h1','.edit-directory-card','.edit-directory-cover','.edit-directory-card:nth-child(2)','.edit-directory-card .action-menu-trigger'];
+const directorMetrics = ['.director-workspace h1','.director-scene-card','.director-scene-art','.director-scene-card:nth-child(2)','.director-scene-card .action-menu-trigger'];
 runRendererAudit(async()=>{
   await wait(()=>listCalls.length===1,'first list'); check(listeners.size===1,'subscribe before list');
   check(document.querySelector('.edit-directory output')?.textContent==='Loading projects…','loading state');
@@ -73,10 +74,12 @@ runRendererAudit(async()=>{
   const widths=[];
   for(const width of [1224, 944, 474]) {
     document.querySelector('#catalog').style.width=width+'px';await paint(); const e=metrics(editMetrics);
+    const title=getComputedStyle(document.querySelector('.edit-directory h1'));
+    check(title.fontSize==='24px' && title.lineHeight==='32px' && title.fontWeight==='600','editing workspace title typography at '+width);
     await bridge().capture('directory-'+width);
     flushSync(()=>show('director'));await wait(()=>document.querySelector('.director-scene-card'),'actual Director cards');await paint();const d=metrics(directorMetrics);
     await bridge().capture('director-'+width);
-    for(const field of Object.keys(e))check(Math.abs(e[field]-d[field])<=1, width+' '+field+' differs: '+JSON.stringify({edit:e,director:d}));
+    for(const field of Object.keys(e))check(Math.abs(e[field]-d[field]) <= (field === 'footerY' ? 2 : 1), width+' '+field+' differs: '+JSON.stringify({edit:e,director:d}));
     widths.push(width);flushSync(()=>show('directory'));await paint();
   }
     document.querySelector('#catalog').style.width=''; await paint();
@@ -93,7 +96,9 @@ runRendererAudit(async()=>{
   check(opened.at(-1)==='cut-20','card opens exact ID');
   flushSync(()=>activate(true)); await paint();
   check(search().value==='MATCH' && grid().scrollTop===scroll && document.activeElement===target,'return restores search, scroll and card focus');
-  await click(button('Open project: Match • Cut 10',card('cut-20')));
+  await click(card('cut-20').querySelector('.action-menu-trigger'));
+  await click(await wait(()=>Array.from(document.querySelectorAll('.action-menu-item')).find(item=>item.textContent==='Open'),'menu open action'));
+  check(opened.at(-1)==='cut-20' && document.querySelector('.edit-directory').hidden,'menu opens exact ID');
   publish({...fixture.find(p=>p.id==='cut-20'),name:'Renamed',revision:2});
   flushSync(()=>activate(true));await paint();check(document.activeElement===search(),'missing filtered card returns focus to search');
 

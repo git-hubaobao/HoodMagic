@@ -1,4 +1,4 @@
-/** Actual pinned runtime, production Main, SQLite and official-SDK catalog. */
+/** Actual pinned runtime, production Main, SQLite and embedded catalog. */
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -10,7 +10,7 @@ import { VideoToolDataStore } from '../../videoToolDataStore'
 import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeExtensions } from '../CreativeExtensions'
 import { CreativeHarnessService } from '../CreativeHarnessService'
-import { OPENCODE_WINDOWS_EXE_SHA256 } from './contracts'
+import { NATIVE_AGENT_VERSION } from './contracts'
 import { AGENT_CONTEXT_POLICY } from './AgentModelPolicy'
 import { NATIVE_DISCOVERY_TOOLS } from './AgentModelGateway'
 import { startAdditionalBudgetMcpFixture } from './fixtures/RuntimeAdditionalMcpFixture'
@@ -23,12 +23,11 @@ type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type Model = { origin: string; evidence: unknown[]; diagnostics: { firstError: unknown }; close(): Promise<void> }
 type Descriptor = { name: string; schemaHash: string }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const temporary = resolve('../../tmp/autonomy-r2-runtime/budget-recovery')
 const evidenceRoot = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime/budget-recovery-official')
 const completedText = 'The smaller complete native schema completed one real editable document and exact original readback.'
 
-describe.skipIf(!executable)('official runtime complete schema budget refusal and recovery', () => {
+describe('embedded runtime complete schema budget refusal and recovery', () => {
   it.each(['many-budget-recover', 'single-too-large-exit'] as const)('%s never submits a truncated schema or repeats a business operation', async mode => {
     await mkdir(temporary, { recursive: true }); await mkdir(evidenceRoot, { recursive: true })
     const profile = await mkdtemp(join(temporary, 'profile-')), output = await mkdtemp(join(evidenceRoot, `${mode}-`))
@@ -69,10 +68,9 @@ describe.skipIf(!executable)('official runtime complete schema budget refusal an
       if (index === 8) return emit('project_context_read', { collection: 'documents', objectId: documentId, field: 'text', expectedRevision: revision })
       expect(index).toBe(9); return []
     }, finalText: () => mode === 'single-too-large-exit' ? 'The one required complete schema exceeds the current request budget. I stopped this step without executing it or changing the object; reducing fields would change the real contract.' : 'The exact native document was created once and its saved original content was verified.' } }) as Model
-    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), ports: {}, animation: {} as AnimationApi, extensions, runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }), resolveModel: async () => ({ configurationFingerprint: 'official-budget-unchanged-context-policy', binding: { providerId: 'existing-local-budget-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: AGENT_CONTEXT_POLICY.contextTokens, contextPolicy: AGENT_CONTEXT_POLICY }, transport: async ({ body, signal }) => { wires.push(structuredClone(body)); return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) } }) })
+    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), ports: {}, animation: {} as AnimationApi, extensions, runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }), resolveModel: async () => ({ configurationFingerprint: 'official-budget-unchanged-context-policy', binding: { providerId: 'existing-local-budget-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: AGENT_CONTEXT_POLICY.contextTokens, contextPolicy: AGENT_CONTEXT_POLICY }, transport: async ({ body, signal }) => { wires.push(structuredClone(body)); return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) } }) })
     let status: 'Passed' | 'Failed' = 'Failed', failure: unknown
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const settings = await service.settings(); await service.request({ type: 'saveSettings', operationId: 'budget-select-existing-local-policy', expectedRevision: settings.revision, settings: { ...settings.settings, modelId: 'fixture-agent', reviewPolicy: 'automatic' } }); await service.initialize()
       await service.request({ type: 'send', operationId: 'budget-original-input', sessionId: created.sessionId, text: 'Complete the native result using the current authorized catalog. If a complete required capability cannot fit, preserve that fact and stop that step.' })
       const began = Date.now()
@@ -95,8 +93,8 @@ describe.skipIf(!executable)('official runtime complete schema budget refusal an
     } catch (error) { failure = { message: String(error), stack: error instanceof Error ? error.stack : undefined }; throw error }
     finally {
       await service.close(); await fixture.close(); await mcp.close()
-      const sourceFiles = ['apps/video-tool/src/main/creative/runtime/RuntimeBudgetRecovery.native.test.ts', 'apps/video-tool/src/main/creative/runtime/fixtures/RuntimeAdditionalMcpFixture.ts', 'apps/video-tool/src/main/creative/runtime/AgentModelGateway.ts', 'apps/video-tool/src/main/creative/runtime/OpenCodeRuntimeAdapter.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/CreativeExtensions.ts']
-      await writeFile(join(output, 'actual-official-budget-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Fixed official OpenCode executable + production Main/Harness/SQLite + actual local official MCP SDK discovery of 151 complete schemas. Model choices are deterministic local fixture; no real autonomous model or paid provider.', profile, created, executableSha256: OPENCODE_WINDOWS_EXE_SHA256, contextPolicy: AGENT_CONTEXT_POLICY, sources: await Promise.all(sourceFiles.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), step, rejected, catalog, linked, wires, documents: await projects.list('document', created.projectId), operations: await projects.list('operation', created.projectId), mcpState: mcp.state, completeMcpSchemaBytes: mcp.definitions.map(tool => ({ name: tool.name, bytes: Buffer.byteLength(JSON.stringify(tool.inputSchema)), sha256: createHash('sha256').update(JSON.stringify(tool.inputSchema)).digest('hex') })), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' })
+      const sourceFiles = ['apps/video-tool/src/main/creative/runtime/RuntimeBudgetRecovery.native.test.ts', 'apps/video-tool/src/main/creative/runtime/fixtures/RuntimeAdditionalMcpFixture.ts', 'apps/video-tool/src/main/creative/runtime/AgentModelGateway.ts', 'apps/video-tool/src/main/creative/runtime/NativeAgentRuntime.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/CreativeExtensions.ts']
+      await writeFile(join(output, 'actual-embedded-budget-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'embedded agent + production Main/Harness/SQLite + actual local official MCP SDK discovery of 151 complete schemas. Model choices are deterministic local fixture; no real autonomous model or paid provider.', profile, created, runtimeVersion: NATIVE_AGENT_VERSION, contextPolicy: AGENT_CONTEXT_POLICY, sources: await Promise.all(sourceFiles.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), step, rejected, catalog, linked, wires, documents: await projects.list('document', created.projectId), operations: await projects.list('operation', created.projectId), mcpState: mcp.state, completeMcpSchemaBytes: mcp.definitions.map(tool => ({ name: tool.name, bytes: Buffer.byteLength(JSON.stringify(tool.inputSchema)), sha256: createHash('sha256').update(JSON.stringify(tool.inputSchema)).digest('hex') })), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' })
       repository.close()
     }
   }, 120000)

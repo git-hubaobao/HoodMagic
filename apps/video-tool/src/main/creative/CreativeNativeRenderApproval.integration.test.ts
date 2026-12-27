@@ -22,7 +22,7 @@ import { CreativeExtensions } from './CreativeExtensions'
 import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeProjectService } from './CreativeProjectService'
 import { HarnessScheduler } from './runtime/HarnessScheduler'
-import type { OpenCodeRuntimeAdapter } from './runtime/OpenCodeRuntimeAdapter'
+import type { NativeAgentRuntime } from './runtime/NativeAgentRuntime'
 import type { RuntimeToolInvocation, RuntimeToolReceipt } from './runtime/contracts'
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 
@@ -107,7 +107,7 @@ async function fixture(domain: Domain) {
       resolveModel: forbidden, runtimeCheck: forbidden, runtimeExecutable: forbidden,
     })
     cleanup.push(() => harness.close())
-    const runtime = { stop: forbidden, close: async () => {} } as unknown as OpenCodeRuntimeAdapter
+    const runtime = { stop: forbidden, close: async () => {} } as unknown as NativeAgentRuntime
     const scheduler = new HarnessScheduler({
       projectId: owner.projectId, runtime, verifyDelivery: async () => false,
       store: { load: async () => undefined, save: async () => {} },

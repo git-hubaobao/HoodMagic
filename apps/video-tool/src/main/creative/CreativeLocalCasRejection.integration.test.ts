@@ -23,7 +23,7 @@ import { CreativeExtensions } from './CreativeExtensions'
 import { KnownToolRejectionError } from './CreativeToolRejection'
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 import { HarnessScheduler } from './runtime/HarnessScheduler'
-import type { OpenCodeRuntimeAdapter } from './runtime/OpenCodeRuntimeAdapter'
+import type { NativeAgentRuntime } from './runtime/NativeAgentRuntime'
 import type { RuntimeToolInvocation, RuntimeToolReceipt } from './runtime/contracts'
 import { schemaForNativeResult } from './tools/NativeToolResultSchemas'
 import { validateNativeDomainSchema } from './tools/CreativeDomainToolContract'
@@ -57,15 +57,15 @@ async function setup(workerProtocol = true) {
   // and getWorkflow can only return an actually persisted native Canvas graph.
   expect((await data.read()).workspaceItems.filter(item => item.kind === 'canvas')).toEqual([])
   const workflows = new WorkflowRepository({ dataDirectory: root, assertProjectExists: id => data.assertExistingWorkflowOwner(id) })
-  const ports = createProductionBusinessPorts({ projects, chatText: chat, core: { readVideoToolData: () => data.read(), getStoryboardRuntime: () => ({ api: { createStoryboardBook: storyboard.create, getStoryboardBook: storyboard.get, applyStoryboardCommand: storyboard.apply } }), getDirectorRuntime: () => ({ scenes: director, api: { createDirectorScene: director.create.bind(director), getDirectorScene: director.get.bind(director), saveDirectorScene: director.save.bind(director) } }) } as never, workflows: { getWorkflowRepository: () => workflows } as never })
+  const ports = createProductionBusinessPorts({ projects, chatText: chat, core: { getVideoToolDataDir: () => root, readVideoToolData: () => data.read(), getStoryboardRuntime: () => ({ api: { createStoryboardBook: storyboard.create, getStoryboardBook: storyboard.get, applyStoryboardCommand: storyboard.apply } }), getDirectorRuntime: () => ({ scenes: director, api: { createDirectorScene: director.create.bind(director), getDirectorScene: director.get.bind(director), saveDirectorScene: director.save.bind(director) } }) } as never, workflows: { getWorkflowRepository: () => workflows } as never })
   const service = new CreativeHarnessService({ projects, directory: path.join(root, 'creative'), animation, ports, extensions: { close: async () => {} } as unknown as CreativeExtensions, resolveModel: forbidden, runtimeExecutable: forbidden, runtimeCheck: forbidden })
   cleanup.push(() => service.close())
-  const scheduler = new HarnessScheduler({ projectId: created.projectId, runtime: {} as OpenCodeRuntimeAdapter, verifyDelivery: async () => false, store: {
+  const scheduler = new HarnessScheduler({ projectId: created.projectId, runtime: {} as NativeAgentRuntime, verifyDelivery: async () => false, store: {
     load: async () => undefined,
     save: async (snapshot, expectedRevision) => { await projects.commit(`scheduler-${snapshot.revision}`, snapshot, [{ kind: 'settings', id: 'cas-scheduler', projectId: created.projectId, expectedRevision, value: snapshot }], null) },
   } })
-  type LocalContext = { runtime: OpenCodeRuntimeAdapter; scheduler: HarnessScheduler; extensionFingerprint: string }
-  const context: LocalContext = { runtime: {} as OpenCodeRuntimeAdapter, scheduler, extensionFingerprint: '' }
+  type LocalContext = { runtime: NativeAgentRuntime; scheduler: HarnessScheduler; extensionFingerprint: string }
+  const context: LocalContext = { runtime: {} as NativeAgentRuntime, scheduler, extensionFingerprint: '' }
   const invoke = service as unknown as { execute(projectId: string, context: LocalContext, input: RuntimeToolInvocation, signal: AbortSignal): Promise<RuntimeToolReceipt> }
   const operationId = (id: string) => `tool-${createHash('sha256').update(`${created.projectId}:runtime-primary:message:${id}`).digest('hex')}`
   const call = async (toolName: string, args: Record<string, unknown>, id: string) => {
@@ -134,30 +134,24 @@ describe('authoritative local CAS refusals in the production Harness journal', (
     expect(f.scheduler.snapshot().budgets.render.reservations).toEqual(['explicit-new-render'])
   })
 
-  it('rejects native Chat stale saves through production ports and journal, preserving human text for a new merge', async () => {
+  it('keeps historical text revisions readable after the Chat write tool retires', async () => {
     const f = await setup()
     const first = await f.chat.write({ operationId: 'initial-chat', workspaceItemId: f.workspaceItemId, expectedRevision: 0, role: 'assistant', text: 'Initial' })
-    await f.chat.write({ operationId: 'human-chat', workspaceItemId: f.workspaceItemId, messageId: first.id, expectedRevision: 1, role: 'assistant', text: 'Human text' })
-    const args = { workspaceItemId: f.workspaceItemId, messageId: first.id, expectedRevision: 1, text: 'Stale Agent' }
-    const refusal = await f.call('chat_text_write', args, 'stale-chat').catch(error => error)
-    expect.soft((await f.projects.get('operation', f.operationId('stale-chat')))!.value).toMatchObject({ phase: 'rejected', rejectionCode: 'chat_text_revision_conflict' })
-    expect.soft(await f.service.gates.list(f.created.projectId)).toEqual([])
-    expect(refusal).toBeInstanceOf(KnownToolRejectionError)
-    const rejected = (await f.projects.get('operation', f.operationId('stale-chat')))!
-    await expect(f.service.journal.run({ operationId: rejected.id, fingerprint: rejected.value.fingerprint as string, tool: 'chat_text_write', scope: { ...f.created, operationId: rejected.id } }, forbidden)).rejects.toMatchObject({ code: 'chat_text_revision_conflict', outcome: 'not_executed' })
-    const reread = (await f.call('chat_text_read', { workspaceItemId: f.workspaceItemId, messageId: first.id }, 'reread-chat')).result as { revision: number; text: string }
-    expect(reread).toMatchObject({ revision: 2, text: 'Human text' })
-    const merged = await f.call('chat_text_write', { ...args, expectedRevision: reread.revision, text: `${reread.text} + Agent merge` }, 'merge-chat')
-    expect(merged.result).toMatchObject({ revision: 3, text: 'Human text + Agent merge' })
+    const target = { workspaceItemId: f.workspaceItemId, messageId: first.id }
+    await f.chat.write({ operationId: 'human-chat', ...target, expectedRevision: 1, role: 'assistant', text: 'Human text' })
+    await expect(f.service.business.execute('chat_text_write', { ...target, expectedRevision: 1, text: 'Stale' }, { ...f.created, operationId: 'old-write' })).rejects.toMatchObject({ code: 'creative_tool_unavailable' })
+    expect(await f.ports.getChatTextMessage!(target)).toMatchObject({ revision: 2, text: 'Human text' })
+    expect(await f.ports.listChatTextVersions!(target)).toHaveLength(2)
+    expect(await f.service.gates.list(f.created.projectId)).toHaveLength(0)
   })
 
-  for (const kind of ['animation', 'chat'] as const) it(`keeps a successful ${kind} write with a lost Harness receipt unknown and never reissues it`, async () => {
-    const f = await setup(), original = kind === 'animation' ? await f.create() : undefined
-    const commit = f.projects.commit.bind(f.projects), id = `${kind}-lost-receipt`, expected = f.operationId(id)
+  it(`keeps a successful animation write with a lost Harness receipt unknown and never reissues it`, async () => {
+    const f = await setup(), original = await f.create()
+    const commit = f.projects.commit.bind(f.projects), id = `animation-lost-receipt`, expected = f.operationId(id)
     vi.spyOn(f.projects, 'commit').mockImplementation(async (...args) => { if (args[0] === `${expected}:receipt`) throw new Error('fixture receipt lost after successful native persistence'); return commit(...args) })
-    const action = kind === 'animation' ? vi.spyOn(f.animation, 'save') : vi.spyOn(f.ports, 'writeChatText')
-    const args = kind === 'animation' ? { animationId: original!.id, expectedRevision: 1, content: { ...original!.content, title: 'Durably saved' } } : { workspaceItemId: f.workspaceItemId, expectedRevision: 0, text: 'Durably saved' }
-    const tool = kind === 'animation' ? 'animation_save' : 'chat_text_write'
+    const action = vi.spyOn(f.animation, 'save')
+    const args = { animationId: original!.id, expectedRevision: 1, content: { ...original!.content, title: 'Durably saved' } }
+    const tool = 'animation_save'
     await expect(f.call(tool, args, id)).rejects.toThrow('receipt lost')
     expect((await f.projects.get('operation', expected))!.value.phase).toBe('reconciliation_required')
     expect(await f.service.gates.list(f.created.projectId)).toHaveLength(1)
@@ -165,8 +159,7 @@ describe('authoritative local CAS refusals in the production Harness journal', (
     expect(action).toHaveBeenCalledTimes(1)
     const unknown = (await f.projects.get('operation', expected))!
     await expect(f.service.journal.run({ operationId: expected, fingerprint: unknown.value.fingerprint as string, tool, scope: { ...f.created, operationId: expected } }, forbidden)).rejects.toThrow('operation_outcome_requires_reconciliation_no_resubmission')
-    if (original) expect(await f.animation.get(original.id)).toMatchObject({ revision: 2, content: { title: 'Durably saved' } })
-    else expect((await f.chat.messages({ workspaceItemId: f.workspaceItemId })).items).toMatchObject([{ revision: 1, text: 'Durably saved' }])
+    expect(await f.animation.get(original.id)).toMatchObject({ revision: 2, content: { title: 'Durably saved' } })
   })
 
   it('keeps an animation publication with a later authoritative link CAS failure unknown', async () => {
@@ -194,30 +187,26 @@ describe('authoritative local CAS refusals in the production Harness journal', (
     expect(create).toHaveBeenCalledTimes(1)
   })
 
-  for (const kind of ['animation', 'chat'] as const) it(`keeps ${kind} committed even if a notification rethrows another authoritative CAS refusal`, async () => {
-    const f = await setup(), original = kind === 'animation' ? await f.create() : undefined
-    const priorRefusal = original
-      ? await f.animation.save({ operationId: 'capture-stale', animationId: original.id, expectedRevision: 99, content: original.content }).catch(error => error)
-      : await f.chat.write({ operationId: 'capture-stale', workspaceItemId: f.workspaceItemId, expectedRevision: 99, role: 'assistant', text: 'Stale' }).catch(error => error)
+  it(`keeps animation committed even if a notification rethrows another authoritative CAS refusal`, async () => {
+    const f = await setup(), original = await f.create()
+    const priorRefusal = await f.animation.save({ operationId: 'capture-stale', animationId: original.id, expectedRevision: 99, content: original.content }).catch(error => error)
     expect(priorRefusal).toBeInstanceOf(KnownToolRejectionError)
-    f.notifications[kind](() => { throw priorRefusal })
-    const id = `nested-${kind}`, args = original ? { animationId: original.id, expectedRevision: 1, content: { ...original.content, title: 'Published' } } : { workspaceItemId: f.workspaceItemId, expectedRevision: 0, text: 'Published' }
-    await expect(f.call(original ? 'animation_save' : 'chat_text_write', args, id)).rejects.not.toBeInstanceOf(KnownToolRejectionError)
+    f.notifications.animation(() => { throw priorRefusal })
+    const id = `nested-animation`, args = { animationId: original.id, expectedRevision: 1, content: { ...original.content, title: 'Published' } }
+    await expect(f.call('animation_save', args, id)).rejects.not.toBeInstanceOf(KnownToolRejectionError)
     expect((await f.projects.get('operation', f.operationId(id)))!.value.phase).toBe('reconciliation_required')
     expect(await f.service.gates.list(f.created.projectId)).toHaveLength(1)
-    if (original) expect((await f.animation.get(original.id)).revision).toBe(2)
-    else expect((await f.chat.messages({ workspaceItemId: f.workspaceItemId })).items).toMatchObject([{ revision: 1, text: 'Published' }])
+    expect((await f.animation.get(original.id)).revision).toBe(2)
   })
 
-  for (const kind of ['animation', 'chat'] as const) it(`never treats a post-publication ${kind} notification with a spoofed domain code as not executed`, async () => {
-    const f = await setup(), original = kind === 'animation' ? await f.create() : undefined
-    f.notifications[kind](() => { throw kind === 'animation' ? new AnimationError('animation_revision_conflict', 'late notification') : new WorkbenchInputError('chat_text_revision_conflict', 'late notification') })
-    const id = `late-${kind}`, args = original ? { animationId: original.id, expectedRevision: 1, content: { ...original.content, title: 'Published before callback' } } : { workspaceItemId: f.workspaceItemId, expectedRevision: 0, text: 'Published before callback' }
-    await expect(f.call(original ? 'animation_save' : 'chat_text_write', args, id)).rejects.toThrow('late notification')
+  it(`never treats a post-publication animation notification with a spoofed domain code as not executed`, async () => {
+    const f = await setup(), original = await f.create()
+    f.notifications.animation(() => { throw new AnimationError('animation_revision_conflict', 'late notification') })
+    const id = `late-animation`, args = { animationId: original.id, expectedRevision: 1, content: { ...original.content, title: 'Published before callback' } }
+    await expect(f.call('animation_save', args, id)).rejects.toThrow('late notification')
     expect((await f.projects.get('operation', f.operationId(id)))!.value.phase).toBe('reconciliation_required')
     expect(await f.service.gates.list(f.created.projectId)).toHaveLength(1)
-    if (original) expect((await f.animation.get(original.id)).revision).toBe(2)
-    else expect((await f.chat.messages({ workspaceItemId: f.workspaceItemId })).items).toHaveLength(1)
+    expect((await f.animation.get(original.id)).revision).toBe(2)
   })
 
   it('persists the original stale project document preflight rejection and permits a new merge', async () => {

@@ -1,3 +1,5 @@
+import { isWorkflowFrameMode } from '@hoodmagic/video-core'
+import type { ImageCreationPreferences } from '../imageCreationPreferences'
 import type {
   WorkflowAudioGenerationNode,
   WorkflowImageGenerationNode,
@@ -44,18 +46,21 @@ export function readyCanvasModel(catalog: ProviderRuntimeCatalogPublicDto, kind:
 }
 
 /** An unconfigured value is an editable draft shape, never an executable model choice. */
-export function canvasImageDefaults(catalog: ProviderRuntimeCatalogPublicDto, requestedId?: string, surface: 'chat' | 'canvas' = 'canvas'): CanvasImageDefaults {
+export function canvasImageDefaults(catalog: ProviderRuntimeCatalogPublicDto, requestedId?: string, surface: 'chat' | 'canvas' = 'canvas', preferences?: ImageCreationPreferences): CanvasImageDefaults {
   const selected = readyCanvasModel(catalog, 'image', requestedId, surface)
   if (selected?.mediaKind !== 'image') return { providerProfileId: '', modelConfigId: '', size: '1024x1024', aspectRatio: 'smart', resolutionTier: '2k', quality: 'auto', outputFormat: 'png', count: 1, functionMode: 'generate' }
   const capabilities = selected.capabilities
-  const size = [capabilities.defaultSize2k, capabilities.defaultSize4k, ...capabilities.supportedSizes].find(value => value !== undefined && capabilities.supportedSizes.includes(value))
+  const preferred = preferences && capabilities.sizeSelections?.find(selection =>
+    selection.available && selection.aspectRatio === preferences.imageAspect && selection.resolutionTier === preferences.imageResolution &&
+    selection.size && capabilities.supportedSizes.includes(selection.size))
+  const size = preferred?.size ?? [capabilities.defaultSize2k, capabilities.defaultSize4k, ...capabilities.supportedSizes].find(value => value !== undefined && capabilities.supportedSizes.includes(value))
   if (!size || capabilities.supportedQualities.length === 0 || capabilities.supportedFormats.length === 0 || capabilities.maxOutputCount < 1) return { providerProfileId: '', modelConfigId: '', size: '1024x1024', aspectRatio: 'smart', resolutionTier: '2k', quality: 'auto', outputFormat: 'png', count: 1, functionMode: 'generate' }
   const smartSelection = capabilities.sizeSelections?.find(selection => selection.available && selection.aspectRatio === 'smart' && selection.size === size)
   const longestSide = Math.max(...size.split(/[x×]/i).map(Number))
   return {
     providerProfileId: '', modelConfigId: selected.modelConfigId, size,
-    aspectRatio: smartSelection?.aspectRatio ?? 'smart',
-    resolutionTier: smartSelection?.resolutionTier ?? (longestSide > 2048 ? '4k' : '2k'),
+    aspectRatio: preferred?.aspectRatio ?? smartSelection?.aspectRatio ?? 'smart',
+    resolutionTier: preferred?.resolutionTier ?? smartSelection?.resolutionTier ?? (longestSide > 2048 ? '4k' : '2k'),
     quality: capabilities.supportedQualities.includes('auto') ? 'auto' : capabilities.supportedQualities[0]!,
     outputFormat: capabilities.supportedFormats.includes('png') ? 'png' : capabilities.supportedFormats[0]!,
     count: 1, functionMode: 'generate',
@@ -98,14 +103,16 @@ export function canvasImageData(defaults: CanvasImageDefaults, prompt = ''): Wor
   return { label: 'Image', labelMode: 'default', prompt, ...structuredClone(defaults), providerProfileId: defaults.providerProfileId.trim(), modelConfigId: defaults.modelConfigId.trim() }
 }
 export function canvasVideoData(defaults: CanvasVideoDefaults, prompt = ''): WorkflowVideoGenerationNode['data'] {
+  const generationMode = defaults.generationMode ?? 'reference'
   return {
-    frameInputs: { version: 1, slots: [] }, label: 'Video', labelMode: 'default', prompt,
+    label: 'Video', labelMode: 'default', prompt, generationMode,
+    // Main treats even an empty frame binding as a legacy frame constraint.
+    ...(isWorkflowFrameMode(generationMode) ? { frameInputs: { version: 1 as const, slots: [] } } : {}),
     modelConfigId: defaults.modelConfigId.trim(), ...(defaults.model?.trim() ? { model: defaults.model.trim() } : {}),
     resolution: defaults.resolution, ratio: defaults.ratio, duration: defaults.duration,
     generateAudio: defaults.generateAudio, enableWebSearch: defaults.enableWebSearch,
     watermark: defaults.watermark ?? false, returnLastFrame: defaults.returnLastFrame ?? false,
     ...(defaults.functionMode ? { functionMode: defaults.functionMode } : {}),
-    ...(defaults.generationMode ? { generationMode: defaults.generationMode } : {}),
     ...(defaults.primarySource ? { primarySource: structuredClone(defaults.primarySource) } : {}),
     ...(defaults.primarySourceNodeId ? { primarySourceNodeId: defaults.primarySourceNodeId } : {}),
     ...(defaults.sourceAsset ? { sourceAsset: structuredClone(defaults.sourceAsset) } : {}),

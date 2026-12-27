@@ -58,7 +58,7 @@ export type AssetPromotionMain = Readonly<{
   service: AssetPromotionService
   canPromoteToPublicUrl(): Promise<boolean>
   resolveSource(request: ResolveGenerationArtifactPromotionSourceRequest): Promise<GenerationArtifactPromotionSource>
-  promote(request: PromoteGenerationArtifactRequest): Promise<PromoteGenerationArtifactResult>
+  promote(request: PromoteGenerationArtifactRequest, purpose?: 'transport'): Promise<PromoteGenerationArtifactResult>
 }>
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u
@@ -302,7 +302,7 @@ export const createAssetPromotionMain = (options: AssetPromotionMainOptions): As
     })
   }
 
-  const promote = async (request: PromoteGenerationArtifactRequest): Promise<PromoteGenerationArtifactResult> => {
+  const promote = async (request: PromoteGenerationArtifactRequest, purpose?: 'transport'): Promise<PromoteGenerationArtifactResult> => {
     const source = exactSource(request)
     if (request.targetLibrary === 'local') return promoteLocal(request, source)
 
@@ -338,7 +338,9 @@ export const createAssetPromotionMain = (options: AssetPromotionMainOptions): As
       createdAt,
       updatedAt: createdAt,
     }
-    const persisted = await options.persistAsset(asset)
+    // The durable transport link already belongs to the native run. A transient
+    // provider input is not a user-created cloud library placement.
+    const persisted = purpose === 'transport' ? asset : await options.persistAsset(asset)
     return Object.freeze({
       ...source,
       targetLibrary: request.targetLibrary,

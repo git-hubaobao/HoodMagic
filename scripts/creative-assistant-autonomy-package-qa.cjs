@@ -27,7 +27,7 @@ async function create(electronLauncher, options = {}) {
     { id: 'V09-real-media-supplier', status: 'Unrun', reason: 'Only local fixture media and deny-by-default synthetic transport are authorized.' },
   ] }
   t.report.r2 = t.r2
-  t.report.boundary = 'Actual packaged HoodMagic.exe, production Electron Main/preload/SQLite and official managed OpenCode 1.19.5. Model choices and media provider transport are local deterministic fixtures, not autonomous real-model or supplier proof. Credentials stay in memory and the owned isolated profile; screenshots follow credential dismissal. No upload, OAuth, paid call or user daily process termination.'
+  t.report.boundary = 'Actual packaged HoodMagic.exe, production Electron Main/preload/SQLite and native agent. Model choices and media provider transport are local deterministic fixtures, not autonomous real-model or supplier proof. Credentials stay in memory and the owned isolated profile; screenshots follow credential dismissal. No upload, OAuth, paid call or user daily process termination.'
   t.save(); return t
 }
 

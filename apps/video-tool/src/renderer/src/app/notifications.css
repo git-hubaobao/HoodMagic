@@ -1,7 +1,7 @@
 .notification-host {
   position: fixed;
   inset: auto;
-  top: 44px;
+  top: calc(env(titlebar-area-height, 28px) + 16px);
   right: 16px;
   margin: 0;
   padding: 0;
@@ -29,8 +29,13 @@
   min-height: 0;
   max-width: 100%;
   max-height: var(--notification-max-height, calc(100dvh - 32px));
-  padding: 12px;
-  font-size: 13px;
+  --notification-padding-y: clamp(8px, (var(--notification-max-height, 100dvh) - 34px) / 2, 12px);
+  padding: var(--notification-padding-y) 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--type-body);
   line-height: 20px;
   font-weight: 400;
   /* The decoration must not capture an unrelated control through a column
@@ -44,7 +49,7 @@
 .notification-card__content {
   min-width: 0;
   min-height: 0;
-  max-height: calc(var(--notification-max-height, 100dvh) - 24px);
+  max-height: calc(var(--notification-max-height, 100dvh) - 2 * var(--notification-padding-y) - 2px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;

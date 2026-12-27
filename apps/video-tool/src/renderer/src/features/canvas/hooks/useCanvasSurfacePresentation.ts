@@ -213,7 +213,8 @@ export const useCanvasSurfacePresentation = (options: CanvasSurfacePresentationO
     spacePanActive,
     stageAriaLabel: t.workspace,
     stageOnKeyDown: handleStageKeyDown,
-    theme: settings.appearanceTheme,
+    wheel: settings.desktopPreferences?.wheel,
+    theme: settings.desktopPreferences?.followSystem ? 'system' : settings.appearanceTheme,
   })
   return {
     libraryCounts,

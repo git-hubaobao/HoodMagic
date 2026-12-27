@@ -133,7 +133,7 @@ export class CreativeEffectGateService {
     const applicable = (await this.list(scope.projectId)).filter(gate => gate.value.level === 'project' || gate.value.level === 'session' && gate.value.targetId === scope.sessionId || gate.value.level === 'work' && gate.value.targetId === scope.workItemId)
     if (applicable.length) throw new CreativeEffectReconciliationError(applicable)
   }
-  /** Persist before returning an unknown tool result/error to OpenCode. Default scope is the individual worker or primary session. */
+  /** Persist before returning an unknown tool result/error to the embedded agent. Default scope is the individual worker or primary session. */
   async recordUnknown(input: Readonly<{ scope: CreativeToolScope; tool: string; reason: CreativeUnknownEffectReason; level?: CreativeEffectGateLevel }>): Promise<unknown> {
     await this.validateScope(input.scope)
     if (!/^[a-z][a-z0-9_]{0,79}$/.test(input.tool) || !validReasons.includes(input.reason)) throw new Error('Invalid unknown-effect metadata.')

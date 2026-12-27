@@ -20,7 +20,7 @@ afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await c
 const poll = async (read: () => Promise<boolean>) => { const end = Date.now() + 90000; while (!await read()) { if (Date.now() > end) throw new Error('native_tool_review_timeout'); await new Promise(resolve => setTimeout(resolve, 30)) } }
 type FixtureContext = { userText: string; body: { messages: { role: string; tool_calls?: { id: string; function: { name: string } }[] }[] }; call(name: string, args: Record<string, unknown>): { id: string; function: { name: string; arguments: string } } }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('actual OpenCode + Main durable tool review', () => {
+describe('embedded agent + Main durable tool review', () => {
   it('waits with zero side effects, approves A and rejects B in their owning sessions without replaying either input', async () => {
     const observed: { tool: string; receipt: Record<string, unknown> }[] = [], discover = createRuntimeDiscoveryFixture()
     const fixture = await startCreativeHarnessFixture({ delayMs: 15, scenario: { selectCalls: async (context: FixtureContext) => {
@@ -45,13 +45,21 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('actual OpenCode + Main dur
         requireFixtureAgentModel(settings.modelId)
         return { binding: { providerId: 'local-protocol-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: ({ body, signal }) => fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) }
       },
-      runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
+      runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
     }); cleanup.push(() => service.close()); await service.initialize()
     await service.request({ type: 'saveSettings', operationId: 'manual', expectedRevision: 0, settings: { ...(await service.settings()).settings, modelId: 'fixture-agent', reviewPolicy: 'manual' } })
     await service.request({ type: 'send', operationId: 'review-input-a', sessionId: created.sessionId, text: 'FIXTURE_TOOL_REVIEW REVIEW_APPROVE_A: save the actual document after structured approval.' })
     await service.request({ type: 'send', operationId: 'review-input-b', sessionId: b.sessionId, text: 'FIXTURE_TOOL_REVIEW REVIEW_REJECT_B: user will reject this action.' })
     const list = async (sessionId: string) => (await service.request({ type: 'toolApprovals', projectId: created.projectId, sessionId })).result as CreativeToolApproval[]
-    await poll(async () => (await list(created.sessionId)).length === 1 && (await list(b.sessionId)).length === 1)
+    await poll(async () => {
+      for (const id of ['review-input-a', 'review-input-b']) {
+        const turn = await projects.get('operation', id)
+        if (turn && ['failed_before_submit', 'failed', 'reconciliation_required'].includes(String(turn.value.phase))) {
+          throw new Error(`native_tool_review_unavailable:${id}:${turn.value.phase}:${(turn.value.error as { code?: string } | undefined)?.code}`)
+        }
+      }
+      return (await list(created.sessionId)).length === 1 && (await list(b.sessionId)).length === 1
+    })
     const aApproval = (await list(created.sessionId))[0]!, bApproval = (await list(b.sessionId))[0]!
     expect(await projects.list('document', created.projectId)).toEqual([])
     expect((await service.readiness({ sessionId: created.sessionId })).run.state).toBe('waiting_user')
@@ -75,7 +83,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('actual OpenCode + Main dur
     expect((await restarted.toolApprovals.list(created.projectId, created.sessionId, true))[0]!.status).toBe('approved')
     expect((await restarted.toolApprovals.list(created.projectId, b.sessionId, true))[0]!.status).toBe('rejected')
     const output = path.resolve(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT ? path.join(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT, 'native-tool-approvals') : '../../output/creative-assistant-feedback-2026-11-10'); await mkdir(output, { recursive: true })
-    await writeFile(path.join(output, 'native-tool-review-proof.json'), JSON.stringify({ status: 'Passed', evidenceClass: 'Actual OpenCode v1.19.5 + official SDK + reused local model protocol fixture + production Main Harness and SQLite. No packaged App or paid-provider claims.', profileDirectory: root, projectId: created.projectId, sessionIds: [created.sessionId, b.sessionId], reviews: [aApproval, bApproval], inputOperations: ['review-input-a', 'review-input-b'], zeroWritesBeforeApproval: true, original: { id: original.id, revision: original.revision, text: original.value.text }, rejectionWrites: 0, unknownGates: 0, automaticResubmissions: 0, requestsBeforeRestart: beforeRestart, requestsAfterRestart: fixture.evidence.length, observed, fixtureEvidence: fixture.evidence, paidRequests: 0 }, null, 2))
+    await writeFile(path.join(output, 'native-tool-review-proof.json'), JSON.stringify({ status: 'Passed', evidenceClass: 'Actual embedded agent + reused local model protocol fixture + production Main Harness and SQLite. No packaged App or paid-provider claims.', profileDirectory: root, projectId: created.projectId, sessionIds: [created.sessionId, b.sessionId], reviews: [aApproval, bApproval], inputOperations: ['review-input-a', 'review-input-b'], zeroWritesBeforeApproval: true, original: { id: original.id, revision: original.revision, text: original.value.text }, rejectionWrites: 0, unknownGates: 0, automaticResubmissions: 0, requestsBeforeRestart: beforeRestart, requestsAfterRestart: fixture.evidence.length, observed, fixtureEvidence: fixture.evidence, paidRequests: 0 }, null, 2))
   }, 120000)
 })
 

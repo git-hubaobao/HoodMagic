@@ -11,15 +11,19 @@ export function useWorkbenchProjectSnapshot(api: CreativeApi | undefined, contex
     await request.current.read(contextKey, async () => {
       const response = await api.creative({ type: 'snapshot' })
       if (!response.snapshot) throw new Error('Project snapshot unavailable')
-      return response.snapshot
+      // Classification and board identity never consume transcripts or worker events.
+      const {projects,tasks,sessions,links,lastSequence} = response.snapshot
+      return {projects,tasks,links,lastSequence,documents:[],work:[],events:[],
+        sessions:sessions.map(session=>({...session,value:{...session.value,draft:'',draftContext:[],messages:[]}}))}
     }, setRead, poll)
   }, [api, contextKey])
   const refresh = useCallback(() => load(), [load])
   useEffect(() => {
+    if (!api?.creative) return
     void load()
     const timer = setInterval(() => void load(true), 2000)
     return () => { request.current.invalidate(); clearInterval(timer) }
-  }, [load])
+  }, [api, load])
   return {
     snapshot: read?.snapshot,
     state: read?.contextKey !== contextKey ? 'loading' as const : read.failed ? 'error' as const : 'ready' as const,

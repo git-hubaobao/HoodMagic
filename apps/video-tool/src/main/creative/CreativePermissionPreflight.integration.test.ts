@@ -21,7 +21,7 @@ import { CreativeProjectService } from './CreativeProjectService'
 import { KnownToolRejectionError } from './CreativeToolRejection'
 import { AgentModelGateway } from './runtime/AgentModelGateway'
 import { HarnessScheduler } from './runtime/HarnessScheduler'
-import type { OpenCodeRuntimeAdapter } from './runtime/OpenCodeRuntimeAdapter'
+import type { NativeAgentRuntime } from './runtime/NativeAgentRuntime'
 import type { RuntimeToolInvocation, RuntimeToolReceipt } from './runtime/contracts'
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 
@@ -68,11 +68,11 @@ async function fixture() {
     extensions: new CreativeExtensions({ projects, root: join(root, 'extensions'), credentials: { get: forbidden, set: forbidden, delete: forbidden } }),
     inputReferences: inputContext.list, runtimeExecutable: forbidden, runtimeCheck: forbidden, resolveModel: forbidden,
   }); cleanup.push(() => service.close())
-  const scheduler = new HarnessScheduler({ projectId: created.projectId, runtime: {} as OpenCodeRuntimeAdapter, verifyDelivery: async () => false, store: {
+  const scheduler = new HarnessScheduler({ projectId: created.projectId, runtime: {} as NativeAgentRuntime, verifyDelivery: async () => false, store: {
     load: async () => undefined,
     save: async (state, expectedRevision) => { await projects.commit(`permission-scheduler-${state.revision}`, state, [{ kind: 'settings', id: 'permission-scheduler', projectId: created.projectId, expectedRevision, value: state }], null) },
   } })
-  const context = { runtime: {} as OpenCodeRuntimeAdapter, scheduler, extensionFingerprint: '' }
+  const context = { runtime: {} as NativeAgentRuntime, scheduler, extensionFingerprint: '' }
   type LocalContext = typeof context
   const main = service as unknown as { execute(projectId: string, context: LocalContext, input: RuntimeToolInvocation, signal: AbortSignal): Promise<RuntimeToolReceipt> }
   const errors: unknown[] = []

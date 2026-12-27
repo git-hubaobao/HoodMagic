@@ -1,0 +1,16 @@
+:is(.creative-workspace, .creative-task-group, .board-agent) [data-work-state] {
+  font: 500 var(--type-meta) / var(--line-meta) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+:is(.creative-workspace, .creative-task-group, .board-agent) [data-work-state]:is([data-work-state="failed"], [data-work-state="failed_before_submit"]) {
+  color: var(--status-danger);
+}
+:is(.creative-workspace, .creative-task-group, .board-agent) [data-work-state]:is([data-work-state="reconciliation_required"], [data-work-state="waiting_user"], [data-work-state="interrupted"]) {
+  color: var(--status-warning);
+}
+:is(.creative-workspace, .creative-task-group, .board-agent) [data-work-state]:is([data-work-state="completed"], [data-work-state="succeeded"]) {
+  color: var(--status-success);
+}
+:is(.creative-workspace, .creative-task-group, .board-agent) [data-work-state]:is([data-work-state="running"], [data-work-state="waiting_generation"], [data-work-state="waiting_media"]) {
+  color: var(--status-info);
+}

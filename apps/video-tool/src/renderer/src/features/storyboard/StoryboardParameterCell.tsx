@@ -16,6 +16,7 @@ export function storyboardParameterLabel(value: unknown, language: StoryboardLan
 export function storyboardParameterOptions(column: StoryboardColumn, language: StoryboardLanguage): readonly SelectMenuOption[] {
   const key = column.binding.kind === 'parameter' ? column.binding.parameterKey : undefined
   const encode = (value: StoryboardScalar) => JSON.stringify(value)
+  if (column.kind === 'select') return column.options.map(value => ({ value: encode(value), label: value }))
   if (key === 'aspectRatio') return VIDEO_RATIO_CATALOG.map(value => ({ value: encode(value), label: videoRatioLabel(value, language === 'zh') }))
   if (key === 'resolution') return STORYBOARD_RESOLUTION_CATALOG.map(value => ({ value: encode(value), label: videoResolutionLabel(value) }))
   if (key === 'durationSeconds') return STORYBOARD_DURATION_CATALOG.map(value => ({ value: encode(value), label: value + (language === 'zh' ? ' 秒' : ' s') }))

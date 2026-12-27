@@ -2,13 +2,14 @@ import type { AnimationContent } from '../../shared/animation/contracts'
 
 export type AnimationPreparedAsset = Readonly<{ id: string; dataUrl: string; mimeType: string }>
 /** A complete, single document. It has no app preload, files, imports, IPC or network. */
-export function animationPage(content: AnimationContent, javascript: string, assets: readonly AnimationPreparedAsset[]): string {
+export function animationPage(content: AnimationContent, javascript: string, assets: readonly AnimationPreparedAsset[], surface: Pick<AnimationContent, 'width'|'height'> = content): string {
   const json = (value: unknown): string => JSON.stringify(value).replace(/</gu, '\\u003c').replace(/\u2028/gu, '\\u2028').replace(/\u2029/gu, '\\u2029')
   const source = javascript.replace(/<\/script/giu, '<\\/script')
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; font-src 'none'; connect-src 'none'; worker-src 'none'; child-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}canvas{display:block;width:${content.width}px;height:${content.height}px}</style></head><body><canvas id="frame" width="${content.width}" height="${content.height}"></canvas><script>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; media-src data: 'self'; font-src 'none'; connect-src 'none'; worker-src 'none'; child-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}canvas{display:block;width:${content.width}px;height:${content.height}px}</style></head><body><canvas id="frame" width="${content.width}" height="${content.height}"></canvas><script>
 (() => {
 'use strict';
 const project=${json(content)}, originals=${json(assets)}, canvas=document.getElementById('frame'), ctx=canvas.getContext('2d',{alpha:false}), media=new Map();
+const proxy=${surface.width===content.width && surface.height===content.height ? 'null' : `new OffscreenCanvas(${surface.width},${surface.height}).getContext('2d',{alpha:false,willReadFrequently:true})`};
 const wallDate=Date, RealMathRandom=Math.random;let clock=0, seed=project.seed;
 Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 class FrameDate extends wallDate {constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}}
@@ -32,7 +33,10 @@ Object.defineProperty(globalThis,'__hoodAnimationFrame',{value:async function(fr
    else if(layer.kind==='image'||layer.kind==='video'){const image=media.get(layer.assetId);if(!image)throw Error('animation_asset_missing');if(layer.kind==='video'){const time=Math.min(Math.max(0,(frame-layer.startFrame)/project.fps),Math.max(0,image.duration-0.001));if(Math.abs(image.currentTime-time)>0.00001)await new Promise((resolve,reject)=>{image.onseeked=resolve;image.onerror=()=>reject(Error('animation_video_seek_failed'));image.currentTime=time;});}ctx.drawImage(image,-layer.width/2,-layer.height/2,layer.width,layer.height);}
    else if(layer.kind==='code'){ctx.restore();ctx.save();await render(Object.freeze({ctx,canvas,width:project.width,height:project.height,frame,fps:project.fps,time:frame/project.fps,values:Object.freeze({...project.values}),assets:media,seed:project.seed}));}
   }finally{ctx.restore();}}
- return {frame,width:canvas.width,height:canvas.height};
+ if(canvas.width!==project.width||canvas.height!==project.height)throw Error('animation_frame_invalid');
+ const buffer=${surface.width===content.width && surface.height===content.height ? 'ctx' : 'proxy'};
+ if(buffer!==ctx)buffer.drawImage(canvas,0,0,buffer.canvas.width,buffer.canvas.height);
+ return {frame,width:canvas.width,height:canvas.height,rgba:buffer.getImageData(0,0,buffer.canvas.width,buffer.canvas.height).data.buffer};
 },writable:false,configurable:false});
 })();</script></body></html>`
 }

@@ -93,7 +93,7 @@ export async function resolveCreativeCanvasSelection(
   sessionId: string,
   candidate: CreativeCanvasSelectionReference,
   allowUnissued = false,
-): Promise<{ reference: CreativeCanvasSelectionReference; text?: string }> {
+): Promise<{ reference: CreativeCanvasSelectionReference; text?: string; photo?: { id: string; sourceRevision: number } }> {
   if (candidate.schemaVersion !== 1 || candidate.kind !== 'canvas_selection' ||
     candidate.projectId !== projectId || candidate.sessionId !== sessionId ||
     ![projectId, sessionId, candidate.workItemId, candidate.workflowId, candidate.nodeId].every(validId) ||
@@ -143,7 +143,8 @@ export async function resolveCreativeCanvasSelection(
         'name' in node.data && typeof node.data.name === 'string' && node.data.name.trim() ? node.data.name.trim().slice(0, 160) : node.id,
       inputSupport: target.type === 'text_range' ? 'text' : 'tool_reference',
     }
-    return { reference, ...(text !== undefined ? { text } : {}) }
+    return { reference, ...(text !== undefined ? { text } : {}),
+      ...(node.type === 'photocraft_source' && target.type === 'node' ? { photo: { id: node.data.documentId, sourceRevision: node.data.sourceRevision } } : {}) }
   } catch {
     throw invalid()
   }

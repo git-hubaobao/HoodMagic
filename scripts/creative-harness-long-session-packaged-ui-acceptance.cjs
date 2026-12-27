@@ -220,7 +220,7 @@ async function runCreativeHarnessLongSessionPackagedAcceptance({ s, output = pat
   assert(s?.app && s?.page && typeof s.modelRequestCount === 'function', 'Reuse one existing packaged session and local model fixture.')
   requireWithin(path.join(root, 'output/creative-harness'), output, 'Long-session evidence')
   fs.mkdirSync(output, { recursive: true })
-  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Existing unique packaged Windows App / production Main / UI-imported saved history / actual OpenCode runtime with local model protocol fixture',
+  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Existing unique packaged Windows App / production Main / UI-imported saved history / native agent runtime with local model protocol fixture',
     historicalFixture: { messageCount: MESSAGE_COUNT, historicalAgentExecutionClaim: false, seedMethod: 'UI export of an empty throwaway project, offline hash-bound archive transformation, UI import' },
     businessPublicApiWrites: 0, preferencePresetsViaPublicApi: true, paidRequests: 0, checks: [], captures: [] }
   const reportFile = path.join(output, 'long-session-ui-report.json'), save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
@@ -315,7 +315,7 @@ async function runCreativeHarnessLongSessionPackagedAcceptance({ s, output = pat
       report.historyPages = pages
       return { initiallyRendered: initial.renderedCount, additionalPages: pages.length, finalRendered: complete.renderedCount, uniqueHistoricalIndices: complete.indices.length, earliestIndex: complete.indices[0], latestIndex: complete.indices.at(-1), stableAnchorPages: pages.length, pageEvidence: pages }
     })
-    await step('actual-opencode-new-activity-preserves-reader-position-until-explicit-follow', async () => {
+    await step('actual-agent-new-activity-preserves-reader-position-until-explicit-follow', async () => {
       const settings = (await creativeRead(s, { type: 'settings' })).result.settings
       assert(settings.modelId, 'The existing isolated run must already configure its local model fixture.')
       await click(s, button(s, /^(Agent 模型|Agent model)$/u), 'select the configured local fixture model')
@@ -355,7 +355,7 @@ async function runCreativeHarnessLongSessionPackagedAcceptance({ s, output = pat
       await waitFor(async () => (await geometry(s)).bottomGap > 300, 'native user scroll away from live bottom')
       await s.page.waitForTimeout(200)
       const before = await geometry(s), requestsBefore = await s.modelRequestCount(), beforeState = await projectSnapshot(s, imported.id), beforeSequence = beforeState.lastSequence
-      await click(s, s.page.locator('.creative-composer').getByRole('button', { name: /^(发送|Send)$/u, exact: true }), 'send normal demand through actual local OpenCode runtime')
+      await click(s, s.page.locator('.creative-composer').getByRole('button', { name: /^(发送|Send)$/u, exact: true }), 'send normal demand through actual local native agent')
       const state = await waitFor(async () => {
         const state = await projectSnapshot(s, imported.id), session = state.sessions.find(session => session.id === primary.id)
         const newUser = session?.value.messages.find(message => message.role === 'user' && message.text === marker)

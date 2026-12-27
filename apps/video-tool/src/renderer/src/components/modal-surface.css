@@ -16,17 +16,31 @@
   min-width: 0;
   min-height: 0;
   max-width: 100%;
-  max-height: calc(100dvh - 40px);
+  max-height: 100%;
   margin: 0;
   overflow-x: hidden;
-  border: 0;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-composer);
   background: var(--surface-raised);
   color: var(--text-primary);
   box-shadow: var(--shadow-modal);
-  overscroll-behavior: contain;outline:0;
+  overscroll-behavior: contain;
+  outline: 0;
 }
-.modal-surface > :is(header, footer) { flex-shrink: 0; }
+.modal-surface > :is(header, footer) {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.modal-surface > footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface-raised);
+}
+.desktop-window:has(.desktop-window-titlebar) .modal-surface-backdrop,
+body:has(.desktop-window-titlebar):not(:has(:fullscreen)) > .modal-surface-backdrop {
+  top: env(titlebar-area-height, 28px);
+}
 .modal-surface :is(h2, h3, p, label, dd) { overflow-wrap: anywhere; }
 /* Nested inline dialogs inherit pointer-events from their background modal.
  * Restore hit testing only for the current top surface; modalBackground keeps
@@ -42,5 +56,4 @@
 .text-input-dialog-close { flex: 0 0 32px; }
 @media (max-height: 600px) {
   .modal-surface-backdrop { padding: 12px; }
-  .modal-surface-backdrop > .modal-surface { max-height: calc(100dvh - 24px); }
 }

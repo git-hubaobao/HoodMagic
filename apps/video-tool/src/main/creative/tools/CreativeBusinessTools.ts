@@ -1,9 +1,10 @@
+import { photoEditorToolSpecs, type photoEditorPorts } from './NativePhotoEditor'
+import { creativeFingerprint } from '../CreativeStore'
 import type { EditProject, EditProjectCommandResult, EditProjectReceipt } from '../../../shared/ipc/editProjects'
 import {nativeObservationInputSchema,validateNativeObservationInput} from './NativeMediaObservation'
 import { nativeAssetToolFields,nativeAssetToolInputSchemas,validateNativeAssetToolInput } from './NativeAssetToolContract'
 import { creativeDomainToolFields, validateCreativeDomainToolInput } from './CreativeDomainToolContract'
 import { additionalCreativeDomainToolSpecs } from './NativeDomainToolRegistry'
-import { nativeChatToolFields, validateNativeChatToolInput } from './NativeChatToolContract'
 import { nativeObservationFields, type NativeMediaObservationRequest, type NativeObservationResult } from './NativeMediaObservation'
 import { nativeCanvasMaskEditFields, type NativeCanvasMaskEditRequest } from './NativeCanvasMaskEdit'
 import { nativeReceiptSchema, projectNativeReceipt, versionNativeDescriptor, nativeDiagnostics } from './NativeToolProjection'
@@ -12,7 +13,6 @@ import { nativeCanvasCreateNodesSchema, type NativeCanvasCreateNode } from '../.
 import type { CanvasCommandResult, WorkflowDocument } from '@hoodmagic/video-core'
 import type { VideoToolApi } from '../../../shared/video'
 import type { ChatTextApi } from '../../../shared/workbench/chatText'
-import type { ChatAudioService } from '../../workbench/chatAudio/ChatAudioService'
 import { exactSelectedFirstFramePin } from './CreativeCanvasFirstFrameAuthority'
 import type { CreativeObjectRef, CreativeToolCapability, CreativeToolDescriptor, CreativeToolReceipt, CreativeToolScope } from '../../../shared/creative/tools'
 import { workbenchFingerprint } from '../../workbench/SqliteWorkbenchRecords'
@@ -21,9 +21,7 @@ import type { DirectorEditRequest, DirectorImagePlaneRequest } from './DirectorS
 import { KnownToolRejectionError } from '../CreativeToolRejection'
 import { atLocalCasBoundary } from '../CreativeLocalCasRejection'
 import type { CreativeCanvasCommand, CreativeCanvasHistoryRequest } from './CreativeCanvasHistoryService'
-import type { AddChatResultToCanvasRequest } from '../../../shared/ipc/chatResultCanvasTransfer'
 import type { PortableProjectApi } from '../../../shared/workbench/portableProject'
-import type { CreativeChatMediaDraftWrite } from './CreativeChatMediaDraftService'
 import type { LibraryMutation, LibraryMutationReceipt } from '../../../shared/workbench/libraryContracts'
 import { assertCreativeCanvasNodeData, creativeCanvasOperationsSchema, isCreativeCanvasPlaceholderNode } from './CreativeCanvasToolContract'
 import { creativeObjectIdentity } from '../CreativeObjectIdentity'
@@ -36,7 +34,6 @@ import { CANVAS_RENDER_SEQUENCE, CANVAS_RENDER_SEQUENCE_READ, canvasRenderFields
 
 type MainMethods =
   | 'preflightCanvasNodeGeneration' | 'startCanvasNodeGeneration' | 'bindAndAdoptCanvasAsset' | 'detachCanvasAsset'
-  | 'getChatAudioDraft' | 'saveChatAudioDraft' | 'submitChatAudio' | 'getChatAudioMessage' | 'listChatAudioMessages' | 'cancelChatAudio' | 'pinChatAudioArtifact'
   | 'listStoryboardBooks' | 'getStoryboardBook' | 'createStoryboardBook' | 'applyStoryboardCommand' | 'undoStoryboardCommand' | 'redoStoryboardCommand'
   | 'previewStoryboardShot' | 'startStoryboardCellGeneration' | 'cancelStoryboardGeneration' | 'createStoryboardOnCanvas' | 'addStoryboardToCanvas' | 'attachStoryboardDirectorExport' | 'exportStoryboardExcel'
   | 'previewStoryboardCellGeneration' | 'attachStoryboardLibrarySelection' | 'attachStoryboardDraftLibrarySelection' | 'listStoryboardCellVersions' | 'getStoryboardGeneration' | 'recoverStoryboardMaterialization' | 'detachStoryboardInput'
@@ -44,21 +41,19 @@ type MainMethods =
   | 'listWorkbenchLibrary' | 'getWorkbenchFolderImpact' | 'prepareWorkbenchLibraryAsset' | 'previewWorkbenchLibrary' | 'exportWorkbenchLibrary' | 'cancelWorkbenchImport' | 'listWorkbenchImports'
   | 'queryWorkbenchTemplates' | 'getWorkbenchTemplate' | 'prepareCanvasTemplate' | 'commitCanvasTemplateSave' | 'prepareCanvasTemplateInstance' | 'publishCanvasProject'
   | 'prepareCanvasProjectExport' | 'exportCanvasProject' | 'inspectCanvasProject' | 'getCanvasProjectImport' | 'cancelProjectTransfer'
-  | 'listProviderRuntimeCatalog' | 'setChatVideoDraft' | 'createImageTask' | 'createVideoTask' | 'listImageTasks' | 'listVideoTasks' | 'cancelImageTask' | 'cancelVideoTask'
+  | 'listProviderRuntimeCatalog'
   | 'getStoryboardSheetWindow' | 'getStoryboardDraftReferencePreviews' | 'getStoryboardDocumentReferenceText' | 'previewStoryboardVersionRetry' | 'retryStoryboardCellVersion' | 'listStoryboardCellGenerations'
   | 'listDirectorVersions' | 'restoreDirectorVersion' | 'listDirectorExports' | 'openDirectorExportScene' | 'copyDirectorExportScene'
 
 /** Bind these to Main application services. No Electron IPC invocation is used here. */
-export type CreativeBusinessPorts = Partial<Pick<VideoToolApi, Exclude<MainMethods, 'startCanvasNodeGeneration' | 'bindAndAdoptCanvasAsset'>> & ChatTextApi> & NativeRenderGoalProofPorts & {
+export type CreativeBusinessPorts = Partial<Pick<VideoToolApi, Exclude<MainMethods, 'startCanvasNodeGeneration' | 'bindAndAdoptCanvasAsset'>> & Pick<ChatTextApi, 'getChatTextMessage' | 'listChatTextVersions'>> & NativeRenderGoalProofPorts & Partial<ReturnType<typeof photoEditorPorts>> & {
   startCanvasNodeGeneration?: CanvasGenerationApplicationService['start']
   bindAndAdoptCanvasAsset?(input: Parameters<VideoToolApi['bindAndAdoptCanvasAsset']>[0] & { scope: CreativeToolScope }): Promise<Awaited<ReturnType<VideoToolApi['bindAndAdoptCanvasAsset']>> & { adoptedCandidate?: { runId: string; artifactId: string; active: boolean } }>
   authorizeCanvasGenerationTransfer?(input: CanvasGenerationTransferRequirements, scope: CreativeToolScope): Promise<void>
-  recoverChatAudio?: ChatAudioService['recover']
   /** Native mutation queue invokes this Main-only guard immediately before writing. */
   mutateWorkbenchLibrary?(input: LibraryMutation, authorize?: () => Promise<void>): Promise<LibraryMutationReceipt>
   createWorkbenchText?(input: Parameters<VideoToolApi['createWorkbenchText']>[0], authorize?: () => Promise<void>): ReturnType<VideoToolApi['createWorkbenchText']>
   uploadWorkbenchLibrary?(input: Parameters<VideoToolApi['uploadWorkbenchLibrary']>[0], authorize?: () => Promise<void>): ReturnType<VideoToolApi['uploadWorkbenchLibrary']>
-  saveChatAudioArtifactToLibrary?(input: Parameters<VideoToolApi['saveChatAudioArtifactToLibrary']>[0], authorize?: () => Promise<void>): ReturnType<VideoToolApi['saveChatAudioArtifactToLibrary']>
   /** Main-only provenance lookup. A model-supplied batch or entry identity grants no authority. */
   resolveImportedLibraryEntry?(scope: CreativeToolScope, entryId: string, placementId?: string): Promise<CreativeObjectRef | undefined>
   listGrantedImports?(input: { scope: CreativeToolScope }): Promise<unknown>
@@ -75,7 +70,7 @@ export type CreativeBusinessPorts = Partial<Pick<VideoToolApi, Exclude<MainMetho
   runCanvasLocalMediaRecipe?(input: NativeCanvasRecipeRequest, authorize: () => Promise<void>): Promise<CanvasLocalMediaReceipt>
   readCanvasLocalMediaRecipe?(input: NativeCanvasRenderRead, authorize: () => Promise<void>): Promise<CanvasLocalMediaReceipt | null>
   prepareCanvasMaskEdit?(input: NativeCanvasMaskEditRequest): Promise<CanvasCommandResult>
-  applyCanvasCommand?(command: CreativeCanvasCommand): Promise<CanvasCommandResult>
+  applyCanvasCommand?(command: CreativeCanvasCommand, authorizeWorker?: () => Promise<void>): Promise<CanvasCommandResult>
   proveOriginalCanvasPrepared?(command: CreativeCanvasCommand): Promise<boolean>
   retryOriginalCanvasPrepared?(command: CreativeCanvasCommand): Promise<CanvasCommandResult>
   undoCanvasCommand?(command: CreativeCanvasHistoryRequest, authorize?: () => Promise<void>): Promise<CanvasCommandResult>
@@ -87,23 +82,16 @@ export type CreativeBusinessPorts = Partial<Pick<VideoToolApi, Exclude<MainMetho
   cancelCreativeDirectorExport?(input: { exportId: string; scope: CreativeToolScope }, authorize: () => Promise<void>): ReturnType<VideoToolApi['cancelDirectorExport']>
   publishCreativeCanvas?(input: Parameters<PortableProjectApi['publishCanvasProject']>[0] & { scope: CreativeToolScope }): Promise<unknown>
   readCreativeCanvasImport?(input: { preparedOperationId: string; scope: CreativeToolScope }): Promise<unknown>
-  transferChatResultToCanvas?(input: AddChatResultToCanvasRequest & { scope: CreativeToolScope }): Promise<unknown>
-  transferChatTextToCanvas?(input: { workspaceItemId: string; messageId: string; expectedMessageRevision: number; sourceRevision?: number; targetWorkspaceItemId: string; expectedGraphRevision: number; operationId: string; scope: CreativeToolScope }): Promise<unknown>
-  saveChatTextToLibrary?(input: { workspaceItemId: string; messageId: string; expectedMessageRevision: number; title: string; folderId: string | null; operationId: string; scope: CreativeToolScope }, authorize?: () => Promise<void>): Promise<unknown>
-  readChatMediaDraft?(input: { workspaceItemId: string; scope: CreativeToolScope }): Promise<unknown>
-  saveChatMediaDraft?(input: CreativeChatMediaDraftWrite): Promise<unknown>
-  createTask?(request: { kind: 'chat' | 'canvas'; title: string; operationId: string; scope: CreativeToolScope }): Promise<unknown>
+  createTask?(request: { kind: 'canvas'; title: string; operationId: string; scope: CreativeToolScope }): Promise<unknown>
   listTasks?(request: { scope: CreativeToolScope }): Promise<unknown>
   /** Main resolves a directory grant; the model supplies relative paths, never absolute paths. */
   importGrantedFiles?(request: { grantId: string; relativePaths: readonly string[]; operationId: string; scope: CreativeToolScope }): Promise<unknown>
-  /** Optional host operations must retain explicit native Chat ownership. */
-  submitChatImage?(request: Record<string, unknown>, authorizePrepared?: (request: object) => Promise<void>): Promise<unknown>
-  submitChatVideo?(request: Record<string, unknown>, authorizePrepared?: (request: object) => Promise<void>): Promise<unknown>
-  getChatImageTask?(request: { workspaceItemId: string; taskId: string }): Promise<unknown>
-  cancelChatImageTask?(request: { workspaceItemId: string; taskId: string }): Promise<unknown>
-  recoverChatVideoTask?(request: import('./NativeChatVideoRecovery').NativeChatVideoRecoveryRequest, authorize: () => Promise<void>): Promise<unknown>
-  getChatVideoTask?(request: { workspaceItemId: string; taskId: string }): Promise<unknown>
-  cancelChatVideoTask?(request: { workspaceItemId: string; taskId: string }): Promise<unknown>
+  /** Historical receipts are read only in the original project and task. */
+  listChatTextGenerations?(request: { workspaceItemId: string; scope: CreativeToolScope }): Promise<readonly {
+    messageId: string; outputs: readonly import('../../../shared/workbench/chatText').ChatTextGenerationOutput[]; run: { id: string; commandId: string }
+  }[]>
+  getChatImageTask?(request: { workspaceItemId: string; taskId: string; scope: CreativeToolScope }): Promise<unknown>
+  getChatVideoTask?(request: { workspaceItemId: string; taskId: string; scope: CreativeToolScope }): Promise<unknown>
   getGenerationRun?(request: { runId: string; scope: CreativeToolScope }): Promise<unknown>
   /** Main-only authoritative selection read. Editable graph display fields do
    * not establish the current SQLite generation selection. */
@@ -145,8 +133,8 @@ const baseSpecs: readonly Spec[] = [
   {name:'native_observe',method:'observeNativeMedia',description:'Read exact authorized local media bytes for observation. Supply the original content hash and native owner/version; generation/image tasks require an explicit artifact. For director_export/animation_render supply the exact render id, parentId of its scene/animation and frozen source revision; no Library grant or prepare is needed. Video is up to four requested timestamped frames; audio is available only to clients with adapted audio content support. Metadata/previews are not proof of observation.',fields:{...nativeObservationFields},required:['source','expectedContentHash','method']},
   { name:'canvas_prepare_mask_edit',method:'prepareCanvasMaskEdit',description:'Prepare an editable native masked-image node using exact existing source and same-size PNG mask originals. This does not generate an image. Then run canvas_preflight and canvas_generate, inspect and adopt the returned original.',fields:nativeCanvasMaskEditFields,required:Object.keys(nativeCanvasMaskEditFields).filter(key=>key!=='position'),write:true,op:'commandId'},
   { name:'canvas_create_nodes',method:'createCanvasNodes',description:'Create native text, image, video, audio, prompt or upload-slot nodes with the same configured defaults as the manual UI. Main assigns permanent IDs and resolves exact usable models. reference_image uses ordinary image generation; masked editing requires a separate managed source and mask. Read the graph first and preserve its exact revision.',fields:{workflowId:id,expectedGraphRevision:revision,nodes:nativeCanvasCreateNodesSchema},required:['workflowId','expectedGraphRevision','nodes'],write:true,op:'commandId' },
-  { name: 'project_create_task', method: 'createTask', description: 'Create a real Chat or Canvas child task in this project. Returned identities are authoritative.', fields: { kind: { enum: ['chat', 'canvas'] }, title }, required: ['kind', 'title'], write: true, op: 'operationId' },
-  { name: 'project_list_tasks', method: 'listTasks', description: 'List this project’s real creative child tasks.', fields: {} },
+  { name: 'project_create_task', method: 'createTask', description: 'Create a real Canvas child task in this project. Returned identities are authoritative.', fields: { kind: { enum: ['canvas'] }, title }, required: ['kind', 'title'], write: true, op: 'operationId' },
+  { name: 'project_list_tasks', method: 'listTasks', description: 'List this project’s Canvas tasks. For a committed board use its top-level workflowId for canvas_read and its value.workspaceItemId for delegation. Never substitute a task ID for a workflowId.', fields: {} },
   { name: 'canvas_read', method: 'getWorkflow', description: 'Read the current Canvas graph including graph revision before preparing edits.', fields: { workflowId: id }, required: ['workflowId'], positional: 'workflowId' },
   { name: 'canvas_sequence_create', method: 'createCanvasSequence', description: 'Create a native editable timeline and both source links in one local Canvas command. Pass two distinct attached Canvas video_asset node IDs in playback order and half-open source intervals in milliseconds. By default each clip keeps its original audio. Main resolves and probes the local originals. No rendering, upload, or generation. Read back the committed edit_sequence with canvas_read.', fields: canvasSequenceCreateFields, required: Object.keys(canvasSequenceCreateFields), write: true, op: 'commandId' },
   { name: CANVAS_RENDER_SEQUENCE, method: 'renderCanvasSequence', description: 'Render a frozen editable Canvas sequence to a managed local video using exact graph and sequence revisions from canvas_read. Requires an explicit export request. Keeps the graph unchanged and uses no model or upload. Read the job with canvas_render_sequence_read and the original operationId.', fields: canvasRenderFields, required: Object.keys(canvasRenderFields), write: true, op: 'operationId' },
@@ -164,39 +152,6 @@ const baseSpecs: readonly Spec[] = [
   { name: 'canvas_generate', method: 'startCanvasNodeGeneration', description: 'Submit text/image/video/audio using the existing validated node configuration. Accepted is not completed; inspect the returned run. Unknown submissions must be reconciled using the same identity.', fields: workflowFields, required: Object.keys(workflowFields), write: true, charge: true, op: 'commandId' },
   { name: 'canvas_bind_asset', method: 'bindAndAdoptCanvasAsset', description: 'Bind a verified managed original to the exact Canvas node. Ordinary media nodes retain their editable generation fields and receive an uploaded-original candidate; explicit upload slots and reference nodes retain reference semantics. Not a generation submission.', fields: { ...workflowFields, assetId: id, expectedExistingAssetId: id }, required: [...Object.keys(workflowFields), 'assetId'], write: true, op: 'commandId' },
   { name: 'canvas_detach_asset', method: 'detachCanvasAsset', description: 'Detach the expected asset from its Canvas target without deleting the original.', fields: { ...workflowFields, expectedAssetId: id }, required: [...Object.keys(workflowFields), 'expectedAssetId'], write: true, op: 'commandId' },
-  { name: 'chat_text_draft', method: 'getChatTextDraft', description: 'Read the native Chat text draft and revision.', fields: scopeFields, required: ['workspaceItemId'], positional: 'workspaceItemId' },
-  { name: 'chat_text_save_draft', method: 'saveChatTextDraft', description: 'Save only the input composer draft of the exact native Chat task with revision protection. Does not write a formal message or submit it.', fields: { ...scopeFields, expectedRevision: revision, text, modelConfigId: { anyOf: [id, { type: 'null' }] } }, required: ['workspaceItemId', 'expectedRevision', 'text', 'modelConfigId'], write: true, op: 'operationId' },
-  { name: 'chat_text_list', method: 'listChatTextMessages', description: 'Read paginated native Chat text messages. These are child-task contents, separate from this assistant session.', fields: { ...scopeFields, cursor: cursor(), limit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['workspaceItemId'] },
-  { name: 'chat_text_read', method: 'getChatTextMessage', description: 'Read the exact native Chat message and revision before editing or adopting it.', fields: { ...scopeFields, messageId: id }, required: ['workspaceItemId', 'messageId'] },
-  { name: 'chat_text_write', method: 'writeChatText', description: 'Write a formal editable message into the exact native Chat child task, not the composer draft or creative assistant conversation. New messages require expectedRevision=0. For an existing message, read its exact revision; on conflict reread and compare rather than overwriting human edits.', fields: { ...scopeFields, messageId: id, expectedRevision: revision, text }, required: ['workspaceItemId', 'expectedRevision', 'text'], write: true, op: 'operationId' },
-  { name: 'chat_text_versions', method: 'listChatTextVersions', description: 'Read immutable text versions for a Chat message.', fields: { ...scopeFields, messageId: id }, required: ['workspaceItemId', 'messageId'] },
-  { name: 'chat_text_restore', method: 'restoreChatTextVersion', description: 'Restore a prior Chat text version by writing a new protected version.', fields: { ...scopeFields, messageId: id, expectedRevision: revision, sourceRevision: revision }, required: ['workspaceItemId', 'messageId', 'expectedRevision', 'sourceRevision'], write: true, op: 'operationId' },
-  { name: 'chat_text_generate', method: 'submitChatText', description: 'Generate into a native Chat text message from the exact saved draft. The production Main text runtime owns the run and artifacts. Unknown acceptance must be inspected with the original command.', fields: { ...scopeFields, expectedDraftRevision: revision }, required: ['workspaceItemId', 'expectedDraftRevision'], write: true, charge: true, op: 'commandId' },
-  { name: 'chat_text_generation_read', method: 'getChatTextGeneration', description: 'Read the native Chat text run, immutable output artifacts and human-edit adoption outcome.', fields: { ...scopeFields, runId: id }, required: ['workspaceItemId', 'runId'] },
-  { name: 'chat_text_generations', method: 'listChatTextGenerations', description: 'List native Chat text runs with persisted artifacts and adoption outcomes.', fields: scopeFields, required: ['workspaceItemId'] },
-  { name: 'chat_text_cancel', method: 'cancelChatText', description: 'Cancel this existing native Chat text run without submitting a replacement.', fields: { ...scopeFields, runId: id }, required: ['workspaceItemId', 'runId'], write: true, cancel: true, op: 'commandId' },
-  { name: 'chat_text_recover', method: 'recoverChatText', description: 'Recover already persisted native Chat text artifacts. Unknown submissions remain unknown and are never resubmitted.', fields: { ...scopeFields, runId: id }, required: ['workspaceItemId', 'runId'], write: true },
-  { name: 'chat_text_to_canvas', method: 'transferChatTextToCanvas', description: 'Copy an exact formal native Chat message version to documentText in a normal editable Canvas text_generation node, with no generation. Pass the CURRENT message revision as expectedMessageRevision and, to adopt a specific older version, the selected sourceRevision from chat_text_versions. Omit sourceRevision for current text. The Canvas copy is independent; read the created node by its permanent ID, never an older lookalike.', fields: { ...scopeFields, messageId: id, expectedMessageRevision: revision, sourceRevision: { ...revision, minimum: 1 }, targetWorkspaceItemId: id, expectedGraphRevision: revision }, required: ['workspaceItemId', 'messageId', 'expectedMessageRevision', 'targetWorkspaceItemId', 'expectedGraphRevision'], write: true, op: 'operationId' },
-  { name: 'chat_text_to_library', method: 'saveChatTextToLibrary', description: 'Save the exact native Chat text version as a managed local library original. Does not regenerate the text.', fields: { ...scopeFields, messageId: id, expectedMessageRevision: revision, title, folderId: { anyOf: [id, { type: 'null' }] } }, required: ['workspaceItemId', 'messageId', 'expectedMessageRevision', 'title', 'folderId'], write: true, op: 'operationId' },
-  { name: 'chat_audio_draft', method: 'getChatAudioDraft', description: 'Read native Chat speech/music/sound draft and model selection.', fields: scopeFields, required: ['workspaceItemId'], positional: 'workspaceItemId' },
-  { name: 'chat_audio_save_draft', method: 'saveChatAudioDraft', description: 'Save native Chat audio draft; the actual service validates model, parameters and managed references.', fields: { ...scopeFields, expectedRevision: revision, draft: object }, required: ['workspaceItemId', 'expectedRevision', 'draft'], write: true, op: 'operationId' },
-  { name: 'chat_audio_generate', method: 'submitChatAudio', description: 'Submit the exact saved Chat audio draft. Uses native Chat owner, never a hidden Canvas.', fields: { ...scopeFields, expectedDraftRevision: revision, coverPreparationOperationId: id }, required: ['workspaceItemId', 'expectedDraftRevision'], write: true, charge: true, op: 'commandId' },
-  { name: 'chat_audio_list', method: 'listChatAudioMessages', description: 'List native Chat audio message generations and candidates.', fields: { ...scopeFields, cursor: cursor(2048), limit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['workspaceItemId'] },
-  { name: 'chat_audio_read', method: 'getChatAudioMessage', description: 'Read an exact native Chat audio message, selection revision and existing runs.', fields: { ...scopeFields, messageId: id, runId: id, cursor: cursor(2048) }, required: ['workspaceItemId', 'messageId'] },
-  { name: 'chat_audio_pin', method: 'pinChatAudioArtifact', description: 'Formally adopt a verified native Chat audio candidate using its exact selection revision.', fields: { ...scopeFields, messageId: id, runId: id, artifactId: id, expectedSelectionRevision: revision }, required: ['workspaceItemId', 'messageId', 'runId', 'artifactId', 'expectedSelectionRevision'], write: true, op: 'commandId' },
-  { name: 'chat_audio_to_library', method: 'saveChatAudioArtifactToLibrary', description: 'Register a verified local native Chat audio original in the managed library without a provider call.', fields: { ...scopeFields, messageId: id, runId: id, artifactId: id, title, folderId: { anyOf: [id, { type: 'null' }] } }, required: ['workspaceItemId', 'messageId', 'runId', 'artifactId', 'title', 'folderId'], write: true, op: 'operationId' },
-  { name: 'chat_result_to_canvas', method: 'transferChatResultToCanvas', description: 'Adopt a real Chat image_artifact, video_task or native audio generation_artifact into a standard editable Canvas generation node with frozen original history. source is the returned exact Chat identity; target is {kind:existing,workspaceItemId,expectedGraphRevision} or {kind:new,title}. Never regenerates media.', fields: { source: object, target: object }, required: ['source', 'target'], write: true, op: 'operationId' },
-  { name: 'chat_media_draft', method: 'readChatMediaDraft', description: 'Read the existing native Chat shared image/video composer draft and exact revision. Text and audio use their separate native draft tools.', fields: scopeFields, required: ['workspaceItemId'] },
-  { name: 'chat_media_save_draft', method: 'saveChatMediaDraft', description: 'Save the native Chat image/video composer draft with exact revision and Main-managed image references. Preserves image/video parameters, prompts and media references; does not submit generation.', fields: { ...scopeFields, expectedRevision: revision, draft: object }, required: ['workspaceItemId', 'expectedRevision', 'draft'], write: true, op: 'operationId' },
-  { name: 'chat_audio_cancel', method: 'cancelChatAudio', description: 'Request cancellation for an existing Chat-owned run. The returned state remains authoritative.', fields: { ...scopeFields, messageId: id, runId: id }, required: ['workspaceItemId', 'messageId', 'runId'], write: true, cancel: true, op: 'commandId' },
-  { name: 'chat_audio_recover', method: 'recoverChatAudio', description: 'Recover a previously received native Chat audio result under its exact original message/run identity. Reads the persisted supplier receipt and retries local materialization only; never resubmits generation or bypasses an unknown submission.', fields: { ...scopeFields, messageId: id, runId: id }, required: ['workspaceItemId', 'messageId', 'runId'], write: true, op: 'commandId' },
-  { name: 'chat_image_generate', method: 'submitChatImage', description: 'Submit a Main-validated image request into the specified real Chat task. No Canvas owner is created.', fields: { ...scopeFields, request: object }, required: ['workspaceItemId', 'request'], write: true, charge: true, op: 'commandId' },
-  { name: 'chat_video_generate', method: 'submitChatVideo', description: 'Submit a Main-validated video request into the specified real Chat task.', fields: { ...scopeFields, request: object }, required: ['workspaceItemId', 'request'], write: true, charge: true, op: 'commandId' },
-  { name: 'chat_image_read', method: 'getChatImageTask', description: 'Read an existing real Chat image task and its result without submitting again.', fields: { ...scopeFields, taskId: id }, required: ['workspaceItemId', 'taskId'] },
-  { name: 'chat_image_cancel', method: 'cancelChatImageTask', description: 'Cancel the existing image task owned by this Chat; keep any uncertain submission outcome.', fields: { ...scopeFields, taskId: id }, required: ['workspaceItemId', 'taskId'], write: true, cancel: true },
-  { name: 'chat_video_recover', method: 'recoverChatVideoTask', description: 'Recover only the local original of this exact succeeded Chat video provider task. Read its current providerTaskId and updatedAt first. Reuses the original task and provider result; never submits generation, resolves an unknown submission or scans other tasks.', fields: { ...scopeFields, taskId: id, expectedProviderTaskId: id, expectedUpdatedAt: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['workspaceItemId', 'taskId', 'expectedProviderTaskId', 'expectedUpdatedAt'], write: true },
-  { name: 'chat_video_read', method: 'getChatVideoTask', description: 'Read an existing real Chat video task and its result without submitting again.', fields: { ...scopeFields, taskId: id }, required: ['workspaceItemId', 'taskId'] },
-  { name: 'chat_video_cancel', method: 'cancelChatVideoTask', description: 'Cancel the existing video task owned by this Chat without replacing the original generation.', fields: { ...scopeFields, taskId: id }, required: ['workspaceItemId', 'taskId'], write: true, cancel: true },
   { name: 'generation_read', method: 'getGenerationRun', description: 'Reconcile an existing generation by run identity. Never submits a replacement.', fields: { runId: id }, required: ['runId'] },
   { name: 'generation_cancel', method: 'cancelGenerationRun', description: 'Request cancellation of an existing run; unknown remote outcome is retained.', fields: { runId: id }, required: ['runId'], write: true, cancel: true, op: 'commandId' },
   { name: 'delivery_collect', method: 'collectCreativeDelivery', description: 'Collect the verified delivery from your original content-producing operation. Main checks the original project/session/work item, current execution and readable immutable originals. This never submits a replacement generation. Accepted, unknown or missing originals do not count as delivered.', fields: { sourceOperationId: id }, required: ['sourceOperationId'], write: true },
@@ -215,14 +170,14 @@ const baseSpecs: readonly Spec[] = [
   { name: 'storyboard_attach_library', method: 'attachStoryboardLibrarySelection', description: 'Adopt a validated managed original into a formal cell at the expected value revision.', fields: { target: object, expectedValueRevision: revision, entryId: id, placementId: id, expectedEntryRevision: revision, expectedPlacementRevision: revision, role: text, slotId: id }, required: ['target', 'expectedValueRevision', 'entryId', 'placementId', 'expectedEntryRevision', 'role'], write: true, op: 'commandId' },
   { name: 'storyboard_attach_director', method: 'attachStoryboardDirectorExport', description: 'Reference a completed managed Director export in the formal Storyboard cell.', fields: { target: object, expectedValueRevision: revision, exportId: id, role: text, slotId: id }, required: ['target', 'expectedValueRevision', 'exportId', 'role'], write: true, op: 'commandId' },
   { name: 'storyboard_excel_export', method: 'exportStoryboardExcel', description: 'Export the real formal Storyboard and media to Excel using the native save dialog. Requires user selection of a destination.', fields: { bookId: id, rowIds: array, columnOrder: array }, required: ['bookId'] },
-  { name: 'director_create', method: 'createDirectorScene', description: 'Create a persisted editable Director scene with real object/camera identities.', fields: { title }, required: ['title'], write: true, op: 'operationId' },
+  { name: 'director_create', method: 'createDirectorScene', description: 'Create an editable Director scene. Choose editor=agentic for the current 3D desk. Omit editor only for classic compatibility.', fields: { title,editor:{enum:['agentic']} }, required: ['title'], write: true, op: 'operationId' },
   { name: 'director_read', method: 'getDirectorScene', description: 'Read the current saved Director scene, revision, activeShotId, shots and camera tracks. The saved selection does not include unsaved changes in the editor.', fields: { sceneId: id }, required: ['sceneId'], positional: 'sceneId' },
   { name: 'director_save', method: 'saveDirectorScene', description: 'Save validated objects, cameras, positions, keyframes and shots in the formal Director scene. Uses expectedRevision.', fields: { sceneId: id, expectedRevision: revision, content: object }, required: ['sceneId', 'expectedRevision', 'content'], write: true, op: 'operationId' },
-  { name: 'director_edit', method: 'editDirectorScene', description: 'Apply shared Director edits. For a slow push-in use only {type:slow_push_in,shotId} with the saved activeShotId and revision from director_read. Main writes native camera keyframes, preserves scenery and other shots, and refuses complex or concurrently changed target tracks. Reread and resolve conflicts before retrying. Other edits: add/change/delete/duplicate object, add/change/delete camera, set/move/delete camera keys, set/delete position keys, bind_target.', fields: { sceneId: id, expectedRevision: revision, edits: { type: 'array', minItems: 1, maxItems: 200, items: object } }, required: ['sceneId', 'expectedRevision', 'edits'], write: true, op: 'operationId' },
-  { name: 'director_render', method: 'startDirectorExport', description: 'Render a version-frozen real Director reference image/video and register its managed original.', fields: { sceneId: id, expectedRevision: revision, shotId: id, spec: object, kind: { enum: ['video', 'image'] }, imageFrame: revision, trajectory: object }, required: ['sceneId', 'expectedRevision', 'shotId', 'spec', 'kind'], write: true, cancel: true, op: 'operationId' },
+  { name: 'director_edit', method: 'editDirectorScene', description: 'For content.desk use only desk_* edits. desk_add keys can be used as objectId or subjectId later in the batch. Use camera OBJECT ids, meters and radians. desk_move and desk_shot replace one agent track. Set durationSec and cuts in desk_timeline. For parametric CSG use desk_add kind program with source e.g. "model = box(2,2,1) | cut(cyl(0.4,2))" (Z up, meters, no filesystem). Supports loft, array, mirror, thread, bevel and multipart models. Change an existing solid in place with desk_update objectId and source. For native solid modeling use desk_add with solid:true and scale=[width,height,depth] in meters (0.01 to 50). Up to four solids per edit. Use box (optional bevel), cylinder, cone or sphere. Round solids require width=depth, spheres all equal. Optional vertical holeRadius for box or cylinder. Keep bevel+holeRadius below half the smallest horizontal dimension and bevel below half height. For custom desk_add solids use scale [width,height,depth] and profile of 3-64 distinct pairs, no repeated endpoint. kind extrude uses a closed front outline [x=-1..1,y=0..1] for facades and arches. kind revolve uses [radius=0.001..1,height=0..1] strictly increasing in height, width=depth. kind sweep takes a closed cross-section profile [-1..1,-1..1] and rail of 2-48 distinct [x,y,z] points in [-1,1], Y up. Profile count times rail count <=1400. Fit to scale. No bevel or holeRadius for these. Classic scenes only: for a slow push-in use only {type:slow_push_in,shotId} with the saved activeShotId and revision from director_read. Main writes native camera keyframes, preserves scenery and other shots, and refuses complex or concurrently changed target tracks. Reread and resolve conflicts before retrying. Other edits: add/change/delete/duplicate object, add/change/delete camera, set/move/delete camera keys, set/delete position keys, bind_target.', fields: { sceneId: id, expectedRevision: revision, edits: { type: 'array', minItems: 1, maxItems: 200, items: object } }, required: ['sceneId', 'expectedRevision', 'edits'], write: true, op: 'operationId' },
+  { name: 'director_render', method: 'startDirectorExport', description: 'Render a version-frozen Director image/video. For content.desk use shotId=timeline for the full cut, or a camera settings ID to isolate one angle.', fields: { sceneId: id, expectedRevision: revision, shotId: id, spec: object, kind: { enum: ['video', 'image'] }, imageFrame: revision, trajectory: object }, required: ['sceneId', 'expectedRevision', 'shotId', 'spec', 'kind'], write: true, cancel: true, op: 'operationId' },
   { name: 'director_export_read', method: 'getDirectorExport', description: 'Read actual Director render progress and managed result identity.', fields: { exportId: id }, required: ['exportId'], positional: 'exportId' },
   { name: 'director_render_cancel', method: 'cancelCreativeDirectorExport', description: 'Cancel only the specified Director export after Main authorizes its actual scene owner, without changing source or completed results.', fields: { exportId: id }, required: ['exportId'], write: true, cancel: true },
-  { name: 'director_attach', method: 'attachDirectorExport', description: 'Adopt a completed managed Director export into an explicit Chat or Canvas target.', fields: { exportId: id, target: object }, required: ['exportId', 'target'], write: true, op: 'operationId' },
+  { name: 'director_attach', method: 'attachDirectorExport', description: 'Adopt a completed managed Director export into a Canvas target.', fields: { exportId: id, target: object }, required: ['exportId', 'target'], write: true, op: 'operationId' },
   { name: 'library_search', method: 'listWorkbenchLibrary', description: 'Search/paginate known managed originals, including recycled placements with trash:true. Preserve exact entry/placement identities and revisions; this read grants no restore, mutation, upload or filesystem authority.', fields: { scope: object, category: text, folderId: { anyOf: [id, { type: 'null' }] }, search: text, cursor: cursor(2048), limit: { type: 'integer', minimum: 1, maximum: 100 }, recursive: { type: 'boolean' }, trash: { type: 'boolean' } }, required: ['scope'] },
   { name: 'library_folder_impact', method: 'getWorkbenchFolderImpact', description: 'Read the exact native folder revision, descendant/placement counts and current deletion fingerprint within the granted folder subtree. This read does not confirm or perform deletion and grants no new authority.', fields: { folderId: id }, required: ['folderId'], positional: 'folderId' },
   { name: 'library_import', method: 'importGrantedFiles', description: 'Import relative files inside a previously granted project directory. Main resolves real paths and rejects traversal/symlinks. This is local import only.', fields: { grantId: id, relativePaths: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 2048 }, minItems: 1, maxItems: 500 } }, required: ['grantId', 'relativePaths'], write: true, cancel: true, op: 'operationId' },
@@ -246,7 +201,7 @@ const baseSpecs: readonly Spec[] = [
   { name: 'project_canvas_import_read', method: 'readCreativeCanvasImport', description: 'Read your previously inspected import or merge and its exact saved destination without publishing again.', fields: { preparedOperationId: id }, required: ['preparedOperationId'] },
   { name: 'models_available', method: 'listProviderRuntimeCatalog', description: 'Read the public configured model catalog without credentials. Discovery alone does not prove runnable support.', fields: {} },
 ]
-const specs: readonly Spec[] = [...baseSpecs.filter(spec=>!additionalCreativeDomainToolSpecs.some(extra=>extra.name===spec.name)),...additionalCreativeDomainToolSpecs]
+const specs: readonly Spec[] = [...baseSpecs.filter(spec=>!additionalCreativeDomainToolSpecs.some(extra=>extra.name===spec.name)),...additionalCreativeDomainToolSpecs,...photoEditorToolSpecs]
 
 function validate(input: unknown, spec: Spec): Record<string, unknown> {
   if (!libraryRecord(input)) throw new WorkbenchInputError('creative_tool_input_invalid', 'Invalid field: input')
@@ -256,10 +211,9 @@ function validate(input: unknown, spec: Spec): Record<string, unknown> {
   for (const [key, value] of Object.entries(input)) checkSchema(value, spec.fields[key]!, key)
   if (spec.name === 'canvas_apply') assertCreativeCanvasNodeData(input.operations as readonly unknown[])
   validateCreativeDomainToolInput(spec.name,input)
-  validateNativeChatToolInput(spec.name,input)
   validateNativeAssetToolInput(spec.name,input)
   if(spec.name==='native_observe')validateNativeObservationInput(input)
-  rejectAuthorityFields(input)
+  rejectAuthorityFields(input, 0, spec.name === 'director_save' ? 'scene' : '')
   return structuredClone(input)
 }
 function checkSchema(value: unknown, schema: Field, field: string): void {
@@ -278,6 +232,16 @@ function checkSchema(value: unknown, schema: Field, field: string): void {
   }
   if (Object.hasOwn(schema,'const') && value !== schema.const || typeof value === 'string' && typeof schema.pattern === 'string' && !new RegExp(schema.pattern,'u').test(value)) throw new WorkbenchInputError('creative_tool_input_invalid', `Invalid field: ${field}`)
   if (Array.isArray(schema.anyOf)) {
+    // Each create-node variant has a unique, mandatory kind. Preserve its
+    // failing field instead of collapsing all branch errors into nodes[i].
+    if (schema === nativeCanvasCreateNodesSchema.items && libraryRecord(value)) {
+      const variant = (schema.anyOf as Field[]).find(candidate => {
+        const kind = (candidate.properties as Record<string, Field>).kind
+        return Array.isArray(kind?.enum) && kind.enum.includes(value.kind)
+      })
+      if (!variant) throw new WorkbenchInputError('creative_tool_input_invalid', `Invalid field: ${field}.kind`)
+      return checkSchema(value, variant, field)
+    }
     if ((schema.anyOf as Field[]).some(candidate => { try { checkSchema(value, candidate, field); return true } catch { return false } })) return
     throw new WorkbenchInputError('creative_tool_input_invalid', `Invalid field: ${field}`)
   }
@@ -296,16 +260,22 @@ function checkSchema(value: unknown, schema: Field, field: string): void {
     }
   }
 }
-function rejectAuthorityFields(value: unknown, depth = 0): void {
+function rejectAuthorityFields(value: unknown, depth = 0, location = ''): void {
   if (depth > 40) throw new WorkbenchInputError('creative_tool_input_invalid', 'Tool input nesting exceeds the limit.')
-  if (Array.isArray(value)) { for (const item of value) rejectAuthorityFields(item, depth + 1); return }
+  if (Array.isArray(value)) { for (const item of value) rejectAuthorityFields(item, depth + 1, location === 'objects' ? 'object' : ''); return }
   if (!libraryRecord(value)) return
   for (const [key, nested] of Object.entries(value)) {
-    if (['actorId', 'actor', 'creativeProjectId', 'projectId', 'sessionId', 'workItemId', 'provenance', 'capabilityGrant', 'apiKey', 'credential', 'authorization', 'filePath', 'absolutePath'].includes(key)) throw new WorkbenchInputError('creative_tool_authority_invalid', 'Model arguments cannot supply authority, credentials or filesystem paths.')
-    rejectAuthorityFields(nested, depth + 1)
+    // A classic person carries a validated pose track named "actor". Only the
+    // exact scene object field may carry it. Its children remain subject to checks.
+    const pose = location === 'object' && key === 'actor' && value.kind === 'person' &&
+      libraryRecord(nested) && nested.version === 1 && Object.keys(nested).every(k=>['version','body','pose','gait','joints'].includes(k))
+    if (!pose && ['actorId', 'actor', 'creativeProjectId', 'projectId', 'sessionId', 'workItemId', 'provenance', 'capabilityGrant', 'apiKey', 'credential', 'authorization', 'filePath', 'absolutePath'].includes(key)) throw new WorkbenchInputError('creative_tool_authority_invalid', 'Model arguments cannot supply authority, credentials or filesystem paths.')
+    const next = location === 'scene' && key === 'content' ? 'content'
+      : location === 'content' && key === 'objects' && Array.isArray(nested) ? 'objects' : ''
+    rejectAuthorityFields(nested, depth + 1, next)
   }
 }
-const refKeys: Readonly<Record<string, CreativeObjectRef['kind']>> = { workspaceItemId: 'task', targetWorkspaceItemId: 'task', workflowId: 'workflow', bookId: 'storyboard', sceneId: 'director_scene', exportId: 'director_export', entryId: 'library_entry', assetId: 'asset', templateId: 'template', runId: 'generation_run', sourceRunId: 'generation_run', animationId: 'animation' }
+const refKeys: Readonly<Record<string, CreativeObjectRef['kind']>> = { workspaceItemId: 'task', targetWorkspaceItemId: 'task', workflowId: 'workflow', bookId: 'storyboard', sceneId: 'director_scene', exportId: 'director_export', entryId: 'library_entry', assetId: 'asset', templateId: 'template', runId: 'generation_run', sourceRunId: 'generation_run', animationId: 'animation', photoId: 'photocraft' }
 function references(value: unknown, canvasPlaceholders = false): CreativeObjectRef[] {
   const found = new Map<string, CreativeObjectRef>()
   const visit = (item: unknown, depth: number) => {
@@ -337,6 +307,16 @@ function references(value: unknown, canvasPlaceholders = false): CreativeObjectR
   return [...found.values()]
 }
 function safeResult(value: unknown, depth = 0): unknown {
+  if(libraryRecord(value) && value.format==='agentic-3d-director/v1' && libraryRecord(value.project)) {
+    const p=value.project as import('../../../shared/workbench/agenticProject').DeskProject
+    return {format:value.format,project:{
+      objects:p.objects.map(({id,name,kind,visible,locked,transform,linkedCameraId,geometryType,color})=>({id,name,kind,visible,locked,...transform,...(linkedCameraId?{linkedCameraId}:{}),...(geometryType?{geometryType}:{}),...(color?{color}:{})})),
+      cameras:p.cameras.map(({id,name,target,fov})=>({id,name,target,fov})),...(p.activeCameraId?{activeCameraId:p.activeCameraId}:{}),
+      durationSec:p.timeline?.durationSec??10,fps:p.timeline?.fps??24,cuts:p.timeline?.cuts??[],
+      tracks:(p.timeline?.tracks??[]).map(({objectId,enabled,motion,source,follow,keyframes})=>({objectId,enabled,motion,source,keyCount:keyframes.length,
+        ...(keyframes.length?{firstSec:keyframes[0]!.timeSec,lastSec:keyframes.at(-1)!.timeSec}:{}),...(follow?{subjectId:follow.objectId}:{})}))
+    }}
+  }
   if (Array.isArray(value)) return value.map(item => safeResult(item, depth + 1))
   if (!libraryRecord(value)) return value
   return Object.fromEntries(Object.entries(value).filter(([key, item]) => item !== undefined && !/^(?:apiKey|key|secret|password|authorization|credential.*|filePath|localFilePath|absolutePath|relativePath|sourcePath|mediaDirectoryPath|privateData|private_json|requestHeaders|responseHeaders)$/iu.test(key)).map(([key, item]) => [key, safeResult(item, depth + 1)]))
@@ -370,12 +350,19 @@ function deliveries(spec: Spec, input: Record<string, unknown>, result: unknown)
   // project ownership or grant later mutations of the original.
   // A Storyboard document contains a projection workflow plus source media
   // provenance. Those are not new editable Canvas owners or new originals.
+  if (spec.name === 'photocraft_create' || spec.name === 'photocraft_edit' || spec.name === 'photocraft_import') {
+    return typeof result.id === 'string' && typeof result.revision === 'number' ? [{ kind: 'photocraft', id: result.id, revision: result.revision }] : []
+  }
   if (spec.name === 'canvas_edit_project_patch') {
     const project = libraryRecord(result.project) ? result.project : undefined
     return project && typeof project.id === 'string' && typeof project.revision === 'number'
       ? [{ kind: 'edit_project', id: project.id, revision: project.revision }] : []
   }
+  // canvas_apply returns the entire graph, including earlier runs in text
+  // document guards. A graph command cannot submit a generation. Keep input
+  // authorization independent of this output-only classification.
   const refs = spec.name === 'library_prepare_asset' || spec.name.startsWith('canvas_sequence_') || spec.name.startsWith('storyboard_') && spec.name !== 'storyboard_add_canvas' ? [] : references(result, true)
+    .filter(ref => spec.name !== 'canvas_apply' || ref.kind !== 'generation_run')
   const add = (kind: CreativeObjectRef['kind'], value: unknown, parentId?: string) => {
     if (!libraryRecord(value) || typeof value.id !== 'string') return
     const ref: CreativeObjectRef = { kind, id: value.id, ...(typeof value.revision === 'number' ? { revision: value.revision } : {}), ...(parentId ? { parentId } : {}) }
@@ -388,7 +375,6 @@ function deliveries(spec: Spec, input: Record<string, unknown>, result: unknown)
     const bookId = book?.bookId ?? result.bookId ?? input.bookId ?? (libraryRecord(input.target) ? input.target.bookId : undefined)
     if (typeof bookId === 'string') refs.push({ kind: 'storyboard', id: bookId, ...(typeof book?.revision === 'number' ? { revision: book.revision } : {}) })
   }
-  if (['chat_text_write', 'chat_text_restore'].includes(spec.name)) add('chat_message', result, String(input.workspaceItemId))
   if (spec.name === 'library_text') add('library_entry', result)
   // The mutation receipt revision is the global library revision, not the
   // newly created folder's CAS revision. Record the real identity without it.
@@ -405,8 +391,6 @@ function deliveries(spec: Spec, input: Record<string, unknown>, result: unknown)
     const ids = new Set(Array.isArray(result.changedNodeIds) ? result.changedNodeIds : [])
     if (Array.isArray(result.workflow.nodes)) for (const node of result.workflow.nodes) if (libraryRecord(node) && ids.has(node.id)) add('canvas_node', { ...node, revision: result.workflow.revision }, String(result.workflow.id))
   }
-  if (spec.name === 'chat_image_generate' && typeof result.taskId === 'string') refs.push({ kind: 'image_task', id: result.taskId, parentId: String(input.workspaceItemId) })
-  if (['chat_video_generate', 'chat_video_recover'].includes(spec.name) && typeof result.taskId === 'string') refs.push({ kind: 'video_task', id: result.taskId, parentId: String(input.workspaceItemId) })
   return refs
 }
 
@@ -417,7 +401,7 @@ export class CreativeBusinessTools {
     ports: CreativeBusinessPorts; journal: CreativeToolJournal
     authorize(scope: CreativeToolScope, targets: readonly CreativeObjectRef[], access: 'read' | 'write', tool: string): Promise<void>
     onCreated?(scope: CreativeToolScope, refs: readonly CreativeObjectRef[], tool: string, result: unknown): Promise<void>
-  }) { this.available = specs.filter(spec => typeof d.ports[spec.method] === 'function').map(spec=>({...spec,fields:{...spec.fields,...creativeDomainToolFields[spec.name],...nativeChatToolFields[spec.name],...nativeAssetToolFields[spec.name]}})) }
+  }) { this.available = specs.filter(spec => typeof d.ports[spec.method] === 'function').map(spec=>({...spec,fields:{...spec.fields,...creativeDomainToolFields[spec.name],...nativeAssetToolFields[spec.name]}})) }
   catalog(): readonly CreativeToolDescriptor[] {
     return this.available.map(spec => versionNativeDescriptor({ name: spec.name, description: spec.description, inputSchema: spec.name==='native_observe'?nativeObservationInputSchema:nativeAssetToolInputSchemas[spec.name]??{ type: 'object', properties: spec.fields, required: spec.required ?? [], additionalProperties: false }, outputSchema: nativeReceiptSchema, access: spec.write ? 'write' : 'read', mayCharge: !!spec.charge, mayUpload: !!spec.upload, cancellable: !!spec.cancel, idempotency: spec.write ? 'operation_receipt' : 'read', capability: spec.capability ?? spec.name },String(spec.method)))
   }
@@ -427,7 +411,7 @@ export class CreativeBusinessTools {
     if(!spec)throw new KnownToolRejectionError('creative_tool_unavailable','This native tool is unavailable.')
     try{return workbenchFingerprint({tool:name,input:validate(rawInput,spec),projectId:scope.projectId,sessionId:scope.sessionId,workItemId:scope.workItemId})}catch(error){if(error instanceof WorkbenchInputError){const path=/(?:field: |Required field: |Unknown field: )(.+)$/u.exec(error.message)?.[1]??'input';throw new KnownToolRejectionError(error.code,error.message,'not_executed',[{code:error.code,category:'parameter',path,messageZh:`字段 ${path} 无效，尚未执行，请按契约修正。`,messageEn:error.message,effect:'none',operationId:scope.operationId,recovery:'after_correction'}])}throw error}
   }
-  async execute(name: string, rawInput: unknown, scope: CreativeToolScope, canvasHumanRetry?: CanvasHumanRetryControl, firstFrameAuthority?: (candidate: NonNullable<ReturnType<typeof exactSelectedFirstFramePin>>) => Promise<CreativeObjectRef | undefined>): Promise<CreativeToolReceipt> {
+  async execute(name: string, rawInput: unknown, scope: CreativeToolScope, canvasHumanRetry?: CanvasHumanRetryControl, firstFrameAuthority?: (candidate: NonNullable<ReturnType<typeof exactSelectedFirstFramePin>>) => Promise<CreativeObjectRef | undefined>, authorizeCanvasWorker?: () => Promise<void>, frozenShotHash?: string): Promise<CreativeToolReceipt> {
     const spec = this.available.find(item => item.name === name)
     if (!spec) throw new WorkbenchInputError('creative_tool_unavailable', 'This tool has no registered production implementation.')
     libraryIdentity(scope.projectId); libraryIdentity(scope.sessionId); libraryIdentity(scope.operationId); if (scope.workItemId) libraryIdentity(scope.workItemId)
@@ -445,12 +429,14 @@ export class CreativeBusinessTools {
       ? exactSelectedFirstFramePin(input) : undefined
     const authorizationTargets = async () => {
       const resolved = await this.d.ports.resolveBusinessToolTargets?.(name, input, scope) ?? []
-      // Only the trusted Main resolver may replace an audio execution identity
-      // with its verified native Chat owner. A caller-supplied run/parent cannot.
-      const verifiedAudioOwner = name.startsWith('chat_audio_') && typeof input.runId === 'string' && resolved.some(ref => ref.kind === 'task' && ref.id === input.workspaceItemId)
       const selectedSource = exactPin ? await firstFrameAuthority?.(exactPin) : undefined
-      const targets = references(input, name === 'canvas_apply').filter(ref => ref.kind !== 'generation_run' ||
-        !(verifiedAudioOwner || selectedSource?.kind === 'canvas_node' && ref.id === exactPin?.pin.runId))
+      // A Main-built, hash-bound shot batch reads its preverified pins and rows;
+      // it writes only the graph. Never grant writes to the referenced originals.
+      const prepared = frozenShotHash && name === 'canvas_apply' && scope.workItemId && authorizeCanvasWorker &&
+        creativeFingerprint(input) === frozenShotHash
+      const writeInput = prepared ? { workflowId: input.workflowId, expectedGraphRevision: input.expectedGraphRevision } : input
+      const targets = references(writeInput, name === 'canvas_apply').filter(ref => ref.kind !== 'generation_run' ||
+        !(selectedSource?.kind === 'canvas_node' && ref.id === exactPin?.pin.runId))
       if (selectedSource?.kind === 'canvas_node') targets.push(selectedSource)
       if (name === 'canvas_sequence_create') targets.push(...canvasSequenceTargets(input as NativeCanvasSequenceCreateRequest))
       if (name.startsWith('canvas_edit_project_')) targets.push({ kind: 'canvas_node', id: String(input.nodeId), parentId: String(input.workflowId), revision: Number(input.expectedGraphRevision) })
@@ -482,17 +468,17 @@ export class CreativeBusinessTools {
       const localMediaReader = name === CANVAS_RUN_LOCAL_MEDIA_RECIPE || name === CANVAS_RUN_LOCAL_MEDIA_RECIPE_READ
         ? CANVAS_RUN_LOCAL_MEDIA_RECIPE_READ : CANVAS_RENDER_SEQUENCE_READ
       const canvasHistory = name === 'canvas_undo' || name === 'canvas_redo'
-      if (name.startsWith('canvas_sequence_') || name.startsWith('canvas_edit_project_') || canvasLocalMedia || canvasHistory) input.scope = scope
-      if (name === 'chat_text_write') { input.role = 'assistant'; input.provenance = { sessionId: scope.sessionId, operationId: scope.operationId, ...(scope.workItemId ? { workItemId: scope.workItemId } : {}) } }
+      if (name.startsWith('photocraft_') || name.startsWith('canvas_sequence_') || name.startsWith('canvas_edit_project_') || canvasLocalMedia || canvasHistory) input.scope = scope
       if (name === 'storyboard_apply') input.clientId = `harness:${scope.sessionId}`
       if (['storyboard_generation_read', 'storyboard_cancel', 'storyboard_recover'].includes(name)) { input.commandId = input.existingCommandId; delete input.existingCommandId }
-      if (['project_create_task', 'project_list_tasks', 'library_import', 'library_imports', 'library_import_cancel', 'generation_read', 'generation_cancel', 'director_render_cancel', 'delivery_collect', 'native_observe', 'canvas_bind_asset', 'canvas_create_nodes', 'canvas_prepare_mask_edit', 'canvas_apply', 'canvas_undo', 'canvas_redo', 'project_canvas_import_inspect', 'project_canvas_import_read', 'project_publish_canvas', 'template_apply', 'template_save_prepare', 'template_save_commit', 'chat_text_to_canvas', 'chat_text_to_library', 'chat_result_to_canvas', 'chat_media_draft', 'chat_media_save_draft', 'chat_video_recover'].includes(name)) input.scope = scope
+      if (['project_create_task', 'project_list_tasks', 'library_import', 'library_imports', 'library_import_cancel', 'generation_read', 'generation_cancel', 'director_render_cancel', 'delivery_collect', 'native_observe', 'canvas_bind_asset', 'canvas_create_nodes', 'canvas_prepare_mask_edit', 'canvas_apply', 'canvas_undo', 'canvas_redo', 'project_canvas_import_inspect', 'project_canvas_import_read', 'project_publish_canvas', 'template_apply', 'template_save_prepare', 'template_save_commit'].includes(name)) input.scope = scope
       if (name === 'project_publish_canvas') { input.operationId = input.preparedOperationId; delete input.preparedOperationId }
       const fn = this.d.ports[spec.method] as (request: never, second?: never) => Promise<unknown>
       const invoke = async () => name === 'library_preview' || name === 'library_export'
         ? await fn(input.entryId as never, input.placementId as never)
+        : name === 'canvas_apply' && scope.workItemId && authorizeCanvasWorker ? await this.d.ports.applyCanvasCommand!(input as CreativeCanvasCommand, authorizeCanvasWorker)
         : canvasHumanRetry?.expectedOperationRevision!==undefined ? await this.d.ports.retryOriginalCanvasPrepared!(input as CreativeCanvasCommand)
-        : name.startsWith('canvas_sequence_') || name.startsWith('canvas_edit_project_') || canvasLocalMedia || canvasHistory ? await fn(input as never, (async () => {
+        : name.startsWith('photocraft_') || name.startsWith('canvas_sequence_') || name.startsWith('canvas_edit_project_') || canvasLocalMedia || canvasHistory ? await fn(input as never, (async () => {
           await this.d.authorize(scope, targets, spec.write ? 'write' : 'read', name)
         }) as never)
         : name === 'canvas_generate' ? await fn(input as never, (async (requirements: CanvasGenerationTransferRequirements) => {
@@ -501,22 +487,9 @@ export class CreativeBusinessTools {
           await this.d.ports.authorizeCanvasGenerationTransfer?.(requirements, scope)
           targets.splice(0, targets.length, ...current)
         }) as never)
-        : name === 'chat_image_generate' || name === 'chat_video_generate' ? await fn(input as never, (async (request: object) => {
-          // Native preparation fixes the actual default model and managed media.
-          // Recheck that exact request before a coordinator may admit a task;
-          // a configuration/default change since initial admission grants nothing.
-          const current = await authorizationTargets()
-          await this.d.authorize(scope, current, 'write', name)
-          await this.d.ports.authorizeGenerationCloudTransfer?.(name, { ...input, request }, scope)
-          targets.splice(0, targets.length, ...current)
-        }) as never)
         : name === 'template_read' ? await fn(input.templateId as never, input.version as never)
-        : ['library_mutate', 'library_text', 'library_upload', 'chat_text_to_library', 'chat_audio_to_library', 'template_save_prepare', 'template_save_commit', 'generation_cancel', 'director_render_cancel', 'chat_video_recover'].includes(name) ? await fn(input as never, (async () => {
-          // Recovery's native admission validates its live VideoToolData snapshot
-          // inside the native transaction. Re-reading the same JSON path here
-          // would deadlock its non-reentrant serialization queue. These exact
-          // task targets were already resolved by Main before invocation.
-          const current = name === 'chat_video_recover' ? [...targets] : await authorizationTargets()
+        : ['library_mutate', 'library_text', 'library_upload', 'template_save_prepare', 'template_save_commit', 'generation_cancel', 'director_render_cancel'].includes(name) ? await fn(input as never, (async () => {
+          const current = await authorizationTargets()
           await this.d.authorize(scope, current, 'write', name)
           targets.splice(0, targets.length, ...current)
         }) as never)
@@ -531,7 +504,15 @@ export class CreativeBusinessTools {
       // The local job owns its terminal receipt, including failed and interrupted jobs.
       const localState = canvasLocalMedia && libraryRecord(result) ? result.state : undefined
       const state = localState === 'unknown' ? 'outcome_unknown' : phase(result, !spec.write || canvasLocalMedia)
-      const artifacts = deliveries(spec, input, result)
+      let artifacts = deliveries(spec, input, result)
+      // Command sequence and document revision are different identities. Only
+      // the persisted book can supply the revision handed back to Canvas.
+      if (['storyboard_apply','storyboard_undo','storyboard_redo'].includes(name) &&
+          this.d.ports.getStoryboardBook && libraryRecord(result) && result.bookId === input.bookId && typeof result.bookId === 'string') {
+        const saved = await this.d.ports.getStoryboardBook(result.bookId)
+        if (saved.book.bookId === result.bookId && !saved.book.deletedAt)
+          artifacts = artifacts.map(ref => ref.kind === 'storyboard' && ref.id === saved.book.bookId ? { ...ref, revision: saved.book.revision } : ref)
+      }
       if (this.d.onCreated && spec.write && state !== 'outcome_unknown' && state !== 'cancelled') await this.d.onCreated(scope, artifacts, name, result)
       // Closed native DTOs have their own positive transport projection. A
       // generic secret-name filter would remove legitimate parameter `key`

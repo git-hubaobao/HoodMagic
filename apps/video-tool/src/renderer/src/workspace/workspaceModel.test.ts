@@ -114,7 +114,7 @@ describe('Workspace model', () => {
   })
 
   it('maps Chat to Quick Generate and Canvas to Magic Canvas', () => {
-    expect(viewForWorkspaceItem('chat')).toBe('generate')
+    expect(viewForWorkspaceItem('chat')).toBe('empty')
     expect(viewForWorkspaceItem('canvas')).toBe('canvas')
   })
 

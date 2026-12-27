@@ -11,10 +11,7 @@ export function StoryboardArrangementPanel({ columns, rowIds, selectedRows, pref
   onChange(value: StoryboardViewPreferences): void; onFit(kind: 'column' | 'row', id: string): void; onClose(): void
 }>) {
   const t = storyboardText(language), titleId = useId(), [scope, setScope] = useState('all'), [height, setHeight] = useState('126')
-  const ordered = columns.map(column => preferences.columns.find(item => item.columnId === column.columnId) ?? { columnId: column.columnId, width: storyboardDefaultColumnWidth(column, 'main'), hidden: false }).sort((a, b) => {
-    const ai = preferences.columns.findIndex(item => item.columnId === a.columnId), bi = preferences.columns.findIndex(item => item.columnId === b.columnId)
-    return (ai < 0 ? 10000 + columns.findIndex(item => item.columnId === a.columnId) : ai) - (bi < 0 ? 10000 + columns.findIndex(item => item.columnId === b.columnId) : bi)
-  })
+  const ordered = columns.map(column => preferences.columns.find(item => item.columnId === column.columnId) ?? { columnId: column.columnId, width: storyboardDefaultColumnWidth(column, 'main'), hidden: false })
   const affected = scope === 'selected' ? selectedRows : rowIds
   const changeRows = (reset: boolean) => {
     if (!reset && (!Number.isSafeInteger(Number(height)) || Number(height) < 48 || Number(height) > 1600)) return
@@ -23,8 +20,9 @@ export function StoryboardArrangementPanel({ columns, rowIds, selectedRows, pref
     onChange({ ...preferences, rowHeights })
   }
   return <ModalSurface open portal labelledBy={titleId} backdropClassName="modal-backdrop" surfaceClassName="storyboard-dialog storyboard-arrangement" onClose={onClose}>
-    <header><h2 id={titleId}>{t('排列', 'Arrange')}</h2><button type="button" aria-label={t('关闭', 'Close')} onClick={onClose}><X size={18} /></button></header>
+    <header><h2 id={titleId}>{t('管理列与尺寸', 'Columns and dimensions')}</h2><button type="button" aria-label={t('关闭', 'Close')} onClick={onClose}><X size={18} /></button></header>
     <section className="storyboard-arrangement-rows">
+      <small>{t('显示与尺寸仅影响当前视图。恢复全部尺寸会重置所有行高和列宽，保留列顺序与隐藏状态。','View only. Resetting all dimensions restores row heights and column widths while preserving column order and visibility.')}</small>
       <div className="storyboard-arrangement-options">
         <label>{t('默认行高', 'Default row height')}<SelectMenu ariaLabel={t('默认行高', 'Default row height')} value={preferences.rowHeight} options={[{ value: 'compact', label: t('紧凑', 'Compact') }, { value: 'media', label: t('媒体', 'Media') }]} onChange={value => onChange({ ...preferences, rowHeight: value as 'compact' | 'media' })} /></label>
         <label>{t('排序', 'Sort')}<SelectMenu ariaLabel={t('镜头排序', 'Shot sorting')} value={preferences.sort} options={[{ value: 'manual', label: t('分镜本顺序', 'Storyboard order') }, { value: 'shot_ascending', label: t('镜号升序', 'Shot ascending') }, { value: 'shot_descending', label: t('镜号降序', 'Shot descending') }]} onChange={value => onChange({ ...preferences, sort: value as StoryboardViewPreferences['sort'] })} /></label>

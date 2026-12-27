@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { downloadSafeRemoteImage } from '../images/safeRemoteImageDownload'
 import { ProviderChainObjectStorage } from './ProviderChainObjectStorage'
 import { isProviderChainSyntheticArkAuth } from './ProviderChainPortraitFixture'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_ZIP_SHA256 } from '../creative/runtime/contracts'
 
 type Route = Readonly<{
   host: string
@@ -34,7 +33,6 @@ type Fixture = Readonly<{
   /** Exact local OAuth issuers; discovery/token routes are closed below. */
   mcpOAuthLoopbackOrigins?: readonly string[]
   /** Preverified official archive for actual Settings installation offline. */
-  opencodeArchiveFile?: string
 }>
 
 const inside = (root: string, target: string): boolean => {
@@ -58,12 +56,6 @@ export const resolveProviderChainTestTransport = (
   const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as Fixture
   if (!Array.isArray(fixture.routes) || !inside(resolve(cwd, 'output'), fixture.logPath)) {
     throw new Error('provider_chain_test_fixture_invalid')
-  }
-  let opencodeArchive: Buffer | undefined
-  if (fixture.opencodeArchiveFile !== undefined) {
-    if (typeof fixture.opencodeArchiveFile !== 'string' || !inside(temporaryRoot, fixture.opencodeArchiveFile) || !inside(realpathSync(temporaryRoot), realpathSync(fixture.opencodeArchiveFile))) throw new Error('provider_chain_test_runtime_archive_invalid')
-    opencodeArchive = readFileSync(fixture.opencodeArchiveFile)
-    if (createHash('sha256').update(opencodeArchive).digest('hex') !== OPENCODE_WINDOWS_ZIP_SHA256) throw new Error('provider_chain_test_runtime_archive_hash_mismatch')
   }
   const mcpLoopbackUrls = new Set<string>()
   if (fixture.mcpLoopbackUrls !== undefined) {
@@ -144,10 +136,6 @@ export const resolveProviderChainTestTransport = (
     const syntheticArk = !!auth && isProviderChainSyntheticArkAuth(url, auth)
     if (auth && !/^Bearer (?:test-)?provider-chain-synthetic-[a-z0-9-]+$/u.test(auth) && !syntheticArk) {
       throw new Error('provider_chain_test_real_credentials_forbidden')
-    }
-    if (opencodeArchive && url.href === `https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-windows-x64.zip` && (init?.method ?? 'GET') === 'GET' && !auth && !apiKey) {
-      appendFileSync(fixture.logPath, `${JSON.stringify({ host: url.hostname, path: url.pathname, method: 'GET', matched: true, pinnedRuntimeArchive: true, sha256: OPENCODE_WINDOWS_ZIP_SHA256, sizeBytes: opencodeArchive.length })}\n`)
-      return new Response(new Uint8Array(opencodeArchive), { headers: { 'content-type': 'application/zip' } })
     }
     let body: Record<string, unknown> = {}
     if (typeof init?.body === 'string') body = JSON.parse(init.body) as Record<string, unknown>

@@ -2,9 +2,11 @@ import type { EditSequence, EditSequencePatch, EditTimelineIntent } from '@hoodm
 import type { EditProjectAssetIpcApi, EditProjectAssetReference } from './editProjectAssets'
 
 export const EDIT_PROJECT_IPC = {
+  lifecycle: 'video-tool:edit-project:lifecycle',
   list: 'video-tool:edit-project:list', create: 'video-tool:edit-project:create',
   get: 'video-tool:edit-project:get', adopt: 'video-tool:edit-project:adopt-canvas',
   apply: 'video-tool:edit-project:apply', operation: 'video-tool:edit-project:operation',
+  classic: 'video-tool:edit-project:classic',
   changed: 'video-tool:edit-project:changed', playback: 'video-tool:edit-project:playback', export: 'video-tool:edit-project:export',
   thumbnails: 'video-tool:edit-project:thumbnails',
   waveform: 'video-tool:edit-project:waveform',
@@ -14,6 +16,7 @@ export const EDIT_PROJECT_IPC = {
 
 export type EditProject = Readonly<{
   id: string
+  deletedAt?: string
   name: string
   revision: number
   sequence: EditSequence
@@ -41,6 +44,11 @@ export type EditProjectReceipt = EditProjectOperationIdentity & Readonly<{
 }>
 export type EditProjectCommandResult = Readonly<{ project: EditProject; receipt: EditProjectReceipt; duplicate: boolean }>
 export type EditProjectRevision = Readonly<{ editProjectId: string; expectedRevision: number }>
+export type ClassicExchangeRequest = EditProjectRevision & Readonly<{ action: 'export' | 'inspect' }>
+export type ClassicExchangeResult =
+  | { status: 'cancelled' | 'unchanged' }
+  | { status: 'exported'; revision: number; mediaCount: number; captionLayoutDiffers: boolean }
+  | { status: 'review'; revision: number; change: { kind: 'mute'; trackId: string; muted: boolean } | { kind: 'trim'; clipId: string; outMs: number } }
 export type EditProjectExportRequest = EditProjectRevision & Readonly<{
   subtitleMode?: 'burn' | 'soft' | 'none'
   width: number; height: number; frameRate: Readonly<{ numerator: number; denominator: number }>
@@ -54,8 +62,10 @@ export type EditProjectExportJob = Readonly<{
 export type StartEditProjectExportResult = Readonly<{ cancelled: true }> | Readonly<{ cancelled: false; job: EditProjectExportJob }>
 export type EditProjectThumbnailRequest = EditProjectRevision & (Readonly<{ assetId: string }> | Readonly<{ clipId: string; timesMs: readonly number[] }>)
 export type EditProjectPlayback = Readonly<{ sources: readonly { clipId: string; url: string }[] }>
+export type EditLifecycle = { editProjectId: string; expectedRevision: number; action: 'trash' | 'restore' | 'purge'; operationId: string }
 export type EditProjectIpcApi = Partial<EditProjectAssetIpcApi> & {
-  listEditProjects: () => Promise<readonly EditProject[]>
+  changeEditProjectState?: (request: EditLifecycle) => Promise<void>
+  listEditProjects: (includeTrash?: boolean) => Promise<readonly EditProject[]>
   createEditProject: (request: CreateEditProjectRequest) => Promise<EditProject>
   getEditProject: (editProjectId: string) => Promise<EditProject>
   adoptCanvasEditProject: (request: AdoptCanvasEditProjectRequest) => Promise<EditProject>
@@ -64,6 +74,7 @@ export type EditProjectIpcApi = Partial<EditProjectAssetIpcApi> & {
   getEditProjectThumbnails?: (request: EditProjectThumbnailRequest) => Promise<readonly (string | undefined)[]>
   getEditProjectWaveform?: (request: EditProjectRevision & Readonly<{ clipId: string }>) => Promise<{ peaks: readonly number[] }>
   getEditProjectPlayback: (request: EditProjectRevision) => Promise<EditProjectPlayback>
+  exchangeClassicEdit?: (request: ClassicExchangeRequest) => Promise<ClassicExchangeResult>
   exportEditProject: (request: EditProjectExportRequest) => Promise<EditProjectExportResult>
   startEditProjectExport?: (request: EditProjectExportRequest) => Promise<StartEditProjectExportResult>
   getEditProjectExport?: (identity: EditProjectExportIdentity) => Promise<EditProjectExportJob>

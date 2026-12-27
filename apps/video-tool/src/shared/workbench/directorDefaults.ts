@@ -1,9 +1,10 @@
+import { DIRECTOR_STAGE, DEFAULT_ACTOR } from './director'
 import type { DirectorObject, DirectorObjectKind, DirectorSceneContent, DirectorVector3 } from './director'
 import { directorLookAt } from './directorMath'
 import { parseDirectorSceneContent } from './directorValidation'
 
 export const DIRECTOR_OBJECT_NAMES: Readonly<Record<DirectorObjectKind, readonly [string, string]>> = {
-  floor: ['地面', 'Floor'], wall: ['墙体', 'Wall'], door: ['门框', 'Door'], window: ['窗框', 'Window'], box: ['方体', 'Box'], sphere: ['球体', 'Sphere'], cylinder: ['圆柱', 'Cylinder'], person: ['人物占位', 'Person'], chair: ['椅子', 'Chair'], table: ['桌子', 'Table'], image_plane: ['图片背景', 'Image plane'],
+  floor: ['地面', 'Floor'], wall: ['墙体', 'Wall'], door: ['门框', 'Door'], window: ['窗框', 'Window'], box: ['方体', 'Box'], sphere: ['球体', 'Sphere'], cylinder: ['圆柱', 'Cylinder'], person: ['角色', 'Person'], chair: ['椅子', 'Chair'], table: ['桌子', 'Table'], image_plane: ['图片背景', 'Image plane'],
 }
 export function createDirectorObject(kind: DirectorObjectKind, id: string, language: 'zh' | 'en' = 'zh'): DirectorObject {
   const scales: Partial<Record<DirectorObjectKind, DirectorVector3>> = { floor: [8, 1, 8], wall: [5, 2.8, 1], image_plane: [3.5, 2, 1] }
@@ -16,11 +17,11 @@ export function createDirectorSceneContent(title: string, nextId: () => string):
   const position: DirectorVector3 = [6, 3.2, 6], target: DirectorVector3 = [0, 0.9, 0]
   const first = { frame: 0, position, target, quaternion: directorLookAt(position, target), focalLengthMm: 35 }
   return parseDirectorSceneContent({
-    version: 1, title, unit: 'meter', upAxis: 'Y',
+    stage: DIRECTOR_STAGE, version: 1, title, unit: 'meter', upAxis: 'Y',
     objects: [
       { ...createDirectorObject('floor', nextId()), locked: true },
       { ...createDirectorObject('wall', nextId()), position: [0, 1.4, -4] },
-      createDirectorObject('person', nextId()),
+      { ...createDirectorObject('person', nextId()), actor: DEFAULT_ACTOR },
     ],
     cameras: [{ id: cameraId, name: 'Camera 01', sensorWidthMm: 36, orientation: 'target', interpolation: 'smooth', keyframes: [first, { ...first, frame: 119 }] }],
     shots: [{ id: shotId, name: 'Shot 01', cameraId, firstFrame: 0, lastFrame: 119 }], activeShotId: shotId,

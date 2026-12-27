@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { bailianServiceBaseUrl, isBailianAudioBaseUrl } from './officialServiceEndpoints'
 describe('Bailian service address selection and reset', () => {
+  it('switches images to the native API without replacing a workspace or rewriting an unknown root', () => {
+    const workspace = 'https://workspace.cn-beijing.maas.aliyuncs.com'
+    expect(bailianServiceBaseUrl(workspace + '/compatible-mode/v1', 'bailian.image')).toBe(workspace + '/api/v1')
+    expect(bailianServiceBaseUrl('', 'bailian.image')).toBe('https://dashscope.aliyuncs.com/api/v1')
+    expect(bailianServiceBaseUrl('https://relay.example/compatible-mode/v1', 'bailian.image')).toBe('https://relay.example/compatible-mode/v1')
+  })
+  it('selects the hosted speech root only for the main Beijing account', () => {
+    expect(bailianServiceBaseUrl('https://dashscope.aliyuncs.com/api/v1', 'bailian.hosted-speech')).toBe('https://dashscope.aliyuncs.com/')
+    const workspace = 'https://workspace.cn-beijing.maas.aliyuncs.com/api/v1'
+    expect(bailianServiceBaseUrl(workspace, 'bailian.hosted-speech')).toBe(workspace)
+  })
   it('retains the workspace and region when choosing audio service', () => {
     expect(bailianServiceBaseUrl('https://workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1', 'bailian.audio'))
       .toBe('https://workspace.cn-beijing.maas.aliyuncs.com/api/v1')

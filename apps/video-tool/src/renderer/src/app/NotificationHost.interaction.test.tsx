@@ -224,6 +224,7 @@ runRendererAudit(async()=>{
   if(zoom===1.5){check(longScrolled,'Long media note must scroll within its clamped height');check(note.height<=facts.maxHeight+1,'Long media note exceeds clamped height')}
   facts.longScrolled=longScrolled;facts.nativeTargets=protectedButtons.length;
   const dismiss=card.querySelector('.notification-dismiss'),box=dismiss.getBoundingClientRect(),dx=box.x+box.width/2,dy=box.y+box.height/2;
+  check(box.height>=32&&box.top>=note.top&&box.bottom<=note.bottom,'Dismiss target must fit inside the clamped card');
   check(dismiss.contains(document.elementFromPoint(dx,dy)),'Notification dismiss must remain reachable');
   for(const type of ['mouseMove','mouseDown','mouseUp'])await auditBridge().input({type,x:dx*zoom,y:dy*zoom,button:'left'});await paint();
   check(!document.querySelector('.notification-card')&&actions===before+protectedButtons.length,'Dismiss must not trigger Save, playback or discard');

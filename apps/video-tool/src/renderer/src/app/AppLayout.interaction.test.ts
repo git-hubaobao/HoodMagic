@@ -15,19 +15,35 @@ import {auditBridge,assertAudit as check,nextPaint as paint,waitForAudit as wait
 import '/src/renderer/src/styles/renderer.css';
 import '@xyflow/react/dist/style.css';
 const settings=createDefaultVideoToolSettings(),calls=[],pending=[],matrix=[];
-const chat={id:'chat',kind:'chat',title:'保留的聊天',sortOrder:0,createdAt:'2026-10-15T00:00:00Z',updatedAt:'2026-10-15T00:00:00Z'};
-const session={projects:[],conversations:[],folders:[],workspaceItems:[chat],activeWorkspaceItem:chat};
+import {createCanvasPrimaryWorkflow,reduceCanvasOperations,validateWorkflowArchiveDocument} from '@hoodmagic/video-core';
+let workflow={...createCanvasPrimaryWorkflow('layout-canvas','2026-10-15T00:00:00Z'),viewport:{x:80,y:30,zoom:0.85},nodes:[{id:'toolbar-underlay',type:'text_generation',position:{x:170,y:120},data:{label:'文本节点',prompt:'测试',generationPrompt:'测试',modelConfigId:'layout-text',model:'layout-text',temperature:0.3,maxTokens:512,documentText:''}}]};
+const canvas={id:'canvas',kind:'canvas',workflowOwnerId:'layout-canvas',title:'保留的画板',sortOrder:0,createdAt:'2026-10-15T00:00:00Z',updatedAt:'2026-10-15T00:00:00Z'};
+const session={projects:[],conversations:[],folders:[],workspaceItems:[canvas],activeWorkspaceItem:canvas};
 let revision=0,fail=false,hold=false,zoom=1,root,blocked=false;
 const clone=v=>structuredClone(v);
-const accept=(request)=>{Object.assign(settings,request.patch);return{operationId:request.operationId,revision:++revision,preferences:{appearanceTheme:settings.appearanceTheme,interfaceLanguage:settings.interfaceLanguage}}};
+const accept=(request)=>{Object.assign(settings,request.patch);return{operationId:request.operationId,revision:++revision,preferences:{appearanceTheme:settings.appearanceTheme,interfaceLanguage:settings.interfaceLanguage,desktopPreferences:settings.desktopPreferences}}};
 const api=new Proxy({
+ projectFileWindow:false,
  getSettings:async()=>clone(settings),getSessionState:async()=>clone(session),
  creative:async request=>['listImportedChatHistory','extensions'].includes(request.type)?{result:[]}:{snapshot:{projects:[],sessions:[],tasks:[],documents:[],work:[],links:[],events:[],lastSequence:0}},
  animation:{list:async()=>[],listCatalog:async()=>({items:[],total:0})},
  listProviderRuntimeCatalog:async()=>({schemaVersion:1,models:[],retiredModels:[],defaults:{}}),
  listAssets:async()=>({items:[],rejectedItems:[],pageNumber:1,pageSize:60,totalCount:0}),listAssetGroups:async()=>({groups:[]}),
- listChatTimeline:async()=>({workspaceItemId:'chat',items:[],total:0}),
- setActiveWorkspaceItem:async id=>{check(id==='chat','Selection crossed fixture identity');return clone(session);},
+ getWorkflowForCanvasItem:async()=>{return structuredClone(workflow);},
+ getWorkflowRuntimeSnapshot:async request=>({workflowId:request.workflowId,documentProjection:{id:request.workflowId,revision:1},runs:[],artifacts:[],selections:[],lastSequence:0}),
+ subscribeWorkflowEvents:async request=>({...request,subscriptionToken:'layout-subscription'}),
+ unsubscribeWorkflowEvents:async()=>({}),
+ getCanvasRuntimeViews:async()=>({workflowId:workflow.id,textViews:[],imageViews:[],videoViews:[]}),
+ getAudioGenerationAvailability:async()=>({available:false,runtimeV2Enabled:true,reason:'configuration_required'}),readAudioGenerationEvents:async()=>[],
+ listCanvasPlugins:async()=>({plugins:[],statuses:[]}),saveWorkflow:async value=>structuredClone(value),
+ applyCanvasCommand:async envelope=>{
+  check(envelope.expectedGraphRevision===workflow.revision,'Stale layout command');
+  const next=reduceCanvasOperations(workflow,envelope.operations);
+  workflow={...next.workflow,revision:workflow.revision+1};
+  check(validateWorkflowArchiveDocument(workflow).ok,'Invalid layout workflow');
+  return {ok:true,result:{...next,commandId:envelope.commandId,graphRevision:workflow.revision,workflow:clone(workflow),duplicate:false}};
+ },
+ setActiveWorkspaceItem:async id=>{check(id==='canvas','Selection crossed fixture identity');return clone(session);},
  getChatAudioConfiguration:async()=>({schemaVersion:1,models:[],voices:[],defaults:{}}),
  getNetworkConfiguration:async()=>({version:1,mode:'manual',revision:1,manualProxy:{protocol:'http',host:'saved.proxy',port:8080,authEnabled:false,hasSavedPassword:false}}),
  getWorkbenchLibraryStatus:async()=>({connections:[],interruptedBatchCount:0,publicationWarnings:0,searchScope:'known-library'}),
@@ -35,7 +51,7 @@ const api=new Proxy({
  queryWorkbenchTemplates:async()=>({items:[],folders:[],total:0,revision:1}),
  listDirectorScenes:async()=>({items:[],total:0}),
  patchUserPreferences:request=>{calls.push(clone(request));if(fail)return Promise.reject(Error('Injected preference failure'));if(hold)return new Promise((resolve,reject)=>pending.push({request:clone(request),resolve,reject}));return Promise.resolve(accept(request));},
- setChatVideoDraft:async(_id,draft)=>{chat.videoDraft=clone(draft);return clone(draft);},beginListRefresh:()=>{},
+ beginListRefresh:()=>{},
 }, {get(target,key){if(key in target)return target[key];if(typeof key==='string'&&key.startsWith('on'))return()=>()=>{};if(typeof key==='string'&&key.startsWith('list'))return async()=>[];return async()=>{throw Error('Unimplemented isolated bridge '+String(key))};}});
 window.videoTool=api;const host=document.createElement('div');host.id='root';document.body.append(host);
 const mount=()=>{root=createRoot(host);flushSync(()=>root.render(h(App)));};
@@ -52,27 +68,27 @@ const closeSettings=async()=>{
  await wait(()=>!visible('.settings-modal'),'settings closed');
 };
 const choose=async(label,value)=>{
- await click(button(label,visible('.settings-modal')));await click(button(value,visible('[role=listbox]')));
+ await click(button(label,visible('.settings-modal')));
  check(visible('.select-menu-popover--compact'),'General selector did not use public compact size');
  const popover=visible('.select-menu-popover--compact').getBoundingClientRect();
- check(popover.width<=170,'Short selector grew to standard menu width');await key('Escape');
+ check(popover.width<=170,'Short selector grew to standard menu width');await click(button(value,visible('[role=listbox]')));await paint();
 };
 const clearNotices=async()=>{for(const b of [...document.querySelectorAll('.notification-host .notification-dismiss')])if(b.getClientRects().length&&!b.closest('[inert]'))await click(b);};
 const width=()=>visible('.workbench-task-panel')?.getBoundingClientRect().width;
 runRendererAudit(async()=>{
- mount();await wait(()=>visible('.new-task-button'),'App ready');await wait(()=>visible('.media-composer textarea'),'Chat composer ready');
+ mount();await wait(()=>visible('.nav-list'),'App ready');await click(nav('画板'));await wait(()=>visible('.workflow-generator-preview'),'Text node ready');
  const rail=visible('.app-navigation-rail'),buttons=[...rail.querySelectorAll('.nav-list button')];
- check(buttons.map(b=>b.getAttribute('aria-label')).join('|')==='创作助手|工作台|分镜本|导演台|动画制作|素材库|模板库','Wrong global navigation order');
+ check(buttons.map(b=>b.getAttribute('aria-label')).join('|')==='创作助手|画板|工具箱|素材库|模板库|生成任务历史','Wrong global navigation order');
  check(rail.getBoundingClientRect().width===56,'Rail is not 56 CSS pixels');
  check(buttons.every(b=>b.getBoundingClientRect().width===40&&b.getBoundingClientRect().height===40&&b.title),'Rail hit areas or tooltip missing');
  const settingsButton=nav('设置');check(settingsButton.getBoundingClientRect().bottom>=innerHeight-12,'Settings not anchored at bottom');
  check(!document.querySelector('.app-workspace > .topbar'),'Redundant page banner remains');
  check(!document.querySelector('.workbench-task-panel-toggle')&&rail.querySelectorAll('.app-navigation-footer button').length===1,'Redundant bottom-left task panel control remains');
- check(!nav('工作台').hasAttribute('data-task-panel-reopen')&&nav('工作台').getAttribute('aria-expanded')==='true','Expanded Workbench incorrectly advertises reopening');
+ check(!nav('画板').hasAttribute('data-task-panel-reopen')&&nav('画板').getAttribute('aria-expanded')==='true','Expanded Workbench incorrectly advertises reopening');
  const workspaceTop=()=>visible('.workspace-content').getBoundingClientRect().top;
  check(Math.abs(workspaceTop()-visible('.app-workspace').getBoundingClientRect().top)<1,'Removed banner still reserves a grid row');
  check(Math.abs(visible('.workspace-content').getBoundingClientRect().bottom-visible('.app-workspace').getBoundingClientRect().bottom)<1,'Content no longer fills the workspace');
- check(width()===240,'Task panel default width');
+ check(width()===256,'Task panel default width');
  const separator=visible('[role=separator]');separator.focus();await key('End');check(width()===320,'Keyboard maximum width');
  await key('Home');check(width()===200,'Keyboard minimum width');await key('Right');check(width()===208,'Keyboard width adjustment');
  let r=separator.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+100;
@@ -85,25 +101,26 @@ runRendererAudit(async()=>{
  await auditBridge().input({type:'mouseMove',x:x+40,y,modifiers:['leftButtonDown']});await auditBridge().input({type:'mouseUp',x:x+40,y,button:'left'});await paint();
  check(width()===248&&JSON.parse(localStorage.getItem(WORKBENCH_PANEL_PREFERENCE_KEY)).width===248,'Completed drag not persisted');
  await click(button('收起任务面板',visible('.workbench-task-panel')));check(!visible('.workbench-task-panel'),'Panel not collapsed');
- check(document.activeElement===nav('工作台')&&nav('工作台').hasAttribute('data-task-panel-reopen'),'Collapse focus not restored to existing Workbench navigation');
+ check(document.activeElement===nav('画板')&&nav('画板').hasAttribute('data-task-panel-reopen'),'Collapse focus not restored to existing Workbench navigation');
  check(JSON.parse(localStorage.getItem(WORKBENCH_PANEL_PREFERENCE_KEY)).collapsed===true,'Collapse not persisted');
- await key('Enter');check(width()===248&&!nav('工作台').hasAttribute('data-task-panel-reopen'),'Workbench keyboard reopen lost width or retained a redundant opener');
- const editor=visible('.workbench-editor-pane'),prompt=visible('.media-composer textarea');
- await fill(prompt,'保留导航草稿');const draft=prompt.value;
+ await key('Enter');check(width()===248&&!nav('画板').hasAttribute('data-task-panel-reopen'),'Workbench keyboard reopen lost width or retained a redundant opener');
+ await click(visible('.workflow-generator-preview'));
+ const editor=visible('.workbench-editor-pane'),prompt=await wait(()=>visible('.canvas-node-composer textarea'),'Node prompt');
+ await fill(prompt,'保留导航草稿');const draft=prompt.value;check(draft==='保留导航草稿','Prompt input did not change');
  const removeBarrier=workspaceLeaveBarrier.register({id:'layout-test-barrier',prepare:async()=>{if(blocked)throw Error('Injected save barrier');}});
  blocked=true;await click(nav('素材库'));await paint();check(visible('.app-workspace').dataset.view==='workspace'&&visible('.workbench-editor-pane')===editor,'Failed barrier navigated away');
  blocked=false;removeBarrier();await clearNotices();
- for(const [label,selector] of [['创作助手','.creative-workspace'],['动画制作','.animation-workspace'],['导演台','.director-workspace'],['素材库','.workbench-library'],['模板库','.workbench-templates']]){
+ for(const [label,selector] of [['创作助手','.creative-workspace'],['工具箱','.toolbox'],['素材库','.workbench-library'],['模板库','.workbench-templates']]){
   await click(nav(label));await wait(()=>visible(selector),label);
   check(!document.querySelector('.app-workspace > .topbar')&&Math.abs(workspaceTop()-visible('.app-workspace').getBoundingClientRect().top)<1,'Page banner or empty row returned in '+label);
   check(!visible('.workbench-task-panel')&&!visible('.workbench-task-panel-toggle'),'Task tree leaked into '+label);
   check(document.querySelector('.workbench-editor-pane')===editor&&editor.hidden&&editor.inert,'Navigation remounted or exposed editor');
   await auditBridge().capture('function-'+selector.slice(1));
  }
- await click(nav('工作台'));await wait(()=>visible('.workbench-editor-pane'),'return workbench');check(visible('.media-composer textarea')===prompt&&prompt.value===draft,'Navigation lost composer or draft');
+ await click(nav('画板'));await wait(()=>visible('.workbench-editor-pane'),'return workbench');check(visible('.workbench-editor-pane')===editor&&workflow.nodes[0].data.prompt===draft,'Navigation lost composer or draft');
  await click(nav('设置'));const general=await wait(()=>visible('.general-settings-panel'),'default General settings');
  check(visible('.settings-nav').querySelector('button').textContent.trim()==='通用','General must be the first settings page');
- check(general.querySelectorAll('[aria-haspopup=listbox]').length===2,'General contains more than requested fields');
+ check(general.querySelectorAll('[aria-haspopup=listbox]').length===4,'Expected appearance, language, zoom and startup selectors');
  await auditBridge().capture('general-zh-dark');
  fail=true;await choose('选择界面主题','浅色');await wait(()=>visible('.notification-host [role=alert]'),'preference failure');
  check(document.documentElement.dataset.theme==='light'&&settings.appearanceTheme==='dark','Failure rolled back visible intent or changed persisted fixture');
@@ -152,7 +169,7 @@ runRendererAudit(async()=>{
  await click(button('Continue editing',visible('.settings-discard-panel')));check(proxyHost.value==='preserved.proxy','Close barrier erased network draft');
  await click(button('Close',visible('.settings-modal')));await wait(()=>visible('.settings-discard-panel'),'discard confirmation');
  await click(button('Discard unsaved changes',visible('.settings-discard-panel')));await wait(()=>!visible('.settings-modal'),'discard closes settings');
- check(visible('.media-composer textarea')===prompt&&prompt.value===draft,'Preferences remounted Chat');
+ check(visible('.workbench-editor-pane')===editor&&workflow.nodes[0].data.prompt===draft,'Preferences remounted Canvas');
  await click(nav('Settings'));await wait(()=>visible('.general-settings-panel'),'Reopen defaults General');await closeSettings();
  for(const scenario of [{width:1280,height:820,zoom:1},{width:1440,height:900,zoom:1},{width:1280,height:820,zoom:1.25},{width:1280,height:820,zoom:1.5}]){
   zoom=scenario.zoom;await auditBridge().viewport(scenario);await paint();
@@ -160,32 +177,34 @@ runRendererAudit(async()=>{
   if(innerWidth<=860){
    check(!visible('.workbench-task-panel')&&!visible('.workbench-panel-scrim'),'Narrow window inherited a blocking desktop task panel');
    check(JSON.parse(localStorage.getItem(WORKBENCH_PANEL_PREFERENCE_KEY)).collapsed===false,'Responsive collapse overwrote saved desktop intent');
-   await click(nav('Workbench'));
-   check(prompt.closest('.workbench-editor-pane').inert,'Open narrow task drawer left keyboard access to covered editor');
+   await click(nav('Canvas'));
+   check(editor.inert,'Open narrow task drawer left keyboard access to covered editor');
    const unregister=workspaceLeaveBarrier.register({id:'narrow-selection-barrier',prepare:async()=>{if(blocked)throw Error('Injected narrow selection barrier');}});
    blocked=true;await click(visible('.workbench-task-panel .workspace-item-select'));await paint();
-   check(visible('.workbench-task-panel')&&prompt.value===draft,'Failed task switch discarded panel or draft');
+   check(visible('.workbench-task-panel')&&workflow.nodes[0].data.prompt===draft,'Failed task switch discarded panel or draft');
    blocked=false;unregister();await clearNotices();
    await click(visible('.workbench-task-panel .workspace-item-select'));
    await wait(()=>!visible('.workbench-task-panel'),'Acknowledged narrow task switch returns to editor');
-   check(!prompt.closest('.workbench-editor-pane').inert&&prompt.value===draft,'Closing drawer lost draft or kept editor inert');
-   await click(prompt);
-   await click(nav('Workbench'));
+   check(!editor.inert&&workflow.nodes[0].data.prompt===draft,'Closing drawer lost draft or kept editor inert');
+   await click(visible('.workflow-generator-preview'));await wait(()=>visible('.canvas-node-composer textarea')?.value===draft,'Reopened saved prompt');
+   await click(nav('Canvas'));
   }
-  check(visible('.workspace-item-copy')?.textContent.includes('保留的聊天'),'Task labels disappeared');
+  check(visible('.workspace-item-copy')?.textContent.includes('保留的画板'),'Task labels disappeared');
   assertWithinViewport(visible('.workbench-task-panel'),'Task panel');check(document.body.scrollWidth<=innerWidth+1,'App horizontal overflow');
   await auditBridge().capture('workbench-en-light-'+scenario.width+'-'+Math.round(zoom*100));
   matrix.push({...scenario,kind:'Electron application zoom',cssViewport:[innerWidth,innerHeight]});
   await click(button('Hide task panel',visible('.workbench-task-panel')));await click(nav('Settings'));
+  await wait(()=>visible('.settings-nav'),'Scaled Settings navigation');
+  if(!visible('.general-settings-panel'))await click(button('General',visible('.settings-nav')));
   await wait(()=>visible('.general-settings-panel'),'Scaled General settings');assertWithinViewport(visible('.general-settings-select'),'General selector');
   await auditBridge().capture('general-en-light-'+scenario.width+'-'+Math.round(zoom*100));await closeSettings();
-  await click(nav('Workbench'));
+  await click(nav('Canvas'));
  }
  zoom=1;await auditBridge().viewport({width:1280,height:820,zoom});await click(button('Hide task panel',visible('.workbench-task-panel')));
- flushSync(()=>root.unmount());await paint();mount();await wait(()=>visible('.media-composer textarea'),'Remounted App loaded');
+ flushSync(()=>root.unmount());await paint();mount();await wait(()=>visible('.nav-list'),'Remounted App loaded');await wait(()=>document.documentElement.lang==='en-US','Remounted language');await click(nav('Canvas'));await wait(()=>visible('.canvas-workbench'),'Remounted Canvas loaded');
  await wait(()=>document.documentElement.dataset.theme==='light'&&document.documentElement.lang==='en-US','Persisted preferences applied after asynchronous settings load');
  check(!visible('.workbench-task-panel')&&JSON.parse(localStorage.getItem(WORKBENCH_PANEL_PREFERENCE_KEY)).collapsed,'Remount lost collapsed panel preference');
- await click(nav('Workbench'));check(width()===248,'Remount lost panel width');
+ await click(nav('Canvas'));check(width()===248,'Remount lost panel width');
  await auditBridge().capture('restored-preferences-after-remount');flushSync(()=>root.unmount());
  return{fullApp:true,nativePointer:true,railWidth:56,widthRange:[200,320],editorRetained:true,saveBarrier:true,networkDraftRetained:true,failureRetry:true,preferenceDismissalCrossOwner:true,newFailureReannounced:true,lateReplyProtected:true,remountRestored:true,requests:calls.length,matrix,paidCalls:0,realDpi:'Unrun'};
 });`
@@ -228,11 +247,13 @@ import {createElement as h} from 'react';import {createRoot} from 'react-dom/cli
 import App from '/src/renderer/src/App.tsx';import {createDefaultVideoToolSettings} from '@hoodmagic/storage';import {createCanvasPrimaryWorkflow} from '@hoodmagic/video-core';
 import {auditBridge,assertAudit as check,nextPaint as paint,waitForAudit as wait,auditButton as button,visibleAuditElement as visible,runRendererAudit} from '/src/test-support/rendererAuditClient.ts';
 import '/src/renderer/src/styles/renderer.css';import '@xyflow/react/dist/style.css';
-const settings=createDefaultVideoToolSettings(),canvas={id:'canvas',kind:'canvas',title:'保留的画板',sortOrder:0,createdAt:'2026-10-15T00:00:00Z',updatedAt:'2026-10-15T00:00:00Z'},session={projects:[],conversations:[],folders:[],workspaceItems:[canvas],activeWorkspaceItem:canvas};
+const settings=createDefaultVideoToolSettings(),canvas={id:'canvas',kind:'canvas',workflowOwnerId:'layout-canvas',title:'保留的画板',sortOrder:0,createdAt:'2026-10-15T00:00:00Z',updatedAt:'2026-10-15T00:00:00Z'},session={projects:[],conversations:[],folders:[],workspaceItems:[canvas],activeWorkspaceItem:canvas};
 const workflow={...createCanvasPrimaryWorkflow('layout-canvas','2026-10-15T00:00:00Z'),viewport:{x:80,y:30,zoom:0.85},nodes:[{id:'toolbar-underlay',type:'text_generation',position:{x:-60,y:-30},data:{label:'工具条下方的文本节点',prompt:'节点经过操作区时，按钮仍保持清晰。'}}]};
 let reads=0,revision=0;
 const api=new Proxy({
+ projectFileWindow:false,
  getSettings:async()=>structuredClone(settings),getSessionState:async()=>structuredClone(session),
+ listCanvasPlugins:async()=>({plugins:[],statuses:[]}),
  listProviderRuntimeCatalog:async()=>({schemaVersion:1,models:[],retiredModels:[],defaults:{}}),
  listAssets:async()=>({items:[],rejectedItems:[],pageNumber:1,pageSize:60,totalCount:0}),listAssetGroups:async()=>({groups:[]}),
  getWorkflowForCanvasItem:async()=>{reads++;return structuredClone(workflow);},
@@ -243,7 +264,7 @@ const api=new Proxy({
  getAudioGenerationAvailability:async()=>({available:false,runtimeV2Enabled:true,reason:'configuration_required'}),readAudioGenerationEvents:async()=>[],
  getWorkbenchLibraryStatus:async()=>({connections:[],interruptedBatchCount:0,publicationWarnings:0,searchScope:'known-library'}),
  listWorkbenchLibrary:async q=>({items:[],folders:[],total:0,revision:1,scope:q.scope,searchScope:'known-library'}),
- patchUserPreferences:async request=>{Object.assign(settings,request.patch);return{operationId:request.operationId,revision:++revision,preferences:{appearanceTheme:settings.appearanceTheme,interfaceLanguage:settings.interfaceLanguage}};},
+ patchUserPreferences:async request=>{Object.assign(settings,request.patch);return{operationId:request.operationId,revision:++revision,preferences:{appearanceTheme:settings.appearanceTheme,interfaceLanguage:settings.interfaceLanguage,desktopPreferences:settings.desktopPreferences}};},
  saveWorkflow:async value=>structuredClone(value),
 },{get(target,key){if(key in target)return target[key];if(typeof key==='string'&&key.startsWith('on'))return()=>()=>{};if(typeof key==='string'&&key.startsWith('list'))return async()=>[];return async()=>{throw Error('Unimplemented canvas fixture '+String(key))};}});
 window.videoTool=api;const host=document.createElement('div');host.id='root';document.body.append(host);const root=createRoot(host);flushSync(()=>root.render(h(App)));
@@ -280,6 +301,7 @@ const checkWorkSurface=()=>{
  check(getComputedStyle(visible('.app-navigation-rail')).backgroundColor!==background,'Rail lost its independent caption color');
 };
 runRendererAudit(async()=>{
+ await wait(()=>nav('画板'),'Canvas navigation');await click(nav('画板'));
  await wait(()=>visible('.canvas-workbench .react-flow__viewport'),'Canvas loaded');await paint();
  checkWorkSurface();
  const underlay=visible('.react-flow__node[data-id=toolbar-underlay]').getBoundingClientRect(),island=visible('.canvas-operations-island').getBoundingClientRect();
@@ -291,13 +313,13 @@ runRendererAudit(async()=>{
  await paint();
  const editor=visible('.canvas-workbench'),initialReads=reads,initialViewport=visible('.react-flow__viewport').style.transform;
  await click(button('收起任务面板',visible('.workbench-task-panel')));check(visible('.canvas-workbench')===editor,'Collapse remounted Canvas');
- await click(nav('工作台'));await click(nav('素材库'));await wait(()=>visible('.workbench-library'),'Assets');
+ await click(nav('画板'));await click(nav('素材库'));await wait(()=>visible('.workbench-library'),'Assets');
  check(document.querySelector('.canvas-workbench')===editor&&!visible('.canvas-workbench'),'Canvas lost during navigation');
- await click(nav('工作台'));await wait(()=>visible('.canvas-workbench'),'Return Canvas');
+ await click(nav('画板'));await wait(()=>visible('.canvas-workbench'),'Return Canvas');
  check(visible('.canvas-workbench')===editor&&reads===initialReads,'Navigation reloaded Canvas');
  await click(nav('设置'));await wait(()=>visible('.general-settings-panel'),'General');
- await click(button('选择界面主题'));await click(button('浅色',visible('[role=listbox]')));await key('Escape');check(document.querySelector('.canvas-workbench')===editor,'Theme remounted Canvas');
- await click(button('选择界面语言'));await click(button('English',visible('[role=listbox]')));await key('Escape');await paint();
+ await click(button('选择界面主题'));await click(button('浅色',visible('[role=listbox]')));await paint();check(document.querySelector('.canvas-workbench')===editor,'Theme remounted Canvas');
+ await click(button('选择界面语言'));await click(button('English',visible('[role=listbox]')));await paint();
  const languageRetained=document.querySelector('.canvas-workbench')===editor;
  await click(button('Close',visible('.settings-modal')));await wait(()=>!visible('.settings-modal'),'Close settings');await paint();
  checkWorkSurface();

@@ -115,7 +115,7 @@ async function setup(policy: 'automatic' | 'manual', create: (turnId: string, to
         return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
       } }
     },
-    runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
+    runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
   })
   disposers.push(() => service.close()); await service.initialize()
   // Retain actual linked replies and transport records even if the local
@@ -130,12 +130,12 @@ async function setup(policy: 'automatic' | 'manual', create: (turnId: string, to
   const send = (turnId: string, sessionId = created.sessionId) => ({ type: 'send' as const, operationId: turnId, sessionId, text: `FIXTURE_DYNAMIC_EXTENSION: ${turnId}` })
   async function evidence(name: string, records: unknown) {
     expect((fixture.diagnostics as { firstError: unknown }).firstError, 'Every actual dynamic-tool receipt must finish its model-side assertion.').toBeNull()
-    await writeFile(path.join(directory, `${name}.json`), JSON.stringify({ status: 'Passed', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, evidenceBoundary: 'Production Main Harness/SQLite/dynamic CreativeExtensions + official MCP SDK/local MCP server + official OpenCode/local deterministic MODEL protocol. No third-party MCP service, OAuth, paid model/provider, cloud upload or Electron/UI claim.', profileDirectory: root, databasePath, records, mcpState: mcp.state, linkedReceipts: receipts, modelRequests, fixtureRequests: fixture.evidence, fixtureDiagnostics: fixture.diagnostics }, null, 2))
+    await writeFile(path.join(directory, `${name}.json`), JSON.stringify({ status: 'Passed', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, evidenceBoundary: 'Production Main Harness/SQLite/dynamic CreativeExtensions + official MCP SDK/local MCP server + embedded agent/local deterministic MODEL protocol. No third-party MCP service, OAuth, paid model/provider, cloud upload or Electron/UI claim.', profileDirectory: root, databasePath, records, mcpState: mcp.state, linkedReceipts: receipts, modelRequests, fixtureRequests: fixture.evidence, fixtureDiagnostics: fixture.diagnostics }, null, 2))
   }
   return { root, database, databasePath, dataPath, projects, created, second, service, extensions, makeExtensions, installation, mcp, tools, fixture, receipts, programs, modelRequests, pending, answer, finish, send, evidence }
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('dynamic ext tools through actual Main Harness and local official MCP transport', () => {
+describe('dynamic ext tools through actual Main Harness and local official MCP transport', () => {
   it('waits for the owning-session manual control with zero MCP tool calls, approves A once and rejects B without side effects', async () => {
     const a = await setup('manual', (turnId, tools) => [{ tool: tools.write, value: `ACTUAL_SIDE_EFFECT:${turnId}`, inspect: receipt => {
       if (turnId === 'dynamic-review-b') expect(receipt).toMatchObject({ code: 'tool_approval_rejected', effect: 'none', recovery: 'after_correction' })

@@ -73,7 +73,7 @@ export class CanvasStoryboardInputService {
       ...(existing.disabledParameters ? { disabledParameters: existing.disabledParameters.filter(key => key !== 'mode' && key !== 'modelConfigId') } : {}) }
     const document = await this.d.runtime.documents.get(bookId)
     const defaults = document.book.defaults.configuration
-    const compiled = await this.d.runtime.compiler.compile(document, rowId, overrides, {
+    const compiled = await this.d.runtime.compiler.compileStoryboardCanvasInput(document, rowId, overrides, {
       aspectRatio: defaults.aspectRatio ?? '16:9', resolution: defaults.resolution ?? '720p',
       durationSeconds: defaults.durationSeconds ?? 5, generateAudio: defaults.generateAudio ?? false,
     }, validation)

@@ -1,3 +1,4 @@
+import { useMediaNodeInternals } from './nodeInternalsBatcher'
 import { ImageStreamingPreview } from '../image/ImageStreamingPreview'
 import { WorkflowNodeName } from './WorkflowNodeName'
 import type { WorkflowImageGenerationNode } from '@hoodmagic/video-core'
@@ -5,7 +6,7 @@ import { useImportedGenerationResult } from '../../features/projects/ImportedCan
 import { ImportedHistoryControl } from '../../features/projects/ImportedResultControls'
 import type { Node, NodeProps } from '@xyflow/react'
 import { Brush, Image as ImageIcon } from 'lucide-react'
-import { type JSX, useEffect, useState } from 'react'
+import { type JSX, useState } from 'react'
 import { canvasNodeDisplayLabel, formatMessage, getCopy } from '../../i18n'
 import { imageFailureMessage } from '../../image/imageFailurePresentation'
 import { resolveGenerationImageArtifactPreview } from './ImageGenerationRuntimeControls'
@@ -19,7 +20,6 @@ import {
   reportWorkflowArtifactPreviewError,
   resolveCanvasMediaNodePresentation,
   resolveWorkflowImagePreview,
-  useBatchedNodeInternals,
 } from './nodeParts'
 import { WorkflowNodeKeyboardActivator } from './WorkflowNodeKeyboardActivator'
 import {
@@ -36,7 +36,6 @@ export type ImageGenerationFlowNode = Node<WorkflowImageGenerationNode['data'], 
 
 export function ImageGenerationWorkflowNode({ id, data, selected }: NodeProps<ImageGenerationFlowNode>): JSX.Element {
   const actions = useWorkflowNodeActions(id)
-  const nodeInternals = useBatchedNodeInternals()
   const nativeWindow = useCanvasMediaWindowEntry()
   const copy = getCopy(actions.language)
   const t = copy.canvas
@@ -111,11 +110,7 @@ export function ImageGenerationWorkflowNode({ id, data, selected }: NodeProps<Im
   const maskCopy = getCopy(actions.language).generate.messageStream.mediaViewer.maskedEdit
   const mediaViewerCopy = getCopy(actions.language).generate.messageStream.mediaViewer
   const mediaGeometry = mediaPresentation.geometry
-  useEffect(() => {
-    if (mediaGeometry.width <= 0 || mediaGeometry.height <= 0) return
-    nodeInternals.request(id)
-    return () => nodeInternals.cancel(id)
-  }, [id, mediaGeometry.height, mediaGeometry.width, nodeInternals])
+  useMediaNodeInternals(id, mediaGeometry.width, mediaGeometry.height)
   return (
     <article
       aria-label={formatMessage(t.imageNodeAria, { name: displayLabel })}

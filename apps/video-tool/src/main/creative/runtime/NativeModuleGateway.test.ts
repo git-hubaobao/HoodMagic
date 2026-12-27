@@ -12,7 +12,7 @@ describe('explicit native module discovery projection',()=>{
     const definitions=[{name:'native_load_modules',description:'Select',parameters:{type:'object'}},{name:'canvas_read',description:'Read native',parameters:{type:'object',properties:{workspaceItemId:{type:'string'}},required:['workspaceItemId'],additionalProperties:false}},{name:'chat_read',description:'Read Chat',parameters:{type:'object'}}]
     const gateway=new AgentModelGateway({binding:{...binding,protocol},tools:{definitions,execute},moduleForTool:{canvas_read:'canvas',chat_read:'chat'},transport:async request=>{bodies.push(request.body);return new Response('{}',{headers:{'content-type':'application/json'}})}})
     gateways.push(gateway);await gateway.start();gateway.registerSession('a');gateway.registerSession('b')
-    const post=(route:string,body:unknown)=>fetch(gateway.connection.origin+route,{method:'POST',headers:{authorization:`Bearer ${gateway.connection.token}`,'content-type':'application/json','x-opencode-session-id':'a'},body:JSON.stringify(body)})
+    const post=(route:string,body:unknown)=>fetch(gateway.connection.origin+route,{method:'POST',headers:{authorization:`Bearer ${gateway.connection.token}`,'content-type':'application/json','x-hoodmagic-session-id':'a'},body:JSON.stringify(body)})
     const tools=definitions.map(tool=>protocol==='responses'?{type:'function',name:tool.name,parameters:tool.parameters}:{type:'function',function:{name:tool.name,parameters:tool.parameters}})
     const route=protocol==='responses'?'/v1/responses':'/v1/chat/completions'
     await (await post(route,{model:'creative-agent',messages:[{role:'user',content:'discover'}],tools})).text()
@@ -75,7 +75,7 @@ async function selectionFixture(protocol: AgentProtocol, maxOutputTokens = 4096)
   gateway.registerSession('a')
   gateway.registerSession('b')
   const post = (route: string, body: unknown, sessionId = 'a') => fetch(gateway.connection.origin + route, {
-    method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-opencode-session-id': sessionId }, body: JSON.stringify(body),
+    method: 'POST', headers: { authorization: `Bearer ${gateway.connection.token}`, 'content-type': 'application/json', 'x-hoodmagic-session-id': sessionId }, body: JSON.stringify(body),
   })
   const route = protocol === 'responses' ? '/v1/responses' : '/v1/chat/completions'
   const model = async (sessionId = 'a', tools = selectionTools(protocol), messages: readonly Record<string, unknown>[] = [{ role: 'user', content: 'Discover native tools' }]) => {

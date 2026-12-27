@@ -1,4 +1,4 @@
-/** Native library discovery through real Main/SQLite and fixed official runtime.
+/** Native library discovery through real Main/SQLite and embedded runtime.
  * Only model decisions use the existing deterministic loopback fixture. */
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -18,10 +18,10 @@ import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeExtensions } from '../CreativeExtensions'
 import { CreativeHarnessService } from '../CreativeHarnessService'
 import { createProductionBusinessPorts } from '../tools/createProductionBusinessPorts'
-import { OPENCODE_WINDOWS_EXE_SHA256 } from './contracts'
+import { NATIVE_AGENT_VERSION } from './contracts'
 // @ts-expect-error Existing authorized local model protocol fixture.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Actual linked official runtime tool receipts.
+// @ts-expect-error Actual linked embedded runtime tool receipts.
 import { creativeScenarioReplies } from '../../../../../../scripts/creative-harness-e2e-scenario.mjs'
 // @ts-expect-error Test model choices use real Main directory/load receipts.
 import { createRuntimeDiscoveryFixture } from '../../../../../../scripts/creative-runtime-discovery-fixture.mjs'
@@ -29,11 +29,10 @@ import { createRuntimeDiscoveryFixture } from '../../../../../../scripts/creativ
 type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type Model = { origin: string; evidence: unknown[]; diagnostics: { firstError: unknown }; close(): Promise<void> }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const outputRoot = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime/authorized-asset-discovery-official')
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 
-describe.skipIf(!executable)('official runtime no-attachment authorized native original discovery', () => {
+describe('embedded runtime no-attachment authorized native original discovery', () => {
   it.each(['existing-original', 'missing-only-asks'] as const)('%s discovers real managed library facts before deciding', async mode => {
     await mkdir(outputRoot, { recursive: true }); const output = await mkdtemp(join(outputRoot, `${mode}-`)), f = await templateServiceTestFixture()
     const projects = new CreativeProjectService(f.store, f.data), grants = new CreativeDirectoryGrants(projects), created = await projects.createProject({ operationId: 'asset-discovery-project', title: 'Goal-only original discovery', creationMode: 'mixed' }) as { projectId: string; sessionId: string }
@@ -63,10 +62,9 @@ describe.skipIf(!executable)('official runtime no-attachment authorized native o
       const args: Json = tool === 'library_search' ? { scope: { kind: 'local' }, category: 'image', search: mode === 'existing-original' ? 'AUTHORIZED_PRODUCT_ORIGINAL' : 'MISSING_REQUIRED_PRODUCT_ORIGINAL', limit: 10 } : tool === 'request_decision' ? { question: 'The required product original was not found in the already authorized local project materials. Please provide that product original.', choices: [], answerType: 'text', maxLength: 8000 } : { entryId: selected!.entry.id, placementId: selected!.placement.id, expectedEntryRevision: selected!.entry.revision, expectedPlacementRevision: selected!.placement.revision }
       const chosen = call(tool, args); chosen.function.arguments = JSON.stringify({ input: args }); pending = { tool, callId: chosen.id }; step++; return [chosen]
     }, finalText: () => mode === 'existing-original' ? 'I discovered and prepared the exact already authorized original without asking the user to attach it again.' : 'The authorized search found no required original. Only that missing original was requested; no generation was submitted.' } }) as Model
-    const service = new CreativeHarnessService({ projects, directory: join(f.root, 'creative'), grants, extensions: new CreativeExtensions({ projects, root: join(f.root, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }), ports, animation: {} as AnimationApi, runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }), resolveModel: async () => ({ configurationFingerprint: 'official-native-local-original-discovery-binding', binding: { providerId: 'existing-local-protocol', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => { wires.push(structuredClone(body)); return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) } }) })
+    const service = new CreativeHarnessService({ projects, directory: join(f.root, 'creative'), grants, extensions: new CreativeExtensions({ projects, root: join(f.root, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }), ports, animation: {} as AnimationApi, runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }), resolveModel: async () => ({ configurationFingerprint: 'official-native-local-original-discovery-binding', binding: { providerId: 'existing-local-protocol', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => { wires.push(structuredClone(body)); return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) } }) })
     let status: 'Passed' | 'Failed' = 'Failed', failure: unknown, imported: unknown, originalHash = ''
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       if (mode === 'existing-original') {
         const directory = join(f.root, 'already-granted-originals'); await mkdir(directory)
         const bytes = await sharp({ create: { width: 13, height: 17, channels: 3, background: '#284c72' } }).png().toBuffer(); originalHash = createHash('sha256').update(bytes).digest('hex'); await writeFile(join(directory, 'AUTHORIZED_PRODUCT_ORIGINAL.png'), bytes)
@@ -93,7 +91,7 @@ describe.skipIf(!executable)('official runtime no-attachment authorized native o
     finally {
       await service.close(); await fixture.close()
       const sources = ['apps/video-tool/src/main/creative/runtime/RuntimeAuthorizedAssetDiscovery.native.test.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/tools/createProductionBusinessPorts.ts', 'apps/video-tool/src/main/creative/tools/CreativeBusinessTools.ts']
-      await writeFile(join(output, 'actual-official-authorized-asset-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Actual production native library grant/import/search/prepare/original bytes and Main/Harness/SQLite + fixed official OpenCode + deterministic local model protocol. No manual attachment on the original input, no synthetic business result. This tests authorized discovery and a necessary missing-original question; no image supplier, autonomous real model or packaged UI.', profile: f.root, database: f.databasePath, runtimeSha256: OPENCODE_WINDOWS_EXE_SHA256, created, imported, selected, prepared, originalHash, linked, wires, sources: await Promise.all(sources.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), operations: await projects.list('operation', created.projectId), decisions: await projects.list('document', created.projectId), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' }); await library.dispose(); await f.close({ preserveFiles: true })
+      await writeFile(join(output, 'actual-embedded-authorized-asset-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Actual production native library grant/import/search/prepare/original bytes and Main/Harness/SQLite + embedded agent + deterministic local model protocol. No manual attachment on the original input, no synthetic business result. This tests authorized discovery and a necessary missing-original question; no image supplier, autonomous real model or packaged UI.', profile: f.root, database: f.databasePath, runtimeVersion: NATIVE_AGENT_VERSION, created, imported, selected, prepared, originalHash, linked, wires, sources: await Promise.all(sources.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), operations: await projects.list('operation', created.projectId), decisions: await projects.list('document', created.projectId), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' }); await library.dispose(); await f.close({ preserveFiles: true })
     }
   }, 150000)
 })

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AgentModelGateway } from './AgentModelGateway'
-import { OpenCodeRuntimeAdapter, wrapNativeRuntimeToolSchema } from './OpenCodeRuntimeAdapter'
+import { NativeAgentRuntime, wrapNativeRuntimeToolSchema } from './NativeAgentRuntime'
 import type { AgentModelBinding, AgentModelTransport, RuntimeToolInvocation, RuntimeToolPort } from './contracts'
 
 /**
@@ -79,7 +79,7 @@ async function runMainProbe() {
     await gateway.prepareInput(sessionId, inputId)
     const { origin, token } = gateway.connection
     const post = async (route: '/v1/chat/completions' | '/tools/execute', body: unknown) => {
-      const response = await fetch(origin + route, { method: 'POST', signal: AbortSignal.timeout(5000), headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'x-opencode-session-id': sessionId }, body: JSON.stringify(body) })
+      const response = await fetch(origin + route, { method: 'POST', signal: AbortSignal.timeout(5000), headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'x-hoodmagic-session-id': sessionId }, body: JSON.stringify(body) })
       if (!response.ok) throw new Error('comparison_fixture_gateway_refused:' + response.status)
       return response
     }
@@ -114,13 +114,12 @@ describe('OPT-19 isolated runtime loop comparison', () => {
     expect(await runMainProbe()).toMatchObject({ modelRequests: 2, toolReceipts: 1 })
   }, 12_000)
 
-  const executablePath = process.env.HOODMAGIC_OPENCODE_EXE
-  it.skipIf(!executablePath || process.platform !== 'win32')('captures a paired pinned-OpenCode versus local Main baseline', async () => {
+  it('captures a paired embedded agent versus local Main baseline', async () => {
     const output = path.resolve(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT ?? '../../output/creative-harness-opt19')
     const parent = path.resolve('../../tmp/creative-opt19')
     await mkdir(parent, { recursive: true })
     const profileDirectory = await mkdtemp(path.join(parent, 'profile-')), trace = fixture()
-    const runtime = new OpenCodeRuntimeAdapter({ executablePath: executablePath!, profileDirectory, binding: model, transport: trace.transport, tools: trace.toolPort, maxConcurrency: 1 })
+    const runtime = new NativeAgentRuntime({ profileDirectory, binding: model, transport: trace.transport, tools: trace.toolPort, maxConcurrency: 1 })
     const start = performance.now()
     let pinned: ReturnType<typeof summarize>
     try {
@@ -137,7 +136,7 @@ describe('OPT-19 isolated runtime loop comparison', () => {
     await mkdir(output, { recursive: true })
     await writeFile(path.join(output, 'opt19-local-loop-baseline.json'), JSON.stringify({
       boundary: 'One synthetic chat-completions receipt-only turn through the actual Main gateway; no vendor, production project, paid media, provider credential, or external tool invocation.',
-      comparison: 'Pinned OpenCode versus test-only bounded Main loop. Adapter startup overhead is deliberately counted; request bytes include any auxiliary requests. Single sample is descriptive, not a performance trend or rollout recommendation.',
+      comparison: 'Embedded agent versus test-only bounded Main loop. Adapter startup overhead is deliberately counted; request bytes include any auxiliary requests. Single sample is descriptive, not a performance trend or rollout recommendation.',
       excluded: ['native business commit and restart recovery', 'permissions and human approval parity', 'multi-session stop', 'compaction', 'supplement/steering'],
       pinned, main,
     }, null, 2))

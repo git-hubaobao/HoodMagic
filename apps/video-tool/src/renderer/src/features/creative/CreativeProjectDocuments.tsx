@@ -37,6 +37,15 @@ export function CreativeProjectDocument({ api, document, language, onSaved }: Re
       setEditing(false)
     } finally { setReleasing(false) }
   }
+  if (document.value.documentKind === 'legacy_project_history') {
+    return <article className="creative-document creative-project-panel-section" data-document-id={document.id} tabIndex={-1}>
+      <header className="creative-project-panel-title-row">
+        <h3 className="creative-project-panel-heading">{String(document.value.title)}</h3>
+        <small className="creative-project-panel-meta">{c('只读历史', 'Read-only history')}</small>
+      </header>
+      <p className="creative-document-text">{String(document.value.text ?? '')}</p>
+    </article>
+  }
   const locked = busy || releasing
   return <article className="creative-document creative-project-panel-section" data-document-id={document.id} tabIndex={-1}>
     <header className="creative-project-panel-title-row">

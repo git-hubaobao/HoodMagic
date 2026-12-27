@@ -22,6 +22,9 @@ const availabilityStates: readonly ManagedModelAvailability[] = [
 const lifecycleStates: readonly ManagedModelLifecycle[] = ['candidate', 'managed', 'removed']
 
 type Props = Readonly<{
+  verifiedOnly: boolean
+  verifiedLabel: string
+  onVerifiedChange: (value: boolean) => void
   busy: boolean
   copy: MediaCatalogCopy
   installations: ReturnType<typeof useProviderInstallationSettings>['installations']
@@ -38,6 +41,9 @@ type Props = Readonly<{
 }>
 
 export function MediaCatalogSettingsModelFilters({
+  verifiedOnly,
+  verifiedLabel,
+  onVerifiedChange,
   busy,
   copy,
   installations,
@@ -53,7 +59,7 @@ export function MediaCatalogSettingsModelFilters({
   statusFilter,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
-  const activeCount = Number(Boolean(statusFilter)) + Number(Boolean(lifecycleFilter))
+  const activeCount = Number(verifiedOnly) + Number(Boolean(statusFilter)) + Number(Boolean(lifecycleFilter))
   return (
     <section className="media-model-filters" aria-label={copy.modelFilters}>
       <div className="media-model-filter-toolbar">
@@ -107,6 +113,10 @@ export function MediaCatalogSettingsModelFilters({
       </div>
       {expanded ? (
         <div className="media-model-filter-advanced">
+          <label className="media-model-selection" style={{ gridColumn: '1 / -1' }}>
+            <input type="checkbox" checked={verifiedOnly} disabled={busy} onChange={event => onVerifiedChange(event.currentTarget.checked)} />
+            {verifiedLabel}
+          </label>
           <div className="field">
             <span>{copy.supportStatus}</span>
             <SelectMenu
@@ -137,6 +147,12 @@ export function MediaCatalogSettingsModelFilters({
       ) : null}
       {activeCount > 0 ? (
         <div className="media-model-filter-summary">
+          {verifiedOnly && (
+            <button type="button" className="media-model-filter-chip" disabled={busy} onClick={() => onVerifiedChange(false)}
+              aria-label={`${copy.clearModelFilters}: ${verifiedLabel}`}>
+              {verifiedLabel}<X aria-hidden="true" size={12} />
+            </button>
+          )}
           {statusFilter ? (
             <button
               type="button"
@@ -166,6 +182,7 @@ export function MediaCatalogSettingsModelFilters({
             className="text-button"
             disabled={busy}
             onClick={() => {
+              onVerifiedChange(false)
               onStatusFilterChange('')
               onLifecycleFilterChange('')
               onProviderFilterChange('')

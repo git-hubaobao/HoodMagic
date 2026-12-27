@@ -1,3 +1,5 @@
+import { withMovingPreview } from './MovingNodePreview'
+import { PluginSourceNode } from '../../features/toolbox/PluginSourceNode'
 import { StoryboardSourceWorkflowNode } from '../../features/canvas/storyboard/StoryboardSourceWorkflowNode'
 import { LocalMediaRecipeNode } from '../../features/canvas/components/LocalMediaRecipeNode'
 import { SequenceNode } from '../../features/canvas/components/SequenceNode'
@@ -18,6 +20,10 @@ import {
 } from './WorkflowNodes'
 
 export const canvasNodeTypes = {
+  director_scene: PluginSourceNode,
+  director_stage: PluginSourceNode,
+  animation_source: PluginSourceNode,
+  photocraft_source: PluginSourceNode,
   edit_sequence: SequenceNode,
   local_media_recipe: LocalMediaRecipeNode,
   storyboard_source: StoryboardSourceWorkflowNode,
@@ -26,12 +32,12 @@ export const canvasNodeTypes = {
   image_asset: ImageAssetWorkflowNode,
   video_asset: VideoAssetWorkflowNode,
   audio_asset: AudioAssetWorkflowNode,
-  prompt: PromptWorkflowNode,
-  text_generation: TextGenerationWorkflowNode,
+  prompt: withMovingPreview(PromptWorkflowNode),
+  text_generation: withMovingPreview(TextGenerationWorkflowNode),
   audio_generation: AudioGenerationWorkflowNode,
   audio_result: AudioResultWorkflowNode,
-  video_generation: VideoGenerationWorkflowNode,
+  video_generation: withMovingPreview(VideoGenerationWorkflowNode),
   video_result: VideoResultWorkflowNode,
-  image_generation: ImageGenerationWorkflowNode,
+  image_generation: withMovingPreview(ImageGenerationWorkflowNode),
   image_result: ImageResultWorkflowNode,
 } satisfies NodeTypes

@@ -15,6 +15,7 @@ export type ManagedWorkbenchContent = Readonly<{
 }>
 export type WorkbenchSourceProjection = Readonly<{
   /** Initial legacy migration only; later source refresh must not undo user classification. */
+  creativeOutput?: boolean
   legacyPortrait?: boolean
   aliases?: readonly LibrarySourceRef[]
   source: LibrarySourceRef; contentKind: LibraryContentKind; title: string; createdAt: string
@@ -44,6 +45,8 @@ export type WorkbenchStoreCalls = CreativeStoreCalls & ChatTextStoreCalls & Stor
   list: { input: LibraryListQuery; result: LibraryPage }
   mutate: { input: LibraryMutation; result: LibraryMutationReceipt }
   folderImpact: { input: { folderId: string }; result: LibraryFolderImpact }
+  libraryUsage: {input:{entryId:string;placementId:string};result:import('../../shared/workbench/libraryContracts').LibraryUsage}
+  changeLibraryOriginal: {input:{request:import('../../shared/workbench/libraryContracts').LibraryChange; contentId:string};result:void}
   getEntry: { input: { entryId: string }; result: WorkbenchStoredEntry | undefined }
   findSource: { input: { source: LibrarySourceRef }; result: WorkbenchStoredEntry | undefined }
   syncSources: { input: { sources: readonly WorkbenchSourceProjection[] }; result: readonly WorkbenchStoredEntry[] }
@@ -66,4 +69,4 @@ export type WorkbenchStoreResult<K extends WorkbenchStoreMethod> = WorkbenchStor
 export interface WorkbenchStorePort {
   workbench<K extends WorkbenchStoreMethod>(request: WorkbenchStoreRequest<K>): Promise<WorkbenchStoreResult<K>>
 }
-export const WORKBENCH_READ_METHODS: readonly WorkbenchStoreMethod[] = ['captureStoryboardPortable', 'getStoryboardPortableImport', 'listStoryboardBooks', 'getStoryboardBook', 'getStoryboardSheetWindow', 'listStoryboardCellVersions', 'listStoryboardCheckpoints', 'getStoryboardViewPreferences', 'getStoryboardCell', 'getStoryboardVersion', 'getStoryboardGenerationRecord', 'listStoryboardGenerationRecords', 'getStoryboardCommandReceipt', 'getStoryboardCommandProof', 'getStoryboardShotSnapshot', 'list', 'folderImpact', 'getEntry', 'findSource', 'getManagedContent', 'getManagedRoot', 'getOperation', 'listOperations', 'listManagedRoots', 'getImportedSnapshot', 'listImportedSnapshots', 'templateList', 'templateGet', 'templateVersion', 'templateVersions', 'templateFolderImpact', 'templateLegacyIds', 'templateReceipt', 'templateCapturePrompts', 'chatAudioState', 'chatAudioAcceptance', 'chatAudioMessages', 'chatAudioMessage', 'chatAudioAttempts', 'chatAudioScopes', 'getDirectorOutput', 'listDirectorScenes', 'getDirectorScene', 'listDirectorRecoveries', 'listDirectorVersions']
+export const WORKBENCH_READ_METHODS: readonly WorkbenchStoreMethod[] = ['captureStoryboardPortable', 'getStoryboardPortableImport', 'listStoryboardBooks', 'getStoryboardBook', 'getStoryboardSheetWindow', 'listStoryboardCellVersions', 'listStoryboardCheckpoints', 'getStoryboardViewPreferences', 'getStoryboardCell', 'getStoryboardVersion', 'getStoryboardGenerationRecord', 'listStoryboardGenerationRecords', 'getStoryboardCommandReceipt', 'getStoryboardCommandProof', 'getStoryboardShotSnapshot', 'list', 'folderImpact', 'libraryUsage', 'getEntry', 'findSource', 'getManagedContent', 'getManagedRoot', 'getOperation', 'listOperations', 'listManagedRoots', 'getImportedSnapshot', 'listImportedSnapshots', 'templateList', 'templateGet', 'templateVersion', 'templateVersions', 'templateFolderImpact', 'templateLegacyIds', 'templateReceipt', 'templateCapturePrompts', 'chatAudioState', 'chatAudioAcceptance', 'chatAudioMessages', 'chatAudioMessage', 'chatAudioAttempts', 'chatAudioScopes', 'getDirectorOutput', 'listDirectorScenes', 'getDirectorScene', 'listDirectorRecoveries', 'listDirectorVersions']

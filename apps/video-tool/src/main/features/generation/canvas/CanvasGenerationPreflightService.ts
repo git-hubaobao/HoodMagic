@@ -1,3 +1,6 @@
+import { canvasVideoCreationDenial } from '../video/CanvasVideoCreationAdmission'
+import type { ResolvedCanvasCatalogModelCapability } from '../GenerationCatalogCapabilityResolver'
+import { videoProductInputIssue } from '../video/VideoProductInputs'
 import type { CanvasStoryboardInputService } from './CanvasStoryboardInputService'
 import { compileMainImageSizeIntent } from '../../../images/imageGenerationIntent'
 import { createHash } from 'node:crypto'
@@ -9,7 +12,7 @@ import type {
   GenerationInputSnapshot,
   WorkflowDocument,
 } from '@hoodmagic/video-core'
-import { compileCanvasGraphGenerationInput, compileCanvasGraphReferencePreparation, validateVideoOperationReadiness, getVideoOperationAvailability, isWorkflowFrameMode, workflowExecutionInputEdges } from '@hoodmagic/video-core'
+import { compileCanvasGraphGenerationInput, compileCanvasGraphReferencePreparation, validateVideoOperationReadiness, isWorkflowFrameMode, workflowExecutionInputEdges } from '@hoodmagic/video-core'
 import { audioCapabilityDiagnostic, resolveCanvasAudioExecutionConfiguration } from './CanvasAudioGenerationPreflight'
 import type { CanvasGenerationBindingResolver, CanvasGenerationBindingState } from './CanvasGenerationBindingResolver'
 import {
@@ -221,6 +224,10 @@ export class CanvasGenerationPreflightService {
       if (node.type === 'video_generation') {
         const shot = await this.dependencies.storyboard?.prepare(workflow, node)
         if (shot) {
+          const reason = canvasVideoCreationDenial(workflow, node, shot.capability)
+          if (reason) return failedPreflight({ ...identity, workflowRevision: workflow.revision }, canvasGenerationDiagnostic({
+            code: 'invalid_request', message: reason, nodeId: node.id, portId: 'model', path: `nodes.${node.id}.data.generationMode`,
+          }))
           validateCanvasGenerationSnapshot(shot.snapshot, identity, shot.capability)
           return Object.freeze({ ok: true, workflowId:workflow.id, nodeId:node.id, workflowRevision:workflow.revision,
             mediaKind:'video', workflow, node:shot.node, capability:shot.capability, snapshot:shot.snapshot,
@@ -275,21 +282,12 @@ export class CanvasGenerationPreflightService {
           bindings,
         })
       }
-      if (node.type === 'video_generation' && (node.data.functionMode === 'video_extender' || (node.data.functionMode === 'video_editor' && node.data.generationMode === 'extend')) &&
-        (node.data.generationMode !== 'extend' || getVideoOperationAvailability(capability.modelId, 'extend') !== 'ready')) {
-        return Object.freeze({
+      if (node.type === 'video_generation' && !retiredProtocol(capability)) {
+        const reason = canvasVideoCreationDenial(workflow, node, capability)
+        if (reason) return Object.freeze({
           ...failedPreflight({ ...identity, workflowRevision: workflow.revision }, canvasGenerationDiagnostic({
-            code: 'invalid_graph', message: '视频延长节点需要已接入延长能力的模型，并使用视频延长模式。',
-            nodeId: node.id, portId: 'model', path: `nodes.${node.id}.model`,
-          })), mediaKind: mediaKindFor(node), workflow, node, bindings, capability,
-        })
-      }
-      if (node.type === 'video_generation' && node.data.functionMode === 'video_editor' &&
-        (node.data.generationMode !== 'extend' && (node.data.generationMode !== 'edit' || capability.annotationEditing !== true))) {
-        return Object.freeze({
-          ...failedPreflight({ ...identity, workflowRevision: workflow.revision }, canvasGenerationDiagnostic({
-            code: 'invalid_graph', message: '视频编辑节点需要已接入标注编辑能力的模型，并使用视频编辑模式。',
-            nodeId: node.id, portId: 'model', path: `nodes.${node.id}.model`,
+            code: 'invalid_request', message: reason, nodeId: node.id,
+            portId: 'model', path: `nodes.${node.id}.data.generationMode`,
           })), mediaKind: mediaKindFor(node), workflow, node, bindings, capability,
         })
       }
@@ -486,6 +484,18 @@ export class CanvasGenerationPreflightService {
         }
       }
       if (node.type === 'video_generation') {
+        const policy = (capability as ResolvedCanvasCatalogModelCapability).videoProductPolicy
+        const mode = node.data.generationMode ?? 'reference'
+        const promptOnly = mode === 'reference' && !snapshot.references.length && !node.data.officialRegistrations?.length
+        const productIssue = policy && videoProductInputIssue(policy, {
+          ...node.data, generationMode: promptOnly ? 'text_only' : mode,
+        }, snapshot.references.map(({mediaKind}) => ({mediaKind})))
+        if (productIssue) return Object.freeze({
+          ...failedPreflight({ ...identity, workflowRevision: workflow.revision }, canvasGenerationDiagnostic({
+            code: 'invalid_request', message: productIssue, nodeId: node.id,
+            portId: 'inputs', path: `nodes.${node.id}.inputs`,
+          })), mediaKind: mediaKindFor(node), workflow, node, bindings, capability,
+        })
         const issue = validateVideoOperationReadiness({
           model: capability.modelId, mode: node.data.generationMode,
           ratio: node.data.ratio, duration: node.data.duration,

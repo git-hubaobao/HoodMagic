@@ -1,10 +1,9 @@
 import type { ChatAudioRecipe } from '../../../shared/workbench/chatAudio'
 import { ChatTimelineService } from '../chat/ChatTimelineService'
-import { projectAudioAssociatedVideos } from '../../features/generation/audio/AudioAssociatedVideoProjection'
 import type { ChatTimelineEntry, ChatTimelineQuery } from '../../../shared/workbench/chatAudio'
 import { createHash } from 'node:crypto'
-import { generationOwnerForExecution, isTerminalGenerationRun, validateGenerationCommand, type GenerationArtifact, type GenerationRun, type StartGenerationCommand } from '@hoodmagic/generation-core'
-import type { ChatAudioAccepted, ChatAudioArtifactTarget, ChatAudioConfiguration, ChatAudioDraft, ChatAudioDraftSaveRequest, ChatAudioMessage, ChatAudioMessagePage, ChatAudioMessageTarget, ChatAudioMessageView, ChatAudioPageQuery, ChatAudioRunTarget, ChatAudioSubmitRequest } from '../../../shared/workbench/chatAudio'
+import { generationOwnerForExecution, isTerminalGenerationRun, validateGenerationCommand, type GenerationRun, type StartGenerationCommand } from '@hoodmagic/generation-core'
+import type { ChatAudioAccepted, ChatAudioArtifactTarget, ChatAudioConfiguration, ChatAudioDraft, ChatAudioDraftSaveRequest, ChatAudioMessage, ChatAudioMessageTarget, ChatAudioRunTarget, ChatAudioSubmitRequest } from '../../../shared/workbench/chatAudio'
 import { chatAudioIdentity, chatAudioRevision, createChatAudioDraft, parseChatAudioDraft } from '../../../shared/workbench/chatAudioValidation'
 import { libraryRecord, WorkbenchInputError } from '../../../shared/workbench/libraryValidation'
 import type { GenerationRuntimeHost } from '../../features/generation/GenerationRuntimeHost'
@@ -12,7 +11,7 @@ import { workbenchFingerprint } from '../SqliteWorkbenchRecords'
 import type { WorkbenchOperation, WorkbenchStorePort } from '../WorkbenchStoreContracts'
 import { chatAudioCommandRoot, type ChatAudioInvocationFactory } from './ChatAudioInvocationFactory'
 import { chatAudioMessageId, chatAudioSubmissionId as submissionId } from './ChatAudioCommandIdentity'
-import { ChatAudioOwnerBoundary } from './ChatAudioOwnerBoundary'
+import { LegacyChatAudioReader } from './LegacyChatAudioReader'
 
 export type ChatAudioServiceDependencies = Readonly<{
   store: WorkbenchStorePort
@@ -29,30 +28,23 @@ export type ChatAudioServiceDependencies = Readonly<{
   reportFailure?(code: string): void
 }>
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-// History tokens encode several identities and keyset fields. They are opaque
-// cursors, not identities; the SQLite catalog validates their decoded ownership.
-const historyCursor = (value: unknown): string => {
-  if (typeof value !== 'string' || !value.length || value.length > 2048) throw new WorkbenchInputError('invalid_chat_audio_cursor', 'The Chat history cursor is invalid.')
-  return value
-}
 const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> => {
   if (!libraryRecord(value) || Object.keys(value).some((key) => !keys.includes(key))) throw new WorkbenchInputError('invalid_chat_audio_request', 'The Chat audio request is invalid.')
   return value
 }
 
 /** Chat commands use their own durable owner, draft and message, while sharing the audio executor. */
-export class ChatAudioService {
-  readonly owners: ChatAudioOwnerBoundary
+export class ChatAudioService extends LegacyChatAudioReader<ChatAudioServiceDependencies> {
+  protected override get generationEnabled(): boolean { return this.dependencies.enabled() }
   private readonly listeners = new Set<(workspaceItemId: string) => void>()
   private readonly gates = new Map<string, Promise<unknown>>()
   private readonly preparing = new Map<string, AbortController>()
   private readonly background = new Set<Promise<unknown>>()
   private readonly unsubscribeRun: () => void
   private readonly unsubscribeWorkspace: (() => void) | undefined
-  private stopped = false
 
-  constructor(readonly dependencies: ChatAudioServiceDependencies) {
-    this.owners = new ChatAudioOwnerBoundary(dependencies)
+  constructor(dependencies: ChatAudioServiceDependencies) {
+    super(dependencies)
     dependencies.host.registerChatAudioOwnerGuard(this.owners)
     dependencies.host.registerPreRecoveryHook(async () => { await this.synchronizeDeletedOwners(); await dependencies.beforeRecovery?.() })
     this.unsubscribeRun = dependencies.host.registerRunUpdatedListener((run) => {
@@ -196,25 +188,6 @@ export class ChatAudioService {
     }
     return ChatTimelineService.page(entries, { workspaceItemId, ...(value.cursor === undefined ? {} : { cursor: String(value.cursor) }), ...(value.limit === undefined ? {} : { limit: Number(value.limit) }) })
   }
-  async messages(input: ChatAudioPageQuery): Promise<ChatAudioMessagePage> {
-    this.assertOpen()
-    const value = exact(input, ['workspaceItemId', 'trash', 'cursor', 'limit'])
-    const workspaceItemId = chatAudioIdentity(value.workspaceItemId)
-    await this.owners.assertChat(workspaceItemId)
-    const query: ChatAudioPageQuery = { workspaceItemId, ...(value.trash === undefined ? {} : { trash: value.trash === true }), ...(value.cursor === undefined ? {} : { cursor: historyCursor(value.cursor) }), ...(value.limit === undefined ? {} : { limit: chatAudioRevision(value.limit) }) }
-    const page = await this.dependencies.store.workbench({ type: 'chatAudioMessages', input: query })
-    const items: ChatAudioMessageView[] = []
-    for (const message of page.items) items.push(await this.view(message))
-    return { ...page, items }
-  }
-  async message(input: ChatAudioMessageTarget & { cursor?: string; runId?: string }): Promise<ChatAudioMessageView> {
-    const value = exact(input, ['workspaceItemId', 'messageId', 'cursor', 'runId'])
-    const target = { workspaceItemId: chatAudioIdentity(value.workspaceItemId), messageId: chatAudioIdentity(value.messageId) }
-    const message = await this.requireMessage(target, true)
-    const runId = value.runId === undefined ? undefined : chatAudioIdentity(value.runId)
-    if (runId) await this.requireRun({ ...target, runId }, true)
-    return this.view(message, value.cursor === undefined ? undefined : historyCursor(value.cursor), runId)
-  }
   async recipe(input: ChatAudioRunTarget): Promise<ChatAudioRecipe> {
     const source = await this.requireRun(this.runTarget(exact(input, ['workspaceItemId', 'messageId', 'runId'])))
     const snapshot = source.inputSnapshot, creation = libraryRecord(snapshot.creation) ? snapshot.creation : {}
@@ -333,14 +306,6 @@ export class ChatAudioService {
     if (!request.restore) await this.cancelMessageAttempts(message)
     this.changed(request.workspaceItemId); return message
   }
-  async output(input: ChatAudioArtifactTarget, readOnlyLegacy = false): Promise<{ run: GenerationRun; artifact: GenerationArtifact }> {
-    const value = exact(input, ['workspaceItemId', 'messageId', 'runId', 'artifactId']), target = this.runTarget(value)
-    const run = await this.requireRun(target, readOnlyLegacy)
-    const artifactId = chatAudioIdentity(value.artifactId)
-    const artifact = (await this.dependencies.host.queries.getArtifacts(run.id)).find((candidate) => candidate.id === artifactId)
-    if (run.status !== 'succeeded' || !artifact || !run.artifactIds.includes(artifactId) || artifact.runId !== run.id || artifact.nodeId !== run.nodeId || artifact.workflowId !== run.workflowId || artifact.mediaKind !== 'audio' || artifact.availability !== 'available') throw new WorkbenchInputError('chat_audio_artifact_unavailable', 'This attempt has no verified available audio original.')
-    return { run, artifact }
-  }
   async synchronizeDeletedOwners(): Promise<void> {
     if (this.stopped) return
     return this.exclusive('owner-recovery', async () => {
@@ -367,46 +332,10 @@ export class ChatAudioService {
     this.listeners.clear()
   }
 
-  private async requireMessage(target: ChatAudioMessageTarget, allowTrashed = false): Promise<ChatAudioMessage> {
-    this.assertOpen(); await this.owners.assertChat(chatAudioIdentity(target.workspaceItemId))
-    const message = await this.dependencies.store.workbench({ type: 'chatAudioMessage', input: { workspaceItemId: target.workspaceItemId, messageId: chatAudioIdentity(target.messageId) } })
-    if (!message || !allowTrashed && message.deletedAt) throw new WorkbenchInputError('chat_audio_message_missing', 'This Chat audio message is unavailable.')
-    return message
-  }
-  private async requireRun(target: ChatAudioRunTarget, allowTrashed = false): Promise<GenerationRun> {
-    const message = await this.requireMessage(target, allowTrashed)
-    const run = await this.dependencies.host.queries.requireRun(chatAudioIdentity(target.runId))
-    this.assertRunOwner(run, target)
-    if (message.executionScopeId !== run.workflowId) throw new WorkbenchInputError('generation_owner_invalid', 'The attempt belongs to another execution partition.')
-    return run
-  }
-  private assertRunOwner(run: GenerationRun, target: ChatAudioMessageTarget): void {
-    const owner = generationOwnerForExecution(run.owner, run)
-    if (owner.kind !== 'chat' || owner.workspaceItemId !== target.workspaceItemId || owner.messageId !== target.messageId || run.mediaKind !== 'audio') throw new WorkbenchInputError('generation_owner_invalid', 'The attempt belongs to another Chat or message.')
-  }
   private accepted(run: GenerationRun): ChatAudioAccepted {
     const owner = generationOwnerForExecution(run.owner, run)
     if (owner.kind !== 'chat') throw new WorkbenchInputError('generation_owner_invalid', 'The accepted attempt does not belong to a Chat.')
     return { workspaceItemId: owner.workspaceItemId, messageId: owner.messageId, acceptedDraftRevision: run.expectedNodeRevision, run }
-  }
-  private runTarget(value: Record<string, unknown>): ChatAudioRunTarget { return { workspaceItemId: chatAudioIdentity(value.workspaceItemId), messageId: chatAudioIdentity(value.messageId), runId: chatAudioIdentity(value.runId) } }
-  private async view(message: ChatAudioMessage, cursor?: string, focusedRunId?: string): Promise<ChatAudioMessageView> {
-    const d = this.dependencies
-    const page = await d.store.workbench({ type: 'chatAudioAttempts', input: { workspaceItemId: message.workspaceItemId, messageId: message.id, limit: 20, ...(cursor ? { cursor } : {}) } })
-    const selection = await d.host.queries.getSelection(message.executionScopeId, message.id)
-    const ids = [...page.runIds]
-    // The selected older version remains usable even when it is not on this attempt page.
-    if (selection?.runId && !ids.includes(selection.runId)) ids.push(selection.runId)
-    // Usage/source navigation resolves the exact historical attempt, even beyond
-    // the latest page, without changing selection or creating another generation.
-    if (focusedRunId && !ids.includes(focusedRunId)) ids.push(focusedRunId)
-    const runs: GenerationRun[] = [], artifacts: GenerationArtifact[] = []
-    for (const id of ids) {
-      const run = await d.host.queries.requireRun(id); this.assertRunOwner(run, { workspaceItemId: message.workspaceItemId, messageId: message.id }); runs.push(run)
-      artifacts.push(...(await d.host.queries.getArtifacts(run.id)).map(projectAudioAssociatedVideos))
-    }
-    const activeArtifact = selection?.artifactId ? artifacts.find((artifact) => artifact.id === selection.artifactId) : undefined
-    return { message, generation: { runtimeV2Enabled: d.enabled(), runs, artifacts, ...(selection ? { selection } : {}), ...(activeArtifact ? { activeArtifact } : {}) }, ...(page.nextCursor ? { nextAttemptCursor: page.nextCursor } : {}) }
   }
   private async cancelMessageAttempts(message: ChatAudioMessage): Promise<void> {
     let cursor: string | undefined
@@ -439,6 +368,5 @@ export class ChatAudioService {
   }
   private track(task: Promise<unknown>, code: string): void { const guarded = task.catch(() => this.dependencies.reportFailure?.(code)).finally(() => { this.background.delete(guarded) }); this.background.add(guarded) }
   private changed(workspaceItemId: string): void { if (this.stopped) return; for (const listener of this.listeners) { try { listener(workspaceItemId) } catch { this.dependencies.reportFailure?.('chat_audio_listener_failed') } } }
-  private assertOpen(): void { if (this.stopped) throw new WorkbenchInputError('runtime_closing', 'The audio workspace is closing.') }
   private assertEnabled(): void { this.assertOpen(); if (!this.dependencies.enabled()) throw new WorkbenchInputError('chat_audio_disabled', 'Audio generation is disabled.') }
 }

@@ -1,3 +1,5 @@
+import { navigateWorkspace } from './workspaceNavigation'
+import type { CreativeAssistantScope } from '../features/creative/CreativeAssistantWorkspace'
 import { useWindowCloseBarrier } from './useWindowCloseBarrier'
 import { desktopWindowFrame } from './DesktopWindowFrame'
 import type { SettingsSection } from '../views/SettingsView'
@@ -12,8 +14,6 @@ import {
   type AssetItem,
   applyVisibleVideoTaskEvent,
   DEFAULT_VIEW,
-  filterImageTasksForChat,
-  filterQuickGenerateTasks,
   findActiveWorkspaceItem,
   type ImageArtifactPublicDto,
   type ImageTask,
@@ -29,7 +29,6 @@ import {
   type AppImageStateCoordinator,
   createAppEffectGenerationGuard,
   createAppImageStateCoordinator,
-  createCapturedChatReferenceHandoff,
   getCopy,
   getVideoToolApi,
   hasVideoToolBridge,
@@ -47,9 +46,6 @@ import { ProviderRuntimeCatalogRefresh } from './ProviderRuntimeCatalogRefresh'
 import { loadLocalAssetCatalog } from '../features/library/legacyAssetCatalog'
 import { parseTaskHistoryFocusRequest } from '../views/TaskHistoryReadModel'
 import type { CanonicalTaskTarget } from '../../../shared/usage/canonicalTaskDetails'
-import type { ChatResultCanvasReceipt } from '../../../shared/ipc/chatResultCanvasTransfer'
-import { useChatResultCanvasTransfer } from '../features/canvasTransfer/useChatResultCanvasTransfer'
-import { openTransferredCanvas } from '../features/canvasTransfer/openTransferredCanvas'
 
 const emptyProviderRuntimeCatalog = (): ProviderRuntimeCatalogPublicDto => ({
   schemaVersion: 1,
@@ -62,6 +58,7 @@ export function useAppRuntimeState() {
   const api = useMemo(() => getVideoToolApi(), [])
   const bridgeReady = hasVideoToolBridge(api)
   const [view, setView] = useState<ViewKey>(DEFAULT_VIEW)
+  const [assistantScope, setAssistantScope] = useState<CreativeAssistantScope>()
   const initialWorkspaceRead=useRef(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection>('general')
@@ -77,7 +74,6 @@ export function useAppRuntimeState() {
   const [imageArtifacts, setImageArtifacts] = useState<ImageArtifactPublicDto[]>([])
   const generationHistoryState = useAppGenerationHistoryState({ api, bridgeReady })
   const { loadGenerationHistory } = generationHistoryState
-  const chatResultCanvasTransfer = useChatResultCanvasTransfer(api)
   const [assets, setAssets] = useState<AssetItem[]>([])
   const [groups, setGroups] = useState<AssetGroup[]>([])
   const [groupCache, setGroupCache] = useState<AssetGroupListResult['cache']>()
@@ -86,7 +82,6 @@ export function useAppRuntimeState() {
     notifications, bindNotifications, captureNotificationOperation, dismissNotification,
   } = useAppNotifications()
   const [loading, setLoading] = useState(true)
-  const [imageReferenceRevision, setImageReferenceRevision] = useState(0)
   const newTaskDialogTriggerRef = useRef<HTMLButtonElement | null>(null)
   const settingsDialogTriggerRef = useRef<HTMLButtonElement | null>(null)
   const settingsInitialFocusRef = useRef<HTMLButtonElement | null>(null)
@@ -95,22 +90,6 @@ export function useAppRuntimeState() {
   const initialStateGenerationGuard = useMemo(() => createAppEffectGenerationGuard(), [])
   const sessionRef = useRef(session)
   sessionRef.current = session
-  const imageReferenceHandoffMountedRef = useRef(true)
-  const imageReferenceCleanupGenerationRef = useRef(0)
-  const imageReferenceHandoff = useMemo(
-    () =>
-      createCapturedChatReferenceHandoff({
-        chatExists: (chatId) =>
-          sessionRef.current.workspaceItems.some((item) => item.kind === 'chat' && item.id === chatId),
-        release: (referenceIds) => (api ? releaseStagedImageReferences(referenceIds, api) : Promise.resolve()),
-        onChange: () => {
-          if (!imageReferenceHandoffMountedRef.current) return
-          setImageReferenceRevision((current) => current + 1)
-        },
-      }),
-    [api],
-  )
-
   const language = settings?.interfaceLanguage ?? 'zh'
   const languageRef = useRef(language)
   languageRef.current = language
@@ -122,8 +101,7 @@ export function useAppRuntimeState() {
   const activeFolder = activeItem?.folderId
     ? session.folders.find((folder) => folder.id === activeItem.folderId)
     : undefined
-  const legacySettingsSection = view === 'tasks' || view === 'usage' ? view : undefined
-  const renderedView = resolveRenderedView(legacySettingsSection ? 'workspace' : view, activeItem)
+  const renderedView = resolveRenderedView(view, activeItem)
   const workspaceEditorNotificationSource = useMemo<NotificationSource>(() => {
     if (activeItem) {
       return {
@@ -139,19 +117,10 @@ export function useAppRuntimeState() {
     () => bindNotifications(workspaceEditorNotificationSource),
     [bindNotifications, workspaceEditorNotificationSource],
   )
-  const visibleTasks = activeItem?.kind === 'chat' ? filterQuickGenerateTasks(tasks, activeItem.id) : []
-  const visibleImageTasks = activeItem?.kind === 'chat' ? filterImageTasksForChat(imageTasks, activeItem.id) : []
-  const activePendingImageReferences = useMemo(() => {
-    void imageReferenceRevision
-    return activeItem?.kind === 'chat' ? imageReferenceHandoff.pendingFor(activeItem.id) : []
-  }, [activeItem, imageReferenceHandoff, imageReferenceRevision])
-
   const closeNewTaskDialog = useCallback(() => {
     setNewTaskDialogOpen(false)
   }, [])
 
-  // Keep the image catalog context for existing Canvas callers, but Chat result
-  // transfer is published by Main, never a Renderer insert_image_artifact command.
   const canvasDeliveryContext = useMemo(
     () =>
       Object.freeze({
@@ -160,15 +129,11 @@ export function useAppRuntimeState() {
       }),
     [imageArtifacts],
   )
-  const openChatResultCanvas = useCallback(async (receipt: ChatResultCanvasReceipt): Promise<void> => {
-    if (!api) throw new Error('Desktop bridge unavailable')
-    await openTransferredCanvas(receipt, { api, onSession: setSession, onWorkspace: () => setView('workspace') })
-  }, [api])
-
   useWindowCloseBarrier(bridgeReady ? api : undefined, showError, language)
 
   const openSettingsSection = useCallback((section: SettingsSection) => {
     setTaskHistoryTarget(undefined)
+    if (section === 'tasks' || section === 'usage') { setView('tasks'); return }
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLButtonElement) settingsDialogTriggerRef.current = document.activeElement
     setSettingsInitialSection(section)
     setSettingsOpen(true)
@@ -177,18 +142,14 @@ export function useAppRuntimeState() {
     const receive = (event: Event) => {
       const target = parseTaskHistoryFocusRequest((event as CustomEvent<unknown>).detail)
       if (!target) return
-      openSettingsSection('tasks')
-      setTaskHistoryTarget({ ...target, requestId: crypto.randomUUID() })
+      void navigateWorkspace(() => {
+        openSettingsSection('tasks')
+        setTaskHistoryTarget({ ...target, requestId: crypto.randomUUID() })
+      }).catch(() => showError(getCopy(languageRef.current).settings.saveFailed))
     }
     window.addEventListener('hoodmagic:open-task-history', receive)
     return () => window.removeEventListener('hoodmagic:open-task-history', receive)
-  }, [openSettingsSection])
-  useEffect(() => {
-    if (!legacySettingsSection) return
-    openSettingsSection(legacySettingsSection)
-    setView('workspace')
-  }, [legacySettingsSection, openSettingsSection])
-
+  }, [openSettingsSection,showError])
   const providerRuntimeCatalogRefresh = useMemo(() => new ProviderRuntimeCatalogRefresh({
     load: async () => {
       if (!api) throw new Error('Desktop bridge unavailable')
@@ -221,18 +182,6 @@ export function useAppRuntimeState() {
     setSession(next)
     if(!initialWorkspaceRead.current){initialWorkspaceRead.current=true;if(!next.workspaceItems.length)setView('assistant')}
   }, [api, bridgeReady])
-  const transferReceipt = chatResultCanvasTransfer.state.receipt
-  useEffect(() => {
-    if (!bridgeReady || !transferReceipt) return
-    let live = true
-    const activeId = sessionRef.current.activeWorkspaceItem?.id
-    // Refresh the tree after publication without racing a subsequent explicit Open.
-    void api.getSessionState().then((next) => {
-      if (live) setSession((current) => current.activeWorkspaceItem?.id === activeId ? next :
-        { ...current, folders: next.folders, workspaceItems: next.workspaceItems })
-    }).catch(() => { /* A failed tree refresh cannot undo a published transfer. */ })
-    return () => { live = false }
-  }, [api, bridgeReady, transferReceipt])
   const loadAssets = useCallback(async (propagateFailure = false) => {
     if (!bridgeReady) return
     try {
@@ -246,16 +195,6 @@ export function useAppRuntimeState() {
       showError(rendererErrorMessage(assetError, languageRef.current, 'app.assets'))
     }
   }, [api, bridgeReady, showError])
-  const refreshChatTasks = useCallback(async (): Promise<void> => {
-    if (!bridgeReady) return
-    const coordinator = imageCoordinatorRef.current
-    await Promise.all([
-      loadTasks(),
-      loadSession(),
-      coordinator ? coordinator.refreshTasks(() => api.listImageTasks()) : Promise.resolve(),
-    ])
-  }, [api, bridgeReady, loadSession, loadTasks])
-
   const { refreshGlobalImages, refreshHistory, refreshAssets } = useAppHistoryRefreshActions({
     api,
     bridgeReady,
@@ -313,7 +252,12 @@ export function useAppRuntimeState() {
       setSession(nextSession)
       if (!initialWorkspaceRead.current) {
         initialWorkspaceRead.current = true
-        if (!nextSession.workspaceItems.length) setView('assistant')
+        if (nextSettings.desktopPreferences?.startup === 'restore') {
+          try {
+            const last = localStorage.getItem('hoodmagic.lastView')
+            if (last === 'toolbox' || last === 'assets' || last === 'templates' || last === 'tasks' || (last === 'workspace' && nextSession.workspaceItems.length)) setView(last)
+          } catch { /* Layout storage may be disabled. */ }
+        } else if (!nextSession.workspaceItems.length) setView('assistant')
       }
       setTasks(nextTasks)
       setProviderRuntimeCatalog(nextProviderRuntimeCatalog)
@@ -362,19 +306,6 @@ export function useAppRuntimeState() {
   }, [loadInitialState])
 
   useEffect(() => {
-    imageReferenceHandoffMountedRef.current = true
-    const generation = imageReferenceCleanupGenerationRef.current + 1
-    imageReferenceCleanupGenerationRef.current = generation
-    return () => {
-      imageReferenceHandoffMountedRef.current = false
-      queueMicrotask(() => {
-        if (imageReferenceCleanupGenerationRef.current !== generation) return
-        void imageReferenceHandoff.dispose().catch(() => undefined)
-      })
-    }
-  }, [imageReferenceHandoff])
-
-  useEffect(() => {
     if (!bridgeReady) return undefined
     return api.onVideoTaskEvent((event) => {
       setTasks((currentTasks) => applyVisibleVideoTaskEvent(currentTasks, event))
@@ -385,15 +316,29 @@ export function useAppRuntimeState() {
   useEffect(() => {
     const root = document.documentElement
     root.lang = localeForLanguage(language)
-    root.dataset.theme = settings?.appearanceTheme ?? desktopWindowFrame()?.initialTheme ?? 'dark'
+    const scheme = window.matchMedia?.('(prefers-color-scheme: dark)')
+    const sync = () => {
+      root.dataset.theme = settings?.desktopPreferences?.followSystem && scheme ? (scheme.matches ? 'dark' : 'light') : settings?.appearanceTheme ?? desktopWindowFrame()?.initialTheme ?? 'dark'
+    }
+    root.toggleAttribute('data-reduce-motion', !!settings?.desktopPreferences?.reducedMotion)
+    sync()
+    scheme?.addEventListener('change', sync)
     document.title = getCopy(language).app.product
-  }, [language, settings?.appearanceTheme])
+    return () => scheme?.removeEventListener('change', sync)
+  }, [language, settings?.appearanceTheme, settings?.desktopPreferences])
+  useEffect(() => {
+    if (loading || !settings) return
+    const area = ['director','animation','storyboard','videoEditing'].includes(view) ? 'toolbox' : view
+    try { localStorage.setItem('hoodmagic.lastView',area) } catch { /* Layout only. */ }
+  }, [loading, settings, view])
 
   return {
     api,
     bridgeReady,
     view,
     setView,
+    assistantScope,
+    setAssistantScope,
     settingsOpen,
     setSettingsOpen,
     settingsInitialSection,
@@ -416,7 +361,6 @@ export function useAppRuntimeState() {
     imageArtifacts,
     setImageArtifacts,
     ...generationHistoryState,
-    chatResultCanvasTransfer,
     assets,
     setAssets,
     groups,
@@ -438,7 +382,6 @@ export function useAppRuntimeState() {
     settingsDialogTriggerRef,
     settingsInitialFocusRef,
     imageCoordinatorRef,
-    imageReferenceHandoff,
     language,
     languageRef,
     appCopy,
@@ -448,19 +391,14 @@ export function useAppRuntimeState() {
     activeItem,
     activeFolder,
     renderedView,
-    visibleTasks,
-    visibleImageTasks,
-    activePendingImageReferences,
     closeNewTaskDialog,
     showToast,
     showError,
-    openChatResultCanvas,
     canvasDeliveryContext,
     closeSettingsDialog,
     loadTasks,
     loadSession,
     loadAssets,
-    refreshChatTasks,
     refreshGlobalImages,
     refreshHistory,
     refreshAssets,

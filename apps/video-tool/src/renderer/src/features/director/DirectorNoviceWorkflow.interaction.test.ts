@@ -1,5 +1,3 @@
-import { cp, mkdir } from 'node:fs/promises'
-import { basename, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runElectronRendererAudit } from '../../../../test-support/runElectronRendererAudit'
 // Actual React, Three.js and native mouse input; IPC persistence is a fixture.
@@ -107,17 +105,14 @@ runRendererAudit(async()=>{
  await wait(()=>document.querySelectorAll('.director-keyframe-previews img').length>=3,'keyframe thumbnail captures');
  for(const theme of ['dark','light']){document.documentElement.dataset.theme=theme;for(const zoom of [1,1.25,1.5]){await auditBridge().viewport({width:1440,height:1000,zoom});await paint();assertWithinViewport(visible('.director-export-menu > button'),'camera export action');check(!document.querySelector('.director-editor-footer,.director-save-state'),'Removed footer or save/version output returned');await auditBridge().capture('director-novice-'+theme+'-'+Math.round(zoom*100));}}
  await auditBridge().viewport({width:1440,height:1000,zoom:1});await paint();check(![...document.querySelectorAll('.director-fine-adjustment')].some(item=>item.open),'Default workflow required exact coordinate fields');
- const exportTrigger=visible('.director-export-menu > button');await click(exportTrigger);const exportMenu=await wait(()=>document.getElementById(exportTrigger.getAttribute('aria-controls')),'topbar export menu');await click(button('运镜视频',exportMenu));await wait(()=>exportCalls.length===1,'video export request');check(exportCalls[0].kind==='video'&&!('imageFrame' in exportCalls[0])&&!('trajectory' in exportCalls[0]),'Video entry changed its request protocol');check(JSON.stringify(exportCalls[0].spec)===JSON.stringify({resolution:'720p',aspect:'16:9',fps:24}),'Video entry replaced the authored request spec');check(!frozen.values().next().value.scene.content.pendingCameraPose,'Export froze an unrecorded pose');await click(button('关闭',visible('.director-jobs-dialog')));
+ const exportTrigger=visible('.director-export-menu > button');await click(exportTrigger);const exportMenu=await wait(()=>document.getElementById(exportTrigger.getAttribute('aria-controls')),'topbar export menu');await click(button('运镜视频',exportMenu));check(!exportCalls.length,'Export began before confirmation');await click(button('确认导出',visible('.director-export-confirm')));await wait(()=>exportCalls.length===1,'video export request');check(exportCalls[0].kind==='video'&&!('imageFrame' in exportCalls[0])&&!('trajectory' in exportCalls[0]),'Video entry changed its request protocol');check(JSON.stringify(exportCalls[0].spec)===JSON.stringify({resolution:'720p',aspect:'16:9',fps:24}),'Video entry replaced the authored request spec');check(!frozen.values().next().value.scene.content.pendingCameraPose,'Export froze an unrecorded pose');await click(button('关闭',visible('.director-jobs-dialog')));
  await click(button('返回场景列表'));await catalogReady(a);check(sceneCard(a).querySelector('img')?.src.startsWith('data:image/png;base64,'),'Catalog did not show its saved real preview');await auditBridge().capture('director-novice-scene-card');
  flushSync(()=>root.render(null));await paint();return{noCoordinateInput:true,realSceneCameraDrag:true,realPreviewCameraDrag:true,pendingPoseGuard:true,lookAtAndFollow:true,keyframeThumbnails:true,savedScenePreview:true,videoRequest:true};
 });
 `
 describe('director novice workflow', () => {
  it('completes scene, direct camera, 0/5-second recording and export without opening coordinate controls', async () => {
- const { result, directory } = await runElectronRendererAudit({ label: 'director-novice-20261010', module, width: 1440, height: 1000, graphics: 'warp', focusIsolation: true, evidenceDirectory: 'ui-optimization', timeoutMs: 160_000 })
- const evidence = resolve('../../output/settings-director-polish-2026-10-16')
- await mkdir(evidence, { recursive: true })
- await cp(resolve('../..', directory), resolve(evidence, basename(directory)), { recursive: true })
+ const { result } = await runElectronRendererAudit({ label: 'director-novice-20261010', module, width: 1440, height: 1000, graphics: 'warp', focusIsolation: true, evidenceDirectory: 'ux-20261216/C', timeoutMs: 160_000 })
  expect(result).toMatchObject({ noCoordinateInput: true, realSceneCameraDrag: true, realPreviewCameraDrag: true, pendingPoseGuard: true, lookAtAndFollow: true, keyframeThumbnails: true, savedScenePreview: true, videoRequest: true })
  }, 190_000)
 })

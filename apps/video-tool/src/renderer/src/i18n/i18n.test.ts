@@ -30,10 +30,6 @@ import {
   workflowRunStatusLabel,
 } from './index'
 
-const videoGenerationActionsSource = readFileSync(
-  new URL('../views/generation/videoGenerationActions.ts', import.meta.url),
-  'utf8',
-)
 const canvasWorkbenchSource = readFileSync(new URL('../views/CanvasWorkbench.tsx', import.meta.url), 'utf8')
 const canvasSurfaceViewSource = readFileSync(
   new URL('../features/canvas/components/CanvasSurfaceView.tsx', import.meta.url),
@@ -108,7 +104,6 @@ const rendererBoundarySource = [
   '../features/canvas/components/CanvasSurfaceInspector.tsx',
   '../features/canvas/hooks/useCanvasSurfacePresentation.ts',
   '../views/AssetLibraryView.tsx',
-  '../views/GenerateView.tsx',
   '../views/SettingsView.tsx',
   '../views/TaskHistoryView.tsx',
   '../components/settings/ObjectStorageSettings.tsx',
@@ -351,7 +346,7 @@ describe('typed renderer localization', () => {
 
     expect(en.navigation.workspace).toBe('Workbench')
     expect(zh.navigation.workspace).toBe('工作台')
-    expect(zh.workspace.title).toBe('工作台')
+    expect(zh.workspace.title).toBe('画板')
   })
 
   it('keeps provider jobs distinct from generic Workspace tasks', () => {
@@ -702,12 +697,12 @@ describe('typed renderer localization', () => {
   it('provides exact Workspace creation and safe folder-deletion copy in both locales', () => {
     expect(zh.navigation.workspace).toBe('工作台')
     expect(en.navigation.workspace).toBe('Workbench')
-    expect(zh.workspace.newTask).toBe('新建任务')
-    expect(en.workspace.newTask).toBe('New task')
-    expect(zh.workspace.defaultTaskTitle).toBe('新任务')
-    expect(en.workspace.defaultTaskTitle).toBe('New task')
-    expect(zh.workspace.newTaskDescription).toBe('选择任务类型、命名并开始工作。')
-    expect(en.workspace.newTaskDescription).toBe('Choose a task type, name it, and start working.')
+    expect(zh.workspace.newTask).toBe('新建画板')
+    expect(en.workspace.newTask).toBe('New board')
+    expect(zh.workspace.defaultTaskTitle).toBe('新画板')
+    expect(en.workspace.defaultTaskTitle).toBe('New board')
+    expect(zh.workspace.newTaskDescription).toBe('为画板命名。')
+    expect(en.workspace.newTaskDescription).toBe('Name your board.')
     expect(zh.workspace.chatDescription).toBe('在聊天中与助手协作。')
     expect(en.workspace.chatDescription).toBe('Work with the assistant in Chat.')
     expect(zh.workspace.canvasDescription).toBe('为视频生成搭建可视化工作流。')
@@ -799,8 +794,8 @@ describe('typed renderer localization', () => {
         'workspace.newTaskDescription',
         zh.workspace.newTaskDescription,
         en.workspace.newTaskDescription,
-        '选择任务类型、命名并开始工作。',
-        'Choose a task type, name it, and start working.',
+        '为画板命名。',
+        'Name your board.',
       ],
       [
         'workspace.chatDescription',
@@ -993,8 +988,6 @@ describe('typed renderer localization', () => {
   it('localizes the app-authored unknown upload type fallback', () => {
     expect(zh.generate.errors.unknownFileType).toBe('未知')
     expect(en.generate.errors.unknownFileType).toBe('unknown')
-    expect(videoGenerationActionsSource).toContain('file.name || file.type || text.errors.unknownFileType')
-    expect(videoGenerationActionsSource).not.toContain('file.name || file.type || "unknown"')
   })
 
   it('provides safe generated-video local persistence copy in both locales', () => {

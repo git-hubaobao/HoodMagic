@@ -27,12 +27,17 @@ type Props = Readonly<{
   onOpenLifecycle: (mode: 'archived' | 'trashed', opener: HTMLButtonElement) => void
   onOpenSettings: () => void
   onImport: () => void
+  projectFileWindow?: boolean | undefined
+  onCreateFile?: () => void
+  onHome?: () => void
   onError: (cause: unknown) => void
 }>
 
 export function CreativeProjectSidebar(props: Props) {
   const c = (zh: string, en: string) => (props.language === 'zh' ? zh : en)
+  const [unbound,setUnbound] = useState<CreativeProject>()
   const [search, setSearch] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
   const [rename, setRename] = useState<CreativeProject | CreativeSession>(),
     [renameText, setRenameText] = useState(''),
     [renameBusy, setRenameBusy] = useState(false)
@@ -68,7 +73,7 @@ export function CreativeProjectSidebar(props: Props) {
       ...patch,
     })
   const activeOrder = props.snapshot.projects.filter((item) => item.value.lifecycle === 'active')
-  const canOrder = !search.trim() && !props.busy && !ordering
+  const canOrder = !props.projectFileWindow && !search.trim() && !props.busy && !ordering
   const reorder = async (values: readonly CreativeProject[]) => {
     if (!canOrder || orderingRef.current || values.every((item, index) => item.id === activeOrder[index]?.id)) return
     orderingRef.current = true
@@ -124,8 +129,19 @@ export function CreativeProjectSidebar(props: Props) {
         <strong>{c('项目', 'Projects')}</strong>
         <ActionMenu
           iconOnly
+          disabled={props.busy}
           label={c('项目栏菜单', 'Projects menu')}
-          items={[{ id: 'import', label: c('导入项目', 'Import project'), onSelect: props.onImport }]}
+          items={[
+            ...(!props.projectFileWindow && props.projectId && props.onHome ? [{ id: 'home', label: c('返回首页', 'Back to home'), onSelect: props.onHome }] : []),
+            ...(props.onCreateFile ? [{ id: 'create-file', label: props.projectFileWindow ? c('新建旧版工程…', 'New legacy project…') : c('新建项目…', 'New project…'), onSelect: props.onCreateFile }] : []),
+            props.projectFileWindow
+              ? { id: 'open-file', label: c('打开旧版工程…', 'Open legacy project…'), onSelect: () => run(() => props.request({ type: 'openProjectFile', operationId: crypto.randomUUID() })) }
+              : { id: 'open-folder', label: c('打开项目文件夹…', 'Open project folder…'), onSelect: () => run(async () => {
+                  const { result } = await props.request({ type: 'openProjectFolder', operationId: crypto.randomUUID() })
+                  if ((result as { projectId?: string })?.projectId) setSearch('')
+                }) },
+            ...(!props.projectFileWindow ? [{ id: 'import', label: c('迁移旧版作品…', 'Migrate older work…'), onSelect: props.onImport }] : []),
+          ]}
         />
       </div>
       <button
@@ -143,6 +159,7 @@ export function CreativeProjectSidebar(props: Props) {
       <label className="creative-search">
         <Search size={15} aria-hidden="true" />
         <input
+          ref={searchRef}
           aria-label={c('搜索项目与会话', 'Search projects and chats')}
           value={search}
           onChange={(event) => {
@@ -162,7 +179,15 @@ export function CreativeProjectSidebar(props: Props) {
         onSelect: () => run(() => props.onCreateSession(project)),
       },
       { id: 'rename', label: c('重命名项目', 'Rename project'), onSelect: () => editName(project) },
-      {
+      ...(!props.projectFileWindow ? [{
+        id: 'reveal-folder',
+        label: c('在资源管理器中显示', 'Show in File Explorer'),
+        onSelect: () => run(async () => {
+          const { result, error } = await props.request({ type: 'revealProjectFolder', projectId: project.id })
+          if (error) throw { assistantError: error }
+          if ((result as { unbound?: boolean })?.unbound) setUnbound(project)
+        }),
+      }, {
         id: 'up',
         label: c('上移项目', 'Move project up'),
         disabled: !canOrder || activeOrder[0]?.id === project.id,
@@ -179,7 +204,7 @@ export function CreativeProjectSidebar(props: Props) {
           ? c('清除搜索后可调整项目顺序', 'Clear search to reorder projects')
           : c('已是最后一个项目或正在保存', 'Last project or saving'),
         onSelect: () => run(() => move(project, 1)),
-      },
+      }] : []),
       {
         id: 'materials',
         label: c('项目资料', 'Project materials'),
@@ -190,7 +215,13 @@ export function CreativeProjectSidebar(props: Props) {
         label: c('权限与扩展', 'Permissions & extensions'),
         onSelect: () => props.onProjectInfo(project, 'permissions'),
       },
-      {
+      ...(props.projectFileWindow ? [{
+        id: 'save-file', label: c('保存工程文件', 'Save project file'),
+        onSelect: () => run(() => props.request({ type: 'saveProjectFile', operationId: crypto.randomUUID(), projectId: project.id })),
+      }, {
+        id: 'copy-file', label: c('另存工程副本…', 'Save a project copy…'),
+        onSelect: () => run(() => props.request({ type: 'copyProjectFile', operationId: crypto.randomUUID(), projectId: project.id })),
+      }] : [{
         id: 'export',
         label: c('导出项目', 'Export project'),
         onSelect: () =>
@@ -201,7 +232,7 @@ export function CreativeProjectSidebar(props: Props) {
               projectId: project.id,
             }),
           ),
-      },
+      }]),
       {
         id: 'pause',
         label: c('暂停项目全部工作', 'Pause all project work'),
@@ -216,7 +247,7 @@ export function CreativeProjectSidebar(props: Props) {
             }),
           ),
       },
-      {
+      ...(!props.projectFileWindow ? [{
         id: 'archive',
         label: c('归档项目', 'Archive project'),
         onSelect: () =>
@@ -227,7 +258,7 @@ export function CreativeProjectSidebar(props: Props) {
         label: c('移入回收站', 'Move to trash'),
         danger: true,
         onSelect: () => run(() => update(project, { lifecycle: 'trashed' })),
-      },
+      }] : []),
     ]
           return (
             <section key={project.id}>
@@ -341,7 +372,14 @@ export function CreativeProjectSidebar(props: Props) {
           )
         })}
         {!projects.length && search.trim() ? (
-          <p className="creative-sidebar-empty">{c('没有匹配项目', 'No matching projects')}</p>
+          <div className="creative-sidebar-empty">
+            <span role="status">{c('没有匹配项目', 'No matching projects')}</span>
+            <button type="button" className="ghost-button" onClick={() => {
+              setSearch('')
+              setLimit(100)
+              searchRef.current?.focus()
+            }}>{c('清空搜索', 'Clear search')}</button>
+          </div>
         ) : null}
         {projects.length > limit ? (
           <button type="button" onClick={() => setLimit((value) => value + 100)}>
@@ -356,17 +394,32 @@ export function CreativeProjectSidebar(props: Props) {
           onClick={event => props.onOpenLifecycle('archived', event.currentTarget)}
         >
           <Archive size={15} />
-          {c('已归档', 'Archived')}
+          {props.projectFileWindow ? c('已归档会话', 'Archived chats') : c('已归档', 'Archived')}
         </button>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={event => props.onOpenLifecycle('trashed', event.currentTarget)}
-        >
-          <Trash2 size={15} />
-          {c('回收站', 'Trash')}
-        </button>
+        {!props.projectFileWindow && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={event => props.onOpenLifecycle('trashed', event.currentTarget)}
+          >
+            <Trash2 size={15} />
+            {c('回收站', 'Trash')}
+          </button>
+        )}
       </nav>
+      <ModalSurface open={!!unbound} labelledBy={dialogId+'-folder'} backdropClassName="creative-dialog-backdrop" surfaceClassName="creative-dialog" onClose={() => setUnbound(undefined)}>
+        {unbound && <>
+          <h2 id={dialogId+'-folder'}>{c('为此项目创建文件夹', 'Create a folder for this project')}</h2>
+          <p>{c('「'+unbound.value.title+'」目前只保存在本机。选择位置后，将为它新建项目文件夹。', '“'+unbound.value.title+'” is stored locally. Choose a location for its new project folder.')}</p>
+          <div className="creative-row">
+            <button type="button" onClick={() => setUnbound(undefined)}>{c('取消', 'Cancel')}</button>
+            <button type="button" className="primary" disabled={props.busy} onClick={() => {
+              setUnbound(undefined)
+              run(() => props.request({ type: 'bindProjectFolder', projectId: unbound.id, operationId: crypto.randomUUID() }))
+            }}>{c('选择位置…', 'Choose location…')}</button>
+          </div>
+        </>}
+      </ModalSurface>
       <ModalSurface
         open={!!rename}
         labelledBy={dialogId}

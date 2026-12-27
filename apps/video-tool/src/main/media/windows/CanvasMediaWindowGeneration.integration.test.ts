@@ -261,7 +261,7 @@ describe('independent Canvas editor real semantic graph / Main compiler integrat
           durationMin: 4, durationMax: 30, inputRules: { editDurationFollowsSource: true, operationRatioFollowsSource: { edit: true } } } }] }),
     }) })
     f.setCapability({ providerId: 'profile', modelId, modelConfigId: 'model', outputMediaKind: 'video',
-      acceptedInputMediaKinds: ['video', 'image'], annotationEditing: true })
+      acceptedInputMediaKinds: ['video', 'image'], videoOperations: { reference: 'ready', edit: 'ready' }, annotationEditing: true })
     const request: OpenCanvasMediaWindowRequest = { ...f.request, source: primarySource }
     const draft: CanvasMediaWindowDraft = { kind: 'video', operationDraft: {
       source: primarySource, modelConfigId: 'model', prompt: 'Edit the fixed local asset', duration: -1,
@@ -294,7 +294,7 @@ describe('independent Canvas editor real semantic graph / Main compiler integrat
     Object.assign(f.core, { getVideoAnnotationService: () => ({ load: async () => ({ source: primarySource, reference: annotation }) }), getMediaConfigurationV5Service: () => ({
       listRendererGenerationRuntimeCatalog: async () => ({ models: [{ modelConfigId: 'model', mediaKind: 'video', readiness: 'ready', surfaces: { canvas: 'ready' }, capabilities: { operations: { edit: 'ready' }, annotationEditing: true, supportedResolutions: ['720p'], supportedRatios: ['adaptive'], outputFormats: ['mp4'], durationMin: 4, durationMax: 30, inputRules: { editDurationFollowsSource: true, operationRatioFollowsSource: { edit: true } } } }] }),
     }) })
-    f.setCapability({ providerId: 'profile', modelId, modelConfigId: 'model', outputMediaKind: 'video', acceptedInputMediaKinds: ['video', 'image'], annotationEditing: true })
+    f.setCapability({ providerId: 'profile', modelId, modelConfigId: 'model', outputMediaKind: 'video', acceptedInputMediaKinds: ['video', 'image'], videoOperations: { reference: 'ready', edit: 'ready' }, annotationEditing: true })
     const draft: CanvasMediaWindowDraft = { kind: 'video', operationDraft: { source: primarySource, modelConfigId: 'model', prompt: 'edit only the pinned V1', duration: -1, resolution: '720p', aspectRatio: 'adaptive', direction: 'forward', outputFormat: 'mp4', annotationDocument: annotation, editRange: { startSeconds: 1, endSeconds: 3 } } }
     const inherited: CanvasMediaWindowDraft = { ...draft, operationDraft: { ...draft.operationDraft, aspectRatio: '16:9', duration: 5 } }
     expect(await f.generation.validateDraft(f.request, f.source, inherited, true)).toMatchObject({ operationDraft: { aspectRatio: 'adaptive', duration: -1 } })

@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import { useLayoutEffect, useRef } from 'react'
+import { activeModalRoot, lockModalBackground, topModalRoot } from './modalBackground'
 import { createModalFocusLifecycle, createModalFocusManager, resolveModalOpener } from './modalFocusManager'
-import { lockModalBackground, topModalRoot } from './modalBackground'
 
 export {
   createModalFocusLifecycle,
@@ -30,6 +30,7 @@ export const useModalFocus = ({
   onClose,
 }: UseModalFocusOptions): void => {
   const onCloseRef = useRef(onClose)
+  const opening = useRef<{ root: HTMLElement; opener: HTMLElement | null } | null>(null)
   const lifecycleRef = useRef<ReturnType<typeof createModalFocusLifecycle> | null>(null)
   const focusLifecycle = lifecycleRef.current ?? createModalFocusLifecycle()
   lifecycleRef.current = focusLifecycle
@@ -37,6 +38,7 @@ export const useModalFocus = ({
 
   useLayoutEffect(() => {
     if (!active) {
+      opening.current = null
       return undefined
     }
 
@@ -45,16 +47,30 @@ export const useModalFocus = ({
       return undefined
     }
 
-    const activeElement = root.ownerDocument.activeElement
-    const opener = resolveModalOpener(root, openerRef?.current ?? null, activeElement)
+    const ownerDocument = root.ownerDocument
+    // StrictMode replays the layout effect after focus has already moved inside.
+    // Keep the opener for the lifetime of this physical dialog.
+    if (opening.current?.root !== root) {
+      opening.current = {
+        root,
+        opener: resolveModalOpener(root, openerRef?.current ?? null, ownerDocument.activeElement),
+      }
+    }
+    const { opener } = opening.current
     const manager = createModalFocusManager({
       root,
       opener,
       ...(initialFocusRef?.current ? { initialFocus: initialFocusRef.current } : {}),
       onClose: () => onCloseRef.current(),
       getActiveElement: () => root.ownerDocument.activeElement as HTMLElement | null,
+      canRestoreFocus: () => {
+        // A new dialog or a non-modal popover can take focus before the next frame.
+        const top = activeModalRoot(ownerDocument)
+        if (top && !top.contains(opener)) return false
+        const focused = ownerDocument.activeElement
+        return !focused || focused === ownerDocument.body || root.contains(focused)
+      },
     })
-    const ownerDocument = root.ownerDocument
     const roots = activeModalRoots.get(ownerDocument) ?? []
     roots.push(root)
     activeModalRoots.set(ownerDocument, roots)
@@ -64,7 +80,8 @@ export const useModalFocus = ({
       if (isTopModal()) manager.handleKeyDown(event)
     }
     const handleOutsideKeyDown = (event: KeyboardEvent): void => {
-      if (!isTopModal() || event.defaultPrevented || (event.target instanceof Node && root.contains(event.target))) return
+      if (!isTopModal() || event.defaultPrevented || (event.target instanceof Node && root.contains(event.target)))
+        return
       if (event.key === 'Escape' || event.key === 'Tab') manager.handleKeyDown(event)
     }
 

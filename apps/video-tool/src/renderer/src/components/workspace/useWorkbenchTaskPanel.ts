@@ -2,8 +2,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncEx
 import { useWorkbenchPanelPreferences } from './WorkbenchPanelPreferences'
 
 /** Shared layout controls keep the task drawer reachable without a page banner. */
-export function useWorkbenchTaskPanel(view: string) {
-  const preferences = useWorkbenchPanelPreferences()
+export function useWorkbenchTaskPanel(view: string, remember=true) {
+  const preferences = useWorkbenchPanelPreferences(remember)
   const id = useId()
   const toggleRef = useRef<HTMLButtonElement>(null)
   const narrowQuery = useMemo(

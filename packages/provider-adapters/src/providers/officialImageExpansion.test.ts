@@ -25,6 +25,7 @@ describe('official image expansion', () => {
     expect(String(fetch.mock.calls[0]![0])).toBe('https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation')
     expect(result.images[0]?.url).toBe('https://images.example/result.png')
     expect(getBailianImageGenerationUrl('https://workspace.eu-central-1.maas.aliyuncs.com')).toContain('workspace.eu-central-1')
+    expect(() => getBailianImageGenerationUrl('https://workspace.cn-hongkong.maas.aliyuncs.com/api/v1')).toThrow()
     expect(() => getBailianImageGenerationUrl('https://evil.example')).toThrow()
     expect(() => getBailianImageGenerationUrl('https://dashscope.aliyuncs.com/api/v1/tasks')).toThrow()
   })

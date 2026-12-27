@@ -1,4 +1,6 @@
 import { parseVideoOperationParameters } from '@hoodmagic/video-core'
+import { STORYBOARD_DURATION_CATALOG, STORYBOARD_RESOLUTION_CATALOG, VIDEO_RATIO_CATALOG } from '../videoParameterCatalog'
+import { STORYBOARD_SHOT_SIZES } from './storyboardColumnCategories'
 import { STORYBOARD_COLUMN_WIDTH, STORYBOARD_ROW_HEIGHT } from './storyboardLayout'
 import { sanitizeWorkflowImageAdvancedOptions } from '@hoodmagic/video-core'
 import type { StoryboardDraftReference } from './storyboardContracts'
@@ -59,7 +61,12 @@ export function parseStoryboardColumn(value: unknown): StoryboardColumnDefinitio
   const kind = storyboardEnum(r.kind, STORYBOARD_COLUMN_KINDS), binding = parseStoryboardBinding(r.binding)
   const options = storyboardArray(r.options, item => storyboardText(item, 256), 1000)
   if (new Set(options).size !== options.length) throw new StoryboardInputError('storyboard_input_invalid', 'Select options must be unique.')
-  if ((binding.kind === 'prompt' && kind !== 'text' && kind !== 'motion') ||
+  if (binding.kind === 'prompt' && binding.role === 'shot_size' &&
+      (kind !== 'select' || options.length !== STORYBOARD_SHOT_SIZES.length || options.some((option,index) => option !== STORYBOARD_SHOT_SIZES[index]))) {
+    throw new StoryboardInputError('storyboard_cell_type_mismatch', 'Shot size requires the fixed shot size choices.')
+  }
+  if ((binding.kind === 'prompt' && binding.role !== 'shot_size' && kind !== 'text' && kind !== 'motion') ||
+      (binding.kind === 'prompt' && ['storyboard_visual','storyboard_video','subject_prompt','scene_prompt','lighting_mood'].includes(binding.role) && kind !== 'text') ||
       (binding.kind === 'reference' && !['image', 'audio', 'video', 'motion'].includes(kind)) ||
       (binding.kind === 'parameter' && !['model', 'mode', 'parameter', 'select', 'number', 'boolean'].includes(kind)) ||
       (binding.kind === 'postproduction' && !['image', 'audio', 'video', 'motion'].includes(kind)) ||
@@ -103,7 +110,14 @@ function validateStoryboardParameter(key: typeof STORYBOARD_PARAMETER_KEYS[numbe
   if (key === 'generateAudio' && typeof value !== 'boolean') throw new StoryboardInputError('storyboard_parameter_invalid', 'Audio generation requires an explicit boolean.')
   if (key === 'seed' && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < -1)) throw new StoryboardInputError('storyboard_parameter_invalid', 'Seed must be a supported integer or -1 for random.')
 }
-export function validateStoryboardValue(column: StoryboardColumnDefinition, value: StoryboardCellValue): void {
+export function isStoryboardParameterSupported(key: typeof STORYBOARD_PARAMETER_KEYS[number], value: StoryboardScalar): boolean {
+  if (value === null) return true
+  if (key === 'durationSeconds') return typeof value === 'number' && STORYBOARD_DURATION_CATALOG.includes(value)
+  if (key === 'aspectRatio') return VIDEO_RATIO_CATALOG.some(item => item === value)
+  if (key === 'resolution') return STORYBOARD_RESOLUTION_CATALOG.some(item => item === value)
+  return true
+}
+export function validateStoryboardValue(column: StoryboardColumnDefinition, value: StoryboardCellValue, restoring = false): void {
   if (column.kind === 'linked_outputs') throw new StoryboardInputError('storyboard_cell_type_mismatch', 'Linked results are read-only.')
   if (value.kind === 'empty') return
   if (column.binding.kind === 'parameter') {
@@ -111,6 +125,10 @@ export function validateStoryboardValue(column: StoryboardColumnDefinition, valu
     if (value.kind === 'inherited' && value.value.mode === 'disabled' && !['generateAudio', 'seed'].includes(column.binding.parameterKey)) throw new StoryboardInputError('storyboard_parameter_invalid', 'This parameter cannot be disabled.')
     if (value.kind === 'scalar') validateStoryboardParameter(column.binding.parameterKey, value.value)
     else if (value.value.mode === 'value') validateStoryboardParameter(column.binding.parameterKey, value.value.value)
+    const scalar = value.kind === 'scalar' ? value.value : value.value.mode === 'value' ? value.value.value : null
+    if (!restoring && !isStoryboardParameterSupported(column.binding.parameterKey, scalar)) {
+      throw new StoryboardInputError('storyboard_parameter_invalid', 'Choose a supported storyboard aspect ratio, resolution or duration (4–30 seconds).')
+    }
   } else if ((column.kind === 'text' && value.kind !== 'text') || (column.kind === 'motion' && value.kind !== 'motion') || (['image', 'audio', 'video'].includes(column.kind) && value.kind !== 'media') || (['select', 'number', 'boolean'].includes(column.kind) && value.kind !== 'scalar')) {
     throw new StoryboardInputError('storyboard_cell_type_mismatch', 'The value does not match the column type.')
   }
@@ -119,7 +137,7 @@ export function validateStoryboardValue(column: StoryboardColumnDefinition, valu
   }
 }
 export function parseStoryboardDraft(value: unknown): StoryboardCellDraft {
-  const r = storyboardRecord(value, ['prompt', 'modelConfigId', 'mode', 'parameters', 'contextSelections', 'mediaSelections', 'references', 'imageAdvancedOptions', 'audioContent', 'audioParameterState', 'audioModeDrafts'])
+  const r = storyboardRecord(value, ['prompt', 'promptCleared', 'modelConfigId', 'mode', 'parameters', 'contextSelections', 'mediaSelections', 'references', 'imageAdvancedOptions', 'audioContent', 'audioParameterState', 'audioModeDrafts'])
   const p = storyboardRecord(r.parameters, ['aspectRatio', 'resolution', 'durationSeconds', 'seed', 'generateAudio', 'enableWebSearch', 'watermark', 'returnLastFrame', 'count', 'voiceId', 'lyrics', 'instrumental', 'speed', 'pitch', 'language', 'maxTokens', 'temperature', 'quality', 'outputFormat', 'musicInputMode', 'speechInstruction', 'asmrMode', 'duration', 'volume', 'sampleRate', 'format', 'videoProcessing', 'audioProcessing', 'transcriptionModelConfigId', 'videoStartSeconds', 'videoEndSeconds', 'videoMaxFrames', 'officialRegistrations'])
   const parameters: Record<string, StoryboardScalar | readonly import('@hoodmagic/video-core').OfficialRegistrationReference[]> = {}
   for (const [key, item] of Object.entries(p)) {
@@ -154,7 +172,7 @@ export function parseStoryboardDraft(value: unknown): StoryboardCellDraft {
       return [mode, { prompt: storyboardText(d.prompt, 12000), providerId: storyboardText(d.providerId, 256), model: storyboardText(d.model, 256), ...(d.modelConfigId === undefined ? {} : { modelConfigId: storyboardIdentity(d.modelConfigId) }), ...(d.parameterState === undefined ? {} : { parameterState: parseStoryboardAudioParameterState(d.parameterState) }), ...(d.voice === undefined ? {} : { voice: storyboardIdentity(d.voice) }), ...(d.responseFormat === undefined ? {} : { responseFormat: storyboardEnum(d.responseFormat, ['mp3', 'wav', 'aac', 'flac', 'opus', 'pcm']) }), ...(d.speed === undefined ? {} : { speed: d.speed }) }]
     })) as StoryboardCellDraft['audioModeDrafts']
   }
-  return { prompt: storyboardText(r.prompt), ...(r.modelConfigId === undefined ? {} : { modelConfigId: storyboardIdentity(r.modelConfigId) }), ...(r.mode === undefined ? {} : { mode: storyboardText(r.mode, 128) }), parameters, contextSelections: storyboardArray(r.contextSelections, storyboardIdentity, 200), mediaSelections: storyboardArray(r.mediaSelections, storyboardIdentity, 100), ...(references === undefined ? {} : { references }), ...(imageAdvancedOptions === undefined ? {} : { imageAdvancedOptions }), ...(audioContent === undefined ? {} : { audioContent }), ...(audioParameterState === undefined ? {} : { audioParameterState }), ...(audioModeDrafts === undefined ? {} : { audioModeDrafts }) }
+  return { prompt: storyboardText(r.prompt), ...(r.promptCleared === undefined ? {} : { promptCleared: storyboardBoolean(r.promptCleared) }), ...(r.modelConfigId === undefined ? {} : { modelConfigId: storyboardIdentity(r.modelConfigId) }), ...(r.mode === undefined ? {} : { mode: storyboardText(r.mode, 128) }), parameters, contextSelections: storyboardArray(r.contextSelections, storyboardIdentity, 200), mediaSelections: storyboardArray(r.mediaSelections, storyboardIdentity, 100), ...(references === undefined ? {} : { references }), ...(imageAdvancedOptions === undefined ? {} : { imageAdvancedOptions }), ...(audioContent === undefined ? {} : { audioContent }), ...(audioParameterState === undefined ? {} : { audioParameterState }), ...(audioModeDrafts === undefined ? {} : { audioModeDrafts }) }
 }
 export function parseStoryboardAudioParameterState(value: unknown): NonNullable<StoryboardCellDraft['audioParameterState']> {
   const r = storyboardRecord(value, ['schemaId', 'values'])

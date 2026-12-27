@@ -1,3 +1,6 @@
+import { DirectorSceneService } from './DirectorSceneService'
+import { stagePath, travelWithActor } from '../../../shared/workbench/directorStageEdits'
+import { changeDirectorObject, duplicateDirectorObject } from '../../../shared/workbench/directorEdits'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,6 +24,38 @@ async function fixture() {
 }
 
 describe('transactional director documents, recovery and immutable versions', () => {
+  it('purges only a matching trashed revision and invalidates deleted scene receipts', async () => {
+    const f = await fixture(), scene = await f.create()
+    const sceneId = scene.id
+    const purge = (expectedRevision:number) => f.database.workbench({type:'purgeDirectorScene',input:{sceneId,expectedRevision,operationId:'purge-test'}})
+    await expect(purge(1)).rejects.toMatchObject({code:'director_purge_requires_trash'})
+    await f.database.workbench({type:'checkpointDirectorScene',input:{operationId:'draft',sceneId,clientId:'a',expectedRevision:0,baseRevision:1,content:scene.content}})
+    await f.database.workbench({type:'trashDirectorScene',input:{operationId:'trash',sceneId,expectedRevision:1,restore:false}})
+    await expect(purge(1)).rejects.toMatchObject({code:'director_revision_conflict'})
+    expect(await purge(2)).toEqual({sceneId,deleted:true})
+    expect(await purge(2)).toEqual({sceneId,deleted:true})
+    await expect(f.create()).rejects.toMatchObject({code:'director_scene_unavailable'})
+    expect((await new DirectorSceneService(f.database,()=>{}).list({trash:true})).total).toBe(0)
+  })
+  it('upgrades a legacy copy, rejects locked edits and reopens both versions after a real SQLite close',async()=>{
+    const f = await fixture()
+    const {stage, ...legacy} = f.content
+    const old = await f.database.workbench({type:'createDirectorScene',input:{operationId:'old',sceneId:'old',content:{...legacy,objects:legacy.objects.map(({actor,...o})=>o)}}})
+    const service = new DirectorSceneService(f.database,()=>{})
+    const copy = await service.create({operationId:'new',title:'New',copy:{sceneId:old.id,expectedRevision:1}})
+    const actor = copy.content.objects[2]!
+    const pair = changeDirectorObject(duplicateDirectorObject(copy.content,actor.id,'still'),'still',{locked:true})
+    const next = travelWithActor(stagePath(pair,actor.id,'arc'),actor.id,0,true)
+    const saved = await service.save({operationId:'save',sceneId:copy.id,expectedRevision:1,content:next})
+    await expect(service.save({operationId:'late',sceneId:copy.id,expectedRevision:1,content:next})).rejects.toMatchObject({code:'director_revision_conflict'})
+    await expect(service.save({operationId:'locked',sceneId:copy.id,expectedRevision:2,content:{...next,objects:next.objects.filter(o=>o.id!=='still')}})).rejects.toMatchObject({code:'director_object_locked'})
+    await cleanup.pop()!()
+    const reopened = new SqliteGenerationRepository(f.path)
+    cleanup.push(()=>reopened.close())
+    const read = new DirectorSceneService(reopened,()=>{})
+    expect(await read.get(old.id)).toEqual(old)
+    expect(await read.get(copy.id)).toEqual(saved)
+  })
   it('creates an independent scene with an exact replay receipt and no generation run', async () => {
     const f = await fixture(), a = await f.create(), replay = await f.create()
     expect(replay).toEqual(a); expect(a.revision).toBe(1)

@@ -1,3 +1,4 @@
+import './voiceDialog.css'
 import { X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { VideoToolApi } from '../../../../shared/video'
@@ -61,15 +62,17 @@ export function ChatAudioVoiceDialog({ api, model, language, sources, onChanged,
   const models = useMemo(() => [{ id: model.id, label: model.name, supportsVoiceClone: model.supportsVoiceClone === true }], [model.id, model.name, model.supportsVoiceClone])
   return <ModalSurface open portal labelledBy={titleId} backdropClassName="modal-backdrop" surfaceClassName="chat-audio-dialog chat-audio-voice-dialog" onClose={onClose}>
     <header><h2 id={titleId}>{c.chooseVoice} / {c.cloneVoice}</h2><button className="icon-button" type="button" aria-label={c.close} onClick={onClose}><X size={18} /></button></header>
+    <div className="voice-dialog-content">
     {scope ? <VoiceResourceSettings key={listRevision} api={scoped} models={models} language={language} {...(sources ? { sources } : {})} onChanged={onChanged} /> : <p role="status">{scopeError ? (language === 'zh' ? '无法确认服务连接，请关闭后重新打开。' : 'Cannot verify this connection. Close and reopen.') : (language === 'zh' ? '正在确认服务连接…' : 'Verifying connection…')}</p>}
     {model.supportsVoiceDesign ? <details><summary>{language === 'zh' ? '设计新音色' : 'Design a voice'}</summary>
       <label>{language === 'zh' ? '设计音色名称' : 'Designed voice name'}<input maxLength={128} value={designLabel} disabled={designBusy} onChange={event => setDesignLabel(event.target.value)} /></label>
       <label>{language === 'zh' ? '音色描述' : 'Voice description'}<textarea maxLength={2000} value={designPrompt} disabled={designBusy} onChange={event => setDesignPrompt(event.target.value)} /></label>
       <label>{language === 'zh' ? '试听文本' : 'Preview text'}<textarea maxLength={2000} value={previewText} disabled={designBusy} onChange={event => setPreviewText(event.target.value)} /></label>
       <p>{language === 'zh' ? '点击创建才会向当前服务提交设计和试听文本，可能产生服务费用。' : 'Only Create submits this description and preview text to the selected service. Provider charges may apply.'}</p>
-      <button type="button" disabled={!scope || designBusy || !designLabel.trim() || !designPrompt.trim() || !previewText.trim()} onClick={() => void design()}>{designBusy ? (language === 'zh' ? '创建中…' : 'Creating…') : (language === 'zh' ? '创建设计音色' : 'Create designed voice')}</button>
+      <button type="button" className="primary-button" disabled={!scope || designBusy || !designLabel.trim() || !designPrompt.trim() || !previewText.trim()} onClick={() => void design()}>{designBusy ? (language === 'zh' ? '创建中…' : 'Creating…') : (language === 'zh' ? '创建设计音色' : 'Create designed voice')}</button>
       {designNotice ? <output role="status">{designNotice}</output> : null}
     </details> : null}
-    <footer><button type="button" className="primary-button" onClick={onClose}><span className="action-label">{c.close}</span></button></footer>
+    </div>
+    <footer><button type="button" className="secondary-button" onClick={onClose}><span className="action-label">{c.close}</span></button></footer>
   </ModalSurface>
 }

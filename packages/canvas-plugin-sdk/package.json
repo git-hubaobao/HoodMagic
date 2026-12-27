@@ -1,0 +1,19 @@
+{
+  "name": "@hoodmagic/canvas-plugin-sdk",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./schema": "./plugin.schema.json"
+  },
+  "bin": {
+    "canvas-plugin": "./cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

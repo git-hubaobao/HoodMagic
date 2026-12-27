@@ -83,7 +83,13 @@ describe('M4 motion authoring compatibility', () => {
   })
   it('duplicates the whole object trajectory with a spatial offset but does not retarget existing cameras', () => {
     const { scene, objectId } = motionScene(), copy = duplicateDirectorObject(scene, objectId, 'duplicate')
-    expect(evaluateDirectorObjectPosition(copy.objects.at(-1)!, 59.5)).toEqual([2.5, 0, 0.5])
+    for (const frame of [0, 59.5, 119]) {
+      const original = evaluateDirectorObjectPosition(scene.objects.find(o => o.id === objectId)!, frame)
+      const moved = evaluateDirectorObjectPosition(copy.objects.at(-1)!, frame)
+      expect(moved[0] - original[0]).toBeCloseTo(0.35)
+      expect(moved[1]).toBe(original[1])
+      expect(moved[2] - original[2]).toBeCloseTo(-1.15)
+    }
     expect(copy.cameras[0]!.targetObjectId).toBe(objectId)
   })
   it('edits animated positions at the current frame and freezes the final key when the track is removed', () => {

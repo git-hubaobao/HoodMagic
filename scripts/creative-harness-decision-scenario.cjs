@@ -1,6 +1,6 @@
 'use strict'
 
-/** Model protocol fixture and UI acceptance only. OpenCode runs the Agent loop;
+/** Model protocol fixture and UI acceptance only. HoodMagic runs the Agent loop;
  * production Main creates decisions, answers them after the human UI action,
  * and persists documents. This module never writes a business database or calls
  * a business mutation API directly, and never launches or closes an App. */
@@ -114,7 +114,7 @@ async function runDecisionPackagedAcceptance({ s, scenario }) {
   assert(s?.app && s?.page && typeof s.snapshot === 'function' && scenario?.selectCalls, 'Pass an existing packaged session and its active model decision scenario.')
   const output = path.join(s.output, 'decisions'); fs.mkdirSync(output, { recursive: true })
   const reportFile = path.join(output, 'packaged-decision-report.json')
-  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Existing packaged HoodMagic App UI + actual OpenCode runtime + local model protocol fixture + production Main decisions/documents', paidRequests: 0, checks: [], captures: [] }
+  const report = { status: 'Running', startedAt: new Date().toISOString(), evidenceClass: 'Existing packaged HoodMagic App UI + native agent runtime + local model protocol fixture + production Main decisions/documents', paidRequests: 0, checks: [], captures: [] }
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
   const click = async (locator, label) => {
     if (s.click) return s.click(locator, label)

@@ -27,6 +27,7 @@ export function confirmedSessionToolCandidates(records: readonly CreativeRecord[
         case 'storyboard': return receipt.tool.startsWith('storyboard_') && !['storyboard_add_canvas','storyboard_excel_export'].includes(receipt.tool) ? [{ kind: 'storyboard', id: ref.id }] : []
         case 'director_scene': return /^director_(create|save|edit|restore|copy_export_source|add_image_plane)$/u.test(receipt.tool) ? [{ kind: 'director', id: ref.id }] : []
         case 'animation': return receipt.tool.startsWith('animation_') ? [{ kind: 'animation', id: ref.id }] : []
+        case 'photocraft': return ['photocraft_create', 'photocraft_edit', 'photocraft_import'].includes(receipt.tool) ? [{ kind: 'photocraft', id: ref.id }] : []
         case 'edit_project': return [{ kind: 'video-editing', id: ref.id }]
         default: return []
       }

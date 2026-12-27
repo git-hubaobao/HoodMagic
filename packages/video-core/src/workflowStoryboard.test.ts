@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invertCanvasOperations, reduceCanvasOperations } from './canvasOperations'
+import { invertCanvasOperations, rebaseCanvasOperations, reduceCanvasOperations } from './canvasOperations'
 import type { WorkflowDocument, WorkflowVideoGenerationNode } from './shared/types/workflow'
 import { createPrimaryWorkflow, sanitizeWorkflowDocument, validateWorkflowConnection } from './workflow'
 import { sanitizeWorkflowEdge } from './workflowEdge'
@@ -157,6 +157,10 @@ describe('storyboard graph contract', () => {
     const result = reduceCanvasOperations(workflow, operations)
     expect(result.workflow.nodes).toHaveLength(3)
     expect(result.workflow.edges).toHaveLength(2)
+    const inverse = rebaseCanvasOperations(result.workflow, workflow, invertCanvasOperations(workflow, operations))
+    expect(reduceCanvasOperations(result.workflow, inverse).workflow).toEqual(workflow)
+    const redo = rebaseCanvasOperations(workflow, result.workflow, invertCanvasOperations(result.workflow, inverse))
+    expect(reduceCanvasOperations(workflow, redo).workflow).toEqual(result.workflow)
     expect(reduceCanvasOperations(result.workflow, invertCanvasOperations(workflow, operations)).workflow).toEqual(
       workflow,
     )

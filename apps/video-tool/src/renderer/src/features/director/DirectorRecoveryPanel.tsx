@@ -7,6 +7,19 @@ import { directorError, directorText, type DirectorLanguage } from './directorUi
 
 function SceneFacts({ content, language }: Readonly<{ content: DirectorSceneContent; language: DirectorLanguage }>) {
   const t = directorText(language)
+  if (content.desk) {
+    const { objects, cameras, timeline } = content.desk.project
+    const tracks = timeline?.tracks ?? []
+    const keys = tracks.reduce((total, track) => total + track.keyframes.length, 0)
+    return <div className="director-recovery-facts">
+      <strong>{content.title}</strong>
+      <div className="director-scene-metrics">
+        <span>{objects.filter(item => item.kind !== 'camera').length} {t('对象', 'objects')} · {cameras.length} {t('机位', 'cameras')} · {tracks.length} {t('轨道', 'tracks')}</span>
+        {timeline && <span>{timeline.durationSec} s · {timeline.fps} fps · {keys} {t('关键帧', 'keys')}</span>}
+      </div>
+      <small>{tracks.map(track => objects.find(item => item.id === track.objectId)?.name ?? cameras.find(item => item.id === track.objectId)?.name).join(' / ')}</small>
+    </div>
+  }
   return <div className="director-recovery-facts"><strong>{content.title}</strong><div className="director-scene-metrics"><span>{content.objects.length} {t('对象', 'objects')} · {content.cameras.length} {t('机位', 'cameras')} · {content.shots.length} {t('镜头', 'shots')}</span><span>{content.timeline.frameCount} {t('帧', 'frames')} · {content.timeline.fps} fps · {(content.timeline.frameCount / content.timeline.fps).toFixed(3)} s</span></div><small>{content.cameras.map((camera) => `${camera.name}: ${camera.keyframes.length} ${t('关键帧', 'keys')}`).join(' / ')}</small></div>
 }
 export function DirectorRecoveryPanel({ state, controller, language, run }: Readonly<{ state: DirectorDocumentState; controller: DirectorDocumentController; language: DirectorLanguage; run(action: () => Promise<unknown> | void): void }>) {

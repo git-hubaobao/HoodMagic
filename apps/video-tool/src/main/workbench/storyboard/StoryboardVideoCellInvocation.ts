@@ -28,15 +28,14 @@ export async function prepareStoryboardVideoCellInvocation(input: Readonly<{
   binding: MainOnlyResolvedProviderRuntimeBinding
   capability: CanvasCatalogModelCapability
   originals: readonly Readonly<{ original: Original; role: StoryboardReferenceRole }>[]
-}>): Promise<Readonly<{ inputSnapshot: JsonObject; configurationSnapshot: JsonObject; videoBindingIdentity: StoryboardVideoBindingIdentity }>> {
+}>): Promise<Readonly<{ inputSnapshot: JsonObject; configurationSnapshot: JsonObject; videoBindingIdentity: StoryboardVideoBindingIdentity; videoProductMode: 'reference' }>> {
   const { target, draft, defaults, prompt, binding, capability } = input
   const gateway = resolveVideoV5GatewayBinding(binding), configuredModel = gateway.config.models[0]
   if (!configuredModel || capability.outputMediaKind !== 'video' || capability.providerId !== binding.providerProfileId ||
     capability.modelId !== binding.upstreamModel || capability.modelConfigId !== binding.modelConfigId)
     invalid('storyboard_model_unavailable', 'The exact video model is no longer executable.')
-  const requestedMode = draft.mode ?? defaults.configuration.mode ?? 'text_only'
-  const mode = STORYBOARD_CELL_VIDEO_MODES.find(value => value === requestedMode)
-  if (!mode || capability.videoOperations?.[mode] !== 'ready')
+  const requestedMode = draft.mode ?? defaults.configuration.mode ?? 'reference'
+  if (!STORYBOARD_CELL_VIDEO_MODES.some(value => value === requestedMode) || capability.videoOperations?.reference !== 'ready')
     invalid('storyboard_mode_unsupported', 'Choose a supported cell mode. Advanced video operations require their dedicated video-node inputs.')
   const p = draft.parameters
   if (Object.keys(p).some(key => !CONTROL_KEYS.has(key)))
@@ -44,11 +43,13 @@ export async function prepareStoryboardVideoCellInvocation(input: Readonly<{
   const parsedOperations = parseVideoOperationParameters({ officialRegistrations: p.officialRegistrations })
   if (!parsedOperations) invalid('storyboard_reference_unsupported','The official registration references are invalid.')
   const officialRegistrations = parsedOperations.officialRegistrations ?? []
+  // Prompt-only is an adapter detail of Omni reference, never a selectable legacy operation.
+  const mode = !input.originals.length && !officialRegistrations.length && capability.videoInputRules?.promptOnly === true
+    ? 'text_only' : 'reference'
   if (officialRegistrations.length && (mode !== 'reference' || (binding.adapterId !== 'volcengine.seedance' || binding.providerDefinitionId !== 'volcengine'))) invalid('storyboard_reference_unsupported','Official registrations require the official reference operation.')
   const value = (key: string, fallback: unknown): unknown => p[key] ?? defaults.configuration[key as keyof typeof defaults.configuration] ?? fallback
-  const frameMode = mode === 'first_frame' || mode === 'last_frame' || mode === 'first_last_frame'
   const resolution = value('resolution', gateway.config.defaultResolution)
-  const ratio = value('aspectRatio', frameMode && capability.videoFirstFrameRatio === 'adaptive' ? 'adaptive' : gateway.config.defaultRatio)
+  const ratio = value('aspectRatio', gateway.config.defaultRatio)
   const duration = value('durationSeconds', gateway.config.defaultDuration)
   const generateAudio = value('generateAudio', gateway.config.generateAudio)
   const enableWebSearch = value('enableWebSearch', gateway.config.enableWebSearch)
@@ -78,13 +79,10 @@ export async function prepareStoryboardVideoCellInvocation(input: Readonly<{
       invalid('storyboard_reference_unsupported', 'The original media kind or verified identity is unavailable.')
     return { original, kind, role: roleFor(kind, role) }
   })
-  if (frameMode) originals.sort((left, right) => Number(left.role === 'last_frame') - Number(right.role === 'last_frame'))
   const count = (kind: string) => originals.filter(item => item.kind === kind).length + officialRegistrations.filter(item => item.mediaKind === kind).length
-  const first = originals.filter(item => item.role === 'first_frame').length, last = originals.filter(item => item.role === 'last_frame').length
-  if (mode === 'text_only' && originals.length || mode === 'first_frame' && (originals.length !== 1 || first !== 1) ||
-    mode === 'last_frame' && (originals.length !== 1 || last !== 1) || mode === 'first_last_frame' && (originals.length !== 2 || first !== 1 || last !== 1) ||
-    mode === 'reference' && (!(originals.length + officialRegistrations.length) || first || last))
-    invalid('storyboard_reference_missing', 'Select the exact adopted frame or reference slots required by this mode.')
+  if (mode === 'reference' && (!(originals.length + officialRegistrations.length) ||
+      input.originals.some(item => item.role === 'first_frame' || item.role === 'last_frame')))
+    invalid('storyboard_reference_missing', 'Select supported references. Historical frame constraints are read-only.')
   if (new Set(originals.map(item => item.original.content.id + ':' + item.role)).size !== originals.length)
     invalid('storyboard_reference_unsupported', 'The same original cannot occupy the same video input role twice.')
   try { assertWorkflowVideoGenerationModeInputs(mode, count('image'), count('video'), count('audio'), binding.upstreamModel, false, capability.videoInputRules) }
@@ -124,5 +122,6 @@ export async function prepareStoryboardVideoCellInvocation(input: Readonly<{
     configurationSnapshot: immutableJsonSnapshot({ providerId: binding.providerProfileId, modelId: binding.upstreamModel, modelConfigId: binding.modelConfigId,
       resolution, ratio, duration, generateAudio, enableWebSearch, watermark, returnLastFrame, generationMode: mode, ...(officialRegistrations.length ? { officialRegistrations } : {}), ...(seed === undefined ? {} : { seed }) }),
     videoBindingIdentity: storyboardVideoBindingIdentity(binding),
+    videoProductMode: 'reference',
   }
 }

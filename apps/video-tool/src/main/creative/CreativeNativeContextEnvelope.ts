@@ -15,7 +15,7 @@ import type { NativeContextAdmission, NativeContextDispatch, NativeContextEnvelo
 export type { NativeContextEnvelopeV2, NativeContextReader } from '../../shared/nativeTools/context'
 
 export const CREATIVE_NATIVE_CONTEXT_VERSION = 2 as const
-const MODULES = ['chat', 'canvas', 'storyboard', 'director', 'animation', 'assets'] as const
+const MODULES = ['chat', 'canvas', 'storyboard', 'director', 'animation', 'assets', 'photocraft'] as const
 type Module = typeof MODULES[number]
 type RecordRef = Readonly<{ id: string; revision: number }>
 type Scope = Readonly<{ projectId: string; sessionId: string; workItemId?: string }>
@@ -123,7 +123,7 @@ function array<T, R>(values: readonly T[], limit: number, path: string, map: (va
   return values.map((value, index) => map(value, `${path}[${index}]`))
 }
 function objectRef(value: CreativeObjectRef, path: string): CreativeObjectRef {
-  if (!['task', 'workflow', 'canvas_node', 'chat_message', 'storyboard', 'director_scene', 'director_export', 'library_entry', 'library_folder', 'asset', 'template', 'generation_run', 'image_task', 'video_task', 'animation'].includes(value.kind)) return fail(`${path}.kind`)
+  if (!['task', 'workflow', 'canvas_node', 'chat_message', 'storyboard', 'director_scene', 'director_export', 'library_entry', 'library_folder', 'asset', 'template', 'generation_run', 'image_task', 'video_task', 'animation', 'photocraft'].includes(value.kind)) return fail(`${path}.kind`)
   return { kind: value.kind, id: text(value.id, `${path}.id`), ...(value.parentId ? { parentId: text(value.parentId, `${path}.parentId`) } : {}), ...(value.revision !== undefined ? { revision: integer(value.revision, `${path}.revision`) } : {}) }
 }
 function reference(value: CreativeInputReference, path: string): CreativeInputReference {
@@ -249,7 +249,7 @@ export function buildCreativeNativeContextEnvelope(input: CreativeNativeContextE
     toolCallingVerified: binding.toolCallingVerified === true, supportsImages: binding.supportsImages === true,
     contextTokens: integer(binding.contextTokens, 'admission.model.contextTokens'), maxOutputTokens: integer(binding.maxOutputTokens, 'admission.model.maxOutputTokens'),
     observationCapabilities: { imageInput: binding.supportsImages === true ? 'adapted_image_parts' : 'not_supported', videoInput: binding.supportsImages === true ? 'bounded_sampled_image_frames' : 'not_supported', audioInput: 'not_adapted' } }
-  if (!['chat_completions', 'responses'].includes(model.protocol) || !model.toolCallingVerified) fail('admission.model.protocol_or_tools')
+  if (!['chat_completions', 'responses'].includes(model.protocol)) fail('admission.model.protocol_or_tools')
   const admission: NativeContextAdmission = {
     operationRevision: integer(raw.operationRevision, 'admission.operationRevision'), admittedAt: text(raw.admittedAt, 'admission.admittedAt'),
     source: { kind: source.kind, inputOperationId: text(source.inputOperationId, 'source.inputOperationId'), sourceSessionId: identity.sessionId, sourceTurnId: text(source.sourceTurnId, 'source.sourceTurnId'),
@@ -298,10 +298,10 @@ function buildDispatch(raw: NonNullable<CreativeNativeContextEnvelopeInput['disp
     if (!['operation', 'work', 'continuation'].includes(record.kind)) return fail(`${path}.kind`)
     return { ...recordRef(record, path), kind: record.kind, state: text(record.state, `${path}.state`), ...(record.sourceOperationId ? { sourceOperationId: text(record.sourceOperationId, `${path}.sourceOperationId`) } : {}), targetRefs: array(record.targetRefs, 50, `${path}.targetRefs`, objectRef), readers: array(record.readers, 10, `${path}.readers`, reader) }
   }, 'dispatch.progress', { readers: [{ tool: 'harness_work' }], unavailableReason: 'harness_work pages actual work. An operation/continuation without its own reader remains an explicit recorded-identity summary, not an invented full receipt.' })
-  const available = array(raw.modules.available, 6, 'dispatch.modules.available', moduleFact)
+  const available = array(raw.modules.available, MODULES.length, 'dispatch.modules.available', moduleFact)
   const loaded = array(raw.modules.loaded, 20, 'dispatch.modules.loaded', (record, path) => {
     if (record.runtimeSessionId !== runtimeSessionId || record.runtimeKey !== runtimeKey) fail(`${path}.runtime_binding`)
-    const modules = array(record.modules, 6, `${path}.modules`, moduleFact)
+    const modules = array(record.modules, MODULES.length, `${path}.modules`, moduleFact)
     if (modules.some(module => !available.some(current => current.module===module.module&&current.contractVersion===module.contractVersion&&current.schemaHash===module.schemaHash&&current.guideHash===module.guideHash))) fail(`${path}.schema_changed`, 'native_context_changed')
     return { runtimeSessionId, runtimeKey, operationId: text(record.operationId, `${path}.operationId`), modules }
   })

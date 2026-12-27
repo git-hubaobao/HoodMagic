@@ -40,7 +40,7 @@ export function librarySourceKey(source: LibrarySourceRef): string {
     case 'text_item': return JSON.stringify(['text_item', libraryIdentity(source.textItemId)])
     case 'generation_artifact': case 'legacy_image_artifact': return JSON.stringify([source.kind, libraryIdentity(source.artifactId)])
     case 'legacy_video_task': return JSON.stringify(['legacy_video_task', libraryIdentity(source.taskId)])
-    case 'managed_file': return JSON.stringify(['managed_file', libraryIdentity(source.fileId)])
+    case 'creative_text': case 'managed_file': return JSON.stringify([source.kind, libraryIdentity(source.fileId)])
     case 'director_export': return JSON.stringify(['director_export', libraryIdentity(source.exportId)])
     case 'imported_result': return JSON.stringify(['imported_result', libraryIdentity(source.snapshotId), libraryIdentity(source.outputId)])
     default: throw new WorkbenchInputError('invalid_source', 'Unknown library content source.')
@@ -55,7 +55,7 @@ export function parseLibraryListQuery(value: unknown): LibraryListQuery {
   if (!libraryRecord(value)) throw new WorkbenchInputError('invalid_query', 'Invalid library query.')
   const scope = libraryScope(value.scope)
   const category = value.category ?? 'all'
-  if (value.collection !== undefined && value.collection !== 'portrait') throw new WorkbenchInputError('invalid_category', 'Unknown library collection.')
+  if (value.collection !== undefined && value.collection !== 'portrait' && value.collection !== 'outputs') throw new WorkbenchInputError('invalid_category', 'Unknown library collection.')
   if (!['all', 'text', 'image', 'video', 'audio', 'other'].includes(String(category))) throw new WorkbenchInputError('invalid_category', 'Unknown library category.')
   if (value.search !== undefined && (typeof value.search !== 'string' || value.search.length > 500)) throw new WorkbenchInputError('invalid_search', 'Search text is too long.')
   if (value.cursor !== undefined && (typeof value.cursor !== 'string' || value.cursor.length > 2048)) throw new WorkbenchInputError('invalid_cursor', 'Invalid library cursor.')
@@ -63,7 +63,7 @@ export function parseLibraryListQuery(value: unknown): LibraryListQuery {
   if (limit < 1 || limit > 100) throw new WorkbenchInputError('invalid_page_size', 'Page size must be between 1 and 100.')
   return {
     scope, category: category as NonNullable<LibraryListQuery['category']>, limit,
-    ...(value.collection === 'portrait' ? { collection: 'portrait' as const } : {}),
+    ...(value.collection === 'portrait' || value.collection === 'outputs' ? { collection: value.collection } : {}),
     ...(Object.hasOwn(value, 'folderId') ? { folderId: value.folderId === null ? null : libraryIdentity(value.folderId) } : {}),
     ...(value.search !== undefined ? { search: value.search as string } : {}),
     ...(value.cursor !== undefined ? { cursor: value.cursor as string } : {}),

@@ -43,23 +43,23 @@ describe('Workbench panel navigation ownership', () => {
     const tree = AppSidebar({ runtime, actions, taskPanel: panel })
     const markup = renderToStaticMarkup(tree)
     const buttons = elements(tree).filter((element) => element.type === 'button')
-    const workbench = buttons.find((element) => element.props['aria-label'] === copy.navigation.workspace)
+    const workbench = buttons.find((element) => element.props['aria-label'] === copy.navigation.board)
     if (!workbench) throw new Error('Workbench navigation is missing')
     const workbenchMarkup = renderToStaticMarkup(workbench)
     expect(workbenchMarkup).toContain('lucide-panel-left-open')
     expect(workbenchMarkup).not.toContain('lucide-clapperboard')
-    const director = buttons.find((element) => element.props['aria-label'] === copy.navigation.director)
-    if (!director) throw new Error('Director navigation is missing')
-    expect(renderToStaticMarkup(director)).toContain('lucide-director-camera')
-    expect(renderToStaticMarkup(director)).not.toContain('lucide-clapperboard')
     const navigation = elements(tree).find((element) => element.type === 'nav')
     if (!navigation) throw new Error('Primary navigation is missing')
     expect(elements(navigation).filter((element) => element.type === 'button').map((element) => element.props['aria-label'])).toEqual(
       language === 'zh'
-        ? ['创作助手', '工作台', '分镜本', '导演台', '动画制作', '素材库', '模板库']
-        : ['Creative Assistant', 'Workbench', 'Storyboard', 'Director', 'Animation', 'Assets', 'Templates'],
+        ? ['创作助手', '画板', '工具箱', '素材库', '模板库', '生成任务历史']
+        : ['Creative Assistant', 'Canvas', 'Toolbox', 'Assets', 'Templates', 'Generation task history'],
     )
-    expect(buttons).toHaveLength(8)
+    expect(buttons).toHaveLength(7)
+    const fileTree = AppSidebar({ runtime: { ...runtime, api: { projectFileWindow: true }, view: 'storyboard' } as AppRuntimeState, actions, taskPanel: panel })
+    const fileButtons = elements(fileTree).filter(element => element.type === 'button')
+    expect(fileButtons.map(button => button.props['aria-label'])).toEqual([copy.navigation.assistant, copy.navigation.board, copy.navigation.toolbox, copy.navigation.assets, copy.navigation.templates, copy.navigation.tasks, copy.app.settings])
+    expect(renderToStaticMarkup(fileButtons[2]!)).toContain('aria-current="page"')
     expect(markup).not.toContain('workbench-task-panel-toggle')
     expect(markup).toContain('data-task-panel-reopen="true"')
     expect(markup).toContain(copy.app.expandTaskPanel)
@@ -72,7 +72,7 @@ describe('Workbench panel navigation ownership', () => {
     panel.visible = true
     const openTree = AppSidebar({ runtime, actions, taskPanel: panel })
     const openWorkbench = elements(openTree).find(
-      (element) => element.props['aria-label'] === copy.navigation.workspace,
+      (element) => element.props['aria-label'] === copy.navigation.board,
     )
     if (!openWorkbench) throw new Error('Expanded Workbench navigation is missing')
     expect(renderToStaticMarkup(openWorkbench)).toContain('lucide-panels-top-left')
@@ -86,7 +86,7 @@ describe('Workbench panel navigation ownership', () => {
     navigate.mockClear()
     const awayTree = AppSidebar({ runtime, actions, taskPanel: panel })
     const awayWorkbench = elements(awayTree).find(
-      (element) => element.props['aria-label'] === copy.navigation.workspace,
+      (element) => element.props['aria-label'] === copy.navigation.board,
     )
     if (!awayWorkbench) throw new Error('Workbench navigation from another page is missing')
     expect(renderToStaticMarkup(awayTree)).not.toContain('data-task-panel-reopen')
@@ -95,14 +95,11 @@ describe('Workbench panel navigation ownership', () => {
     expect(expand).toHaveBeenCalledTimes(1)
 
     const assistant = buttons.find((element) => element.props['aria-label'] === copy.navigation.assistant)
-    const animation = buttons.find((element) => element.props['aria-label'] === copy.navigation.animation)
-    if (!assistant || !animation) throw new Error('Creative Assistant or Animation navigation is missing')
     expect(renderToStaticMarkup(assistant)).toContain('lucide-sparkles')
-    expect(renderToStaticMarkup(animation)).toContain('lucide-clapperboard')
+    expect(buttons.some(element => element.props['aria-label'] === copy.navigation.animation)).toBe(false)
     navigate.mockClear()
-    assistant.props.onClick?.()
-    animation.props.onClick?.()
-    expect(navigate.mock.calls).toEqual([['assistant'], ['animation']])
+    assistant!.props.onClick?.()
+    expect(navigate.mock.calls).toEqual([['assistant']])
     expect(expand).toHaveBeenCalledTimes(1)
   })
 })

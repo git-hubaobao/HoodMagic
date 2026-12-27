@@ -53,6 +53,11 @@ export type AssetItem = {
   videoInputMediaFacts?: VideoReferenceMediaMetadata
   /** Main-owned immutable local scene export identity; never an upstream task ID. */
   directorExportId?: string
+  directorStage?: Readonly<{
+    sourceKind: 'director_stage'; sceneId: string; shotId: string; cameraId: string
+    sourceRevision: number; exportId: string; contentId: string; mediaType: 'image' | 'video'
+    width: number; height: number; durationSeconds: number; contentHash: string; previewUrl: string
+  }>
   /** Registered library origin survives preparing a local cache for generation. */
   librarySelection?: Readonly<{ entryId: string; placementId: string; origin: 'local' | 'cloud'; connectionId?: string }>
   /** Recorded original provenance only; carries no connection or remote selection authority. */

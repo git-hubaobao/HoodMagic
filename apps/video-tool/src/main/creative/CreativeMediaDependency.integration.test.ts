@@ -7,6 +7,8 @@ import { promisify } from 'node:util'
 import sharp from 'sharp'
 import { createImageTask, markImageTaskRunning, markImageTaskSucceeded, type CreateImageTaskRequest, type ImageArtifact } from '@hoodmagic/image-core'
 import { commitImageTaskArtifacts, createDefaultProviderConfigurationV5, upsertImageTask, upsertVideoTask, type VideoToolData } from '@hoodmagic/storage'
+import type { GenerationRun } from '@hoodmagic/generation-core'
+import { compileWorkflowVideoRequest, type CanvasCommandResult } from '@hoodmagic/video-core'
 import type { AssetItem, VideoGenerationRequest, VideoTask } from '@hoodmagic/video-core'
 import type { AnimationApi } from '../../shared/animation/contracts'
 import type { CreativeToolReceipt, CreativeToolScope } from '../../shared/creative/tools'
@@ -33,12 +35,12 @@ import { effectiveCreativeDeliveries } from './CreativeEffectiveDeliveries'
 import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeProjectService } from './CreativeProjectService'
 import type { HarnessWork } from './runtime/HarnessScheduler'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 import { createProductionCreativeDeliveryVerifier } from './tools/createProductionCreativeDeliveryVerifier'
 // @ts-expect-error The reusable local model protocol fixture is outside the app TS project.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Parse actual OpenCode tool outputs, using the packaged acceptance parser.
+// @ts-expect-error Parse embedded agent tool outputs, using the packaged acceptance parser.
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 
 type ModelCall = { id: string; function: { name: string; arguments: string } }
@@ -61,8 +63,8 @@ const phase = (receipt: Record<string, unknown>) => receipt.phase ?? receipt.sta
  * They persist native tasks through real storage mutations and create new managed PNG/MP4
  * originals. The production verifier reads/hashes those bytes before dependency release.
  */
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependency through production Main Harness and native OpenCode', () => {
-  it('delivers independent native Chat text while a real first-frame original is unavailable, then submits exactly one dependent video with that verified original identity', async () => {
+describe('first-frame media dependency through production Main Harness and embedded agent', () => {
+  it('delivers independent editable project text with a native Chat compatibility copy while a real first-frame original is unavailable, then submits exactly one dependent video with that verified original identity', async () => {
     const f = await templateServiceTestFixture(); cleanup.push(() => f.close({ preserveFiles: true }))
     const credentials = new CredentialStore({ filePath: path.join(f.dataDirectory, 'media-dependency-fixture-credentials.json'), safeStorage: { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(`fixture:${value}`), decryptString: value => value.toString().replace(/^fixture:/u, '') } })
     const catalogStore: ProviderConfigurationV5CatalogStore = { read: async () => (await f.data.read()).providerConfigurationV5 ?? createDefaultProviderConfigurationV5(), transact: async mutate => {
@@ -89,10 +91,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
       await writeFile(path.join(output, `media-firstframe-dependency-${name}`), bytes)
       await writeFile(path.join(evidence, `${attempt}-${name}`), bytes)
     }
-    const runtimeVersion = (await runFile(process.env.HOODMAGIC_OPENCODE_EXE!, ['--version'], { windowsHide: true })).stdout.trim()
-    expect(runtimeVersion).toBe(OPENCODE_VERSION)
-    expect(hash(await readFile(process.env.HOODMAGIC_OPENCODE_EXE!))).toBe(OPENCODE_WINDOWS_EXE_SHA256)
-    const installedPackages = await Promise.all(['sdk', 'plugin'].map(async name => { const manifest = JSON.parse(await readFile(path.join(process.cwd(), 'node_modules', '@opencode-ai', name, 'package.json'), 'utf8')) as { name: string; version: string; license: string }; expect(manifest.version).toBe('1.19.5'); expect(manifest.license).toBe('MIT'); return { name: manifest.name, version: manifest.version, license: manifest.license } }))
+    const runtimeVersion = NATIVE_AGENT_VERSION
     const timeline: { event: string; at: string; details?: unknown }[] = []
     const record = (event: string, details?: unknown) => { const at = new Date().toISOString(); timeline.push({ event, at, ...(details === undefined ? {} : { details }) }); return at }
     const imageDirectory = path.join(f.dataDirectory, 'generated-results', 'images'); await mkdir(imageDirectory, { recursive: true })
@@ -161,7 +160,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
             videoOriginal = await readFile(videoPath); expect(videoOriginal.subarray(4, 8).toString()).toBe('ftyp')
             await runFile(bundledVideoTranscoder(), ['-nostdin', '-v', 'error', '-i', videoPath, '-frames:v', '1', '-f', 'null', '-'], { windowsHide: true })
             const finished = record('video_original_written_and_decoded', { taskId: options.taskId, sha256: hash(videoOriginal), sizeBytes: videoOriginal.length })
-            const complete: VideoTask = { ...running, status: 'succeeded', updatedAt: finished, completedAt: finished, localSaveStatus: 'saved', localFilePath: videoPath, localFileUrl: `hoodmagic-media://video-task/${options.taskId}`, outputDurationSeconds: 1, raw: { localFixtureOnly: true, firstFrameArtifactId: imageArtifact!.id, firstFrameSha256: imageArtifact!.contentHash } }
+            const complete: VideoTask = { ...running, status: 'succeeded', updatedAt: finished, completedAt: finished, localSaveStatus: 'saved', localFilePath: videoPath, localFileUrl: `hoodmagic-media://artifact/${options.taskId}`, outputDurationSeconds: 1, raw: { localFixtureOnly: true, firstFrameArtifactId: imageArtifact!.id, firstFrameSha256: imageArtifact!.contentHash } }
             await f.data.transact(current => upsertVideoTask(current, complete))
           })().catch(error => { mediaErrors.push(error instanceof Error ? error.message : String(error)) })
           return running
@@ -170,7 +169,11 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
     } as unknown as MainCoreRuntime
     const imageProvider = createMainCoreImageProviderService({ dataStore: f.data, credentialStore: credentials, resolveRuntimeBinding: id => configuration.resolveRuntimeBinding(id, 'image'), generationAdapterRegistry: adapters, providerFetch: f.notCalled })
     adapters.activateRuntime(adapters.get('openai.images', 1)!.runtimeRegistrationKey, { surface: 'chat', runtime: imageProvider })
-    adapters.activateRuntime(adapters.get('volcengine.seedance', 1)!.runtimeRegistrationKey, { surface: 'chat', runtime: core.getVideoTaskCoordinator() })
+    const videoRegistration = adapters.get('volcengine.seedance', 1)!.runtimeRegistrationKey
+    adapters.activateRuntime(videoRegistration, { surface: 'chat', runtime: core.getVideoTaskCoordinator() })
+    // The isolated generation port below owns admission. Never dispatch a provider request.
+    adapters.activateRuntime(adapters.get('openai.images', 1)!.runtimeRegistrationKey, { surface: 'canvas', runtime: { start: f.notCalled, getNodeView: f.notCalled } })
+    adapters.activateRuntime(videoRegistration, { surface: 'canvas', runtime: { start: f.notCalled, getNodeView: f.notCalled } })
     const discovery = createMainProviderModelDiscoveryService({ getDataStore: () => f.data, getMediaConfigurationV5Service: () => configuration, registry, modelSupportRegistry: new ModelSupportRegistry(support), createDefaultCatalog: createDefaultProviderConfigurationV5, providerFetch: async () => Response.json({ data: [{ id: 'gpt-image-2' }] }) })
     const installations = new ProviderInstallationService({ mediaConfigurationV5Service: configuration, providerModelDiscoveryService: discovery }), { registryFingerprint } = await installations.listProviderDefinitions()
     const imageInstallation = await installations.upsertProviderInstallation({ registryFingerprint, providerDefinitionId: 'openai-compatible', connectionKind: 'official', displayName: 'Local dependency image fixture', url: 'https://api.openai.com/v1', apiKey: 'test-fixture-only-image-key' })
@@ -179,13 +182,39 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
     await installations.setDefaultManagedModel({ registryFingerprint, mediaKind: 'image', modelConfigId: imageModel.id })
     const videoInstallation = await installations.upsertProviderInstallation({ registryFingerprint, providerDefinitionId: 'volcengine', connectionKind: 'official', connectionScope: 'volcengine.ark-language-image-video', url: 'https://ark.cn-beijing.volces.com/api/v3', apiKey: 'test-fixture-only-video-key' })
     const videoModel = await installations.addManagedModel({ registryFingerprint, providerInstallationId: videoInstallation.id, upstreamModel: 'doubao-seedance-2-0-260128' })
+    expect(videoModel).toMatchObject({ enabled: true, runtimeReadiness: 'ready', availability: 'available' })
     await installations.setDefaultManagedModel({ registryFingerprint, mediaKind: 'video', modelConfigId: videoModel.id })
-    const workflows = { getWorkflowRepository: () => f.repository } as unknown as MainWorkflowRuntime
+    // Project the local coordinators' persistent tasks into the Canvas query port.
+    // Status and locators come from storage on every read, including missing-file checks.
+    const admissions = new Map<string, { commandId: string; workflowId: string; nodeId: string; mediaKind: 'image' | 'video' }>()
+    const requireRun = async (id: string): Promise<GenerationRun> => {
+      const admission = admissions.get(id)!
+      const data = await f.data.readStrict()
+      const task = (admission.mediaKind === 'image' ? data.imageTasks : data.tasks).find(item => item.id === id)!
+      if (task.status !== 'running' && task.status !== 'succeeded') throw Error('Unexpected task state: ' + task.status)
+      return { ...admission, id, commandFingerprint: hash(Buffer.from(JSON.stringify(admission))),
+        inputSnapshot: { nodeId: admission.nodeId }, configurationSnapshot: { modelConfigId: admission.mediaKind === 'image' ? imageModel.id : videoModel.id }, owner: { kind: 'canvas', workspaceItemId: canvas.workspaceItemId, workflowId: admission.workflowId, nodeId: admission.nodeId },
+        acceptedAt: task.createdAt, updatedAt: task.updatedAt, submittedBy: 'user', expectedNodeRevision: nodes.graphRevision, submissionSequence: [...admissions.keys()].indexOf(id) + 1,
+        status: task.status, revision: task.status === 'succeeded' ? 2 : 1,
+        artifactIds: task.status !== 'succeeded' ? [] : admission.mediaKind === 'image' ? data.imageArtifacts.filter(item => item.taskId === id).map(item => item.id) : [id] }
+    }
+    const getArtifacts = async (runId: string) => {
+      const { workflowId, nodeId, mediaKind, artifactIds } = await requireRun(runId)
+      const data = await f.data.readStrict()
+      return artifactIds.map(id => {
+        const image = data.imageArtifacts.find(item => item.id === id)
+        const video = data.tasks.find(item => item.id === id)
+        return { id, runId, workflowId, nodeId, mediaKind, availability: 'available', metadata: { sha256: image?.contentHash ?? hash(videoOriginal!) },
+          locator: { kind: 'controlled_local', url: image?.fileUrl ?? video?.localFileUrl },
+          contentIdentity: image?.contentIdentity ?? 'sha256:' + hash(videoOriginal!) }
+      })
+    }
+    const workflows = { getWorkflowRepository: () => f.repository, getGenerationRuntimeHost: () => ({ queries: { requireRun, getArtifacts } }) } as unknown as MainWorkflowRuntime
     const verifier = createProductionCreativeDeliveryVerifier({ core, workflows, projects, chatText, animation: {} as AnimationApi })
     const actualVerify = verifier.verify.bind(verifier)
     verifier.verify = async (work, receipt) => {
       const verified = await actualVerify(work, receipt)
-      if (verified && receipt.targetRefs.some(ref => (ref as { kind?: string }).kind === 'image_task')) originalVerifiedAt ??= record('production_scheduler_verified_firstframe_original', { workItemId: work.id, collectOperationId: receipt.operationId })
+      if (verified && receipt.targetRefs.some(ref => (ref as { kind?: string }).kind === 'generation_run' && (ref as { id?: string }).id === imageArtifact?.taskId)) originalVerifiedAt ??= record('production_scheduler_verified_firstframe_original', { workItemId: work.id, collectOperationId: receipt.operationId })
       return verified
     }
     const modelRoles = new Map<string, string>(), callNames = new Map<string, { role: string; name: string }>(), modelRequests: { role: string; requestIndex: number; startedAt: string; toolNames?: string[] }[] = [], modelErrors: string[] = []
@@ -194,7 +223,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
     const scenario = { async selectCalls(input: ModelInput) {
       const { body, requestIndex, userText, call: wireCall } = input
       const role = userText.match(/Role:\s*([a-z]+)/u)?.[1] ?? 'primary'
-      const call = (name: string, args: Record<string, unknown>) => { const next = wireCall(name, args); callNames.set(next.id, { role, name }); return next }
+      const call = (name: string, args: Record<string, unknown>) => { const next = wireCall(name, args); next.function.arguments = JSON.stringify({ input: args }); callNames.set(next.id, { role, name }); return next }
       const request = { role, requestIndex, startedAt: new Date().toISOString(), toolNames: [] as string[] }; modelRequests.push(request)
       try {
         const replies = creativeScenarioReplies(body) as Map<string, Record<string, unknown>>
@@ -202,23 +231,25 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
         const byName = (name: string) => [...current].reverse().find(([id]) => callNames.get(id)?.name === name)?.[1]
         const allByName = (name: string) => current.filter(([id]) => callNames.get(id)?.name === name).map(([, reply]) => reply)
         for (const [id, reply] of current) if (reply.error) throw new Error(`native_tool_failed:${callNames.get(id)?.name}:${JSON.stringify(reply)}`)
+        if (allByName('delivery_collect').length > 8) throw Error('Repeated collection failed: ' + JSON.stringify(byName('delivery_collect')))
         let calls: ModelCall[] = []
         if (role === 'primary') {
           const delegated = [...modelRoles].flatMap(([id, assigned]) => { const reply = replies.get(id); return reply?.workItemId ? [{ role: assigned, id: String(reply.workItemId) }] : [] })
-          if (!delegated.length) calls = ['firstframe', 'independent'].map(assigned => {
-            const next = call('harness_delegate', { role: assigned, objective: assigned === 'firstframe' ? 'Generate a local first-frame image and collect its verified original before completing.' : 'Write an editable native Chat creative brief while first-frame generation is blocked.', dependsOn: [], targetRefs: [chat.workspaceItemId] }); modelRoles.set(next.id, assigned); return next
+          if (!byName('native_load_modules')) calls = [call('native_load_modules', { modules: [], toolNames: ['harness_delegate'] })]
+          else if (!delegated.length) calls = ['firstframe', 'independent'].map(assigned => {
+            const next = call('harness_delegate', { role: assigned, objective: assigned === 'firstframe' ? 'Generate a local first-frame image and collect its verified original before completing.' : 'Write an editable project brief while first-frame generation is blocked.', dependsOn: [], targetRefs: [canvas.workspaceItemId, canvas.workflowId] }); modelRoles.set(next.id, assigned); return next
           })
           else if (!delegated.some(item => item.role === 'video')) {
             const firstFrame = delegated.find(item => item.role === 'firstframe'); if (!firstFrame) throw new Error('firstframe_delegation_missing')
-            const next = call('harness_delegate', { role: 'video', objective: 'Use the exact verified first-frame dependency original to create a first-frame video. Never resubmit the upstream image.', dependsOn: [firstFrame.id], targetRefs: [chat.workspaceItemId] }); modelRoles.set(next.id, 'video'); calls = [next]
+            const next = call('harness_delegate', { role: 'video', objective: 'Use the exact verified first-frame dependency original to create a first-frame video. Never resubmit the upstream image.', dependsOn: [firstFrame.id], targetRefs: [canvas.workspaceItemId, canvas.workflowId] }); modelRoles.set(next.id, 'video'); calls = [next]
           }
         } else if (!byName('native_modules')) calls = [call('native_modules', {})]
-        else if (!byName('native_load_modules')) calls = [call('native_load_modules', { modules: role === 'video' ? ['chat', 'assets'] : ['chat'] })]
+        else if (!byName('native_load_modules')) calls = [call('native_load_modules', { modules: role === 'video' ? ['canvas', 'assets'] : role === 'firstframe' ? ['canvas'] : [], toolNames: role === 'video' ? ['library_import', 'library_search', 'library_prepare_asset', 'canvas_generate', 'delivery_collect'] : role === 'firstframe' ? ['canvas_generate', 'delivery_collect'] : ['project_document'] })]
         else if (role === 'independent') {
-          if (!byName('chat_text_write')) calls = [call('chat_text_write', { workspaceItemId: chat.workspaceItemId, expectedRevision: 0, text: '真正可编辑的独立文案交付：镜头由产品细节切入，再展示使用场景与体验，最后以品牌与行动提示收束。首帧仍在等待时，本工作已完成原生 Chat 持久化。' })]
+          if (!byName('project_document')) calls = [call('project_document', { title: 'Brief', expectedRevision: 0, text: '真正可编辑的独立文案交付：镜头由产品细节切入，再展示使用场景与体验，最后以品牌与行动提示收束。首帧仍在等待时，本工作已完成项目文档持久化。' })]
         } else if (role === 'firstframe') {
-          const submission = byName('chat_image_generate'), collections = allByName('delivery_collect')
-          if (!submission) calls = [call('chat_image_generate', { workspaceItemId: chat.workspaceItemId, request: { prompt: 'Create the first frame for a product video.', count: 1 } })]
+          const submission = byName('canvas_generate'), collections = allByName('delivery_collect')
+          if (!submission) calls = [call('canvas_generate', generationInput('image'))]
           else if (!collections.length) calls = [call('delivery_collect', { sourceOperationId: submission.operationId })]
           else if (!collections.some(receipt => phase(receipt) === 'completed')) {
             firstFrameWaitingForOriginal = true; record('native_worker_waits_for_firstframe_original', { sourceOperationId: submission.operationId })
@@ -231,7 +262,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
           expect(dependency).toHaveLength(1)
           const completedDependency = dependency[0]!.deliveries.find(receipt => receipt.tool === 'delivery_collect' && receipt.phase === 'completed')!
           expect(completedDependency.result?.proofs?.[0]?.originals?.[0]).toMatchObject({ id: imageArtifact!.id, sha256: imageArtifact!.contentHash })
-          const submission = byName('chat_video_generate')
+          const submission = byName('canvas_generate')
           const imported = byName('library_import'), importCollection = imported && allByName('delivery_collect').find(receipt => (receipt.result as { sourceOperationId?: string })?.sourceOperationId === imported.operationId && phase(receipt) === 'completed')
           if (!imported) calls = [call('library_import', { grantId: grant.grantId, relativePaths: [path.basename(imagePath)] })]
           else if (!importCollection) {
@@ -270,7 +301,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
               expect(firstFrameAsset.contentHash).toBe(imageArtifact!.contentHash)
               record('verified_firstframe_imported_by_native_asset_service', { artifactId: imageArtifact!.id, assetId: firstFrameAsset.id, sha256: firstFrameAsset.contentHash })
             }
-            calls = [call('chat_video_generate', { workspaceItemId: chat.workspaceItemId, request: { prompt: 'Animate the verified first frame.', mode: 'first_frame', references: [{ assetId: firstFrameAsset.id, role: 'first_frame', expectedContentHash: firstFrameAsset.contentHash }] } })]
+            calls = [call('canvas_generate', generationInput('video'))]
           }
           else if (!allByName('delivery_collect').some(reply => (reply.result as { sourceOperationId?: string })?.sourceOperationId === submission.operationId && phase(reply) === 'completed')) {
             const collections = allByName('delivery_collect').filter(reply => (reply.result as { sourceOperationId?: string })?.sourceOperationId === submission.operationId)
@@ -281,7 +312,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
               record('native_worker_waits_for_same_video_original', { sourceOperationId: submission.operationId })
               await poll(async () => {
                 if (mediaErrors.length) throw new Error(mediaErrors.join('\n'))
-                return (await f.data.read()).tasks.some(task => task.id === (submission.result as { taskId: string }).taskId && task.status === 'succeeded')
+                return (await f.data.read()).tasks.some(task => task.id === (submission.result as { id: string }).id && task.status === 'succeeded')
               }, 'same_video_original_materialized')
               await videoMaterialization
             }
@@ -294,28 +325,74 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
     const fixture = await startCreativeHarnessFixture({ scenario, delayMs: 40, outputDirectory: path.join(evidence, `${attempt}-fixture`) }) as { origin: string; evidence: FixtureEvidence[]; close(): Promise<void> }
     cleanup.push(() => fixture.close())
     const extensionCredentials = new Map<string, string>(), extensions = new CreativeExtensions({ projects, root: path.join(f.root, 'extensions'), credentials: { get: async id => extensionCredentials.get(id), set: async (id, value) => { extensionCredentials.set(id, value) }, delete: async id => { extensionCredentials.delete(id) } } })
-    const service = new CreativeHarnessService({ projects, directory: path.join(f.root, 'creative'), extensions, grants, animation: {} as AnimationApi, deliveryVerifier: verifier, ports: createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier: verifier, importGrantedFiles: async request => {
+    const service = new CreativeHarnessService({ projects, directory: path.join(f.root, 'creative'), extensions, grants, animation: {} as AnimationApi, deliveryVerifier: verifier, ports: { ...createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier: verifier, importGrantedFiles: async request => {
       const files = []
       for (const relative of request.relativePaths) files.push({ kind: 'path' as const, path: await grants.resolve(request.scope.projectId, request.grantId, relative) })
       return library.importGranted({ operationId: request.operationId, target: { scope: { kind: 'local' }, folderId: null } }, files)
-    } }), resolveModel: async settings => {
+    } }),
+    async startCanvasNodeGeneration(raw, authorize) {
+      try {
+      const { commandId, workflowId, nodeId, expectedWorkflowRevision } = raw as ReturnType<typeof generationInput> & { commandId: string }
+      const graph = await f.repository.getWorkflow(workflowId)
+      expect(graph.revision).toBe(expectedWorkflowRevision)
+      const node = graph.nodes.find(item => item.id === nodeId)!
+      const runId = 'media-' + hash(Buffer.from(commandId)).slice(0, 32)
+      const origin = { kind: 'workflow' as const, projectId: graph.projectId, workflowId, nodeId, runId }
+      const mediaKind = node.type === 'image_generation' ? 'image' : 'video'
+      if (node.type !== 'image_generation' && node.type !== 'video_generation') throw Error('Unexpected media node')
+      await authorize!({ kind: mediaKind, modelConfigId: node.data.modelConfigId, hasReferences: mediaKind === 'video', hasVideoReferences: false })
+      if (node.type === 'image_generation') {
+        const { modelConfigId, prompt, quality, count, size, outputFormat } = node.data
+        const { providerProfileId } = await configuration.resolveRuntimeBinding(modelConfigId, 'image')
+        await core.getImageTaskCoordinator().create({ modelConfigId, providerProfileId, prompt: prompt!, size, quality, count, outputFormat, origin }, { taskId: runId })
+      } else {
+        // Compile the historical first-frame mode only inside this local coordinator.
+        const asset = (await f.data.readStrict()).assetCache.items.find(item => item.id === firstFrameAsset!.id)!
+        expect(asset.contentHash).toBe(imageArtifact!.contentHash)
+        const binding = await configuration.resolveRuntimeBinding(node.data.modelConfigId!, 'video')
+        const { request } = compileWorkflowVideoRequest({ ...graph,
+          nodes: [...graph.nodes.filter(item => item.id !== nodeId), { ...node, data: { ...node.data, provider: 'volcengine', model: binding.upstreamModel, generationMode: 'first_frame' } },
+            { id: 'original', type: 'image_asset', position: { x: 0, y: 0 }, data: { assetId: asset.id, name: asset.name, assetUrl: asset.assetUrl, status: asset.status, namespace: 'hoodmagic' } }],
+          edges: [{ id: 'input', sourceNodeId: 'original', sourceHandle: 'image', targetNodeId: nodeId, targetHandle: 'referenceImages', order: 0, inputRole: 'first_frame' }],
+        }, nodeId, { conversationId: chat.workspaceItemId })
+        await core.getVideoTaskCoordinator().createTask({ ...request, content: request.content.map(item => item.type === 'image_url' ? { type: item.type, image_url: item.image_url, ...(item.role ? { role: item.role } : {}), name: asset.name } : item) }, origin, { taskId: runId })
+      }
+      admissions.set(runId, { commandId, workflowId, nodeId, mediaKind })
+      return await requireRun(runId)
+      } catch (error) {
+        mediaErrors.push(error instanceof Error ? error.stack ?? error.message : String(error))
+        throw error
+      }
+    } }, resolveModel: async settings => {
       requireFixtureAgentModel(settings.modelId)
       return { binding: { providerId: 'local-protocol-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: ({ body, signal }) => fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) }
-    }, runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state:'ready', version:'1.19.5' }) })
+    }, runtimeCheck: async () => ({ installed: true, state:'ready', version:'1.19.5' }) })
     cleanup.push(() => service.close()); cleanup.push(async () => { await videoMaterialization }); cleanup.push(() => releaseImage())
     await service.initialize(); await selectFixtureAgentModel(service)
+    const canvas = (await service.business.execute('project_create_task', { kind: 'canvas', title: 'Dependency' }, { ...created, operationId: 'dependency-canvas' })).result as { workflowId: string; workspaceItemId: string }
+    const graph = await f.repository.getWorkflow(canvas.workflowId)
+    const nodes = (await service.business.execute('canvas_create_nodes', { workflowId: graph.id, expectedGraphRevision: graph.revision, nodes: [
+      { key: 'image', kind: 'image', imageIntent: 'text_to_image', position: { x: 0, y: 0 }, prompt: 'Create the first frame for a product video.' },
+      { key: 'video', kind: 'video', position: { x: 400, y: 0 }, prompt: 'Animate the verified first frame.' },
+    ] }, { ...created, operationId: 'dependency-nodes' })).result as CanvasCommandResult
+    function generationInput(key: string) {
+      return { workflowId: graph.id, nodeId: nodes.nodeIdentityAssignments.find(item => item.draftNodeId === key)!.permanentNodeId, expectedWorkflowRevision: nodes.graphRevision }
+    }
     let blockedSnapshot: unknown, missingOriginalReceipt: CreativeToolReceipt | undefined
     try {
-      await service.request({ type: 'send', operationId: 'media-dependency-main-input', sessionId: created.sessionId, text: 'Create a first-frame image and an independent native Chat brief concurrently, then create a video only from the verified original first-frame dependency.' })
+      await service.request({ type: 'send', operationId: 'media-dependency-main-input', sessionId: created.sessionId, text: 'Create a first-frame image and an independent project brief concurrently, then create a video only from the verified original first-frame dependency.' })
       await poll(async () => { if (modelErrors.length) throw new Error(modelErrors.join('\n')); const snapshot = await projects.snapshot(created.projectId); if (snapshot.work.some(item => ['failed', 'reconciliation_required'].includes(String(item.value.state)))) throw new Error(`native_work_failed:${JSON.stringify(snapshot.work)}`); return firstFrameWaitingForOriginal && snapshot.work.length === 3 && snapshot.work.some(item => item.value.role === 'independent' && item.value.state === 'succeeded') }, 'independent_delivered_while_firstframe_waits')
       const pending = await projects.snapshot(created.projectId), firstFrameWork = pending.work.find(item => item.value.role === 'firstframe')!, dependentVideo = pending.work.find(item => item.value.role === 'video')!
       expect(firstFrameWork.value.state).toBe('running'); expect(dependentVideo.value.state).toBe('waiting_dependency'); expect(dependentVideo.value.runtimeSessionId).toBeUndefined()
+      const brief = (await projects.list('document', created.projectId)).find(item => item.value.sourceWorkItemId === pending.work.find(worker => worker.value.role === 'independent')!.id)!
+      expect(brief.value.text).toContain('真正可编辑的独立文案交付')
+      await chatText.write({ operationId: 'legacy-brief', workspaceItemId: chat.workspaceItemId, expectedRevision: 0, role: 'assistant', text: String(brief.value.text) })
       const nativeMessages = await chatText.messages({ workspaceItemId: chat.workspaceItemId })
       expect(nativeMessages.items.some(item => item.text.includes('真正可编辑的独立文案交付'))).toBe(true)
       expect(imageSubmissions).toBe(1); expect(videoSubmissions).toBe(0)
       blockedSnapshot = { work: pending.work, nativeMessages, imageSubmissions, videoSubmissions }
       record('independent_native_chat_delivered_with_video_never_submitted', { workItemId: pending.work.find(item => item.value.role === 'independent')!.id })
-      const originalOperation = (await projects.list('operation', created.projectId)).find(item => item.value.tool === 'chat_image_generate')!
+      const originalOperation = (await projects.list('operation', created.projectId)).find(item => item.value.tool === 'canvas_generate')!
       const scope = originalOperation.value.scope as CreativeToolScope
       const nativeImageTask = (await f.data.read()).imageTasks.find(item => item.id === imageArtifact!.taskId)!
       await f.data.transact(current => commitImageTaskArtifacts(current, markImageTaskSucceeded(nativeImageTask, { artifactIds: [imageArtifact!.id] }), [imageArtifact!]))
@@ -335,7 +412,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
       expect(Date.parse(independent.startedAt!)).toBeLessThan(Date.parse(first.finishedAt!))
       expect(Date.parse(first.startedAt!)).toBeLessThan(Date.parse(independent.finishedAt!))
       expect(Date.parse(video.startedAt!)).toBeGreaterThanOrEqual(Date.parse(first.finishedAt!))
-      const mediaOperations = (await projects.list('operation', created.projectId)).filter(item => ['chat_image_generate', 'chat_video_generate'].includes(String(item.value.tool)))
+      const mediaOperations = (await projects.list('operation', created.projectId)).filter(item => ['canvas_generate'].includes(String(item.value.tool)))
       expect(mediaOperations).toHaveLength(2)
       const imageCollect = first.deliveries.find(receipt => receipt.tool === 'delivery_collect' && receipt.state === 'completed')!
       expect((imageCollect.result as { sourceOperationId: string }).sourceOperationId).toBe(originalOperation.id)
@@ -347,7 +424,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
         for (const receipt of work.deliveries.filter(item => ['accepted', 'waiting'].includes(item.state))) expect(await verifier.verify(work, receipt)).toBe(false)
         const workerTools = modelRequests.filter(item => item.role === work.role).flatMap(item => item.toolNames ?? [])
         expect(workerTools.indexOf('native_modules')).toBeLessThan(workerTools.indexOf('native_load_modules'))
-        expect(workerTools.indexOf('native_load_modules')).toBeLessThan(workerTools.findIndex(tool => ['chat_text_write', 'chat_image_generate', 'chat_video_generate'].includes(tool)))
+        expect(workerTools.indexOf('native_load_modules')).toBeLessThan(workerTools.findIndex(tool => ['project_document', 'canvas_generate'].includes(tool)))
       }
       await poll(async () => {
         const scheduler = await service.nativeScheduler.snapshot(created.projectId)
@@ -359,7 +436,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('first-frame media dependen
       expect(importAuthorizationRejections).toHaveLength(2); expect(f.notCalled).not.toHaveBeenCalled()
       await writeEvidence('original.png', png)
       await writeEvidence('result.mp4', videoOriginal!)
-      await writeEvidence('proof.json', JSON.stringify({ status: 'Passed', evidenceBoundary: 'Actual production CreativeHarnessService, scheduler, business ports, durable journals, SQLite/native Chat/storage, V5 installation/discovery/default binding, native directory grant/library import/prepare and production original-byte verifier + fixed official OpenCode native runtime/SDK 1.19.5 + local deterministic model protocol. The explicitly registered local image/video coordinator fixture creates PNG with sharp at the real native image defaults and encodes/decodes a reduced 128x72 1-second MP4 with bundled FFmpeg. The video fixture is not evidence of supplier quality, dimensions or requested duration. This disposable local project enables the actual Main cloud-transfer permission; all remote provider/library transports are fail-if-called and no upload occurs. No Electron UI, autonomous real model or real/paid media supplier.', runtimeVersion, executableSha256: OPENCODE_WINDOWS_EXE_SHA256, profileDirectory: f.root, installedPackages, identities: { ...created, workspaceItemId: chat.workspaceItemId, imageModelConfigId: imageModel.id, videoModelConfigId: videoModel.id, firstFrameAsset, mediaOperations: mediaOperations.map(item => ({ id: item.id, tool: item.value.tool, scope: item.value.scope, receipt: item.value.receipt })), imageArtifact: { id: imageArtifact!.id, taskId: imageArtifact!.taskId, sha256: imageArtifact!.contentHash, sizeBytes: imageArtifact!.sizeBytes } }, timeline, blockedSnapshot, missingOriginalReceipt, dependencyPassedToVideo: videoDependency, importAuthorizationRejections, finalScheduler, imageSubmissions, videoSubmissions, localVideo: { sha256: hash(videoOriginal!), sizeBytes: videoOriginal!.length, decoded: true }, requests: modelRequests, nativeFixtureEvidence: fixture.evidence, modelErrors, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun' }, null, 2))
+      await writeEvidence('proof.json', JSON.stringify({ status: 'Passed', evidenceBoundary: 'Actual production CreativeHarnessService, scheduler, business ports, durable journals, SQLite/native Chat/storage, V5 installation/discovery/default binding, native directory grant/library import/prepare and production original-byte verifier + embedded agent + local deterministic model protocol. The worker delivers a project document, copied by the test to historical Chat storage. The test projects persisted tasks into Canvas run queries and compiles the historical first-frame mode locally. The local image/video coordinator fixture creates PNG with sharp at the real native image defaults and encodes/decodes a reduced 128x72 1-second MP4 with bundled FFmpeg. The video fixture is not evidence of supplier quality, dimensions or requested duration. This disposable local project enables the actual Main cloud-transfer permission; all remote provider/library transports are fail-if-called and no upload occurs. No Electron UI, autonomous real model or real/paid media supplier.', runtimeVersion, profileDirectory: f.root, identities: { ...created, workspaceItemId: chat.workspaceItemId, imageModelConfigId: imageModel.id, videoModelConfigId: videoModel.id, firstFrameAsset, mediaOperations: mediaOperations.map(item => ({ id: item.id, tool: item.value.tool, scope: item.value.scope, receipt: item.value.receipt })), imageArtifact: { id: imageArtifact!.id, taskId: imageArtifact!.taskId, sha256: imageArtifact!.contentHash, sizeBytes: imageArtifact!.sizeBytes } }, timeline, blockedSnapshot, missingOriginalReceipt, dependencyPassedToVideo: videoDependency, importAuthorizationRejections, finalScheduler, imageSubmissions, videoSubmissions, localVideo: { sha256: hash(videoOriginal!), sizeBytes: videoOriginal!.length, decoded: true }, requests: modelRequests, nativeFixtureEvidence: fixture.evidence, modelErrors, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun' }, null, 2))
     } catch (error) {
       const snapshot = await projects.snapshot(created.projectId), operations = await projects.list('operation', created.projectId), deliveryChecks: unknown[] = []
       for (const item of snapshot.work) {

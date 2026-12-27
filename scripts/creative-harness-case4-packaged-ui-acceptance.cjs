@@ -1,7 +1,7 @@
 'use strict'
 
 // Uses the caller's one packaged App and same isolated profile. Business writes
-// are actual UI edits or real OpenCode tool calls. The public bridge below is
+// are actual UI edits or native agent tool calls. The public bridge below is
 // read-only. The held local model response is latency injection, not a mock Agent.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -97,7 +97,7 @@ async function runCase4PackagedAcceptance({ s, media, scenarios, cfg, case1 }) {
   assert(projectId)
   const output = s.output; fs.mkdirSync(output, { recursive: true })
   const reportFile = path.join(output, 'case4-report.json')
-  const report = { status: 'Running', startedAt: new Date().toISOString(), projectId, publicBusinessWriteApiCalls: 0, paidRequests: 0, evidenceClass: 'Unique packaged App + production Main/SQLite + real OpenCode independent workers + local model/media fixture; native formal cell UI edit; same-profile restart', checks: [], captures: [] }
+  const report = { status: 'Running', startedAt: new Date().toISOString(), projectId, publicBusinessWriteApiCalls: 0, paidRequests: 0, evidenceClass: 'Unique packaged App + production Main/SQLite + native agent independent workers + local model/media fixture; native formal cell UI edit; same-profile restart', checks: [], captures: [] }
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
   const check = async (id, action) => { const row = { id, status: 'Running', startedAt: new Date().toISOString() }; report.checks.push(row); save(); try { Object.assign(row, await action()); row.status = 'Passed' } catch (error) { row.status = 'Failed'; row.error = String(error.stack ?? error); throw error } finally { row.finishedAt = new Date().toISOString(); save() } }
   const capture = async label => { const file = path.join(output, label + '.png'); await s.page.screenshot({ path: file }); report.captures.push(file); save() }
@@ -263,7 +263,7 @@ async function resumeCase4PackagedAcceptance({ s, media, scenarios, cfg = {}, fa
   assert.equal(generationTrace.length, 1); assert(generationTrace[0].operationId)
   const originalPosts = lostPosts(media); assert.equal(originalPosts.length, 1); assert(originalPosts[0].matched)
   fs.mkdirSync(output, { recursive: true })
-  const report = { status: 'Running', startedAt: new Date().toISOString(), projectId, reportFile, publicBusinessWriteApiCalls: 0, paidRequests: 0, resumedWithoutNewInput: true, evidenceClass: 'Existing unique packaged App + production Main + actual previously submitted OpenCode workers and local fixtures; preserves the first Passed human-edit check and resumes readbacks/restart only.', sourceFailedReport: typeof failedReport === 'string' ? path.resolve(failedReport) : 'caller-supplied JSON report', sourceFailedReportSha256: digest(canonical(previous)), originalHumanCheck: first, human, checks: [], captures: [] }
+  const report = { status: 'Running', startedAt: new Date().toISOString(), projectId, reportFile, publicBusinessWriteApiCalls: 0, paidRequests: 0, resumedWithoutNewInput: true, evidenceClass: 'Existing unique packaged App + production Main + actual previously submitted native agent workers and local fixtures; preserves the first Passed human-edit check and resumes readbacks/restart only.', sourceFailedReport: typeof failedReport === 'string' ? path.resolve(failedReport) : 'caller-supplied JSON report', sourceFailedReportSha256: digest(canonical(previous)), originalHumanCheck: first, human, checks: [], captures: [] }
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2))
   const check = async (id, action) => { const row = { id, status: 'Running', startedAt: new Date().toISOString() }; report.checks.push(row); save(); try { Object.assign(row, await action()); row.status = 'Passed' } catch (error) { row.status = 'Failed'; row.error = String(error.stack ?? error); throw error } finally { row.finishedAt = new Date().toISOString(); save() } }
   const capture = async label => { const file = path.join(output, label + '.png'); await s.page.screenshot({ path: file }); report.captures.push(file); save() }

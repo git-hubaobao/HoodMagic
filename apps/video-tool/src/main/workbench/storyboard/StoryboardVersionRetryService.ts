@@ -1,3 +1,4 @@
+import { matchesCanvasRun } from './StoryboardCanvasOwnership'
 import { immutableJsonSnapshot, sameGenerationOwner } from '@hoodmagic/generation-core'
 import type {
   StoryboardApi,
@@ -77,9 +78,7 @@ export class StoryboardVersionRetryService {
       )
     const run = await this.d.host.queries.requireRun(version.sourceRunId)
     if (
-      !run.owner ||
-      !sameGenerationOwner(run.owner, { kind: 'storyboard', ...target }) ||
-      run.nodeId !== target.cellId
+      run.owner?.kind !== 'canvas' && (!run.owner || !sameGenerationOwner(run.owner, { kind: 'storyboard', ...target }) || run.nodeId !== target.cellId)
     )
       throw new StoryboardInputError('storyboard_owner_invalid', 'The historical recipe belongs to another cell.')
     if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.status))
@@ -90,13 +89,15 @@ export class StoryboardVersionRetryService {
     })
     if (!record || record.view.runId !== run.id || record.executionScopeId !== run.workflowId)
       throw new StoryboardInputError('storyboard_history_unavailable', 'The original accepted recipe is unavailable.')
+    const canvas = run.owner?.kind === 'canvas'
+    if (canvas && !matchesCanvasRun(record, run)) throw new StoryboardInputError('storyboard_owner_invalid', 'The Canvas output belongs to another invocation.')
     const frozen = record.frozenInput as StoryboardPreparedInvocation
     if (
       !frozen ||
       !['text', 'image', 'audio', 'video'].includes(frozen.mediaKind) ||
       frozen.mediaKind !== run.mediaKind ||
-      workbenchFingerprint(frozen.inputSnapshot) !== workbenchFingerprint(run.inputSnapshot) ||
-      workbenchFingerprint(frozen.configurationSnapshot) !== workbenchFingerprint(run.configurationSnapshot) ||
+      !canvas && workbenchFingerprint(frozen.inputSnapshot) !== workbenchFingerprint(run.inputSnapshot) ||
+      !canvas && workbenchFingerprint(frozen.configurationSnapshot) !== workbenchFingerprint(run.configurationSnapshot) ||
       !Array.isArray(frozen.contentIds)
     )
       throw new StoryboardInputError(
@@ -141,6 +142,12 @@ export class StoryboardVersionRetryService {
       const capability = resolveGenerationCatalogCapabilityForIdentity({ mediaKind: 'video', modelConfigId: model.id,
         providerId: profile.id, modelId: model.upstreamModel }, catalog)
       if (!capability) throw new StoryboardInputError('storyboard_model_unavailable', 'The historical video model is no longer executable.')
+      const promptOnly = config.generationMode === 'text_only' && frozen.videoProductMode === 'reference' &&
+        capability.videoInputRules?.promptOnly === true && !frozen.contentIds.length &&
+        Array.isArray(frozen.inputSnapshot.references) && !frozen.inputSnapshot.references.length &&
+        !config.officialRegistrations
+      if (capability.videoOperations?.reference !== 'ready' || (config.generationMode !== 'reference' && !promptOnly))
+        throw new StoryboardInputError('storyboard_mode_unsupported', 'Historical video operations are read-only.')
       const binding = await this.d.resolveVideoBinding(model.id)
       assertStoryboardVideoBindingIdentity(frozen.videoBindingIdentity, binding)
       if (config.providerId !== binding.providerProfileId || config.modelId !== binding.upstreamModel)
@@ -152,7 +159,8 @@ export class StoryboardVersionRetryService {
     if (frozen.mediaKind === 'video') {
       const input = parseVideoGenerationInputSnapshot(frozen.inputSnapshot)
       if (!input || input.references.some(reference => {
-        if (reference.kind !== 'storyboard_cell_content' || reference.bookId !== target.bookId || reference.rowId !== target.rowId ||
+        if (reference.kind !== 'storyboard_cell_content' || reference.role !== 'reference_' + reference.mediaKind ||
+          reference.bookId !== target.bookId || reference.rowId !== target.rowId ||
           reference.columnId !== target.columnId || reference.cellId !== target.cellId) return true
         const original = originals.find(item => item.content.id === reference.contentId)
         return !original || original.content.contentKind !== reference.mediaKind || original.content.sha256 !== reference.contentHash ||
@@ -167,15 +175,17 @@ export class StoryboardVersionRetryService {
       ],
     }
     const historySource = { sourceVersionId: versionId, sourceRunId: run.id }
-    const inputSnapshot = immutableJsonSnapshot(run.inputSnapshot),
-      configurationSnapshot = immutableJsonSnapshot(run.configurationSnapshot)
+    const inputSnapshot = immutableJsonSnapshot(frozen.inputSnapshot),
+      configurationSnapshot = immutableJsonSnapshot(frozen.configurationSnapshot)
     return {
       mediaKind: frozen.mediaKind,
       inputSnapshot,
       configurationSnapshot,
       dependencyGuard,
       contentIds: [...frozen.contentIds],
+      ...(frozen.imageContentIds ? { imageContentIds: frozen.imageContentIds } : {}),
       historySource,
+      ...(frozen.mediaKind === 'video' ? { videoProductMode: 'reference' as const } : {}),
       ...(frozen.videoBindingIdentity ? { videoBindingIdentity: frozen.videoBindingIdentity } : {}),
       diagnostics: [],
       contextToken: workbenchFingerprint({

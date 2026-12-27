@@ -11,7 +11,7 @@ import type { CreativeReadiness } from '../../shared/creative/contracts'
 import type { RuntimeMessage } from './runtime/contracts'
 
 const runtime = vi.hoisted(() => ({ next: 0, instances: [] as { calls: { inputId: string; sessionId: string; text: string; finish(): void }[] }[] }))
-vi.mock('./runtime/OpenCodeRuntimeAdapter', () => ({ OpenCodeRuntimeAdapter: class {
+vi.mock('./runtime/NativeAgentRuntime', () => ({ NativeAgentRuntime: class {
   calls: { inputId: string; sessionId: string; text: string; finish(): void }[] = []
   constructor() { runtime.instances.push(this) }
   async start() {} async health() { return { healthy: true, version: '1.19.5' } }
@@ -31,7 +31,7 @@ afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await c
 afterAll(async () => {
   const output = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/validation/input-claim'); await mkdir(output, { recursive: true })
   await writeFile(join(output, `report-${Date.now()}.json`), JSON.stringify({ status: proofs.length === 7 ? 'Passed' : 'Failed', expectedProofs: 7, actualProofs: proofs.length,
-    boundary: 'Actual CreativeHarnessService/CreativeProjectService/SQLite, durable send/readiness/control/CAS and restart. OpenCode adapter is a deterministic in-memory transport; no runtime executable, model/supplier, Electron Main or package UI was run.', officialRuntime: 'Unrun', realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', actualPackage: 'Unrun', proofs }, null, 2) + '\n', { flag: 'wx' })
+    boundary: 'Actual CreativeHarnessService/CreativeProjectService/SQLite, durable send/readiness/control/CAS and restart. native adapter is a deterministic in-memory transport; no runtime executable, model/supplier, Electron Main or package UI was run.', officialRuntime: 'Unrun', realAutonomousModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', actualPackage: 'Unrun', proofs }, null, 2) + '\n', { flag: 'wx' })
 })
 const wait = async (read: () => boolean | Promise<boolean>) => { for (let n = 0; n < 400; n++) { if (await read()) return; await new Promise(done => setTimeout(done, 10)) } throw Error('autonomy_claim_timeout') }
 const calls = () => runtime.instances.flatMap(instance => instance.calls)
@@ -81,7 +81,7 @@ describe('Autonomy R2 real Main durable preparation claim', () => {
   })
   it('persists the first preparation claim and places the concurrent second input only in the real FIFO queue', async () => {
     const f = await fixture(), held = barrier(); let entered = false
-    f.service.d.runtimeExecutable = async () => { entered = true; await held.held; return 'fixture-only.exe' }
+    f.service.d.prepareRuntime = async () => { entered = true; await held.held; return }
     const first = { type: 'send' as const, operationId: 'first-claimed', sessionId: f.created.sessionId, text: 'First input is preparing' }, second = { ...first, operationId: 'second-fifo', text: 'Second input waits behind first' }
     const [a, b] = await Promise.all([f.service.request(first), f.service.request(second)])
     expect(a.result).toMatchObject({ accepted: true, queued: false }); expect(b.result).toMatchObject({ accepted: true, queued: true })
@@ -102,9 +102,9 @@ describe('Autonomy R2 real Main durable preparation claim', () => {
     expect(session.value.messages.filter(message => message.role === 'user').map(message => message.turnId)).toEqual([first.operationId, second.operationId])
     proofs.push({ id: 'first-claim-second-concurrent-FIFO-actual-dispatch-order', ready, first: firstRow.value, second: secondRow.value, dispatchedInputIds: calls().map(call => call.inputId) })
   })
-  it.each(['runtime-executable', 'media-preparation'] as const)('records %s failure before dispatch and restores the accepted draft', async failure => {
+  it.each(['runtime-preparation', 'media-preparation'] as const)('records %s failure before dispatch and restores the accepted draft', async failure => {
     const f = await fixture(), request = { type: 'send' as const, operationId: `prepare-failure-${failure}`, sessionId: f.created.sessionId, text: 'Keep the exact accepted Chinese draft：完整原文。' }
-    if (failure === 'runtime-executable') f.service.d.runtimeExecutable = async () => { throw Error('local deterministic executable preparation refused') }
+    if (failure === 'runtime-preparation') f.service.d.prepareRuntime = async () => { throw Error('local deterministic runtime preparation refused') }
     else f.service.d.prepareInputMedia = async () => { throw Error('local deterministic original preparation refused') }
     const receipt = await f.service.request(request); expect(receipt.result).toMatchObject({ accepted: true, queued: false })
     await wait(async () => (await f.projects.get('operation', request.operationId))?.value.phase === 'failed_before_submit')
@@ -117,7 +117,7 @@ describe('Autonomy R2 real Main durable preparation claim', () => {
   })
   it('preserves a newer human draft after an earlier claimed preparation fails', async () => {
     const f = await fixture(), held = barrier(); let entered = false
-    f.service.d.runtimeExecutable = async () => { entered = true; await held.held; throw Error('held preparation fails after a newer draft') }
+    f.service.d.prepareRuntime = async () => { entered = true; await held.held; throw Error('held preparation fails after a newer draft') }
     await f.service.request({ type: 'send', operationId: 'old-preparation', sessionId: f.created.sessionId, text: 'Old admitted request' }); await wait(() => entered)
     const session = await f.projects.session(f.created.sessionId)
     await f.projects.saveDraft({ operationId: 'newer-human-draft', sessionId: session.id, expectedRevision: session.revision, draft: 'New human work must survive', context: [] })
@@ -127,7 +127,7 @@ describe('Autonomy R2 real Main durable preparation claim', () => {
   })
   it('persists stop during held preparation and never dispatches the claimed input or its queued successor', async () => {
     const f = await fixture(), held = barrier(); let entered = false
-    f.service.d.runtimeExecutable = async () => { entered = true; await held.held; return 'fixture-only.exe' }
+    f.service.d.prepareRuntime = async () => { entered = true; await held.held; return }
     await f.service.request({ type: 'send', operationId: 'stop-preparing', sessionId: f.created.sessionId, text: 'Withdraw preparation without running' }); await wait(() => entered)
     await f.service.request({ type: 'send', operationId: 'stop-queued', sessionId: f.created.sessionId, text: 'Withdraw second queue entry' })
     const before = (await f.projects.get('operation', 'stop-preparing'))!, stopped = f.service.request({ type: 'control', operationId: 'stop-held-preparation', projectId: f.created.projectId, scope: 'session', sessionId: f.created.sessionId, action: 'stop' })
@@ -149,7 +149,7 @@ describe('Autonomy R2 real Main durable preparation claim', () => {
     const before = (await f.projects.get('operation', request.operationId))!, originalClaim = before.value.inputClaim
     await f.restart()
     const held = barrier(); let entered = false
-    f.service.d.runtimeExecutable = async () => { entered = true; await held.held; return 'fixture-only.exe' }
+    f.service.d.prepareRuntime = async () => { entered = true; await held.held; return }
     await f.service.initialize(); await wait(() => entered)
     const after = (await f.projects.get('operation', request.operationId))!, ready = await f.read()
     expect(after.value.inputClaim).toEqual(originalClaim); expect(after.value.inputId).toBe(before.value.inputId)

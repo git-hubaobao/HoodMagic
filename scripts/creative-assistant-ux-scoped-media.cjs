@@ -236,7 +236,7 @@ async function context(t) {
     ;(t.report.scopedMediaHistory ??= []).push({ token: prior.token, status: prior.status, evidence })
     delete t.report.scopedMedia
   }
-  const facts = t.report.scopedMedia ??= { status: 'Unrun', token: suffix, controls: {}, outcomes: {}, trace: [], boundary: 'Actual packaged App + official OpenCode + production Main/preload/SQLite. Local scripted model choices and deny-by-default synthetic media transport; no paid provider or OAuth. Public API controls are explicitly distinguished from UI actions.' }
+  const facts = t.report.scopedMedia ??= { status: 'Unrun', token: suffix, controls: {}, outcomes: {}, trace: [], boundary: 'Actual packaged App + native agent + production Main/preload/SQLite. Local scripted model choices and deny-by-default synthetic media transport; no paid provider or OAuth. Public API controls are explicitly distinguished from UI actions.' }
   const originalSelector = t.ux.selectCalls, gates = { A: gate('A'), B: gate('B'), C: gate('C'), worker: gate('worker') }
   facts.bindingConflict ??= {}
   const markers = Object.fromEntries(['A', 'B', 'C', 'worker', 'outcomes', 'conflict'].map(key => [key, 'UX_SCOPED_' + key.toUpperCase() + '_' + suffix]))

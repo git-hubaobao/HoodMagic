@@ -31,6 +31,27 @@ async function fixture(node = timeline) {
 }
 
 describe('independent edit projects', () => {
+  it('persists trash, protects linked timelines and rejects stale purge after restore', async () => {
+    const f = await fixture()
+    const p = await f.service.create({operationId:'independent',name:'Work'})
+    const change = (action:'trash'|'restore'|'purge',expectedRevision:number,editProjectId=p.id) =>
+      f.service.lifecycle({action,editProjectId,expectedRevision,operationId:action+'-'+expectedRevision})
+    await expect(change('purge',0)).rejects.toThrow()
+    await change('trash',0)
+    await change('trash',0)
+    const reopened = new EditProjectService(f.directory,f.graph)
+    expect(await reopened.list()).toHaveLength(0)
+    expect((await reopened.list(true))[0]?.deletedAt).toBeTruthy()
+    await expect(reopened.get(p.id)).rejects.toThrow()
+    await change('restore',1)
+    await expect(change('purge',1)).rejects.toThrow()
+    expect((await reopened.get(p.id)).revision).toBe(2)
+    await change('trash',2)
+    await change('purge',3)
+    expect(await reopened.list(true)).toHaveLength(0)
+    const linked = await f.service.adoptCanvas(f.adopt)
+    await expect(change('trash',linked.revision,linked.id)).rejects.toThrow('linked')
+  })
   it('creates a project without a Canvas and reopens it in another service; creation identity cannot be reused for a different name', async () => {
     const f = await fixture()
     const created = await f.service.create({ operationId: 'create-empty', name: '  Interview  ' })
@@ -116,7 +137,9 @@ describe('independent edit projects', () => {
     }] })).rejects.toThrow()
     await expect(f.graph.saveWorkflow({ expectedRevision: linked.revision, workflow: { ...linked, nodes: [...sources, timeline] } })).rejects.toThrow()
     await f.graph.applyCanvasCommand({ ...graphCommand, commandId: 'remove-timeline', operations: [{ type: 'remove_nodes', nodeIds: [timeline.id] }] })
-    expect(await f.service.get(project.id)).toEqual(redo.project)
+    const { canvas: _old, ...detached } = redo.project
+    expect(await f.service.get(project.id)).toEqual(detached)
+    expect(await f.service.list()).toEqual([detached])
   })
 
   it('keeps connected source adoption explicit and binds the exact graph revision', async () => {

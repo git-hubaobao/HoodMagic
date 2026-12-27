@@ -12,13 +12,14 @@ import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeHarnessService } from '../CreativeHarnessService'
 import { CreativeExtensions } from '../CreativeExtensions'
 import { creativeFingerprint } from '../CreativeStore'
-import { OpenCodeRuntimeAdapter } from '../runtime/OpenCodeRuntimeAdapter'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from '../runtime/contracts'
+import { NativeAgentRuntime } from '../runtime/NativeAgentRuntime'
+import { NATIVE_AGENT_VERSION } from '../runtime/contracts'
 import { NativeMediaObservation, nativeObservationFields, nativeObservationRuntimeFiles } from './NativeMediaObservation'
 // @ts-expect-error Reusable local fixture is outside the application TypeScript project.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
+// @ts-expect-error Test-only discovery follows the actual Main tool directory and load receipts.
+import { createRuntimeDiscoveryFixture } from '../../../../../../scripts/creative-runtime-discovery-fixture.mjs'
 
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const MODEL_CONFIG_ID = 'local-pixel-model-config'
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const evidenceDirectory = () => path.resolve(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT ?? '../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native', 'media-wire')
@@ -37,7 +38,7 @@ async function poll(check: () => Promise<boolean>, timeout = 90000) {
   }
 }
 
-describe.skipIf(!executable)('official OpenCode image bytes through production Harness and worker scheduling', () => {
+describe('embedded agent image bytes through production Harness and worker scheduling', () => {
   it.each(['chat_completions', 'responses'] as const)('delivers native_observe tool-result attachments to the actual %s model request', async protocol => {
     const parent = path.resolve('../../tmp/creative-runtime/native-media-wire'); await mkdir(parent, { recursive: true })
     const root = await mkdtemp(path.join(parent, `tool-${protocol}-`)), out = evidenceDirectory(); await mkdir(out, { recursive: true })
@@ -56,7 +57,7 @@ describe.skipIf(!executable)('official OpenCode image bytes through production H
         return `DETERMINISTIC_TOOL_PIXELS_${pixels[2]! > pixels[0]! ? 'BLUE' : 'RED'} sha256=${sha(received)}`
       },
     } }) as { origin: string; evidence: unknown[]; close(): Promise<void> }
-    const runtime = new OpenCodeRuntimeAdapter({ executablePath: executable!, profileDirectory: root, binding: { providerId: 'fixture', modelId: 'fixture-agent', protocol, toolCallingVerified: true, supportsImages: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: ({ body, signal }) => fetch(`${fixture.origin}/v1/${protocol === 'responses' ? 'responses' : 'chat/completions'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }), tools: {
+    const runtime = new NativeAgentRuntime({ profileDirectory: root, binding: { providerId: 'fixture', modelId: 'fixture-agent', protocol, toolCallingVerified: true, supportsImages: true, maxOutputTokens: 4096, contextTokens: 32000 }, transport: ({ body, signal }) => fetch(`${fixture.origin}/v1/${protocol === 'responses' ? 'responses' : 'chat/completions'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }), tools: {
       definitions: [{ name: 'native_observe', description: 'Read exact native original pixels.', parameters: { type: 'object', properties: nativeObservationFields, required: ['source', 'artifactId', 'expectedContentHash', 'method'], additionalProperties: false } }],
       execute: async () => { toolInvocations++; return { operationId: 'fixture-observe', state: 'completed', targetRefs: [source], result: await service.observe(input) } },
     } })
@@ -66,7 +67,7 @@ describe.skipIf(!executable)('official OpenCode image bytes through production H
       const messages = await runtime.send(sessionId, 'Use native_observe for the exact output and describe actual pixels from its tool result.', `msg_native_tool_image_${protocol}`)
       expect(toolInvocations).toBe(1); expect(wire).toContainEqual(expect.objectContaining({ hash, firstPixel: [0, 0, 255, 255] }))
       expect(messages.some(message => message.role === 'assistant' && JSON.stringify(message.parts).includes('DETERMINISTIC_TOOL_PIXELS_BLUE') && message.completed && !message.error)).toBe(true)
-      await writeFile(path.join(out, `native-observe-tool-${protocol}-proof.json`), JSON.stringify({ status: 'Passed', boundary: 'Actual official OpenCode + SDK + Main gateway + NativeMediaObservation + deterministic local pixel fixture. Real image bytes are returned by a native tool, projected to an attachment and decoded from the following adapted model request. No autonomous model, paid provider or packaged UI.', runtimeVersion: OPENCODE_VERSION, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profileDirectory: root, protocol, toolInvocations, hash, wire, requests: fixture.evidence }, null, 2))
+      await writeFile(path.join(out, `native-observe-tool-${protocol}-proof.json`), JSON.stringify({ status: 'Passed', boundary: 'Actual embedded agent + SDK + Main gateway + NativeMediaObservation + deterministic local pixel fixture. Real image bytes are returned by a native tool, projected to an attachment and decoded from the following adapted model request. No autonomous model, paid provider or packaged UI.', runtimeVersion: NATIVE_AGENT_VERSION, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profileDirectory: root, protocol, toolInvocations, hash, wire, requests: fixture.evidence }, null, 2))
     } catch (error) { failure = error; throw error }
     finally {
       if (failure) await writeFile(path.join(out, `failure-tool-${protocol}-${Date.now()}.json`), JSON.stringify({ status: 'Failed', profileDirectory: root, error: String(failure), stack: failure instanceof Error ? failure.stack : undefined, wire, toolInvocations, requests: fixture.evidence, diagnostics: runtime.diagnostics }, null, 2))
@@ -74,7 +75,6 @@ describe.skipIf(!executable)('official OpenCode image bytes through production H
     }
   }, 120000)
   it('makes deterministic answers depend on actual transported pixels, inherits the originals, and refuses stale/vision-disabled input', async () => {
-    expect(sha(await readFile(executable!))).toBe(OPENCODE_WINDOWS_EXE_SHA256)
     const parent = path.resolve('../../tmp/creative-runtime/native-media-wire'); await mkdir(parent, { recursive: true })
     const root = await mkdtemp(path.join(parent, 'profile-')), out = evidenceDirectory(); await mkdir(out, { recursive: true })
     const repository = new SqliteGenerationRepository(path.join(root, 'generation.sqlite'))
@@ -86,11 +86,13 @@ describe.skipIf(!executable)('official OpenCode image bytes through production H
     const source = () => ({ kind: 'library_entry' as const, id: 'pixel-fixture-original', parentId: 'pixel-fixture-local-placement', revision: sourceRevision })
     const reference = (): CreativeInputReference => ({ kind: 'library_entry', id: source().id, placementId: source().parentId, revision: sourceRevision, placementRevision: 1, contentHash: sourceHash, contentKind: 'image', inputSupport: 'tool_reference', label: 'Opaque local image fixture' })
     const observation = new NativeMediaObservation({ authorize: async () => {}, readOriginal: async () => ({ ref: source(), contentHash: sourceHash, mediaKind: 'image', mimeType: 'image/png', sizeBytes: bytes.length, readBytes: async () => bytes }) })
+    const discover = createRuntimeDiscoveryFixture()
     const fixture = await startCreativeHarnessFixture({ delayMs: 10, outputDirectory: path.join(out, 'fixture'), scenario: {
       selectCalls: ({ body, userText, call }: { body: { messages?: { tool_calls?: { function?: { name?: string } }[] }[] }; userText: string; call(name: string, args: Record<string, unknown>): unknown }) => {
         const done = (body.messages ?? []).flatMap(message => message.tool_calls ?? []).map(item => item.function?.name)
-        if (userText.includes('Role: pixels')) return !done.includes('project_document') ? [call('project_document', { expectedRevision: 0, title: 'Pixel fixture native delivery', text: 'The deterministic worker used inherited original image bytes. The fixture proof records its actual pixel answer.' })] : []
-        if (userText.includes('PIXEL_PARENT_BLUE') && !done.includes('harness_delegate')) return [call('harness_delegate', { objective: 'PIXEL_WORKER: inspect the inherited image original and save a native editable document.', role: 'pixels', dependsOn: [], targetRefs: [] })]
+        const emit = (name: string, args: Record<string, unknown>) => done.includes(name) ? [] : [discover(body, call, name) ?? call(name, args)]
+        if (userText.includes('Role: pixels')) return emit('project_document', { expectedRevision: 0, title: 'Pixel fixture native delivery', text: 'The deterministic worker used inherited original image bytes. The fixture proof records its actual pixel answer.' })
+        if (userText.includes('PIXEL_PARENT_BLUE')) return emit('harness_delegate', { objective: 'PIXEL_WORKER: inspect the inherited image original and save a native editable document.', role: 'pixels', dependsOn: [], targetRefs: [] })
         return []
       },
       finalText: async ({ body, context, requestIndex }: { body: unknown; context: string; requestIndex: number }) => {
@@ -121,7 +123,7 @@ describe.skipIf(!executable)('official OpenCode image bytes through production H
         if (settings.modelId !== MODEL_CONFIG_ID) throw new Error('pixel_fixture_model_config_not_selected')
         return { binding, configurationFingerprint, transport: ({ body, signal }) => fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }) }
       },
-      runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: OPENCODE_VERSION }),
+      runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }),
     })
     let failure: unknown
     try {
@@ -161,13 +163,13 @@ describe.skipIf(!executable)('official OpenCode image bytes through production H
       const result = await observation.observe({ source: source(), expectedContentHash: sourceHash, expectedEntryRevision: 2, expectedPlacementRevision: 1, method: 'original', scope: { projectId: created.projectId, sessionId: created.sessionId, operationId: 'pixels-no-vision' } })
       expect(nativeObservationRuntimeFiles(result, false)).toMatchObject({ files: [], limitations: [expect.stringContaining('no visual observation')] })
       let disabledTransportCalls = 0
-      const disabled = new OpenCodeRuntimeAdapter({ executablePath: executable!, profileDirectory: path.join(root, 'vision-disabled'), binding: { providerId: 'fixture', modelId: 'text-only-fixture', protocol: 'chat_completions', toolCallingVerified: true, supportsImages: false, maxOutputTokens: 4096, contextTokens: 32000 }, transport: async () => { disabledTransportCalls++; throw new Error('must_not_submit') }, tools: { definitions: [], execute: async () => { throw new Error('must_not_execute') } } })
+      const disabled = new NativeAgentRuntime({ profileDirectory: path.join(root, 'vision-disabled'), binding: { providerId: 'fixture', modelId: 'text-only-fixture', protocol: 'chat_completions', toolCallingVerified: true, supportsImages: false, maxOutputTokens: 4096, contextTokens: 32000 }, transport: async () => { disabledTransportCalls++; throw new Error('must_not_submit') }, tools: { definitions: [], execute: async () => { throw new Error('must_not_execute') } } })
       await expect(disabled.send('unused-session', 'image rejected before submit', 'msg_no_vision', nativeObservationRuntimeFiles(result, true).files)).rejects.toThrow('runtime_media_input_rejected_before_submit')
       expect(disabledTransportCalls).toBe(0)
       const observations = await projects.list('observation', created.projectId)
       expect(observations).toHaveLength(3)
       expect(observations.every(item => item.value.state === 'submitted_to_transport')).toBe(true)
-      await writeFile(path.join(out, 'native-media-wire-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'Official OpenCode executable + production Harness/SQLite/scheduler + deterministic local model fixture. The fixture decodes transported image bytes and answers by pixel channel, not autonomous model reasoning. Main source-reader authority is a local callback fixture; production original reader is tested separately. No paid API, cloud upload or packaged Electron UI.', runtime: { version: OPENCODE_VERSION, exeHash: OPENCODE_WINDOWS_EXE_SHA256 }, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profileDirectory: root, projectId: created.projectId, sessionId: created.sessionId, modelConfiguration: { modelConfigId: MODEL_CONFIG_ID, configurationFingerprint, binding }, admittedInputs, wire, inputPreparations, inherited, worker: work, observations, changedHashRejectedBeforeTransport: true, noVisionTransportCalls: disabledTransportCalls, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2))
+      await writeFile(path.join(out, 'native-media-wire-proof.json'), JSON.stringify({ status: 'Passed', boundary: 'embedded agent + production Harness/SQLite/scheduler + deterministic local model fixture. The fixture decodes transported image bytes and answers by pixel channel, not autonomous model reasoning. Main source-reader authority is a local callback fixture; production original reader is tested separately. No paid API, cloud upload or packaged Electron UI.', runtime: { version: NATIVE_AGENT_VERSION, source: 'embedded' }, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, profileDirectory: root, projectId: created.projectId, sessionId: created.sessionId, modelConfiguration: { modelConfigId: MODEL_CONFIG_ID, configurationFingerprint, binding }, admittedInputs, wire, inputPreparations, inherited, worker: work, observations, changedHashRejectedBeforeTransport: true, noVisionTransportCalls: disabledTransportCalls, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2))
     } catch (error) { failure = error; throw error }
     finally {
       if (failure) await writeFile(path.join(out, `failure-${Date.now()}.json`), JSON.stringify({ status: 'Failed', profileDirectory: root, error: String(failure), stack: failure instanceof Error ? failure.stack : undefined, wire, inputPreparations, modelRequests: fixture.evidence, requestMessages }, null, 2))

@@ -7,7 +7,7 @@ import { KnownToolRejectionError } from '../CreativeToolRejection'
 /** Resolve authoritative native folder/placement closure, never model ownership claims. */
 export async function resolveCreativeLibraryTargets(library: WorkbenchLibraryService, tool: string, input: Readonly<Record<string, unknown>>, operationId: string): Promise<readonly CreativeObjectRef[]> {
   const mutation = tool === 'library_mutate' ? parseLibraryMutation({ ...input, operationId }) : undefined
-  const publication = ['library_text', 'library_upload', 'chat_text_to_library', 'chat_audio_to_library'].includes(tool)
+  const publication = ['library_text', 'library_upload'].includes(tool)
   const readImpact = tool === 'library_folder_impact'
   if (!mutation && !(publication && typeof input.folderId === 'string') && !readImpact) return []
   if (mutation && ['rename_entry', 'set_entry_category'].includes(mutation.type)) return []

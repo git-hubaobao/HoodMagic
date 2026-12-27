@@ -124,8 +124,11 @@ async function templateAudit() {
   }
   const favorite = q<HTMLInputElement>('.template-checkbox input')
   check(favorite.checked, 'True checkbox selection lost')
-  await click(q<HTMLButtonElement>('.template-editor-fields .form-select button'))
+  const folder = q<HTMLButtonElement>('.template-editor-fields .form-select button')
+  await click(folder)
   await click(q<HTMLButtonElement>('[role="option"][data-value="folder"]'))
+  await wait(() => folder.getAttribute('aria-expanded') === 'false' && document.activeElement === folder && folder.textContent?.includes('Folder'), 'folder selection closes and restores focus')
+  await click(folder)
   check(q('[role="option"][aria-selected="true"]').textContent?.includes('Folder'), 'Actual folder choice is not selected')
   await wait(() => css(q('[role="option"][aria-selected="true"]')).color === tokenColor('--selection-fg'), 'actual folder selection semantic feedback after transition')
   await key('Escape')

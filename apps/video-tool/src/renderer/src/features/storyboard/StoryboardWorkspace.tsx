@@ -1,13 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Film, Plus, Search, Trash2, MoreHorizontal, X } from 'lucide-react'
+import { ArrowLeft, Film, Plus, Search, Trash2, X } from 'lucide-react'
 import type { VideoToolApi } from '../../../../shared/video'
 import type { ProviderRuntimeCatalogPublicDto } from '../../../../shared/providerConfigurationV5Contracts'
 import type { StoryboardBookPage, StoryboardBookSummary } from '../../../../shared/workbench/storyboardContracts'
 import { workspaceLeaveBarrier } from '../../app/WorkspaceLeaveBarrier'
 import { flushStoryboardBookHosts } from './storyboardHostSessions'
 import { navigateWorkspace } from '../../app/workspaceNavigation'
-import { PopoverSurface } from '../../components/PopoverSurface'
+import { WorkMenu } from '../toolbox/WorkMenu'
 import { StoryboardCanvasTargetDialog } from './StoryboardCanvasTargetDialog'
+import { SelectMenu } from '../../components/SelectMenu'
 import { ModalSurface } from '../../components/ModalSurface'
 import { StoryboardSheet } from './StoryboardSheet'
 import { storyboardError, storyboardText, type StoryboardLanguage } from './storyboardUi'
@@ -19,6 +20,7 @@ export type StoryboardWorkspaceProps = Readonly<{
   api: VideoToolApi
   language: StoryboardLanguage
   catalog: ProviderRuntimeCatalogPublicDto
+  onReturn?: (() => void) | undefined
   targets?: readonly StoryboardCanvasTarget[] | undefined
   onOpenCanvas?: ((id: string) => Promise<void>) | undefined
   location?: Readonly<{ bookId: string; rowId?: string; sequence: number }> | undefined
@@ -31,6 +33,7 @@ export function StoryboardWorkspace({
   targets = [],
   onOpenCanvas,
   location,
+  onReturn,
   onActiveChange,
 }: StoryboardWorkspaceProps) {
   const [bookId, setBookId] = useState<string>(),
@@ -65,10 +68,11 @@ export function StoryboardWorkspace({
       targets={targets}
       onOpenCanvas={onOpenCanvas}
       focus={focus}
-      onBack={() => select(undefined)}
+      onBack={onReturn ? async () => { await flushStoryboardBookHosts(bookId); onReturn() } : () => select(undefined)}
+      backToSource={!!onReturn}
     />
   ) : (
-    <StoryboardCatalog api={api} language={language} onOpen={select} targets={targets} onOpenCanvas={onOpenCanvas} />
+    <StoryboardCatalog onReturn={onReturn} api={api} language={language} onOpen={select} targets={targets} onOpenCanvas={onOpenCanvas} />
   )
 }
 type CatalogAction =
@@ -94,12 +98,14 @@ function StoryboardCatalog({
   api,
   language,
   onOpen,
+  onReturn,
   targets=[],
   onOpenCanvas,
-}: Readonly<{ api: VideoToolApi; language: StoryboardLanguage; onOpen(id: string): Promise<void>;targets?:readonly StoryboardCanvasTarget[];onOpenCanvas?:((id:string)=>Promise<void>)|undefined }>) {
+}: Readonly<{ api: VideoToolApi; language: StoryboardLanguage; onReturn?: (() => void) | undefined; onOpen(id: string): Promise<void>;targets?:readonly StoryboardCanvasTarget[];onOpenCanvas?:((id:string)=>Promise<void>)|undefined }>) {
   const session=useMemo(()=>catalogSession(api),[api])
   const t = storyboardText(language),
     [search, setSearch] = useState(''),
+    [sort, setSort] = useState('updated'),
     [trash, setTrash] = useState(false)
   const [page, setPage] = useState<StoryboardBookPage>(),
     [error, setError] = useState<string|undefined>(session.error),
@@ -195,9 +201,10 @@ function StoryboardCatalog({
     else void mutate({kind:'trash',request:{commandId:crypto.randomUUID(),bookId:book.bookId,expectedRevision:book.revision,restore:trash}})
   }
   return (
-    <section className="storyboard-workspace">
+    <section className="storyboard-workspace work-catalog">
       <header className="storyboard-header">
         <div className="workspace-page-heading">
+          {onReturn && <button type="button" className="ghost-button" disabled={busy} onClick={onReturn}><ArrowLeft size={16}/>{t('返回工具箱','Back to toolbox')}</button>}
           <Film size={20} />
           <h1>{t('分镜本', 'Storyboards')}</h1>
         </div>
@@ -218,16 +225,19 @@ function StoryboardCatalog({
       </header>
       <div className="storyboard-toolbar">
         <button type="button" aria-pressed={!trash} disabled={Boolean(pending.current)} onClick={() => setTrash(false)}>
-          {t('全部分镜本', 'All storyboards')}
+          {t('全部', 'All')}
         </button>
         <button type="button" aria-pressed={trash} disabled={Boolean(pending.current)} onClick={() => setTrash(true)}>
           <Trash2 size={14} />
-          {t('回收站', 'Recycle bin')}
+          {t('回收站', 'Trash')}
         </button>
+        {!!page?.items.length && <SelectMenu ariaLabel={t('分镜本排序','Sort storyboards')} value={sort} onChange={setSort}
+          options={[{value:'updated',label:t('最近修改','Recently updated')},
+            {value:'title',label:page.items.length<page.total?t('名称（已加载）','Name (loaded)'):t('名称','Name')}]}/>}
         <label className="storyboard-search">
           <Search size={15} />
           <input
-            aria-label={t('搜索分镜本', 'Search storyboards')}
+            placeholder={t('搜索分镜本', 'Search storyboards')} aria-label={t('搜索分镜本', 'Search storyboards')}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -254,19 +264,12 @@ function StoryboardCatalog({
       ) : !page.items.length ? (
         <div className="storyboard-empty">
           <Film size={42} />
-          <h2>
-            {trash ? t('回收站为空', 'Recycle bin is empty') : t('把故事变成可执行的镜头', 'Turn a story into shots')}
-          </h2>
-          <p>
-            {t(
-              '无需先配置模型，即可创建、编辑和组织分镜。',
-              'Create and organize a storyboard before configuring any model.',
-            )}
-          </p>
+          <h2>{search.trim() ? t('没有匹配的分镜本','No matching storyboards') : trash ? t('回收站为空', 'Recycle bin is empty') : t('还没有分镜本','No storyboards yet')}</h2>
+          {search.trim() && <button type="button" onClick={()=>setSearch('')}>{t('清除搜索','Clear search')}</button>}
         </div>
       ) : (
         <div className="storyboard-books">
-          {page.items.map((book) => (
+          {(sort === 'title' ? [...page.items].sort((a,b)=>a.title.localeCompare(b.title,language,{numeric:true})) : page.items).map((book) => (
             <article key={book.bookId} className="storyboard-book">
               <button
                 type="button"
@@ -280,15 +283,14 @@ function StoryboardCatalog({
                   {book.cover?.previewUrl ? book.cover.mediaKind==='video'?<video src={book.cover.previewUrl} muted preload="metadata" aria-label={book.title+t('预览',' preview')}/>:<img src={book.cover.previewUrl} alt="" /> : <span>{t('添加分镜画面后显示预览','Add a storyboard image to show a preview')}</span>}
                 </div>
                 <div className="storyboard-book-info"><h2>{book.title}</h2><div className="storyboard-book-facts"><span>{book.rowCount} {t('个镜头', 'shots')}</span></div></div>
+                <small>{new Date(book.updatedAt).toLocaleString(language)}</small>
               </button>
               <footer>
-                <small>{new Date(book.updatedAt).toLocaleString(language)}</small>
-                <StoryboardBookActions label={book.title} language={language} disabled={busy||Boolean(pending.current)}>
-                  {!trash?<button type="button" onClick={()=>copy(book)}>{t('复制','Duplicate')}</button>:null}
-                  {!trash&&onOpenCanvas?<button type="button" onClick={()=>setCanvasBook(book.bookId)}>{t('添加到画板','Add to Canvas')}</button>:null}
-                  <button type="button" onClick={()=>{setConfirmPurge(false);setConfirm(book)}}>{trash?t('恢复','Restore'):t('移入回收站','Recycle')}</button>
-                  {trash?<button type="button" className="storyboard-danger" onClick={()=>{setConfirmPurge(true);setConfirm(book)}}>{t('彻底删除','Delete permanently')}</button>:null}
-                </StoryboardBookActions>
+                <WorkMenu title={book.title} language={language} trashed={trash} disabled={busy||Boolean(pending.current)}
+                  open={()=>void onOpen(book.bookId).catch(f=>setError(storyboardError(f,language)))}
+                  extras={[{id:'copy',label:t('复制','Duplicate'),onSelect:()=>copy(book)},
+                    ...(onOpenCanvas?[{id:'canvas',label:t('添加到画板','Add to Canvas'),onSelect:()=>setCanvasBook(book.bookId)}]:[])]}
+                  choose={action=>{setConfirmPurge(action==='purge');setConfirm(book)}}/>
               </footer>
             </article>
           ))}
@@ -357,10 +359,4 @@ function StoryboardCatalog({
       ) : null}
     </section>
   )
-}
-
-
-function StoryboardBookActions({label,language,disabled,children}:Readonly<{label:string;language:StoryboardLanguage;disabled:boolean;children:import('react').ReactNode}>){
-  const [open,setOpen]=useState(false),anchor=useRef<HTMLButtonElement>(null),t=storyboardText(language)
-  return <><button type="button" ref={anchor} disabled={disabled} aria-label={label+' · '+t('更多','More')} aria-expanded={open} onClick={()=>setOpen(!open)}><MoreHorizontal size={16}/></button>{open?<PopoverSurface anchor={anchor} className="storyboard-menu" label={label} onClose={()=>setOpen(false)}><div onClick={()=>{anchor.current?.focus({preventScroll:true});setOpen(false)}}>{children}</div></PopoverSurface>:null}</>
 }

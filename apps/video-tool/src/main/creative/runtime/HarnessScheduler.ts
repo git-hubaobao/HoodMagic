@@ -1,3 +1,6 @@
+import { runtimeConversationOwnership } from './RuntimeConversationOwnership'
+import type { CanvasWorkerState } from '../../../shared/creative/canvasWorker'
+import type { CanvasGrant } from '../CreativeCanvasWorker'
 import { KnownToolRejectionError } from '../CreativeToolRejection'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { CreativeRuntimeAdapter, RuntimeMessage, RuntimeToolReceipt, RuntimeFilePart } from './contracts'
@@ -6,16 +9,18 @@ import { effectiveCreativeDeliveries } from '../CreativeEffectiveDeliveries'
 import type { GoalScope } from '../../../shared/creative/goals'
 import { creativeFingerprint } from '../CreativeStore'
 
-export type HarnessWorkState = 'queued' | 'ready' | 'running' | 'waiting_dependency' | 'waiting_generation' | 'waiting_user' | 'paused' | 'succeeded' | 'failed' | 'cancelled' | 'reconciliation_required'
+export type HarnessWorkState = CanvasWorkerState
 export type HarnessHumanDecision = Readonly<{ decisionId: string; answer: string; label: string }>
 export type HarnessWork = Readonly<{
   id: string; projectId: string; sessionId: string; parentWorkItemId?: string; role: string; objective: string
   dependsOn: readonly string[]; targetRefs: readonly string[]; readVersions: Readonly<Record<string, number>>
   state: HarnessWorkState; attempt: number; runtimeSessionId?: string; inputId: string
+  agentReply?: string
   deliveries: readonly RuntimeToolReceipt[]; error?: string; startedAt?: string; finishedAt?: string
   contextRevision?: number; reviewRequired?: boolean; reviewDecisionId?: string; decisionReviewIds?: readonly string[]; latestHumanDecision?: HarnessHumanDecision
   internalStopOperationId?: string
   continuation?: Readonly<{ previousInputId: string; requestedAt: string; deliveryOffset: number; trigger?:'human'|'native'; objective?:string; humanDecision?: HarnessHumanDecision }>
+  canvasGrant?: CanvasGrant
   goalScope?: GoalScope
   goalAssessment?: Readonly<{status:'Passed'|'Failed'|'Blocked'|'Unrun';complete:boolean;code:string}>
 }>
@@ -43,7 +48,7 @@ export type HarnessSchedulerOptions = Readonly<{
   maxAgents?: number; mediaBudget?: number; renderBudget?: number; mediaConcurrency?: number
 }>
 
-/** Project scheduling is deterministic; all reasoning and tool looping stays in OpenCode. */
+/** Project scheduling is deterministic; all reasoning and tool looping stays in the embedded agent. */
 export class HarnessScheduler {
   private state: HarnessSchedulerSnapshot
   private lock = Promise.resolve()
@@ -54,6 +59,9 @@ export class HarnessScheduler {
     this.state = { projectId: options.projectId, revision: 0, paused: false, works: [], takenOverTargets: [], maxAgents: Math.max(1, Math.min(8, options.maxAgents ?? 2)), mediaConcurrency: Math.max(1, Math.min(8, options.mediaConcurrency ?? 2)), budgets: { media: { limit: options.mediaBudget ?? 20, reservations: [], completed: [] }, render: { limit: options.renderBudget ?? 4, reservations: [], completed: [] } } }
   }
   snapshot(): HarnessSchedulerSnapshot { return structuredClone(this.state) }
+  workForRuntime(sessionId: string): HarnessWork | undefined {
+    return this.state.works.find(work => work.runtimeSessionId === sessionId)
+  }
   private async mutate(transform: (current: HarnessSchedulerSnapshot) => HarnessSchedulerSnapshot): Promise<void> {
     const next = this.lock.then(async () => {
       if (!this.initialized) { const saved = await this.options.store.load(); if (saved && saved.projectId !== this.options.projectId) throw new Error('scheduler_project_mismatch'); this.state = saved ?? this.state; this.initialized = true }
@@ -71,13 +79,22 @@ export class HarnessScheduler {
   async enqueue(input: {
     id?: string; sessionId: string; objective: string; role?: string; parentWorkItemId?: string
     dependsOn?: readonly string[]; targetRefs?: readonly string[]; readVersions?: Readonly<Record<string, number>>
+    canvasGrant?: CanvasGrant
     goalScope?: GoalScope
   }): Promise<HarnessWork> {
     const id = input.id ?? randomUUID()
     await this.mutate(state => {
+      const grant = input.canvasGrant
+      if (grant || input.role === 'canvas') {
+        if (!grant || input.role !== 'canvas' || input.parentWorkItemId || input.dependsOn?.length || grant.workItemId !== id ||
+            grant.sessionId !== input.sessionId || grant.projectId !== state.projectId || input.targetRefs?.length !== 1 ||
+            input.targetRefs[0] !== grant.boardId || input.readVersions?.[grant.workflowId] !== grant.workflowRevision ||
+            state.paused || state.takenOverTargets.includes(grant.boardId)) throw new KnownToolRejectionError('canvas_worker_scope_invalid', 'A current Main-issued Canvas grant is required.')
+      }
       const duplicate = state.works.find(w => w.id === id)
       if (duplicate) {
-        if (duplicate.objective !== input.objective || duplicate.sessionId !== input.sessionId || creativeFingerprint(duplicate.goalScope??null)!==creativeFingerprint(input.goalScope??null)) throw new KnownToolRejectionError('work_id_fingerprint_conflict', 'work_id_fingerprint_conflict')
+        if (creativeFingerprint(duplicate.canvasGrant ?? null) !== creativeFingerprint(grant ?? null) ||
+            (grant && creativeFingerprint(duplicate.readVersions) !== creativeFingerprint(input.readVersions)) || duplicate.objective !== input.objective || duplicate.sessionId !== input.sessionId || creativeFingerprint(duplicate.goalScope??null)!==creativeFingerprint(input.goalScope??null)) throw new KnownToolRejectionError('work_id_fingerprint_conflict', 'work_id_fingerprint_conflict')
         return state
       }
       if (!input.objective.trim()) throw new KnownToolRejectionError('work_objective_required', 'work_objective_required')
@@ -86,9 +103,9 @@ export class HarnessScheduler {
       if (dependsOn.some(dep => state.works.find(w => w.id === dep)?.reviewRequired)) throw new KnownToolRejectionError('dependency_requires_decision_review', 'dependency_requires_decision_review')
       if (input.parentWorkItemId) {
         const parent = state.works.find(w => w.id === input.parentWorkItemId)
-        if (!parent || parent.parentWorkItemId) throw new KnownToolRejectionError('recursive_delegation_not_granted', 'recursive_delegation_not_granted')
+        if (!parent || parent.parentWorkItemId || parent.canvasGrant || parent.role === 'canvas') throw new KnownToolRejectionError('recursive_delegation_not_granted', 'recursive_delegation_not_granted')
       }
-      const work: HarnessWork = { id, projectId: state.projectId, sessionId: input.sessionId, ...(input.parentWorkItemId ? { parentWorkItemId: input.parentWorkItemId } : {}), role: input.role ?? 'creative', objective: input.objective, dependsOn, targetRefs: [...new Set(input.targetRefs ?? [])], readVersions: input.readVersions ?? {}, ...(input.goalScope?{goalScope:structuredClone(input.goalScope)}:{}),state: dependsOn.length ? 'waiting_dependency' : 'queued', attempt: 0, inputId: `msg_${randomBytes(16).toString('hex')}`, deliveries: [] }
+      const work: HarnessWork = { id, ...(grant ? { canvasGrant: structuredClone(grant) } : {}), projectId: state.projectId, sessionId: input.sessionId, ...(input.parentWorkItemId ? { parentWorkItemId: input.parentWorkItemId } : {}), role: input.role ?? 'creative', objective: input.objective, dependsOn, targetRefs: [...new Set(input.targetRefs ?? [])], readVersions: input.readVersions ?? {}, ...(input.goalScope?{goalScope:structuredClone(input.goalScope)}:{}),state: dependsOn.length ? 'waiting_dependency' : 'queued', attempt: 0, inputId: `msg_${randomBytes(16).toString('hex')}`, deliveries: [] }
       return { ...state, works: [...state.works, work] }
     })
     this.pump(); return this.state.works.find(w => w.id === id)!
@@ -110,20 +127,27 @@ export class HarnessScheduler {
   }
   private async execute(id: string): Promise<void> {
     try {
-      await this.updateWork(id, work => ({ ...work, state: 'running', attempt: work.attempt + 1, startedAt: new Date().toISOString() }))
+      await this.updateWork(id, work => !['queued', 'ready', 'waiting_dependency'].includes(work.state) || this.state.paused || work.reviewRequired || work.targetRefs.some(target => this.state.takenOverTargets.includes(target)) ? work : ({ ...work, state: 'running', agentReply: '', attempt: work.attempt + 1, startedAt: new Date().toISOString() }))
       let work = this.state.works.find(w => w.id === id)!
-      const runtimeSessionId = work.runtimeSessionId ?? await this.options.runtime.createSession({ title: `${work.role}: ${work.objective.slice(0, 80)}` })
+      if (work.state !== 'running') return
+      if ((work.role === 'canvas' || work.canvasGrant) && (!work.canvasGrant || !this.options.prepareInput)) throw new KnownToolRejectionError('canvas_worker_scope_invalid', 'Missing Canvas grant or verifier.')
+      const runtimeSessionId = work.runtimeSessionId ?? await this.options.runtime.createSession({ ...(work.canvasGrant ? { parentId: work.canvasGrant.parentRuntimeId } : {}), title: `${work.role}: ${work.objective.slice(0, 80)}` })
       // Bind the runtime session durably before the first provider submission.
       await this.updateWork(id, w => ({ ...w, runtimeSessionId }))
       work = this.state.works.find(w => w.id === id)!
       if (work.state !== 'running') return
       const dependencies = work.dependsOn.map(dep => this.state.works.find(w => w.id === dep)!).map(w => ({ id: w.id, deliveries: w.deliveries }))
-      const context = `Work item ${work.id}. Role: ${work.role}.\nObjective: ${work.objective}\nGranted targets: ${JSON.stringify(work.targetRefs)}\nRead revisions: ${JSON.stringify(work.readVersions)}\nDependency deliveries: ${JSON.stringify(dependencies)}\n${work.continuation ? `${work.continuation.trigger==='native'?'Main verified the original native task and is continuing the already requested next step':'Human explicitly requested continuation'} at ${work.continuation.requestedAt}. Previous input: ${work.continuation.previousInputId}. Follow-up: ${work.continuation.objective??work.objective}. This is a new input, never a replay. Re-read every target and its latest revision before continuing; the revisions above are historical. Preserve human changes. Do not repeat previous media/provider submissions; inspect their existing receipts and reconcile any uncertainty first. Deliver the remaining work with new real receipts.\n${work.continuation.humanDecision ? `Saved human decision: ${JSON.stringify(work.continuation.humanDecision)}. Use read_decision with this decisionId to read the authoritative saved answer before continuing.\n` : ''}` : ''}Only claim completed work after real tool receipts exist.\n${CREATIVE_NATIVE_TOOL_GUIDANCE}`
+      const context = work.canvasGrant ? `Work item ${work.id}. Role: canvas.\nObjective: ${work.objective}` : `Work item ${work.id}. Role: ${work.role}.\nObjective: ${work.objective}\nGranted targets: ${JSON.stringify(work.targetRefs)}\nRead revisions: ${JSON.stringify(work.readVersions)}\nDependency deliveries: ${JSON.stringify(dependencies)}\n${work.continuation ? `${work.continuation.trigger==='native'?'Main verified the original native task and is continuing the already requested next step':'Human explicitly requested continuation'} at ${work.continuation.requestedAt}. Previous input: ${work.continuation.previousInputId}. Follow-up: ${work.continuation.objective??work.objective}. This is a new input, never a replay. Re-read every target and its latest revision before continuing; the revisions above are historical. Preserve human changes. Do not repeat previous media/provider submissions; inspect their existing receipts and reconcile any uncertainty first. Deliver the remaining work with new real receipts.\n${work.continuation.humanDecision ? `Saved human decision: ${JSON.stringify(work.continuation.humanDecision)}. Use read_decision with this decisionId to read the authoritative saved answer before continuing.\n` : ''}` : ''}Only claim completed work after real tool receipts exist.\n${work.role==='generation' && work.parentWorkItemId ? '' : CREATIVE_NATIVE_TOOL_GUIDANCE}`
       const prepared = await this.options.prepareInput?.(work)
       // Content preparation can await disk reads. A concurrent stop still owns
       // the final admission, including when preparation finishes late.
       if (this.state.works.find(item=>item.id===id)?.state !== 'running' || this.state.paused) return
       const messages = await this.options.runtime.send(runtimeSessionId, [prepared?.text,context].filter(Boolean).join('\n\n'), work.inputId, prepared?.files)
+      const last=runtimeConversationOwnership(messages,new Map([[work.inputId,work.id]])).owned.at(-1)?.message
+      if(last?.completed&&!last.error){
+        const reply=last.parts.flatMap(part=>part && typeof part==='object' && 'type' in part && part.type==='text' && 'text' in part && typeof part.text==='string'?[part.text]:[]).join('\n').trim().slice(0,16000)
+        if(reply)await this.updateWork(id,w=>w.inputId===work.inputId&&['running','waiting_generation'].includes(w.state)?{...w,agentReply:reply}:w)
+      }
       await this.options.onInputSettled?.(work, messages)
       await this.finish(id, messages)
     } catch (error) {
@@ -147,14 +171,16 @@ export class HarnessScheduler {
       await this.updateWork(id, w => mayFinish(w) ? ({ ...w, state: 'waiting_generation', error: 'native_result_pending' }) : w)
       return
     }
-    const nativeVerified = !error && turnDeliveries.length > 0 && (this.options.verifyAggregate
+    // A persisted graph edit proves only preparation. Production needs its own plan receipt.
+    const missingPlan = work.role === 'canvas_production' && !turnDeliveries.some(r => r.tool === 'canvas_production_plan' && r.state === 'completed')
+    const nativeVerified = !error && !missingPlan && turnDeliveries.length > 0 && (this.options.verifyAggregate
       ? await this.options.verifyAggregate(work, turnDeliveries)
       : (await Promise.all(turnDeliveries.map(receipt => this.options.verifyDelivery(work, receipt)))).every(Boolean))
     const goalAssessment=!error?await this.options.verifyGoal?.(work):undefined
     const verified=nativeVerified&&(!work.goalScope||goalAssessment?.complete===true)
     // Verification can await a store/file read. A concurrent human pause or
     // unknown tool result has authority over this earlier runtime completion.
-    await this.updateWork(id, w => mayFinish(w) ? ({ ...w, state: verified ? 'succeeded' : 'failed', ...(goalAssessment?{goalAssessment}:{}),...(!verified ? { error: error ? 'runtime_reported_error' : work.goalScope&&!goalAssessment?.complete?'goal_conditions_incomplete':'delivery_check_failed' } : {}), finishedAt: new Date().toISOString() }) : w)
+    await this.updateWork(id, w => mayFinish(w) ? ({ ...w, state: verified ? 'succeeded' : 'failed', ...(goalAssessment?{goalAssessment}:{}),...(!verified ? { error: error ? 'runtime_reported_error' : missingPlan ? 'canvas_production_plan_missing' : work.goalScope&&!goalAssessment?.complete?'goal_conditions_incomplete':'delivery_check_failed' } : {}), finishedAt: new Date().toISOString() }) : w)
     if (!verified && this.state.works.find(w => w.id === id)?.state === 'failed') await this.mutate(s => ({ ...s, works: s.works.map(w => w.dependsOn.includes(id) && ['queued', 'ready', 'waiting_dependency'].includes(w.state) ? { ...w, state: 'waiting_user', error: 'dependency_delivery_failed' } : w) }))
   }
   /** Main calls this before returning an uncertain business/MCP effect to the runtime. */
@@ -182,6 +208,50 @@ export class HarnessScheduler {
     const sessions=this.state.works.filter(work=>work.goalScope?.rootTurnId===rootTurnId&&this.active.has(work.id)).flatMap(work=>work.runtimeSessionId?[work.runtimeSessionId]:[])
     await this.mutate(state=>({...state,works:state.works.map(work=>work.goalScope?.rootTurnId===rootTurnId?{...work,reviewRequired:true,reviewDecisionId:decisionId,decisionReviewIds:[...new Set([...(work.decisionReviewIds??[]),decisionId])],...(!['succeeded','failed','cancelled','reconciliation_required'].includes(work.state)?{state:'waiting_user' as const,error:'human_goal_changed_review_required'}:{})}:work)}))
     await Promise.all(sessions.map(sessionId=>this.options.runtime.stop(sessionId)))
+  }
+  async finishNodeCollection(id:string,sourceId:string,receipt:RuntimeToolReceipt){
+    const work=this.state.works.find(w=>w.id===id)
+    const eligible=(w:HarnessWork)=>w.state==='waiting_generation'&&w.error==='native_result_pending'&&!!w.parentWorkItemId&&
+      !w.reviewRequired&&!this.state.paused&&!w.targetRefs.some(t=>this.state.takenOverTargets.includes(t))&&
+      w.deliveries.some(d=>d.operationId===sourceId&&['accepted','waiting'].includes(d.state))
+    if(!work||!eligible(work)||receipt.workItemId!==id||receipt.tool!=='delivery_collect'||
+      (receipt.result as {sourceOperationId?:string}|undefined)?.sourceOperationId!==sourceId)return
+    const deliveries=[...work.deliveries,receipt]
+    const ok=receipt.state==='completed'&&!!await this.options.verifyAggregate?.(work,effectiveCreativeDeliveries(deliveries))
+    await this.updateWork(id,w=>{
+      if(!eligible(w)||w.deliveries.length!==work.deliveries.length)return w
+      const {error:_,...rest}=w
+      return {...rest,deliveries,state:ok?'succeeded':'failed',finishedAt:new Date().toISOString(),...(!ok?{error:'delivery_check_failed'}:{})}
+    })
+    this.pump()
+  }
+
+  /** Close an accepted Canvas plan only after its last node has settled. No model slot stays occupied during execution. */
+  async finishProduction(id:string,operationId:string,receipt?:RuntimeToolReceipt,reason='production_failed',followUp?:string) {
+    const work=this.state.works.find(w=>w.id===id)
+    const eligible=(w:HarnessWork)=>w.role==='canvas_production'&&w.state==='waiting_generation'&&!w.reviewRequired&&w.deliveries.some(d=>d.tool==='canvas_production_plan'&&d.operationId===operationId&&d.state==='accepted')
+    if(!work||!eligible(work)||this.state.paused)return
+    const deliveries=work.deliveries.map(d=>d.operationId===operationId&&receipt?receipt:d)
+    const verified=!!receipt&&receipt.operationId===operationId&&receipt.state==='completed'&&receipt.workItemId===id&&
+      !!await this.options.verifyAggregate?.(work,effectiveCreativeDeliveries(deliveries.slice(work.continuation?.deliveryOffset??0)))
+    if(verified&&followUp){
+      await this.updateWork(id,w=>{
+        if(!eligible(w)||this.state.paused||w.targetRefs.some(t=>this.state.takenOverTargets.includes(t)))return w
+        const {error:_,...rest}=w
+        return {...rest,state:'queued',inputId:'msg_'+randomBytes(16).toString('hex'),deliveries,
+          continuation:{previousInputId:w.inputId,requestedAt:new Date().toISOString(),trigger:'native',objective:followUp,deliveryOffset:deliveries.length}}
+      })
+      this.pump()
+      return
+    }
+    const goal=verified&&work.goalScope?await this.options.verifyGoal?.({...work,deliveries}):undefined
+    const ok=verified&&(!work.goalScope||goal?.complete===true)
+    await this.updateWork(id,w=>{
+      if(!eligible(w)||this.state.paused)return w
+      const {error:_,...rest}=w
+      return {...rest,deliveries,state:ok?'succeeded':'failed',finishedAt:new Date().toISOString(),...(goal?{goalAssessment:goal}:{}),...(!ok?{error:verified?'goal_conditions_incomplete':reason}:{})}
+    })
+    this.pump()
   }
   async waitForNative(workId:string):Promise<void>{
     await this.mutate(state=>{const work=state.works.find(item=>item.id===workId);if(!work||!['running','waiting_generation'].includes(work.state))throw new KnownToolRejectionError('native_wait_work_invalid','This worker cannot wait for a native source in its current state.');return {...state,works:state.works.map(item=>item.id===workId?{...item,state:'waiting_generation',error:'native_continuation_waiting'}:item)}})
@@ -234,7 +304,7 @@ export class HarnessScheduler {
   /** Main supplies aliases resolved from native ownership, never model data. */
   async takeoverTargets(targets: readonly string[], options: Readonly<{ replace?: boolean }> = {}): Promise<void> {
     const affected = (work: HarnessWork) => work.targetRefs.some(target => targets.includes(target))
-    await this.mutate(s => ({ ...s, takenOverTargets: [...new Set([...(options.replace ? [] : s.takenOverTargets), ...targets])], works: s.works.map(w => affected(w) && !['succeeded', 'failed', 'cancelled'].includes(w.state) ? { ...w, state: 'waiting_user' } : w) }))
+    await this.mutate(s => ({ ...s, takenOverTargets: [...new Set([...(options.replace ? [] : s.takenOverTargets), ...targets])], works: s.works.map(w => affected(w) && !['succeeded', 'failed', 'cancelled', 'reconciliation_required'].includes(w.state) ? { ...w, state: 'waiting_user' } : w) }))
     await Promise.all(this.state.works.filter(w => affected(w) && w.runtimeSessionId && this.active.has(w.id)).map(w => this.options.runtime.stop(w.runtimeSessionId!).catch(() => undefined)))
   }
   async releaseTargets(targets: readonly string[]): Promise<void> {

@@ -1,0 +1,119 @@
+.project-templates-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font: var(--type-body) / var(--line-body) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.project-templates-content > * {
+  flex: none;
+}
+.project-templates :is(h2, h3, p, ul) {
+  margin: 0;
+}
+.project-templates h2 {
+  font: 600 var(--type-section-title) / var(--line-section-title) var(--font-ui);
+}
+.project-templates h3 {
+  font: 600 var(--type-subheading) / var(--line-subheading) var(--font-ui);
+}
+.project-templates :is(p, time, label) {
+  font: var(--type-label) / var(--line-label) var(--font-ui);
+  color: var(--text-secondary);
+}
+.project-templates-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.project-templates header .icon-button {
+  margin-inline-end: auto;
+}
+.project-templates button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: var(--control-height-compact);
+  white-space: normal;
+}
+.project-templates .primary-button {
+  min-height: var(--control-height-primary);
+}
+.project-templates button svg {
+  flex: none;
+}
+.project-templates form {
+  align-items: end;
+  max-width: 640px;
+}
+.project-templates label {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.project-templates input {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height-primary);
+  padding-inline: var(--space-3);
+  background: var(--surface-control);
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+.project-templates [role="alert"] {
+  color: var(--status-danger);
+}
+.project-templates-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-4);
+  padding: 0;
+  list-style: none;
+  align-items: start;
+}
+.project-templates-list > li {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--surface-1);
+  border-radius: var(--radius-popover);
+  box-shadow: var(--shadow-card);
+}
+.project-templates-list .project-templates-row {
+  margin-block-start: var(--space-2);
+}
+.project-templates-list details ul {
+  padding-inline-start: var(--space-4);
+  user-select: text;
+}
+.project-templates summary {
+  cursor: pointer;
+  width: fit-content;
+  padding-block: var(--space-1);
+  color: var(--status-warning);
+  border-radius: var(--radius-xs);
+  font: var(--type-label) / var(--line-label) var(--font-ui);
+}
+.project-templates summary:focus-visible {
+  background: var(--focus-bg);
+  color: var(--focus-fg);
+}
+@container template-library (max-width: 540px) {
+  .workbench-templates[data-template-mode="page"] .templates-body:has(.project-templates) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .project-templates-content {
+    padding: var(--space-3);
+  }
+}

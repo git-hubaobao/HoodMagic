@@ -57,6 +57,22 @@ describe('portable project names and resource bounds', () => {
 })
 
 describe('real folder and ZIP project containers', () => {
+  it('keeps the last checkpoint if verification is interrupted after ZIP64 fsync and never clobbers a competing creator', async () => {
+    const f = await fixture(), destination = join(f.exports, 'saved.hoodcreative')
+    const request = { destination, format: 'zip' as const, entries: f.entries, protectedDataDirectory: f.profile, forceZip64: true }
+    await writeProjectContainer({ ...request, createOnly: true })
+    const good = digest(await readFile(destination))
+    await expect(writeProjectContainer({ ...request, beforePublish: async part => {
+      const stage = await stageProjectContainer(part, f.staging)
+      try { expect(stage.files.size).toBe(f.entries.length) } finally { await stage.dispose() }
+      throw new Error('Simulated ENOSPC before checkpoint publication')
+    } })).rejects.toThrow('ENOSPC')
+    expect(digest(await readFile(destination))).toBe(good)
+    const copy = join(f.exports, 'copy.hoodcreative')
+    await expect(writeProjectContainer({ ...request, destination: copy, createOnly: true, beforePublish: () => writeFile(copy, 'other writer') })).rejects.toThrow()
+    expect(await readFile(copy, 'utf8')).toBe('other writer')
+    expect((await readdir(f.exports)).filter(path => path.endsWith('.part'))).toEqual([])
+  })
   it.each(['folder', 'zip'] as const)('reads real >300-character %s sources into >300-character staging without weakening containment', async (format) => {
     const f = await fixture()
     const nested = join(f.root, 'long-owner-'.repeat(7), 'nested-project-'.repeat(6), 'non-truncated-location-'.repeat(4))

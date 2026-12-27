@@ -2,7 +2,7 @@
 
 // The caller owns the persistent Playwright Electron session. Setup uses public
 // production APIs in a fresh tmp profile. User workflows use visible controls;
-// model choices are scripted, while the official runtime and Main do the work.
+// model choices are scripted, while the native agent and Main do the work.
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -26,15 +26,7 @@ async function createAssistantUxPackagedSession(electronLauncher, options = {}) 
     assert(fs.existsSync(path.join(profile, 'video-tool/generation-storage/generation-runtime.sqlite')), 'A recovery profile must already contain the actual original database.')
     media.profile = profile
   }
-  const transport = JSON.parse(fs.readFileSync(media.fixtureFile, 'utf8'))
-  if (options.runtimeArchiveRoutes !== undefined) {
-    assert(Array.isArray(options.runtimeArchiveRoutes) && options.runtimeArchiveRoutes.length > 0)
-    const archivePath = '/anomalyco/opencode/releases/download/v1.19.5/opencode-windows-x64.zip'
-    for (const route of options.runtimeArchiveRoutes) assert(route.host === 'github.com' && route.path === archivePath && route.method === 'GET', 'Runtime fault routes must target only the exact pinned managed archive.')
-    delete transport.opencodeArchiveFile
-    transport.routes.push(...options.runtimeArchiveRoutes)
-  } else transport.opencodeArchiveFile = path.join(root, 'tmp/creative-runtime/opencode-windows-x64.zip')
-  fs.writeFileSync(media.fixtureFile, JSON.stringify(transport, null, 2))
+  const engines = require('./lib/native-engines.cjs').verifyNativeBuild(root, { resources:path.join(root,'apps/video-tool/release/win-unpacked/resources') })
   const fresh = file => { const url = pathToFileURL(path.join(root, 'scripts', file)); url.searchParams.set('source', createHash('sha256').update(fs.readFileSync(url)).digest('hex')); return url.href }
   const { createAssistantUxScenario } = await import(fresh('creative-assistant-ux-scenario.mjs'))
   const { createCreativeE2EScenario } = await import(fresh('creative-harness-e2e-scenario.mjs'))
@@ -43,14 +35,11 @@ async function createAssistantUxPackagedSession(electronLauncher, options = {}) 
   const scenario = { selectCalls: async context => (await ux.selectCalls(context)) ?? (await legacy.selectCalls(context)), finalText: ux.finalText }
   const fixture = await startCreativeHarnessFixture({ outputDirectory: path.join(output, 'model'), delayMs: options.delayMs ?? 100, scenario })
   let s
-  const prior = process.env.HOODMAGIC_OPENCODE_EXE
-  delete process.env.HOODMAGIC_OPENCODE_EXE
   try { s = await createCreativeHarnessPackagedSession(electronLauncher, { temporary: media.temporary, profile: media.profile, output: path.join(output, 'session'), env: { ...media.env, HOODMAGIC_CREATIVE_FIXTURE_URL: fixture.origin } }) }
   catch (error) { await fixture.close(); throw error }
-  finally { if (prior !== undefined) process.env.HOODMAGIC_OPENCODE_EXE = prior }
   const report = { status: 'Unrun', startedAt: new Date().toISOString(), head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), packageIdentity: s.report.packageIdentity, profile: media.profile, output,
-    boundary: options.runtimeArchiveRoutes ? 'Actual packaged Windows App, production Main/preload/SQLite and managed OpenCode installer. Exact pinned archive fault routes are local transport fixtures; model fixture is available but fault checks make no model requests. Zero paid model/media/OAuth calls.' : 'Actual packaged Windows App, production Main/preload/SQLite and pinned official OpenCode. Local scripted model protocol and deny-by-default media fixture; zero paid model/media/OAuth calls.', checks: [], captures: [], inventory: [
-      { claim: 'Empty profile readiness and draft preservation', controls: 'new project, composer, setup/install/model/test/return', check: 'actual Main readiness before/after and unchanged draft, no passive model calls', evidence: 'screenshots + durable session readback' },
+    engines, boundary: 'Actual packaged Windows App, production Main/preload/SQLite and native agent. Local scripted model protocol and deny-by-default media fixture; zero paid model/media/OAuth calls.', checks: [], captures: [], inventory: [
+      { claim: 'Empty profile readiness and draft preservation', controls: 'new project, composer, setup/model/test/return', check: 'actual Main readiness before/after and unchanged draft, no passive model calls', evidence: 'screenshots + durable session readback' },
       { claim: 'Pure text conversation and explicit document save', controls: 'send and save as document', check: 'real runtime answer, zero implicit task or worker, document version readback', evidence: 'snapshot + model emitted calls + document card' },
       { claim: 'Separate native media hosts', controls: 'send request and open result', check: 'Canvas/Chat/Storyboard/Director/Animation each finishes through own Main and readable originals', evidence: 'per-host model tool trace + Main readback + local original hash' },
       { claim: 'Session model, queue and control isolation', controls: 'new chat, model picker, queue edit/withdraw, stop', check: 'A/B runtime identity, immutable model, Main queue and unrelated run survival', evidence: 'per-session events and admission receipts' },
@@ -82,16 +71,18 @@ async function runAssistantUxSetup(t) {
     assert.equal(await button(p, labels.send).isDisabled(), true)
     const before = await s.modelRequestCount()
     const readiness = (await t.api({ type: 'readiness', projectId: project.id, sessionId: session.id })).result
-    assert.equal(readiness.runtime.state, 'missing'); assert.equal(readiness.canSubmit, false)
+    assert.equal(readiness.runtime.state, 'ready'); assert.equal(readiness.canSubmit, false)
     assert.equal(await s.modelRequestCount(), before)
     assert.equal(await p.locator('.creative-context').count(), 0)
     await t.capture('01-empty-readiness-draft')
     return { identity: report.identity, runtimeState: readiness.runtime.state, passiveModelRequests: 0, draft: await p.getByRole('textbox', { name: labels.request, exact: true }).inputValue() }
   })
   t.configuration = await t.media.prepare(p); t.configure(t.configuration)
-  await t.check('A03-managed-install-real-selected-model-probe-and-return', async () => {
-    await s.click(button(p, /^(安装助手环境|Install assistant environment)$/u), 'explicit managed install from pinned local archive')
-    await waitFor(async () => (await t.api({ type: 'readiness', ...report.identity })).result.runtime.state === 'ready', 'managed installation verified', 60000)
+  await t.check('A03-embedded-agent-real-selected-model-probe-and-return', async () => {
+    const current = (await t.api({ type:'runtimeCheck' })).result
+    assert.equal(current.state,'ready')
+    assert.equal(current.source,'bundled')
+    assert.equal(current.version,report.engines.version)
     await s.click(button(p, /^(助手设置|Assistant settings)$/u).first(), 'deep link to assistant setup')
     await p.locator('.settings-modal').waitFor()
     await s.click(button(p, /^(默认文本模型|Default text model)$/u), 'choose actual configured default model')
@@ -100,12 +91,12 @@ async function runAssistantUxSetup(t) {
     await s.click(p.locator('.creative-settings').getByRole('button', { name: /^(保存|Save)$/u, exact: true }), 'save assistant default')
     await s.click(button(p, /^(测试模型工具能力|Test model tools)$/u), 'explicit actual selected model tool roundtrip test')
     await waitFor(async () => (await t.api({ type: 'settings' })).result.agentModelProbe.state === 'passed', 'actual Main nonce tool proof', 60000)
-    await t.capture('02-managed-runtime-and-model-tools')
+    await t.capture('02-embedded-agent-and-model-tools')
     await s.click(p.locator('.settings-modal').getByRole('button', { name: labels.close, exact: true }).first(), 'return to originating chat')
     assert.equal(await p.getByRole('textbox', { name: labels.request, exact: true }).inputValue(), '保留这个草稿：先写脚本，再制作分镜。')
     const readiness = (await t.api({ type: 'readiness', ...report.identity })).result
     assert.equal(readiness.effectiveModel.modelConfigId, 'fixture-agent')
-    return { readiness, managedRuntimeOverride: false, paidRequests: 0, boundary: 'Explicit official-runtime nonce probe of exact loopback acceptance model; normal provider bindings separately covered by Main integration tests.' }
+    return { readiness, managedRuntimeOverride: false, paidRequests: 0, boundary: 'Explicit native agent nonce probe of exact loopback acceptance model; normal provider bindings separately covered by Main integration tests.' }
   })
   return report
 }
@@ -126,7 +117,7 @@ async function sendAssistantUxScenario(t, marker, { timeout = 120000, viaUi = tr
     if (!newAnswer && !session.value.messages.some(message => !oldIds.has(message.id)) && ['idle', 'completed'].includes(readiness.run.state) && await p.locator('.creative-error').count()) throw Error('Input was not admitted: ' + await p.locator('.creative-error').innerText())
     if (['reconciliation_required', 'interrupted', 'failed_before_submit'].includes(readiness.run.state)) throw Error('Scenario stopped: ' + marker + ':' + JSON.stringify(readiness))
     return newAnswer && ['completed', 'idle'].includes(readiness.run.state) ? { state, answer: newAnswer, readiness } : false
-  }, 'official runtime completed ' + marker, timeout)
+  }, 'native agent completed ' + marker, timeout)
   t.save(); return { ...result, operationId }
 }
 async function runAssistantUxText(t) {

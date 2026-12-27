@@ -9,7 +9,7 @@ import { VideoToolDataStore } from '../../videoToolDataStore'
 import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeExtensions } from '../CreativeExtensions'
 import { CreativeHarnessService } from '../CreativeHarnessService'
-import { OPENCODE_WINDOWS_EXE_SHA256, type RuntimeProgressState } from './contracts'
+import { NATIVE_AGENT_VERSION, type RuntimeProgressState } from './contracts'
 import { RUNTIME_NO_PROGRESS_CORRECTION } from './RuntimeToolLoopGuard'
 // @ts-expect-error Existing local model protocol, no domain operation simulation.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
@@ -24,12 +24,11 @@ type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type Model = { origin: string; evidence: unknown[]; diagnostics: { firstError: unknown }; close(): Promise<void> }
 type Mcp = { url: string; state: { calls: { name: string; at: string }[]; writes: unknown[] }; close(): Promise<void> }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const temporary = resolve('../../tmp/autonomy-r2-runtime/stop-races')
 const evidenceRoot = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime/stop-races-official')
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 
-describe.skipIf(!executable)('official runtime active receipts and stop-proof CAS boundaries', () => {
+describe('embedded runtime active receipts and stop-proof CAS boundaries', () => {
   it.each(['gate-after-inspection', 'active-subwork', 'late-native-write-receipt'] as const)('%s never signs a safe stop from a memory zero count', async mode => {
     await mkdir(temporary, { recursive: true }); await mkdir(evidenceRoot, { recursive: true })
     const profile = await mkdtemp(join(temporary, 'profile-')), output = await mkdtemp(join(evidenceRoot, `${mode}-`))
@@ -71,7 +70,7 @@ describe.skipIf(!executable)('official runtime active receipts and stop-proof CA
       if (index > 15) throw Error('official_stop_race_exceeded_bounded_replay')
       return [read()]
     } } }) as Model
-    service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), ports: {}, animation: {} as AnimationApi, extensions, runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }), resolveModel: async () => ({ configurationFingerprint: 'stop-race-existing-local-fixture', binding: { providerId: 'authorized-local-model-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal, runtimeInput }) => {
+    service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), ports: {}, animation: {} as AnimationApi, extensions, runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }), resolveModel: async () => ({ configurationFingerprint: 'stop-race-existing-local-fixture', binding: { providerId: 'authorized-local-model-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal, runtimeInput }) => {
       const worker = JSON.stringify(body).includes('Role: race-worker'), corrected = JSON.stringify(body).includes(RUNTIME_NO_PROGRESS_CORRECTION)
       if (mode === 'active-subwork' && !worker && parentStep >= 2 && !mcp.state.calls.some(call => call.name === 'fixture_wait')) {
         const began = Date.now(); while (!mcp.state.calls.some(call => call.name === 'fixture_wait')) { if (Date.now() - began > 20000) throw Error('official_stop_race_worker_did_not_enter_real_mcp_wait'); if (signal.aborted) throw Error('official_stop_race_parent_aborted'); await pause(10) }
@@ -99,7 +98,6 @@ describe.skipIf(!executable)('official runtime active receipts and stop-proof CA
     }
     let status: 'Passed' | 'Failed' = 'Failed', failure: unknown, beforeLateAck: Json | undefined
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const settings = await service.settings(); await service.request({ type: 'saveSettings', operationId: 'stop-race-explicit-local-settings', expectedRevision: settings.revision, settings: { ...settings.settings, modelId: 'fixture-agent', reviewPolicy: 'automatic' } }); await service.initialize()
       await service.request({ type: 'send', operationId: 'stop-race-original-input', sessionId: created.sessionId, text: 'Observe the existing original native document. This isolated deterministic replay must preserve every outstanding original operation, child and uncertain effect while boundedly stopping repeated observations.' })
       const began = Date.now()
@@ -132,7 +130,7 @@ describe.skipIf(!executable)('official runtime active receipts and stop-proof CA
     finally {
       releaseWrite(); await service.close(); await fixture.close(); await mcp.close()
       const sourceFiles = ['apps/video-tool/src/main/creative/runtime/RuntimeStopRaces.native.test.ts', 'apps/video-tool/src/main/creative/runtime/AgentModelGateway.ts', 'apps/video-tool/src/main/creative/runtime/RuntimeToolLoopGuard.ts', 'apps/video-tool/src/main/creative/CreativeRuntimeProgressStore.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts']
-      await writeFile(join(output, 'actual-official-stop-race-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Official fixed runtime and real deterministic wire + production Main/Harness/SQLite/document services. gate-after-inspection deterministically inserts a concurrent fact with the production Main gate service; it does not claim an external supplier caused that injected fact. active-subwork runs an actual official child and real MCP wait. late-native-write-receipt holds after a real native commit and releases its original acknowledgment after unknown settlement.', profile, created, executableSha256: OPENCODE_WINDOWS_EXE_SHA256, sources: await Promise.all(sourceFiles.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), parentStep, workerCalled, workerFinished, lateWriteCommitted, lateWriteAcknowledged, lateGateInserted, beforeLateAck, boundaryFacts, requests, linked, operations: await projects.list('operation', created.projectId), works: await projects.list('work', created.projectId), gates: await service.gates.list(created.projectId), documents: await projects.list('document', created.projectId), progress: (await projects.list('operation', created.projectId)).filter(row => row.value.kind === 'runtime_progress').map(row => row.value.state as RuntimeProgressState), mcpState: mcp.state, fixtureDiagnostics: fixture.diagnostics, fixtureEvidence: fixture.evidence, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' })
+      await writeFile(join(output, 'actual-embedded-stop-race-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Official fixed runtime and real deterministic wire + production Main/Harness/SQLite/document services. gate-after-inspection deterministically inserts a concurrent fact with the production Main gate service; it does not claim an external supplier caused that injected fact. active-subwork runs an actual official child and real MCP wait. late-native-write-receipt holds after a real native commit and releases its original acknowledgment after unknown settlement.', profile, created, runtimeVersion: NATIVE_AGENT_VERSION, sources: await Promise.all(sourceFiles.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), parentStep, workerCalled, workerFinished, lateWriteCommitted, lateWriteAcknowledged, lateGateInserted, beforeLateAck, boundaryFacts, requests, linked, operations: await projects.list('operation', created.projectId), works: await projects.list('work', created.projectId), gates: await service.gates.list(created.projectId), documents: await projects.list('document', created.projectId), progress: (await projects.list('operation', created.projectId)).filter(row => row.value.kind === 'runtime_progress').map(row => row.value.state as RuntimeProgressState), mcpState: mcp.state, fixtureDiagnostics: fixture.diagnostics, fixtureEvidence: fixture.evidence, autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' })
       repository.close()
     }
   }, 100000)

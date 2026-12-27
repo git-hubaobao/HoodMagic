@@ -5,8 +5,6 @@ export const WORKSPACE_IPC_CHANNELS = {
   createWorkspaceItem: 'video-tool:create-workspace-item',
   setActiveWorkspaceItem: 'video-tool:set-active-workspace-item',
   renameWorkspaceItem: 'video-tool:rename-workspace-item',
-  setChatVideoDraft: 'video-tool:set-chat-video-draft',
-  setChatGenerationMode: 'video-tool:set-chat-generation-mode',
   moveWorkspaceItem: 'video-tool:move-workspace-item',
   deleteWorkspaceItem: 'video-tool:delete-workspace-item',
 } as const

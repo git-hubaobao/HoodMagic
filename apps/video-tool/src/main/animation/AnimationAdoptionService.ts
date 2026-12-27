@@ -1,7 +1,6 @@
 import { createPrimaryWorkflow, type WorkflowDocument, type WorkflowNode } from '@hoodmagic/video-core'
 import type { AnimationAdoptionReceipt, AnimationAdoptionRequest } from '../../shared/animation/adoption'
 import type { AnimationRender } from '../../shared/animation/contracts'
-import type { ImportedChatHistoryEntry } from '../../shared/creative/archive'
 import { AnimationError, animationIdentity } from '../../shared/animation/model'
 import type { MainCoreRuntime } from '../bootstrap/MainCoreRuntime'
 import type { MainWorkflowRuntime } from '../bootstrap/MainWorkflowRuntime'
@@ -16,6 +15,7 @@ export class AnimationAdoptionService {
   private readonly active = new Map<string, {fingerprint: string; promise: Promise<AnimationAdoptionReceipt>}>()
   constructor(private readonly d: { core: MainCoreRuntime; workflows: MainWorkflowRuntime; projects: CreativeProjectService }) {}
   adopt(input: AnimationAdoptionRequest): Promise<AnimationAdoptionReceipt> {
+    if (input.target.kind !== 'canvas' && input.target.kind !== 'storyboard') return Promise.reject(new Error('Choose a Canvas or Storyboard destination.'))
     animationIdentity(input.operationId); animationIdentity(input.renderId)
     const key = input.operationId, prior = this.active.get(key)
     if (prior) { if (prior.fingerprint !== creativeFingerprint(input)) return Promise.reject(new Error('This adoption operation has different input.')); return prior.promise }
@@ -79,15 +79,6 @@ export class AnimationAdoptionService {
       const journal = result.workflow.appliedCanvasCommands?.find(record => record.commandId === commandId), assigned = journal?.nodeIdentityAssignments?.find(item => item.draftNodeId === nodeId)?.permanentNodeId
       if (!assigned || !result.workflow.nodes.some(node => node.id === assigned)) throw new Error('Canvas adoption did not confirm its permanent node identity.')
       receipt = { ...base, workspaceItemId: target.workspaceItemId, nodeId: assigned, graphRevision: result.workflow.revision }
-    } else if (input.target.kind === 'chat') {
-      const workspaceItemId = input.target.workspaceItemId, data = await core.readVideoToolData()
-      if (!data.workspaceItems.some(item => item.id === workspaceItemId && item.kind === 'chat')) throw new Error('The target Chat is unavailable.')
-      await prepareSelection()
-      const task = (await projects.list('task')).find(task => task.value.workspaceItemId === workspaceItemId), historyId = `animation-history-${creativeFingerprint(input.operationId).slice(0, 40)}`
-      const entry: ImportedChatHistoryEntry = { id: historyId, workspaceItemId, kind: source.format === 'mp4' ? 'video' : 'image', prompt: source.snapshot.title, createdAt: source.createdAt, state: 'succeeded', foreignHistory: false, source: { kind: 'animation', animationId: source.animationId, sourceRevision: source.sourceRevision, renderId: source.id }, outputs: [{ id: `${historyId}-original`, mediaKind: source.format === 'mp4' ? 'video' : 'image', name: original.content.originalName, availability: 'available', contentId: original.content.id, sha256: original.content.sha256, mimeType: original.content.mimeType, sizeBytes: original.content.sizeBytes }] }
-      receipt = { ...base, workspaceItemId, historyId }
-      await projects.commit(input.operationId, input, [{ kind: 'document', id: historyId, ...(task?.projectId ? { projectId: task.projectId } : {}), expectedRevision: 0, value: { documentKind: 'chat_media_history', workspaceItemId, sourceKind: 'animation', entries: [entry] } }], receipt)
-      return receipt
     } else if (input.target.kind === 'storyboard') {
       const target = input.target
       const selection = await prepareSelection()

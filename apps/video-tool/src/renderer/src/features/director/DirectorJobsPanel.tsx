@@ -1,3 +1,4 @@
+import { DirectorDelivery } from './DirectorDelivery'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { DirectorReferenceReceipt } from '../../../../shared/workbench/director'
 import { Check, Download, Film, Image, Link2, RefreshCw, RotateCcw, Square, X } from 'lucide-react'
@@ -88,6 +89,7 @@ function DirectorJobCard({ api, job, language, refresh, onPreview, onReference, 
       {retryAccepted ? <span role="status" className="director-help"><Check size={13} />{t('重试任务已接受', 'Retry job accepted')}</span> : null}
       {complete ? <><button type="button" disabled={saving} onClick={() => { void exportOriginal() }}><Download size={14} />{saved ? t('再次导出原件', 'Export original again') : t('导出原件', 'Export original')}</button><button type="button" onClick={onReference}><Link2 size={14} />{t('引用到…', 'Reference in…')}</button></> : null}
     </div>
+    {complete && <DirectorDelivery {...{api,job,language}} />}
     {complete ? <DirectorSourceActions api={api} exportId={job.id} language={language} onOpenScene={onOpenScene} /> : null}
     {error ?? retry.error ?? cancel.error ? <p role="alert" className="director-error">{directorError(error ?? retry.error ?? cancel.error, language)}</p> : null}
   </article>

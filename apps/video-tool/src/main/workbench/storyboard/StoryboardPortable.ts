@@ -70,7 +70,7 @@ snapshotKeys.add('officialRegistrations')
 snapshotKeys.add('registrationId')
 // Preserve reviewed visible controls in portable frozen recipes. Native host receipts
 // and credentials still pass through the independent forbidden-field policy above.
-for (const key of 'advancedOptions imageAdvancedOptions audioContent audioParameterState audioModeDrafts modePrompts referenceId expansionUp expansionDown expansionLeft expansionRight stream partialImages layerDecomposition layerResolution boundingBoxes colorPalette hex artStyle sketchWeight sketchExtraction sketchColors background inputFidelity moderation outputCompression promptOptimizer styleType styleWeight promptOptimizeMode negativePrompt promptExtend promptExtendMode thinking thinkingLevel sequential imageOperation sceneReferenceIndex styleReferenceIndex imageReference imageFidelity humanFidelity resultType asmrMode bgmPrompt'.split(' ')) snapshotKeys.add(key)
+for (const key of 'promptCleared advancedOptions imageAdvancedOptions audioContent audioParameterState audioModeDrafts modePrompts referenceId expansionUp expansionDown expansionLeft expansionRight stream partialImages layerDecomposition layerResolution boundingBoxes colorPalette hex artStyle sketchWeight sketchExtraction sketchColors background inputFidelity moderation outputCompression promptOptimizer styleType styleWeight promptOptimizeMode negativePrompt promptExtend promptExtendMode thinking thinkingLevel sequential imageOperation sceneReferenceIndex styleReferenceIndex imageReference imageFidelity humanFidelity resultType asmrMode bgmPrompt'.split(' ')) snapshotKeys.add(key)
 function snapshotJson(value: unknown, strict: boolean, key = '', depth = 0): JsonValue {
   if (depth > 32) return fail('Snapshot nesting limit exceeded.')
   if (value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)))
@@ -352,14 +352,18 @@ export function validateStoryboardClosure(value: PortableStoryboardDocument): vo
     register(versions.map((x) => x.versionId))
     register(snapshots.map((x) => x.snapshotId))
     const rows = new Set(d.rows.map((x) => x.rowId)),
-      columns = new Set(d.columns.map((x) => x.columnId)),
+      columns = new Map(d.columns.map((x) => [x.columnId,x])),
+      linked = new Set(d.columns.filter(x => x.kind === 'linked_outputs').map(x => x.columnId)),
       cells = new Map(d.cells.map((x) => [x.cellId, x])),
       vs = new Map(versions.map((x) => [x.versionId, x])),
       pairs = new Set<string>()
     const checkValue = (v: StoryboardCellValue, cellId: string) => {
-      for (const s of slots(v))
-        if (s.selectedVersionId && vs.get(s.selectedVersionId)?.cellId !== cellId)
-          fail('An adopted version belongs to a missing or different cell.')
+      for (const s of slots(v)) {
+        if (!s.selectedVersionId) continue
+        const version = vs.get(s.selectedVersionId)
+        if (version?.cellId !== cellId) fail('An adopted version belongs to a missing or different cell.')
+        if (!version?.mediaSource) fail('An adopted slot requires a media version.')
+      }
     }
     const mediaSlots = new Set(d.cells.flatMap((c) => slots(c.value).map((s) => s.slotId)))
     const slotOwners = new Map<string, string>()
@@ -401,8 +405,19 @@ export function validateStoryboardClosure(value: PortableStoryboardDocument): vo
       pairs.add(c.rowId + ':' + c.columnId)
       if (c.currentValueVersionId && vs.get(c.currentValueVersionId)?.cellId !== c.cellId)
         fail('Missing current version.')
+      if (linked.has(c.columnId) && c.value.kind !== 'empty') fail('Linked outputs are a read-only projection.')
       checkValue(c.value, c.cellId)
-      checkDraft(c.draft, d.columns.find(column => column.columnId === c.columnId)?.kind ?? '')
+      const column = columns.get(c.columnId)!
+      const camera = column.binding.kind === 'prompt' && column.binding.role === 'camera'
+      for (const slot of slots(c.value)) {
+        if (!slot.selectedVersionId) continue
+        const mediaKind = vs.get(slot.selectedVersionId)!.mediaSource!.mediaKind
+        if (camera ? mediaKind !== 'video' : column.kind !== 'motion' && column.kind !== mediaKind)
+          fail('An adopted original does not match its column type.')
+        const expected = slot.role === 'reference_audio' ? 'audio' : slot.role === 'reference_video' ? 'video' : slot.role === 'postproduction' ? mediaKind : 'image'
+        if (mediaKind !== expected) fail('An adopted original does not match its slot role.')
+      }
+      checkDraft(c.draft, column.kind)
       for (const slotId of c.draft.mediaSelections) {
         const owner = cells.get(slotOwners.get(slotId) ?? '')
         if (owner && owner.rowId !== c.rowId && !c.draft.contextSelections.includes(owner.cellId))

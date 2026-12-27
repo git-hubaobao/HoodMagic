@@ -137,6 +137,7 @@ const resolvedRequest = (providerProfileId = 'profile-a'): ResolvedImageProvider
   const { referenceImages: _references, mask: _mask, ...safeRequest } = request(providerProfileId)
   return {
     ...safeRequest,
+    origin: { kind: 'workflow', workflowId: 'workflow', nodeId: 'image', runId: 'run' },
     upstreamModel: `opaque/${providerProfileId}`,
     configurationFingerprint: 'fingerprint-1',
   }
@@ -861,6 +862,17 @@ describe('ImageTaskCoordinator outputs and terminal races', () => {
 })
 
 describe('ImageTaskCoordinator recovery and disposal', () => {
+  it('keeps legacy Chat queued and running records offline without losing their original state', async () => {
+    const legacy = { ...resolvedRequest(), origin: { kind: 'chat' as const, workspaceItemId: 'legacy' } }
+    const queued = createImageTask(legacy, { taskId: 'legacy-queued' })
+    const running = markImageTaskRunning(createImageTask(legacy, { taskId: 'legacy-running' }))
+    const setup = harness({ data: { ...initialData(), imageTasks: [queued, running] } })
+    await setup.coordinator.recover()
+    expect(setup.dataStore.data.imageTasks).toEqual([queued, running])
+    expect(setup.providerService.prepare).not.toHaveBeenCalled()
+    expect(setup.providerService.execute).not.toHaveBeenCalled()
+    expect(setup.stagingService.releaseTask).not.toHaveBeenCalled()
+  })
   it('requeues persisted queued tasks in order without duplicate created events and is idempotent', async () => {
     const queuedOne = createImageTask(resolvedRequest(), { taskId: 'queued-1' })
     const queuedTwo = createImageTask(resolvedRequest(), { taskId: 'queued-2' })

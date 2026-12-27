@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createCanvasPrimaryWorkflow } from '@hoodmagic/video-core'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -14,14 +15,18 @@ import type { CanvasGenerationApplicationService } from '../../features/generati
 import type { CanvasAssetAdoptionService } from '../../features/generation/canvas/CanvasAssetAdoptionService'
 import { AnimationService } from '../../animation/AnimationService'
 import { createAnimationManagedAssets } from '../../animation/AnimationManagedAssets'
+import { EditProjectService } from '../../editProjects/EditProjectService'
 import { ChatTextService } from '../../workbench/chatText/ChatTextService'
 import { templateServiceTestFixture } from '../../workbench/templates/templateServiceTestFixture'
 import { CreativeExtensions } from '../CreativeExtensions'
+import { PhotoEditorService } from '../../photo-editor/PhotoEditorService'
+import { PhotoEditorEngine } from '../../photo-editor/PhotoEditorEngine'
 import { CreativeHarnessService } from '../CreativeHarnessService'
 import { CreativeProjectService } from '../CreativeProjectService'
 import { CREATIVE_BUILTIN_SKILLS } from '../CreativeBuiltinSkills'
 import { createProductionBusinessPorts } from './createProductionBusinessPorts'
 import { CreativeDeliveryVerifier } from './CreativeDeliveryVerifier'
+import { projectNativeChatCanvasResult, validateNativeChatCanvasResult } from './NativeChatCanvasResultSchemas'
 import { animationNativeDefinitions } from './NativeAnimationToolRegistry'
 import type { RuntimeToolDefinition } from '../runtime/contracts'
 import { LocalNativeMcpService } from '../../mcp/LocalNativeMcpService'
@@ -138,27 +143,30 @@ describe('A01 complete native catalog contract audit', () => {
     const workflows = { getWorkflowRepository: () => f.repository } as MainWorkflowRuntime
     const deliveryVerifier = new CreativeDeliveryVerifier({ projects, inspect: async () => [] })
     canvasLocalMedia = createMainCanvasLocalMedia(core, f.repository)
-    const ports = createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier, canvasLocalMedia,
+    const editProjects = new EditProjectService(f.dataDirectory, f.repository)
+    const ports = createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier, canvasLocalMedia, editProjects,
       // Schema registration only. These optional lazy ports are never invoked;
       // domain execution belongs to the dedicated production integration tests.
       canvas: { application: {} as CanvasGenerationApplicationService, assetAdoption: {} as CanvasAssetAdoptionService },
       importGrantedFiles: async () => { throw new Error('Catalog audit cannot import files.') },
-      getChatResultCanvasTransfer: () => { throw new Error('Catalog audit cannot transfer results.') },
     })
     animation = new AnimationService({ persistence: { execute: request => f.store.workbench({ type: 'animationCall', input: request }) }, assets: createAnimationManagedAssets({ library: f.library, store: f.store, dialog: f.dialog as never, dataDirectory: f.dataDirectory }), directory: path.join(f.root, 'animation') })
     const extensions = new CreativeExtensions({ projects, root: path.join(f.root, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } })
-    harness = new CreativeHarnessService({ projects, directory: path.join(f.root, 'creative'), ports, animation, extensions, resolveModel: f.notCalled, runtimeExecutable: f.notCalled, runtimeCheck: f.notCalled })
+    const photoEditor = new PhotoEditorService({ projects, projectId: 'catalog-audit', engine: new PhotoEditorEngine(), data: f.dataDirectory, dialog: f.dialog as never, publish: f.notCalled })
+    harness = new CreativeHarnessService({ projects, photoEditor, directory: path.join(f.root, 'creative'), ports, animation, extensions, resolveModel: f.notCalled, runtimeExecutable: f.notCalled, runtimeCheck: f.notCalled })
     catalog = harness.nativeCatalog()
     builtin = (harness as unknown as { definitions(): readonly RuntimeToolDefinition[] }).definitions()
     findings = catalog.flatMap(tool => [...inspectSchema(tool.name, 'input', tool.inputSchema as Schema), ...inspectSchema(tool.name, 'output', tool.outputSchema as Schema)])
     notes.push('Production Main port factory and real Harness/AnimationService registry were constructed over isolated SQLite and managed stores. This audit reads descriptors only; it does not prove every registered operation was executed.')
-    notes.push('Optional Canvas/import/Chat-transfer services are lazy catalog bindings and never invoked here. Dedicated domain and packaged tests own execution evidence.')
+    notes.push('Optional Canvas/import services are lazy catalog bindings and never invoked here. Dedicated domain and packaged tests own execution evidence.')
   })
   afterAll(async () => {
-    const directory = path.resolve('../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native')
+    const directory = path.resolve(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT ?? '../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native')
     await mkdir(directory, { recursive: true })
-    await writeFile(path.join(directory, 'complete-catalog-schema-audit.json'), JSON.stringify({ status: findings.length || sdkTransport.status === 'Failed' || builtinSkillCatalog.status === 'Failed' ? 'Failed' : 'Passed', evidenceClass: 'Descriptor structure / production binding registry and SDK transport only', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, count: catalog.length,
-      supportedBusinessTools: harness.business.capabilities().filter(item => item.status === 'implemented').map(item => item.tool), unsupportedBusinessTools: harness.business.capabilities().filter(item => item.status === 'unsupported'),
+    const capabilities = harness.business.capabilities()
+    const unsupportedBusinessTools = capabilities.filter(item => item.status === 'unsupported')
+    await writeFile(path.join(directory, 'complete-catalog-schema-audit.json'), JSON.stringify({ status: findings.length || unsupportedBusinessTools.length || sdkTransport.status !== 'Passed' || builtinSkillCatalog.status !== 'Passed' ? 'Failed' : 'Passed', evidenceClass: 'Descriptor structure / production binding registry and SDK transport only', contractVersion: NATIVE_TOOL_CONTRACT_VERSION, count: catalog.length,
+      supportedBusinessTools: capabilities.filter(item => item.status === 'implemented').map(item => item.tool), unsupportedBusinessTools,
       catalog: catalog.map(tool => ({ name: tool.name, module: tool.module, capabilityId: tool.capabilityId, contractVersion: tool.contractVersion, schemaHash: tool.schemaHash, nativeEntry: tool.nativeEntry, access: tool.access, idempotency: tool.idempotency, inputBytes: Buffer.byteLength(JSON.stringify(tool.inputSchema)), outputBytes: Buffer.byteLength(JSON.stringify(tool.outputSchema)) })), findings,
       builtinSharedNativeTools: builtin.filter(tool => catalog.some(native => native.name === tool.name)).map(tool => tool.name), builtinOnlyCoreTools: builtin.filter(tool => !catalog.some(native => native.name === tool.name)).map(tool => ({ name: tool.name, publishedNativeDescriptor: false, inputFindings: inspectSchema(tool.name, 'builtin-input', tool.parameters as Schema) })), sdkTransport, builtinSkillCatalog, notes }, null, 2))
     await harness.close(); await canvasLocalMedia.dispose(); await animation.dispose(); await f.close()
@@ -218,6 +226,19 @@ describe('A01 complete native catalog contract audit', () => {
       expect(typeof tool.mayCharge).toBe('boolean'); expect(typeof tool.mayUpload).toBe('boolean'); expect(typeof tool.cancellable).toBe('boolean')
     }
     expect(harness.business.capabilities().filter(tool => tool.status === 'unsupported')).toEqual([])
+    for (const [name, nativeEntry, access] of [
+      ['photocraft_read', 'readPhotoEditor', 'read'],
+      ['photocraft_import', 'importPhotoEditor', 'write'],
+      ['photocraft_edit', 'editPhotoEditor', 'write'],
+      ['canvas_edit_project_read', 'readLinkedEditProject', 'read'],
+      ['canvas_edit_project_patch', 'patchLinkedEditProject', 'write'],
+      ['canvas_edit_project_operation', 'readLinkedEditProjectOperation', 'read'],
+    ] as const) {
+      expect(catalog.find(tool => tool.name === name), name).toMatchObject({
+        module: name.startsWith('photocraft_') ? 'photocraft' : 'canvas', capability: name, nativeEntry, access, mayCharge: false, mayUpload: false, cancellable: false,
+        idempotency: access === 'write' ? 'operation_receipt' : 'read',
+      })
+    }
     for (const definition of animationNativeDefinitions) expect(typeof animation[definition.action]).toBe('function')
     expect(catalog.find(tool => tool.name === 'canvas_render_sequence')).toMatchObject({ module: 'canvas', access: 'write', mayCharge: false, mayUpload: false, idempotency: 'operation_receipt' })
     expect(catalog.find(tool => tool.name === 'canvas_render_sequence_read')).toMatchObject({ module: 'canvas', access: 'read', mayCharge: false, mayUpload: false, idempotency: 'read' })
@@ -226,6 +247,49 @@ describe('A01 complete native catalog contract audit', () => {
     expect(purge.inputSchema.required).toEqual(['animationId', 'expectedRevision', 'impactFingerprint'])
     expect(Object.keys(purge.inputSchema.properties as Schema)).toEqual(['animationId', 'expectedRevision', 'impactFingerprint'])
     expect((purge.inputSchema.properties as Schema).impactFingerprint).toMatchObject({ pattern: '^[a-f0-9]{64}$' })
+  })
+  it.each(['director_scene', 'animation_source'] as const)('reads existing %s bindings but refuses raw documentId in every node write', async type => {
+    const workflow = createCanvasPrimaryWorkflow('owner')
+    const node = { id: 'source', type, position: { x: 0, y: 0 }, data: { documentId: 'other-document', label: 'Source', sourceRevision: 1 } }
+    const existing = { ...workflow, nodes: [node] }
+    expect(projectNativeChatCanvasResult('canvas_read', existing)).toEqual(existing)
+    expect(() => validateNativeChatCanvasResult('canvas_read', existing)).not.toThrow()
+
+    const input = JSON.stringify(catalog.find(tool => tool.name === 'canvas_apply')!.inputSchema)
+    expect(input).not.toContain(JSON.stringify(type))
+    const prompt = { id: 'prompt', type: 'prompt', position: { x: 1, y: 0 }, data: { label: 'Prompt', text: 'Allowed' } }
+    for (const operation of ['add_nodes', 'restore_nodes', 'replace_nodes']) {
+      const scope = { projectId: 'owner', sessionId: 'session', operationId: `reject-${type}-${operation}` }
+      const request = (nodes: unknown[]) => ({ workflowId: workflow.id, expectedGraphRevision: 0, operations: [{ type: operation, nodes }] })
+      expect(() => harness.business.fingerprint('canvas_apply', request([prompt]), scope)).not.toThrow()
+      for (const nodes of [[node], [prompt, node]]) {
+        await expect(harness.business.execute('canvas_apply', request(nodes), scope), operation).rejects.toMatchObject({
+          code: 'native_parameter_invalid', outcome: 'not_executed', effect: 'none',
+          path: expect.stringContaining(`$.operations[0].nodes[${nodes.length - 1}]`),
+        })
+      }
+      expect(await projects.get('operation', scope.operationId)).toBeUndefined()
+    }
+  })
+  it('preserves linked v2 timeline fields and distinguishes patch results, operation receipts and missing operations', () => {
+    const read = 'canvas_edit_project_read', patch = 'canvas_edit_project_patch', operation = 'canvas_edit_project_operation'
+    const source = { nodeId: 'source', assetId: 'audio', contentHash: 'a'.repeat(64), durationMs: 2000 }
+    const clip = { id: 'clip', source, startMs: 0, inMs: 100, outMs: 1500, muted: false, gain: 0.5, fadeInMs: 50 }
+    const project = {
+      id: 'edit', name: 'Test', revision: 2, createdAt: '2026-01-01', updatedAt: '2026-01-02', canUndo: true, canRedo: false,
+      canvas: { workflowId: 'workflow', workflowOwnerId: 'owner', nodeId: 'timeline', legacySequenceRevision: 0 },
+      sequence: { id: 'seq', revision: 2, version: 2, tracks: [{ id: 'sound', kind: 'audio', muted: true, clips: [clip] }] },
+    }
+    const receipt = { editProjectId: project.id, operationId: 'patch', resultingRevision: 2 }
+    const result = { project, receipt, duplicate: false }
+    for (const [tool, value] of [[read, project], [patch, result], [operation, receipt], [operation, null]] as const) {
+      expect(projectNativeChatCanvasResult(tool, value)).toEqual(value)
+      expect(() => validateNativeChatCanvasResult(tool, value)).not.toThrow()
+    }
+    expect(() => validateNativeChatCanvasResult(read, null)).toThrow()
+    expect(() => validateNativeChatCanvasResult(patch, { project, receipt })).toThrow()
+    expect(() => validateNativeChatCanvasResult(operation, { ...receipt, resultingRevision: '2' })).toThrow()
+    expect(() => validateNativeChatCanvasResult(operation, { ...receipt, project })).toThrow()
   })
   it('gives media observation, delivery collection, decisions and both animation transfers exact result schemas', () => {
     for (const name of ['native_observe', 'delivery_collect', 'request_decision', 'read_decision', 'animation_import_asset', 'animation_adopt']) {
@@ -256,11 +320,22 @@ describe('A01 complete native catalog contract audit', () => {
       nativeContractVersion: /^native-contract: (.+)$/mu.exec(skill.text)?.[1],
     }))
     const missing = skills.flatMap(skill => skill.toolNames.filter(name => !available.has(name)).map(name => ({ skill: skill.slug, tool: name })))
-    const versionMismatches = skills.filter(skill => skill.version !== '2026-11-12.1' || skill.nativeContractVersion !== NATIVE_TOOL_CONTRACT_VERSION)
-    builtinSkillCatalog = { status: missing.length || versionMismatches.length || skills.length !== 6 ? 'Failed' : 'Passed', boundary: 'Current immutable builtin Skill instructions matched against the actual production native and builtin registries; legacy frozen text remains historical.', skills, missing, versionMismatches }
-    expect(skills).toHaveLength(6)
+    const expectedVersions = new Map([
+      ['animation', '2026-12-23.1'],
+      ['canvas', '2026-11-12.1'],
+      ['director', '2026-11-12.1'],
+      ['editing', '2026-11-12.1'],
+      ['photocraft', '2026-11-12.1'],
+      ['project-planning', '2026-11-12.1'],
+      ['storyboard', '2026-11-12.1'],
+    ])
+    const expectedSlugs = [...expectedVersions.keys()].sort()
+    const actualSlugs = skills.map(skill => skill.slug).sort()
+    const versionMismatches = skills.filter(skill => skill.version !== expectedVersions.get(skill.slug) || skill.nativeContractVersion !== NATIVE_TOOL_CONTRACT_VERSION)
+    builtinSkillCatalog = { status: missing.length || versionMismatches.length || actualSlugs.join(',') !== expectedSlugs.join(',') ? 'Failed' : 'Passed', boundary: 'Current immutable builtin Skill instructions matched against the actual production native and builtin registries; legacy frozen text remains historical.', skills, missing, versionMismatches }
+    expect(actualSlugs).toEqual(expectedSlugs)
     for (const skill of skills) {
-      expect(skill.version, skill.slug).toBe('2026-11-12.1')
+      expect(skill.version, skill.slug).toBe(expectedVersions.get(skill.slug))
       expect(skill.nativeContractVersion, skill.slug).toBe(NATIVE_TOOL_CONTRACT_VERSION)
       expect(CREATIVE_BUILTIN_SKILLS.find(candidate => candidate.slug === skill.slug)!.text).toContain(`version: ${skill.version}\n`)
     }

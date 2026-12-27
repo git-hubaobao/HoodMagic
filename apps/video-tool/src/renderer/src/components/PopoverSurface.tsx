@@ -96,8 +96,9 @@ export function PopoverSurface({
       closed = true
       closeRef.current('anchor')
     }
+    const titlebar = document.querySelector('.desktop-window-titlebar')
     const readBounds = () => {
-      const viewport = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+      const viewport = { left: 0, top: titlebar?.getBoundingClientRect().bottom ?? 0, right: window.innerWidth, bottom: window.innerHeight }
       const element = positionAnchor?.current ?? anchor.current
       // Modal portals remain a separate surface even when opened by a Canvas descendant.
       const modal = element?.closest('[aria-modal="true"], dialog')
@@ -166,8 +167,32 @@ export function PopoverSurface({
     }
     const outside = (event: PointerEvent) => {
       if (canDismissRef.current?.() === false) return
-      if (!ownsParameterEvent(event, panel.current) && !anchor.current?.contains(event.target as Node))
-        closeRef.current('outside')
+      if (ownsParameterEvent(event, panel.current) || anchor.current?.contains(event.target as Node)) return
+      const current = panel.current
+      if (!current || current.closest('[inert]') || hasOwnedParameterModal(current)) return
+      if (current.matches('.select-menu-popover, .action-menu-popover, .date-field-calendar')) {
+        // Dismiss only this layer. The pointer-up click must not activate the control underneath.
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        const blockClick = (click: MouseEvent) => {
+          if (click.detail === 0) return
+          click.preventDefault()
+          click.stopImmediatePropagation()
+          release()
+        }
+        const release = () => {
+          window.removeEventListener('click', blockClick, true)
+          window.removeEventListener('pointerdown', release, true)
+          window.removeEventListener('pointercancel', release, true)
+          window.removeEventListener('blur', release)
+        }
+        window.addEventListener('click', blockClick, true)
+        window.addEventListener('pointerdown', release, true)
+        window.addEventListener('pointercancel', release, true)
+        window.addEventListener('blur', release)
+        anchor.current?.focus({ preventScroll: true })
+      }
+      closeRef.current('outside')
     }
     const handleEscape = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229 || canDismissRef.current?.() === false || !consumeParameterEscape(event, panel.current)) return

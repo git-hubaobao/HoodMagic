@@ -23,7 +23,10 @@ export class AnimationEditorController {
     await this.prepare()
     if (this.leaseId !== id) { await this.releaseLease(); await this.api.editorLease?.({ animationId: id, editorId: this.editorId, action: 'acquire' }); this.leaseId = id; this.leaseReady = true }
     const document = await this.api.get(id)
-    this.undoStack = []; this.redoStack = []; this.pendingSave = undefined
+    if (this.state.document?.id !== document.id || this.state.document.revision !== document.revision) {
+      this.undoStack = []; this.redoStack = []
+    }
+    this.pendingSave = undefined
     this.set({ document, draft: document.content, dirty: false, saving: false, composing: false })
     if (!this.leaseTimer && this.api.editorLease) this.leaseTimer = setInterval(() => { const animationId = this.leaseId; if (animationId) void this.api.editorLease({ animationId, editorId: this.editorId, action: 'acquire' }).then(() => { this.leaseReady = true }).catch(error => { this.leaseReady = false; this.set({ ...this.state, error: error instanceof Error ? error.message : 'animation_manual_lease_lost' }) }) }, 10000)
   }

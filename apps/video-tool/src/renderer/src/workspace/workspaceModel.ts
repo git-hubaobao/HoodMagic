@@ -44,8 +44,8 @@ export const findActiveWorkspaceItem = (
   return active ? state.workspaceItems.find((item) => item.id === active.id && item.kind === active.kind) : undefined
 }
 
-export const viewForWorkspaceItem = (kind: WorkspaceItem['kind']): 'canvas' | 'generate' =>
-  kind === 'chat' ? 'generate' : 'canvas'
+export const viewForWorkspaceItem = (kind: WorkspaceItem['kind']): 'canvas' | 'empty' =>
+  kind === 'canvas' ? 'canvas' : 'empty'
 
 export const formatWorkspaceItemCount = (count: number, language: InterfaceLanguage): string =>
   formatLocalizedCount(count, language, getCopy(language).workspace.taskCount)

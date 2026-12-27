@@ -38,6 +38,7 @@ vi.mock('@xyflow/react', async () => {
 import { CanvasGenerationComposerControls } from './CanvasGenerationConfigurationEditor'
 import { useImageGenerationParameterControls } from './ImageGenerationParameterControls'
 import { TextGenerationWorkflowNode } from './TextGenerationWorkflowNode'
+import { buildVideoGenerationParameterControls } from './VideoGenerationParameterControls'
 import {
   ImageGenerationWorkflowNode,
   ImageResultWorkflowNode,
@@ -1336,25 +1337,70 @@ runRendererAudit(async()=>{await click(host.querySelector('button'));const panel
     expect(markup).not.toContain('https://')
   })
 
-  it('normalizes video values and uses the target image model default when the old size is unsupported', () => {
-    const videoHandlerStart = source.indexOf('const option = videoModelOptions.find')
-    const videoHandler = source.slice(
-      videoHandlerStart,
-      source.indexOf('options={videoModelMenuOptions}', videoHandlerStart),
-    )
+  it('normalizes video parameters without inventing a mode for older nodes', () => {
+    const workflow = createPrimaryWorkflow('video-model-switch')
+    const node = workflow.nodes.find((item): item is WorkflowVideoGenerationNode => item.type === 'video_generation')
+    if (!node) throw new Error('Missing video node')
+    const update = vi.fn()
+    const actions: WorkflowNodeActions = {
+      language: 'en', workflow, mutationsDisabled: false,
+      runsByNodeId: new Map(), runningNodeIds: new Set(), modifiedNodeIds: new Set(),
+      getMentionCandidates: () => [], hasMentionConsumers: () => false,
+      onPromptChange: () => undefined, onPromptMentionSelect: () => false,
+      onRunNode: () => undefined, getRunDisabledReason: () => undefined,
+      onUpdateVideo: update,
+      videoModelOptions: [{
+        id: 'source', label: 'Source', model: 'source-model',
+        operations: { reference: 'ready', edit: 'ready' },
+        supportedResolutions: ['720p'], supportedRatios: ['16:9'],
+        durationMin: 2, durationMax: 10, allowSmartDuration: false,
+        supportsAudio: true, supportsWebSearch: true, supportsLastFrame: true,
+        supportsOmniReference: true, supportsFirstFrame: false, supportsFirstLastFrame: false,
+      }, {
+        id: 'limited', label: 'Limited', model: 'limited-model',
+        operations: { reference: 'ready', edit: 'unsupported' },
+        supportedResolutions: ['480p'], supportedRatios: ['adaptive'],
+        durationMin: 2, durationMax: 3, allowSmartDuration: false,
+        supportsAudio: false, supportsWebSearch: false, supportsLastFrame: false,
+        supportsOmniReference: true, supportsFirstFrame: false, supportsFirstLastFrame: false,
+      }],
+    }
+    const controlsFor = (generationMode?: 'reference' | 'edit', modelConfigId = 'source') => {
+      const controls = buildVideoGenerationParameterControls({
+        id: node.id, actions, activeOverlay: null, setActiveOverlay: () => undefined,
+        data: {
+          ...node.data, modelConfigId, generateAudio: true, enableWebSearch: true, returnLastFrame: true,
+          ...(generationMode ? { generationMode } : {}),
+        },
+      })
+      const children = (element: ReactNode) => {
+        if (!isValidElement<{ children: ReactNode }>(element)) throw new Error('Missing video controls')
+        return Children.toArray(element.props.children)
+      }
+      const [model, panel] = children(controls)
+      const [mode] = children(panel)
+      type Selector = { onSelect: (value: string) => void }
+      if (!isValidElement<Selector>(model) || !isValidElement<Selector>(mode)) throw new Error('Missing selectors')
+      return { selectModel: model.props.onSelect, selectMode: mode.props.onSelect }
+    }
+    const expected = {
+      modelConfigId: 'limited', model: 'limited-model', resolution: '480p', ratio: 'adaptive', duration: 3,
+      generateAudio: false, enableWebSearch: false, returnLastFrame: false,
+    }
+    controlsFor().selectModel('limited')
+    const controls = controlsFor('reference')
+    controls.selectModel('limited')
+    controls.selectMode('edit')
+    controlsFor('reference', 'limited').selectMode('edit')
+    controlsFor('edit').selectModel('limited')
+    expect(update.mock.calls).toStrictEqual([
+      [node.id, expected],
+      [node.id, { ...expected, generationMode: 'reference' }],
+      [node.id, { generationMode: 'edit' }],
+    ])
+  })
 
-    expect(videoHandlerStart).toBeGreaterThan(-1)
-    expect(videoHandler).toContain('option.supportedResolutions.includes(data.resolution)')
-    expect(videoHandler).toContain('option.supportedRatios.includes(data.ratio)')
-    expect(videoHandler).toContain('clampNumber(data.duration, option.durationMin, option.durationMax)')
-    expect(videoHandler).toContain('generationMode: currentGenerationMode')
-    expect(source).toContain('const patch = videoGenerationModePatchForSelection(generationMode, currentModel)')
-    expect(source).toContain('if (!patch) return')
-    expect(source).toContain('actions.onUpdateVideo?.(id, {')
-    expect(source).not.toContain("generationMode === 'text_only' || !data.enableWebSearch")
-    expect(videoHandler).toContain('generateAudio: option.supportsAudio ? data.generateAudio : false')
-    expect(videoHandler).toContain('enableWebSearch: option.supportsWebSearch ? data.enableWebSearch : false')
-
+  it('delegates incompatible image size defaults to the target model configuration', () => {
     const explicitImageData = {
       label: 'Image',
       prompt: 'A lighthouse',

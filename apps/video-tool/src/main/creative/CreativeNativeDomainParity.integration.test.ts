@@ -9,6 +9,7 @@ import type { AnimationContent, AnimationCreate, AnimationDocument, AnimationSav
 import type { CreativeToolScope } from '../../shared/creative/tools'
 import { NATIVE_TOOL_CONTRACT_VERSION } from '../../shared/nativeTools/contracts'
 import type { NativeMcpClientCreated, NativeMcpStatus } from '../../shared/nativeTools/mcp'
+import { STORYBOARD_COLUMN_CATEGORIES, storyboardColumnCategory } from '../../shared/workbench/storyboardColumnCategories'
 import type { StoryboardCommandEnvelope, StoryboardDocument } from '../../shared/workbench/storyboardContracts'
 import type { DirectorScene } from '../../shared/workbench/director'
 import type { CanvasTemplateSaveInspection, CanvasTemplateSaveRequest, WorkbenchTemplateSummary } from '../../shared/workbench/templates'
@@ -184,7 +185,7 @@ describe('A02 equivalent fresh native state and requests across human/Main built
     const fixtures = await threeFixtures(), results: Json[] = [], rejected: unknown[] = []
     for (const f of fixtures) {
       const first = (await f.call<StoryboardDocument>('storyboard_create', { title: 'Identical editable Storyboard' }, 'storyboard-create-001')).result
-      expect(first.columns).toHaveLength(9); expect(first.rows).toHaveLength(1)
+      expect(first.columns.map(storyboardColumnCategory)).toEqual(STORYBOARD_COLUMN_CATEGORIES); expect(first.rows).toHaveLength(1)
       const defaults = { configuration: { aspectRatio: '16:9', resolution: '1080p', durationSeconds: 5 }, textModelConfigId: 'local-fixture-text-model', imageModelConfigId: 'local-fixture-image-model', audioModelConfigId: 'local-fixture-audio-model' }
       await f.call('storyboard_apply', { bookId: first.book.bookId, guard: { defaultsRevision: first.book.defaultsRevision }, operation: { kind: 'setDefaults', defaults, globalContext: 'Keep the same local model selections and every authored parameter.' } }, 'storyboard-defaults-001')
       let current = await f.storyboard.get(first.book.bookId)
@@ -231,7 +232,7 @@ describe('A02 equivalent fresh native state and requests across human/Main built
       results.push({ first, current, persisted: await f.animation.get(first.id), versions: await f.animation.versions(first.id) })
       if (f.mode !== 'human-native-service') rejected.push({
         schema: await f.reject('animation_create', { title: 'Must not exist', template: 'product', width: 3 }, 'animation-bad-width-001'),
-        nativePixels: await f.reject('animation_create', { title: 'Must not exist', template: 'product', width: 1920, height: 1920 }, 'animation-bad-pixels-001'),
+        nativePixels: await f.reject('animation_create', { title: 'Must not exist', template: 'product', width: 3840, height: 2162 }, 'animation-bad-pixels-001'),
       })
       expect(await f.animation.list()).toHaveLength(1)
     }

@@ -16,7 +16,7 @@ import { runElectronRendererAudit } from '../../../../test-support/runElectronRe
 // frozen model/context, native document input preparation and React stay real.
 // This is an isolated Renderer test, never official-runtime or packaged proof.
 const runtime = vi.hoisted(() => ({ sequence: 0, calls: [] as { model: string; sessionId: string; text: string; inputId: string; finished: boolean; finish(): void }[] }))
-vi.mock('../../../../main/creative/runtime/OpenCodeRuntimeAdapter', () => ({ OpenCodeRuntimeAdapter: class {
+vi.mock('../../../../main/creative/runtime/NativeAgentRuntime', () => ({ NativeAgentRuntime: class {
   constructor(private options: { binding: { modelId: string } }) {}
   async start() {}
   async health() { return { healthy: true, version: '1.19.5' } }

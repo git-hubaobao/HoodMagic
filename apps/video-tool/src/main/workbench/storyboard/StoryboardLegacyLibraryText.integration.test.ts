@@ -41,7 +41,8 @@ it.each([
   let library = makeLibrary()
   try {
     const document = await store.workbench({ type: 'createStoryboardBook', input: { commandId: 'legacy-text-book', title: 'Legacy reference' } })
-    const cell = document.cells.find(item => document.columns.find(column => column.columnId === item.columnId)?.kind === 'text')!
+    const cell = document.cells.find(item => document.columns.some(column => column.columnId === item.columnId &&
+      column.binding.kind === 'prompt' && column.binding.role === 'subject_prompt'))!
     const target = { bookId: cell.bookId, rowId: cell.rowId, columnId: cell.columnId, cellId: cell.cellId }
     const sibling = document.cells.find(item => item.cellId !== cell.cellId && document.columns.find(column => column.columnId === item.columnId)?.kind === 'text')!
     const siblingTarget = { bookId: sibling.bookId, rowId: sibling.rowId, columnId: sibling.columnId, cellId: sibling.cellId }

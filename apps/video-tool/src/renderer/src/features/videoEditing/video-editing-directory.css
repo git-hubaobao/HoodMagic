@@ -29,18 +29,7 @@
   gap: 12px;
   padding: 0 20px 16px;
 }
-.edit-directory-section-label {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  margin: 3px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--selection-bg);
-  color: var(--selection-fg);
-  font-size: 13px;
-  line-height: 1.4;
-}
+.edit-directory-toolbar .select-menu-root { width: max-content; max-width: 100%; min-height: 38px; display: flex; align-items: center; }
 .edit-directory-search {
   display: flex;
   align-items: center;
@@ -201,7 +190,6 @@
 @container (max-width: 540px) {
   .edit-directory-header { gap: 12px; }
   .edit-directory-toolbar { gap: 8px; }
-  .edit-directory-section-label { padding-inline: 7px; }
   .edit-directory-search { max-width: none; }
   .edit-directory-grid { grid-template-columns: minmax(0, 1fr); }
 }

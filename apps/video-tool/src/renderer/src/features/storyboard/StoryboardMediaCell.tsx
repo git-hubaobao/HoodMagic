@@ -1,5 +1,4 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
 import type { StoryboardApi, StoryboardCell, StoryboardMediaSource } from '../../../../shared/workbench/storyboardContracts'
 import { ComposerMaterialItem, ComposerMaterialStack, type ComposerMaterial } from '../../components/generation/ComposerMaterialStack'
 import { storyboardError, storyboardText, type StoryboardLanguage } from './storyboardUi'
@@ -110,9 +109,7 @@ export function StoryboardMediaCell({ api, cell, language, onOpen, onRemoveSlot,
       removeLabel={t('移除素材 ', 'Remove material ') + item.label}
       removeRef={button => { if (button) removeButtons.current.set(item.id, button); else removeButtons.current.delete(item.id) }}
       {...(!readOnly && onRemoveSlot ? { onRemove: () => { void remove(item.id) } } : {})} />} />
-      : readOnly ? <span className="storyboard-muted">—</span> : <button type="button" tabIndex={-1}
-        aria-label={t('打开生成提示词', 'Open generation prompt')} className="storyboard-media-empty"
-        onClick={() => { void onOpen() }}><Plus size={18} aria-hidden="true" /></button>}
+      : readOnly ? <span className="storyboard-muted">—</span> : <span className="storyboard-media-empty" aria-hidden="true" />}
     {preview ? <ModalSurface open portal labelledBy={titleId} onClose={() => setPreview(undefined)} backdropClassName="modal-backdrop" surfaceClassName="storyboard-dialog storyboard-reference-preview">
       <h3 id={titleId}>{preview.name}</h3>
       {preview.availability !== 'available' || !preview.previewUrl ? <p>{t('原件缺失／待恢复', 'Original missing / pending')}</p> :

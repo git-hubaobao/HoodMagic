@@ -7,8 +7,6 @@ import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { CanvasVideoOperationComposer } from '../../features/canvas/components/CanvasVideoOperationComposer'
-import type { GenerateViewController } from '../../views/generation/useGenerateViewController'
-import { VideoGenerationComposer } from '../../views/generation/VideoGenerationComposer'
 import { type WorkflowNodeActions, WorkflowNodeActionsProvider } from '../workflow/workflowNodeActions'
 import type { WorkflowVideoModelOption } from '../workflow/workflowNodeModels'
 import type { MediaComposer } from './MediaComposer'
@@ -79,35 +77,12 @@ const model: WorkflowVideoModelOption = {
   },
 }
 const renderChoice = (
-  surface: 'chat' | 'canvas',
   language: 'zh' | 'en',
   capabilities: WorkflowVideoModelOption | null = model,
   currentMode: VideoGenerationMode = 'first_frame',
 ) => {
   capture.composer.mockClear()
   const onChange = vi.fn()
-  if (surface === 'chat') {
-    const controller = {
-      language,
-      selectedVideoCapabilities: capabilities,
-      videoGenerationMode: currentMode,
-      selectedMedia: [],
-      assets: [],
-      duration: '5',
-      resolution: '720p',
-      ratio: '16:9',
-      prompt: 'Keep the original prompt.',
-      videoPromptRef: { current: null },
-      text: { guidance: 'Video prompt', submit: 'Generate' },
-      videoModelSelectionValue: capabilities?.id ?? '',
-      videoModelSelectOptions: [],
-      videoModelOptions: [],
-      videoRatioOptions: ['16:9'],
-      setVideoGenerationMode: onChange,
-      canSubmit: false,
-    } as unknown as GenerateViewController
-    renderToStaticMarkup(<VideoGenerationComposer controller={controller} />)
-  } else {
     const base = createPrimaryWorkflow('mode-choice-regression', '2026-10-13T00:00:00.000Z')
     const node: WorkflowVideoGenerationNode = {
       id: 'mode-video-node',
@@ -148,14 +123,13 @@ const renderChoice = (
         <CanvasVideoOperationComposer node={node} disabled={false} onError={vi.fn()} />
       </WorkflowNodeActionsProvider>,
     )
-  }
   const props = capture.composer.mock.calls.at(-1)?.[0]
-  const choice = surface === 'chat' ? props?.operationChoice : props?.mode
-  if (!choice) throw new Error(`${surface} video mode choice was not rendered`)
+  const choice = props?.mode
+  if (!choice) throw new Error(`Canvas video mode choice was not rendered`)
   return { choice, onChange }
 }
 
-describe('shared Chat and Canvas video mode copy and order', () => {
+describe('historical labels and active Canvas video modes', () => {
   it('orders text, references, editing and reviewed specialized operations consistently', () => {
     expect(VIDEO_OPERATION_MODES).toEqual(orderedModes)
   })
@@ -164,20 +138,20 @@ describe('shared Chat and Canvas video mode copy and order', () => {
     expect(orderedModes.map((mode) => videoOperationLabel(mode, language === 'zh'))).toEqual(labels[language])
   })
 
-  describe.each(['chat', 'canvas'] as const)('%s business caller', (surface) => {
+  describe('Canvas mode picker', () => {
+    const visible = ['reference', 'edit'] as const
     it.each(['zh', 'en'] as const)('passes the shared order and %s copy to its actual mode menu', (language) => {
-      const { choice, onChange } = renderChoice(surface, language)
+      const { choice, onChange } = renderChoice(language)
 
       expect(choice.value).toBe('first_frame')
-      expect(choice.options.map(({ value }) => value)).toEqual(orderedModes)
-      expect(choice.options.map(({ label }) => label)).toEqual(labels[language])
-      if (surface === 'chat') expect(choice.options.every(({ group }) => group === undefined)).toBe(true)
+      expect(choice.options.map(({ value }) => value)).toEqual(visible)
+      expect(choice.options.map(({ label }) => label)).toEqual(visible.map(value=>labels[language][orderedModes.indexOf(value)]))
       expect(choice.options.every(({ disabled }) => !disabled)).toBe(true)
       expect(onChange).not.toHaveBeenCalled()
     })
 
     it('keeps ready, unsupported and unintegrated model conditions while retaining every option', () => {
-      const { choice, onChange } = renderChoice(surface, 'zh', {
+      const { choice, onChange } = renderChoice('zh', {
         ...model,
         operations: {
           text_only: 'ready',
@@ -193,8 +167,8 @@ describe('shared Chat and Canvas video mode copy and order', () => {
         },
       })
 
-      expect(choice.options.map(({ value }) => value)).toEqual(orderedModes)
-      expect(choice.options.map(({ disabled }) => disabled)).toEqual([false, true, false, true, true, true, false, true, true, true])
+      expect(choice.options.map(({ value }) => value)).toEqual(visible)
+      expect(choice.options.map(({ disabled }) => disabled)).toEqual([true, true])
       choice.onChange('reference')
       choice.onChange('last_frame')
       choice.onChange('first_last_frame')
@@ -205,18 +179,18 @@ describe('shared Chat and Canvas video mode copy and order', () => {
       expect(onChange).not.toHaveBeenCalled()
       choice.onChange('first_frame')
       choice.onChange('extend')
-      expect(onChange.mock.calls).toEqual([['first_frame'], ['extend']])
+      expect(onChange.mock.calls).toEqual([])
     })
 
     it('sends the original internal values when supported modes are selected', () => {
-      const { choice, onChange } = renderChoice(surface, 'en')
+      const { choice, onChange } = renderChoice('en')
 
       for (const value of orderedModes) choice.onChange(value)
-      expect(onChange.mock.calls).toEqual(orderedModes.map((value) => [value]))
+      expect(onChange.mock.calls).toEqual(visible.map((value) => [value]))
     })
 
     it('keeps the selected mode unchanged when its model is unavailable', () => {
-      const { choice, onChange } = renderChoice(surface, 'zh', null)
+      const { choice, onChange } = renderChoice('zh', null)
 
       expect(choice.value).toBe('first_frame')
       expect(choice.options.every(({ disabled }) => disabled)).toBe(true)

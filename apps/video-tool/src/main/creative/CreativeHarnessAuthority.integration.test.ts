@@ -25,7 +25,7 @@ type Canvas = { workspaceItemId: string; workflowId: string }
 const nodeOperation = () => [{ type: 'add_nodes', nodes: [{ id: 'agent-draft', type: 'prompt', position: { x: 30, y: 40 }, data: { label: 'Authority proof', text: 'Persisted original' } }] }]
 
 /** Real SQLite, JSON task index, WorkflowRepository, native ports and cancellers.
- * The worker-grant snapshot is explicitly nonexecuting: no OpenCode/model calls.
+ * The worker-grant snapshot is explicitly nonexecuting: no embedded agent/model calls.
  */
 async function fixture() {
   const f = await templateServiceTestFixture(); cleanup.push(f.close)

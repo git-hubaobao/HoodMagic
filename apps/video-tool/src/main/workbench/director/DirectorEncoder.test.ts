@@ -26,6 +26,17 @@ async function decodeFirst(path: string): Promise<Buffer> {
 }
 
 describe('the shipped encoder: fixed raw-frame movie, backpressure and local resource ownership', () => {
+  it.each([
+    { width: 3840, height: 2160, fps: 60, frameCount: 3 },
+    { width: 32, height: 24, fps: 25, frameCount: 1801 },
+  ])('encodes a separate animation profile at $fps fps and verifies the entire decoded sequence', async params => {
+    const spec = { ...params, profile: 'animation' as const }
+    const f = await fixture(spec)
+    for (let index = 0; index < spec.frameCount; index++) await f.encoder.writeFrame(index, f.pixels)
+    await f.encoder.finish()
+    expect(await verifyDirectorVideo(f.target, spec)).toMatchObject(params)
+    expect(f.encoder.maxPendingFrames).toBe(1)
+  }, 30_000)
   it('encodes and decodes exactly 24 frames with the same colors and orientation, not a screen recording', async () => {
     const f = await fixture()
     for (let index = 0; index < f.spec.frameCount; index += 1) await f.encoder.writeFrame(index, f.pixels)

@@ -3,12 +3,10 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
-const { pipeline } = require('node:stream/promises')
-const { createWriteStream } = require('node:fs')
 const { createHash } = require('node:crypto')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
-const { readRuntimeContract, ARCHIVE_NAME } = require('./lib/opencode-runtime-bundle.cjs')
+const { verifyNativeBuild } = require('./lib/native-engines.cjs')
 
 const exec = promisify(execFile)
 const sha = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex')
@@ -32,38 +30,6 @@ async function createVideos(directory, appRequire) {
   }
   assert.notEqual(fixtures[0].contentHash, fixtures[1].contentHash)
   return { version: stdout.split(/\r?\n/u)[0], executable: ffmpeg, fixtures }
-}
-
-async function prepareRuntime(root, directory, appRequire, suppliedArchive) {
-  const candidates = suppliedArchive ? [path.resolve(suppliedArchive)] : [
-    'tmp/creative-runtime', 'tmp/package-resources/creative-runtime', 'apps/video-tool/release/win-unpacked/resources/creative-runtime',
-  ].map(candidate => path.join(root, candidate, ARCHIVE_NAME))
-  let archive
-  for (const file of candidates) {
-    if (await fs.stat(file).then(stat => stat.isFile(), () => false)) { archive = file; break }
-  }
-  assert(archive, 'Provide the pinned Windows archive with --opencode-archive=<path>; this harness never downloads it.')
-  const contract = await readRuntimeContract(root)
-  const { open } = appRequire('yauzl')
-  assert.equal(await sha(archive), contract.archiveSha256, 'OpenCode archive checksum')
-  const executable = path.join(directory, 'opencode.exe')
-  const zip = await promisify(open)(archive, { lazyEntries: true, autoClose: false })
-  try {
-    await new Promise((resolve, reject) => {
-      zip.once('error', reject)
-      zip.once('end', () => reject(Error('Pinned archive has no opencode.exe')))
-      zip.on('entry', entry => {
-        if (entry.fileName !== 'opencode.exe') { zip.readEntry(); return }
-        zip.openReadStream(entry, (error, stream) => {
-          if (error) { reject(error); return }
-          pipeline(stream, createWriteStream(executable, { flags: 'wx' })).then(resolve, reject)
-        })
-      })
-      zip.readEntry()
-    })
-  } finally { zip.close() }
-  assert.equal(await sha(executable), contract.executableSha256, 'OpenCode executable checksum')
-  return { archive, executable, version: contract.version, executableSha256: contract.executableSha256 }
 }
 
 function timeline(graph, setup, expectedOut = 5000) {
@@ -107,4 +73,4 @@ function timeline(graph, setup, expectedOut = 5000) {
   return { graphRevision: graph.revision, sequenceRevision: sequence.revision, identities, clips, edges, durationMs }
 }
 
-module.exports = { createVideos, prepareRuntime, sha, timeline }
+module.exports = { createVideos, verifyNativeBuild, sha, timeline }

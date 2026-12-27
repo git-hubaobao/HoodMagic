@@ -1,0 +1,33 @@
+.legacy-migration {
+  width: 590px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.legacy-migration header, .legacy-migration footer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.legacy-migration h2 { margin: 0; font-size: 18px; }
+.legacy-migration footer { justify-content: flex-end; }
+.legacy-migration section { overflow-y: auto; min-height: 0; }
+.legacy-migration p { margin: 0 0 10px; color: var(--text-secondary); white-space: pre-wrap; }
+.legacy-migration button { padding: 6px 12px; min-height: 32px; overflow-wrap: anywhere; }
+.legacy-migration button:not(.primary-button) { background: var(--surface-control); color: var(--text-primary); border-radius: 10px; }
+.legacy-migration button:not(.primary-button):hover, .legacy-migration button[aria-pressed=true] { background: var(--surface-hover); }
+.legacy-migration header button { display: grid; place-items: center; width: 32px; padding: 0; }
+.legacy-migration progress { width: 100%; display: block; margin-top: 8px; }
+.legacy-choices { display: grid; gap: 4px; max-height: 176px; overflow-y: auto; margin-block: 12px; }
+.legacy-choices button { text-align: left; }
+.legacy-review { background: var(--surface-app); padding: 12px 16px; border-radius: 12px; overflow-wrap: anywhere; }
+.legacy-review summary { cursor: pointer; }
+.legacy-migration [role=alert] { color: var(--status-danger); margin-top: 10px; }
+
+.legacy-migration summary { cursor: pointer; overflow-wrap: anywhere; padding: 6px 0; }
+.legacy-source-tools { margin-top: 8px; }
+.legacy-source-tools details { padding-inline-start: 12px; }
+.legacy-tool-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.legacy-tool-row span { min-width: 0; overflow-wrap: anywhere; }
+.legacy-tool-row small { display: block; color: var(--text-secondary); }
+.legacy-tool-row button { display: grid; place-items: center; flex: 0 0 32px; padding: 0; }
+.legacy-migration p { overflow-wrap: anywhere; }

@@ -23,6 +23,10 @@ window.addEventListener('unhandledrejection', (event) => fail(event.reason))
 void (async () => {
   const snapshot = await api.initialize()
   const canvas = document.getElementById('director-output') as HTMLCanvasElement
+  if (snapshot.scene.desk) {
+    const { prepareDeskRender } = await import('./DeskRender')
+    return prepareDeskRender(canvas, snapshot, api, fail)
+  }
   const renderer = createDirectorWebGLRenderer(canvas), graph = new DirectorThreeScene()
   renderer.setPixelRatio(1); renderer.setSize(snapshot.width, snapshot.height, false)
   canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); fail(Object.assign(new Error('Context lost'), { code: 'director_render_context_lost' })) })

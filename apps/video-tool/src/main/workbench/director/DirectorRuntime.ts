@@ -1,10 +1,13 @@
+import { SolidFiles } from './SolidFiles'
+import { buildSolidModel } from './SolidModel'
+import { chooseDirectorProp, chooseDeskFiles, saveDeskMedia } from './DirectorPropPicker'
 import { exportDirectorKeyframeSet } from './DirectorKeyframeExport'
 import { randomUUID } from 'node:crypto'
 import type { DirectorApi, DirectorReferenceTarget } from '../../../shared/workbench/director'
 import { DirectorInputError, directorOperationId } from '../../../shared/workbench/directorValidation'
 import type { WorkbenchStorePort } from '../WorkbenchStoreContracts'
 import type { WorkbenchLibraryService } from '../library/WorkbenchLibraryService'
-import { DirectorExportCoordinator } from './DirectorExportCoordinator'
+import { DirectorExportCoordinator, directorExportOperationId } from './DirectorExportCoordinator'
 import { DirectorSceneService } from './DirectorSceneService'
 import { DirectorTextureService } from './DirectorTextures'
 import { DirectorRenderWindow } from './DirectorRenderWindow'
@@ -14,7 +17,9 @@ export type DirectorRuntimeDependencies = Readonly<{
   dataDirectory: string; mainModuleDirectory: string; developmentRendererUrl?: string
   store: WorkbenchStorePort; library: WorkbenchLibraryService
   attach(request: DirectorReferenceTarget): ReturnType<DirectorApi['attachDirectorExport']>
+  stageOutput?: DirectorApi['directorStageOutput']
   prepareCanvasAsset?(exportId: string): Promise<{ assetId: string }>
+  guardPurge?<T>(id: string, action: () => Promise<T>): Promise<T>
   libraryChanged(): void
   recoverReferences?(): Promise<void>
   reportFailure?(code: string): void
@@ -53,11 +58,20 @@ export class DirectorRuntime {
       const task = this.scenes.get(request.sceneId).then((scene) => exportDirectorKeyframeSet({ scene, request, render, dataDirectory: dependencies.dataDirectory, signal: this.keyframeAbort.signal }))
       this.keyframeRequests.set(request.operationId, { fingerprint, promise: task }); return task
     })
+    const solids = new SolidFiles(dependencies.dataDirectory)
     this.api = Object.freeze<DirectorApi>({
       listDirectorScenes: (request) => this.call(() => this.scenes.list(request)),
       getDirectorScene: (sceneId) => this.call(() => this.scenes.get(sceneId)),
       createDirectorScene: (request) => this.call(() => this.scenes.create(request)),
       saveDirectorScene: (request) => this.call(() => this.scenes.save(request)),
+      purgeDirectorScene: request => this.call(async () => {
+        if (!dependencies.guardPurge) throw new DirectorInputError('director_purge_unverified', 'Canvas unavailable.')
+        return dependencies.guardPurge(request.sceneId, async () => {
+          const result = await dependencies.store.workbench({ type:'purgeDirectorScene', input: request })
+          changed(result.sceneId)
+          return result
+        })
+      }),
       trashDirectorScene: (request) => this.call(() => this.scenes.trash(request)),
       listDirectorRecoveries: (sceneId) => this.call(() => this.scenes.recoveries(sceneId)),
       checkpointDirectorScene: (request) => this.call(() => this.scenes.checkpoint(request)),
@@ -65,6 +79,12 @@ export class DirectorRuntime {
       discardDirectorRecovery: (request) => this.call(() => this.scenes.discardRecovery(request)),
       listDirectorVersions: (sceneId) => this.call(() => this.scenes.versions(sceneId)),
       restoreDirectorVersion: (request) => this.call(() => this.scenes.restoreVersion(request)),
+      saveDeskMedia:input=>this.call(()=>saveDeskMedia(this.scenes,input)),
+      pickSolidAsset: () => this.call(() => solids.pick()),
+      exportSolid: request => this.call(() => solids.export(request)),
+      buildSolidModel: request => this.call(() => buildSolidModel(request, solids)),
+      chooseDeskFiles: request => this.call(() => chooseDeskFiles(this.scenes,request)),
+      chooseDirectorProp: request => this.call(() => chooseDirectorProp(this.scenes,request)),
       importDirectorTexture: (request) => this.call(() => this.textures.import(request)),
       readDirectorTexture: (asset) => this.call(() => this.textures.read(asset)),
       exportDirectorKeyframes: exportKeyframes,
@@ -77,6 +97,11 @@ export class DirectorRuntime {
       openDirectorExportScene: (id) => this.call(() => this.scenes.openExportSource(id)),
       copyDirectorExportScene: (request) => this.call(() => this.scenes.copyExportSource(request)),
       attachDirectorExport: (request) => this.call(() => dependencies.attach(request)),
+      lookupDirectorRender: id => this.call(() => this.exports.get(directorExportOperationId(id))),
+      directorStageOutput: request => this.call(async () => {
+        if (!dependencies.stageOutput) throw new DirectorInputError('director_target_missing', 'Canvas unavailable.')
+        return dependencies.stageOutput(request)
+      }),
       prepareDirectorCanvasAsset: (id) => this.call(() => {
         if (!dependencies.prepareCanvasAsset) throw new DirectorInputError('director_output_unavailable', 'Canvas body import is unavailable.')
         return dependencies.prepareCanvasAsset(id)

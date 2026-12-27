@@ -1,0 +1,11 @@
+.animation-library-picker { width: min(520px, 92vw); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.animation-library-picker :is(header,footer,div,button) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.animation-library-picker h2 { margin: 0; font-size: 16px; }
+.animation-library-picker input { min-width: 0; flex: 1; padding: 8px; border-radius: 6px; background: var(--surface-control); color: var(--text-primary); }
+.animation-library-picker button { padding: 8px; border-radius: 6px; color: var(--text-primary); }
+.animation-library-picker button:enabled:hover { background: var(--surface-hover); }
+.animation-library-picker section { overflow-y: auto; min-height: 0; max-height: 50vh; }
+.animation-library-picker section button { width: 100%; min-height: 40px; text-align: start; }
+.animation-library-picker section span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.animation-library-picker small, .animation-library-picker p { color: var(--text-secondary); }
+.animation-library-picker p[role=alert] { color: var(--status-danger); }

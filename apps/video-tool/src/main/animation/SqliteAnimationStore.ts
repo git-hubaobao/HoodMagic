@@ -1,3 +1,4 @@
+import { captureAnimationArchive, restoreAnimationArchive } from './AnimationArchiveStore'
 import type { DatabaseSync } from 'node:sqlite'
 import { markAuthoritativeCasRefusal } from '../persistence/AuthoritativeCasRefusal'
 import { createHash } from 'node:crypto'
@@ -18,6 +19,9 @@ export class SqliteAnimationStore {
   execute(request: AnimationStoreRequest): unknown {
     const lifecycle = new AnimationLifecycleStore(this.db, this.now)
     switch (request.type) {
+      case 'archiveRevision': return workbenchFingerprint(captureAnimationArchive(this.db, this.now()))
+      case 'archiveSnapshot': return captureAnimationArchive(this.db, this.now())
+      case 'archiveRestore': return restoreAnimationArchive(this.db, this.now(), request.input)
       case 'list': return this.db.prepare('SELECT id FROM animation_documents WHERE deleted_at IS NULL ORDER BY updated_at DESC,id').all().map((row) => this.require(String(row.id)))
       case 'listCatalog': return lifecycle.catalog(request.input)
       case 'editorLease': return lifecycle.lease(request.input)

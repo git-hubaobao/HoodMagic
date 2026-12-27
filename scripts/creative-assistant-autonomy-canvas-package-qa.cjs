@@ -118,7 +118,7 @@ async function run(t) {
       assert.deepEqual((await t.api({ type: 'effectGates', projectId: session.projectId, sessionId: session.id })).result, [])
       result.chain = state; result.initialGraph = graph; result.database = database; result.rootAssessment = root.value.goalAssessment; result.repairAssessment = repairs[0].value.goalAssessment; result.repairOperationId = repairs[0].id
       await t.capture('r2-canvas-autonomous-goal-and-repaired-native-result'); save()
-      return { rootTurnId: state.rootTurnId, taskId: state.taskId, workflowId: state.workflowId, repairs: repairs.length, manualApprovalCount: 0, schemaReads: state.schemaReads, finalGraph: graph, database, rootProgressBudget: result.rootProgressBudget, boundary: 'Actual EXE bottom input + production Main/SQLite/official OpenCode. Scripted model uses actual discovery/schema/diagnostic receipts; Main alone creates the missing-work input. No direct native writes or media submission by this driver.' }
+      return { rootTurnId: state.rootTurnId, taskId: state.taskId, workflowId: state.workflowId, repairs: repairs.length, manualApprovalCount: 0, schemaReads: state.schemaReads, finalGraph: graph, database, rootProgressBudget: result.rootProgressBudget, boundary: 'Actual EXE bottom input + production Main/SQLite/native agent. Scripted model uses actual discovery/schema/diagnostic receipts; Main alone creates the missing-work input. No direct native writes or media submission by this driver.' }
     })
     await t.check('M02-M03-actual-package-assistant-canvas-location-human-save-and-assistant-reread-current-version', async () => {
       const state = chain.state, card = p.locator(`.creative-artifact-card[data-object-kind=workflow][data-object-id="${state.workflowId}"]`).last()

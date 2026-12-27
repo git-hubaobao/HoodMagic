@@ -13,7 +13,7 @@ import * as atomicJson from '../persistence/atomicJson'
 import { VideoToolDataStore } from '../videoToolDataStore'
 import { createMainProviderModelDiscoveryService } from './MainProviderModelDiscoveryComposition'
 
-it('migrates a mixed setup into isolated H3 and Speech previews, retries failed disk publication and restores both after restart', async () => {
+it('isolates MiniMax previews, rejects H3 and restores speech and image selections after a failed write and retry', async () => {
   const root = resolve(process.cwd(), '../../tmp/provider-mixed-discovery')
   await mkdir(root, { recursive: true })
   const folder = await mkdtemp(join(root, 'run-'))
@@ -91,30 +91,46 @@ it('migrates a mixed setup into isolated H3 and Speech previews, retries failed 
     apiKey: 'local-test-placeholder',
   })
   const providers = await facade.listProviderInstallations()
+  const image = providers.find(item => item.serviceScope === 'minimax.language-image-legacy')!
   const speech = providers.find(item => item.serviceScope === 'minimax.speech')!
   const video = providers.find(item => item.serviceScope === 'minimax.video')!
   const preview = await facade.previewProviderModels({ providerInstallationId: speech.id })
   const videoPreview = await facade.previewProviderModels({ providerInstallationId: video.id })
+  const imagePreview = await facade.previewProviderModels({ providerInstallationId: image.id })
   expect(preview.items.some(item => item.upstreamModel.includes('H3'))).toBe(false)
   expect(videoPreview.items.some(item => item.upstreamModel.startsWith('speech-'))).toBe(false)
   const selected = preview.items.find(model => model.upstreamModel === 'speech-2.8-hd')!
   const selectedVideo = videoPreview.items.find(model => model.upstreamModel === 'MiniMax-H3')!
+  const selectedImage = imagePreview.items.find(model => model.upstreamModel === 'image-01')!
+  expect(selected).toMatchObject({ supportState: 'supported', mediaKind: 'audio' })
+  expect(selectedImage).toMatchObject({ supportState: 'supported', mediaKind: 'image' })
+  expect(selectedVideo).toMatchObject({
+    supportState: 'unsupported', reasonCode: 'model_operation_contract_missing', allowedTemplates: [],
+  })
   const request = {
     registryFingerprint,
     providerInstallationId: speech.id,
     previewToken: preview.previewToken,
     selectedModelIds: [selected.id],
   }
-  const videoRequest = {
+  const imageRequest = {
+    registryFingerprint,
+    providerInstallationId: image.id,
+    previewToken: imagePreview.previewToken,
+    selectedModelIds: [selectedImage.id],
+  }
+  const before = await readFile(store.dataPath, 'utf8')
+  const beforeData = await store.readStrict()
+  const beforeBindings = [...bindings]
+  await expect(facade.addSelectedProviderModels({ ...request, selectedModelIds: [selectedImage.id] }))
+    .rejects.toThrow('provider_model_selection_invalid')
+  await expect(facade.addSelectedProviderModels({
     registryFingerprint,
     providerInstallationId: video.id,
     previewToken: videoPreview.previewToken,
     selectedModelIds: [selectedVideo.id],
-  }
-  await expect(facade.addSelectedProviderModels({ ...request, selectedModelIds: [selectedVideo.id] })).rejects.toThrow()
-  const before = await readFile(store.dataPath, 'utf8')
-  const beforeData = await store.readStrict()
-  const beforeBindings = [...bindings]
+  })).rejects.toThrow('provider_model_selection_invalid')
+  expect(await readFile(store.dataPath, 'utf8')).toBe(before)
   const write = vi
     .spyOn(atomicJson, 'atomicWriteJson')
     .mockRejectedValueOnce(new Error('fixture disk publication failed'))
@@ -131,16 +147,14 @@ it('migrates a mixed setup into isolated H3 and Speech previews, retries failed 
   }
   const added = await facade.addSelectedProviderModels(request)
   expect(added.addedCount).toBe(1)
-  expect((await facade.addSelectedProviderModels(videoRequest)).addedCount).toBe(1)
+  expect((await facade.addSelectedProviderModels(imageRequest)).addedCount).toBe(1)
   const saved = await store.readStrict()
   expect(saved.providerConfigurationV5?.mediaModelConfigs.map((model) => model.upstreamModel).sort()).toEqual(
-    ['MiniMax-H3', 'speech-2.8-hd'].sort(),
+    ['image-01', 'speech-2.8-hd'],
   )
   expect(
-    saved.providerModelDiscoveryV1?.models.filter((model) =>
-      ['MiniMax-H3', 'speech-2.8-hd'].includes(model.upstreamModel),
-    ),
-  ).toHaveLength(2)
+    saved.providerModelDiscoveryV1?.models.filter(model => model.modelConfigId).map(model => model.upstreamModel).sort(),
+  ).toEqual(['image-01', 'speech-2.8-hd'])
   expect([...bindings]).toEqual(beforeBindings)
   const restarted = await new VideoToolDataStore(store.dataPath).readStrict()
   expect(restarted.providerConfigurationV5).toEqual(saved.providerConfigurationV5)

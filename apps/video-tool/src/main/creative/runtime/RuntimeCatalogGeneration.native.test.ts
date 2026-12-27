@@ -1,4 +1,4 @@
-/** Actual fixed official runtime + production Main/SQLite/managed outbound MCP.
+/** Actual embedded runtime + production Main/SQLite/managed outbound MCP.
  * The model decisions and remote read payloads are isolated local fixtures. */
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -10,12 +10,12 @@ import { VideoToolDataStore } from '../../videoToolDataStore'
 import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeExtensions } from '../CreativeExtensions'
 import { CreativeHarnessService } from '../CreativeHarnessService'
-import { OPENCODE_WINDOWS_EXE_SHA256 } from './contracts'
+import { NATIVE_AGENT_VERSION } from './contracts'
 // @ts-expect-error Existing authorized loopback deterministic model fixture.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
 // @ts-expect-error Existing official SDK loopback MCP fixture.
 import { startCreativeMcpFixture } from '../../../../../../scripts/creative-harness-mcp-fixture.mjs'
-// @ts-expect-error Parse only actual linked official runtime receipts.
+// @ts-expect-error Parse only actual linked embedded runtime receipts.
 import { creativeScenarioReplies } from '../../../../../../scripts/creative-harness-e2e-scenario.mjs'
 // @ts-expect-error Model choices discover real Main descriptors and complete schemas.
 import { createRuntimeDiscoveryFixture } from '../../../../../../scripts/creative-runtime-discovery-fixture.mjs'
@@ -24,7 +24,6 @@ type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type Model = { origin: string; evidence: unknown[]; diagnostics: { firstError: unknown }; close(): Promise<void> }
 type Mcp = { url: string; state: { calls: { name: string }[]; writes: unknown[]; discoveries: number }; close(): Promise<void> }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const outputRoot = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime/catalog-generation-official')
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {}
@@ -38,7 +37,7 @@ function identity(body: Json) {
   throw Error('catalog_generation_original_identity_missing')
 }
 
-describe.skipIf(!executable)('official runtime outbound complete catalog generations', () => {
+describe('embedded runtime outbound complete catalog generations', () => {
   it.each(['catalog-reparse', 'late-retired-handshake'] as const)('%s keeps original calls and current schema generations distinct', async mode => {
     await mkdir(resolve('../../tmp/autonomy-r2-runtime/catalog-generation'), { recursive: true }); await mkdir(outputRoot, { recursive: true })
     const profile = await mkdtemp(join(resolve('../../tmp/autonomy-r2-runtime/catalog-generation'), 'profile-')), output = await mkdtemp(join(outputRoot, `${mode}-`))
@@ -94,7 +93,7 @@ describe.skipIf(!executable)('official runtime outbound complete catalog generat
       const selected = call(selectedTool, { value: turnId }); selected.function.arguments = JSON.stringify({ input: { value: turnId } }); state.set(turnId, 1); pending.set(turnId, { turnId, tool: selectedTool, callId: selected.id }); return [selected]
     } } }) as Model
     let catalogChanged = false
-    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), extensions, ports: {}, animation: {} as AnimationApi, runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }), resolveModel: async () => ({ configurationFingerprint: 'official-outbound-generation-local-binding', binding: { providerId: 'existing-local-protocol', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => {
+    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), extensions, ports: {}, animation: {} as AnimationApi, runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }), resolveModel: async () => ({ configurationFingerprint: 'official-outbound-generation-local-binding', binding: { providerId: 'existing-local-protocol', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => {
       const id = identity(body); wires.push({ ...id, body: structuredClone(body) })
       if (mode === 'catalog-reparse' && id.turnId === 'catalog-original-old' && !catalogChanged && (body.tools as { function: { name: string } }[]).some(tool => tool.function.name === old.name)) {
         catalogVersion = 2; await control('test'); current = (await extensions.definitions(created.projectId)).find(tool => tool.name.endsWith('_fixture_echo'))!; generations.push({ version: 2, definition: current }); catalogChanged = true
@@ -104,7 +103,6 @@ describe.skipIf(!executable)('official runtime outbound complete catalog generat
     const finish = async (id: string) => { const began = Date.now(); while (true) { if (fixture.diagnostics.firstError) throw Error(JSON.stringify(fixture.diagnostics.firstError)); const row = await projects.get('operation', id); if (row && ['completed', 'failed', 'failed_before_submit', 'reconciliation_required'].includes(String(row.value.phase))) { expect(row.value.phase).toBe('completed'); return row } if (Date.now() - began > 80000) throw Error(`catalog_generation_timeout:${id}`); await pause(25) } }
     let status: 'Passed' | 'Failed' = 'Failed', failure: unknown
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const settings = await service.settings(); await service.request({ type: 'saveSettings', operationId: 'catalog-generation-explicit-settings', expectedRevision: settings.revision, settings: { ...settings.settings, modelId: 'fixture-agent', reviewPolicy: 'automatic', inferenceConcurrency: 2 } }); await service.initialize()
       if (mode === 'late-retired-handshake') holdInitialize = true
       await service.request({ type: 'send', operationId: 'catalog-original-old', sessionId: created.sessionId, text: 'Read using the current authorized local MCP and preserve the exact original receipt.' })
@@ -126,8 +124,8 @@ describe.skipIf(!executable)('official runtime outbound complete catalog generat
     } catch (error) { failure = { message: String(error), stack: error instanceof Error ? error.stack : undefined }; throw error }
     finally {
       releaseHandshake(); await service.close(); await fixture.close(); await mcp.close()
-      const sources = ['apps/video-tool/src/main/creative/runtime/RuntimeCatalogGeneration.native.test.ts', 'apps/video-tool/src/main/creative/CreativeExtensions.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/runtime/AgentModelGateway.ts', 'apps/video-tool/src/main/creative/runtime/OpenCodeRuntimeAdapter.ts']
-      await writeFile(join(output, 'actual-official-catalog-generation-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Production Main/Harness/SQLite/managed outbound MCP + fixed official OpenCode + actual official SDK local MCP transport. Complete catalog list response metadata is deterministically versioned by test-owned fetch wrapper; actual business echo is real local SDK server. No real model autonomy, third-party MCP, OAuth, provider media or packaged UI.', profile, created, second, runtimeSha256: OPENCODE_WINDOWS_EXE_SHA256, sources: await Promise.all(sources.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), generations, linked, wires, mcpState: mcp.state, extension: await projects.get('extension', installed.id), operations: await projects.list('operation', created.projectId), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' }); repository.close()
+      const sources = ['apps/video-tool/src/main/creative/runtime/RuntimeCatalogGeneration.native.test.ts', 'apps/video-tool/src/main/creative/CreativeExtensions.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/runtime/AgentModelGateway.ts', 'apps/video-tool/src/main/creative/runtime/NativeAgentRuntime.ts']
+      await writeFile(join(output, 'actual-embedded-catalog-generation-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Production Main/Harness/SQLite/managed outbound MCP + embedded agent + actual official SDK local MCP transport. Complete catalog list response metadata is deterministically versioned by test-owned fetch wrapper; actual business echo is real local SDK server. No real model autonomy, third-party MCP, OAuth, provider media or packaged UI.', profile, created, second, runtimeVersion: NATIVE_AGENT_VERSION, sources: await Promise.all(sources.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), generations, linked, wires, mcpState: mcp.state, extension: await projects.get('extension', installed.id), operations: await projects.list('operation', created.projectId), fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, realAutonomousModel: 'Unrun', packagedUi: 'Unrun' }, null, 2), { flag: 'wx' }); repository.close()
     }
   }, 180000)
 })

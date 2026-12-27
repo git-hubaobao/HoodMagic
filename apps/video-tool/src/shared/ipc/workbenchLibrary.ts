@@ -1,5 +1,6 @@
 export const WORKBENCH_LIBRARY_IPC = Object.freeze({
   status: 'hoodmagic:workbench-library:status', list: 'hoodmagic:workbench-library:list', mutate: 'hoodmagic:workbench-library:mutate',
+  usage:'hoodmagic:workbench-library:usage', changeOriginal:'hoodmagic:workbench-library:change-original',
   folderImpact: 'hoodmagic:workbench-library:folder-impact', preview: 'hoodmagic:workbench-library:preview', exportOriginal: 'hoodmagic:workbench-library:export',
   copy: 'hoodmagic:workbench-library:copy', createText: 'hoodmagic:workbench-library:create-text', importNative: 'hoodmagic:workbench-library:import-native',
   importFiles: 'hoodmagic:workbench-library:import-files', imports: 'hoodmagic:workbench-library:imports', cancel: 'hoodmagic:workbench-library:cancel',

@@ -1,0 +1,39 @@
+{
+  "id": "example.note",
+  "name": "Canvas Note",
+  "description": "A plain text note with managed output",
+  "version": "1.0.0",
+  "apiVersion": "hoodmagic.canvas.plugin/v1",
+  "compatibility": {
+    "min": "1.0.0",
+    "before": "2.0.0"
+  },
+  "entry": {
+    "client": "dist/client.js",
+    "main": "dist/main.js"
+  },
+  "permissions": [
+    "node.edit",
+    "asset.text.create",
+    "agent.read"
+  ],
+  "contributes": {
+    "nodes": [
+      "note"
+    ],
+    "panels": [
+      "body"
+    ],
+    "toolbar": [
+      "save",
+      "reset"
+    ],
+    "adapters": [
+      "plain"
+    ],
+    "tools": [
+      "read"
+    ],
+    "generation": []
+  }
+}

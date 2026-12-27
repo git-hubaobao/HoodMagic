@@ -11,7 +11,7 @@ import type { ReactNode, SetStateAction } from 'react'
 import { formatMessage, getCopy } from '../../i18n'
 import { matchesWorkflowVideoModelIdentity } from '../../workflow/mediaModelCapabilities'
 import {
-  VIDEO_OPERATION_MODES,
+  CANVAS_VIDEO_MODES, canvasVideoMode,
   type VideoOperationProjection,
   videoOperationLabel,
 } from '../generation/videoOperationModel'
@@ -25,10 +25,7 @@ import {
 } from './WorkflowParameterControls'
 import type { WorkflowNodeActions } from './workflowNodeActions'
 import {
-  inferVideoGenerationMode,
-  isVideoGenerationModeSupported,
   videoGenerationModePatchForSelection,
-  type WorkflowVideoGenerationMode,
   type WorkflowVideoModelOption,
 } from './workflowNodeModels'
 
@@ -58,17 +55,7 @@ export const buildVideoGenerationParameterControls = ({
     disabledReason ??
     (disabled ? t.parameterCanvasLocked : !catalogModel ? t.parameterConfigurationNotReady : undefined)
   const configuredModelName = data.model ?? ''
-  const currentGenerationMode = inferVideoGenerationMode(
-    data.generationMode,
-    Boolean(data.sourceAsset) ||
-      actions.workflow.edges.some(
-        (edge) =>
-          edge.targetNodeId === id &&
-          (edge.targetHandle === 'referenceImages' ||
-            edge.targetHandle === 'referenceVideos' ||
-            edge.targetHandle === 'referenceAudios'),
-      ),
-  )
+  const currentGenerationMode = canvasVideoMode(data.generationMode)
   const fallbackModel: WorkflowVideoModelOption = {
     id: data.modelConfigId ?? configuredModelName,
     label: configuredModelName,
@@ -97,8 +84,9 @@ export const buildVideoGenerationParameterControls = ({
         ? { kind: 'generation_artifact' as const, runId: sourceNode.data.selection.runId, artifactId: sourceNode.data.selection.artifactId }
         : Boolean(data.sourceAsset?.assetId) ? { kind: 'asset' as const, assetId: data.sourceAsset!.assetId } : undefined
   const faceDraftId = `canvas:${actions.workflow.id}:${id}`
-  const videoModelOptions = catalogModelOptions
-  const generationModeOptions = VIDEO_OPERATION_MODES.map((value) => ({
+  const videoModelOptions = catalogModelOptions.filter(option => option.operations?.reference === 'ready' &&
+    (currentGenerationMode !== 'edit' || option.operations.edit === 'ready' && (!data.annotationDocument || option.annotationEditing)))
+  const generationModeOptions = CANVAS_VIDEO_MODES.map((value) => ({
     value,
     label: videoOperationLabel(value, actions.language === 'zh'),
   }))
@@ -108,10 +96,8 @@ export const buildVideoGenerationParameterControls = ({
   }))
   const generationModeMenuOptions: readonly WorkflowParameterPanelOption[] = generationModeOptions.map((option) => ({
     ...option,
-    disabled: ['edit', 'extend', 'last_frame'].includes(option.value)
-      ? (currentModel as VideoOperationProjection).operations?.[option.value] !== 'ready'
-      : !isVideoGenerationModeSupported(option.value, currentModel),
-    ...(!isVideoGenerationModeSupported(option.value, currentModel)
+    disabled: catalogModel?.operations?.reference !== 'ready' || catalogModel.operations[option.value] !== 'ready',
+    ...(catalogModel?.operations?.reference !== 'ready' || catalogModel.operations[option.value] !== 'ready'
       ? {
           disabledReason:
             (currentModel as VideoOperationProjection).operations?.[option.value] === 'unintegrated'
@@ -123,7 +109,7 @@ export const buildVideoGenerationParameterControls = ({
       : {}),
   }))
   const generationModeLabel =
-    generationModeMenuOptions.find((option) => option.value === currentGenerationMode)?.label ?? currentGenerationMode
+    generationModeMenuOptions.find((option) => option.value === currentGenerationMode)?.label ?? videoOperationLabel(currentGenerationMode, actions.language === 'zh')
   return (
     <>
       <WorkflowCompactOptionMenu
@@ -159,7 +145,7 @@ export const buildVideoGenerationParameterControls = ({
             resolution,
             ratio,
             duration,
-            generationMode: currentGenerationMode,
+            ...(data.generationMode ? {generationMode:data.generationMode} : {}),
             generateAudio: option.supportsAudio ? data.generateAudio : false,
             enableWebSearch: option.supportsWebSearch ? data.enableWebSearch : false,
             returnLastFrame: option.supportsLastFrame ? data.returnLastFrame : false,
@@ -184,8 +170,9 @@ export const buildVideoGenerationParameterControls = ({
           label={t.generationModeLabel}
           layout="generation-mode"
           onSelect={(value) => {
-            const generationMode = value as WorkflowVideoGenerationMode
-            const patch = videoGenerationModePatchForSelection(generationMode, currentModel)
+            if (disabled || (value !== 'reference' && value !== 'edit') || catalogModel?.operations?.reference !== 'ready' ||
+              catalogModel.operations[value] !== 'ready') return
+            const patch = videoGenerationModePatchForSelection(value, catalogModel)
             if (!patch) return
             actions.onUpdateVideo?.(id, patch)
           }}

@@ -1,4 +1,4 @@
-/** Official runtime + production Main/SQLite. Only planning choices and MCP
+/** embedded runtime + production Main/SQLite. Only planning choices and MCP
  * supplier data use existing isolated local protocol fixtures. */
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -11,11 +11,11 @@ import { CreativeProjectService } from '../CreativeProjectService'
 import { CreativeExtensions } from '../CreativeExtensions'
 import { CreativeHarnessService } from '../CreativeHarnessService'
 import { creativeFingerprint } from '../CreativeStore'
-import { OPENCODE_WINDOWS_EXE_SHA256, type RuntimeProgressState } from './contracts'
+import { NATIVE_AGENT_VERSION, type RuntimeProgressState } from './contracts'
 import { RUNTIME_NO_PROGRESS_CORRECTION } from './RuntimeToolLoopGuard'
 // @ts-expect-error Existing authorized loopback model fixture; no domain execution.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Existing official-SDK local MCP fixture; no third-party service.
+// @ts-expect-error Existing embedded local MCP fixture; no third-party service.
 import { startCreativeMcpFixture } from '../../../../../../scripts/creative-harness-mcp-fixture.mjs'
 // @ts-expect-error Reads only real official-runtime tool outputs.
 import { creativeScenarioReplies } from '../../../../../../scripts/creative-harness-e2e-scenario.mjs'
@@ -26,14 +26,13 @@ type Json = Record<string, unknown>
 type Call = { id: string; function: { name: string; arguments: string } }
 type Model = { origin: string; evidence: unknown[]; diagnostics: { firstError: unknown }; close(): Promise<void> }
 type Mcp = { url: string; state: { calls: { name: string; at: string }[]; writes: unknown[] }; close(): Promise<void> }
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const temporary = resolve('../../tmp/autonomy-r2-runtime/additional')
 const outputRoot = resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime/additional-official')
 const skillMarker = 'LOCAL_MANAGED_SKILL_ACTUAL_VERSION_1'
 const historyMarker = 'EARLIER_GENUINE_USER_CONTEXT_7d34483f'
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 
-describe.skipIf(!executable)('official runtime additional discovery and progress boundaries', () => {
+describe('embedded runtime additional discovery and progress boundaries', () => {
   it.each(['native-skill-mcp-native', 'long-read-only-pages'] as const)('%s uses actual authorized receipts without hand attachments', async mode => {
     await mkdir(temporary, { recursive: true }); await mkdir(outputRoot, { recursive: true })
     const profile = await mkdtemp(join(temporary, 'profile-')), output = await mkdtemp(join(outputRoot, `${mode}-`))
@@ -87,7 +86,7 @@ describe.skipIf(!executable)('official runtime additional discovery and progress
       selected.function.arguments = JSON.stringify({ input: args }); pending = { tool: instruction.tool, args, callId: selected.id }; step++
       return [selected]
     } } }) as Model
-    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), extensions, ports: {}, animation: {} as AnimationApi, runtimeExecutable: async () => executable!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }), resolveModel: async () => ({ configurationFingerprint: 'additional-official-local-existing-binding', binding: { providerId: 'authorized-local-protocol-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => {
+    const service = new CreativeHarnessService({ projects, directory: join(profile, 'creative'), extensions, ports: {}, animation: {} as AnimationApi, runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }), resolveModel: async () => ({ configurationFingerprint: 'additional-official-local-existing-binding', binding: { providerId: 'authorized-local-protocol-fixture', modelId: 'fixture-agent', protocol: 'chat_completions', toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 128000 }, transport: async ({ body, signal }) => {
       const states = (await projects.list('operation', created.projectId)).filter(row => row.value.kind === 'runtime_progress').map(row => row.value.state as RuntimeProgressState)
       requests.push({ index: requests.length, at: new Date().toISOString(), corrected: JSON.stringify(body).includes(RUNTIME_NO_PROGRESS_CORRECTION), body: structuredClone(body), states })
       return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
@@ -95,7 +94,6 @@ describe.skipIf(!executable)('official runtime additional discovery and progress
     let status: 'Passed' | 'Failed' = 'Failed', failure: unknown
     const finish = async (id: string) => { const began = Date.now(); while (true) { if (fixture.diagnostics.firstError) throw Error(`additional_model_failed:${JSON.stringify(fixture.diagnostics.firstError)}`); const input = await projects.get('operation', id); if (input && ['completed', 'failed', 'failed_before_submit', 'reconciliation_required'].includes(String(input.value.phase))) return input; if (Date.now() - began > 80000) throw Error(`additional_timeout:${id}`); await pause(25) } }
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       const settings = await service.settings(); await service.request({ type: 'saveSettings', operationId: 'additional-explicit-local-settings', expectedRevision: settings.revision, settings: { ...settings.settings, modelId: 'fixture-agent', reviewPolicy: 'automatic' } }); await service.initialize()
       await service.request({ type: 'send', operationId: 'additional-earlier-user-turn', sessionId: created.sessionId, text: `Please retain this necessary earlier user fact: ${historyMarker}` }); expect((await finish('additional-earlier-user-turn')).value.phase).toBe('completed')
       startedAt = Date.now()
@@ -115,7 +113,7 @@ describe.skipIf(!executable)('official runtime additional discovery and progress
     finally {
       await service.close(); await fixture.close(); await mcp.close()
       const sourceFiles = ['apps/video-tool/src/main/creative/runtime/RuntimeAutonomyAdditional.native.test.ts', 'apps/video-tool/src/main/creative/CreativeHarnessService.ts', 'apps/video-tool/src/main/creative/CreativeExtensions.ts', 'apps/video-tool/src/main/creative/runtime/RuntimeToolLoopGuard.ts', 'apps/video-tool/src/main/creative/runtime/AgentModelGateway.ts']
-      await writeFile(join(output, 'actual-official-additional-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Production Main/Harness/document CAS/SQLite + fixed official runtime + actual managed Skill read and/or official SDK loopback MCP. Local deterministic model choices; no real autonomous model, paid media supplier or packaged UI.', profile, created, executableSha256: OPENCODE_WINDOWS_EXE_SHA256, elapsedMilliseconds: Date.now() - startedAt, noHandAttachments: true, sources: await Promise.all(sourceFiles.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), linked, requests, documentsBefore: originalDocuments, documentsAfter: await projects.list('document', created.projectId), operations: await projects.list('operation', created.projectId), mcpState: mcp.state, fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, autonomousRealModel: 'Unrun', packagedUi: 'Unrun', physicalIme: 'Unrun', evidenceFingerprint: creativeFingerprint({ mode, linked }) }, null, 2), { flag: 'wx' })
+      await writeFile(join(output, 'actual-embedded-additional-proof.json'), JSON.stringify({ status, mode, failure, boundary: 'Production Main/Harness/document CAS/SQLite + embedded runtime + actual managed Skill read and/or official SDK loopback MCP. Local deterministic model choices; no real autonomous model, paid media supplier or packaged UI.', profile, created, runtimeVersion: NATIVE_AGENT_VERSION, elapsedMilliseconds: Date.now() - startedAt, noHandAttachments: true, sources: await Promise.all(sourceFiles.map(async file => ({ file, sha256: createHash('sha256').update(await readFile(resolve('../..', file))).digest('hex') }))), linked, requests, documentsBefore: originalDocuments, documentsAfter: await projects.list('document', created.projectId), operations: await projects.list('operation', created.projectId), mcpState: mcp.state, fixtureEvidence: fixture.evidence, fixtureDiagnostics: fixture.diagnostics, autonomousRealModel: 'Unrun', packagedUi: 'Unrun', physicalIme: 'Unrun', evidenceFingerprint: creativeFingerprint({ mode, linked }) }, null, 2), { flag: 'wx' })
       repository.close()
     }
   }, 110000)

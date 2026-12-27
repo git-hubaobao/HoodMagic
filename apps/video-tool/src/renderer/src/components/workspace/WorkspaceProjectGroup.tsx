@@ -31,7 +31,7 @@ export function WorkspaceProjectGroup({ language, projectId, title, count, expan
         items={[{ id: 'open-project', label: zh ? '在创作助手中打开' : 'Open in Creative Assistant', onSelect: onOpen }]} /> : null}
     </div>
     <div className="workspace-item-list workspace-project-children" id={listId} hidden={!expanded}>
-      {expanded && (count ? children : <span className="workspace-project-empty">{zh ? '暂无 Chat 或画板' : 'No Chat or Canvas tasks'}</span>)}
+      {expanded && (count ? children : <span className="workspace-project-empty">{zh ? '暂无画板' : 'No boards'}</span>)}
     </div>
   </section>
 }

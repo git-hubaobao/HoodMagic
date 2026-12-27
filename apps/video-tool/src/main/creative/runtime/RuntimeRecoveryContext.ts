@@ -119,6 +119,7 @@ function readerHints(toolName: string, receipt: RuntimeToolReceipt): ReaderHint[
     if (typeof ref.id !== 'string' || !ref.id) continue
     if (ref.kind === 'workflow') add('canvas_read', { workflowId: ref.id })
     if (ref.kind === 'canvas_node' && typeof ref.parentId === 'string') add('canvas_read', { workflowId: ref.parentId })
+    if (ref.kind === 'photocraft') add('photocraft_read', { photoId: ref.id })
     if (ref.kind === 'director_scene') add('director_read', { sceneId: ref.id })
     if (ref.kind === 'director_export') add('director_export_read', { exportId: ref.id })
     if (ref.kind === 'storyboard') add('storyboard_read', { bookId: ref.id })
@@ -203,7 +204,9 @@ export class RuntimeRecoveryContext {
     while (input.entries.length > this.maxEntries) { input.entries.shift(); input.omittedEntryCount++ }
     // The complete rendered context is bounded, including markers and guidance.
     // Drop entire entries when even their exact identities do not fit.
-    while (Buffer.byteLength(this.render(input), 'utf8') > this.maxContextBytes && input.entries.length) {
+    // Budget the serialized message. Escaped receipt JSON can otherwise push
+    // the first post-compaction request over the same context limit again.
+    while (bytes(this.render(input)) > this.maxContextBytes && input.entries.length) {
       const candidate = input.entries.findIndex(value => value.receipt !== undefined)
       if (candidate >= 0) input.entries[candidate] = summary(input.entries[candidate]!, 'The whole original receipt was omitted to keep the total recovery context bounded. Read current native facts; never replay the original operation.')
       else { input.entries.shift(); input.omittedEntryCount++ }
@@ -212,10 +215,17 @@ export class RuntimeRecoveryContext {
   private render(input: Input): string {
     return `${GUIDANCE}\n${RUNTIME_RECOVERY_CONTEXT_BEGIN}\n${JSON.stringify({ version: 1, source: 'Main-returned public tool results, supplied now; prior model receipt delivery is unproven', sessionId: input.token.sessionId, inputId: input.token.inputId, entries: input.entries, omittedEntryCount: input.omittedEntryCount, omissionPolicy: 'Whole entries or whole receipts are omitted explicitly. Identity strings are never shortened. This memory cache does not survive restart; use Main native journals and reconciliation after restart.' })}\n${RUNTIME_RECOVERY_CONTEXT_END}`
   }
-  project(sessionId: string, body: Record<string, unknown>, protocol: AgentProtocol): Record<string, unknown> {
+  project(sessionId: string, body: Record<string, unknown>, protocol: AgentProtocol, bounded = false): Record<string, unknown> {
     const input = this.inputs.get(sessionId)
     if (!input?.active || !input.entries.length && !input.omittedEntryCount) return body
-    const context = this.render(input)
+    // When a selected tool schema and a compacted transcript compete for
+    // space, project the existing identity-only form without mutating history.
+    // Keep refusals, unknown outcomes and all identifiers verbatim.
+    const entries = bounded ? input.entries.map(entry =>
+      entry.receipt && entry.effect !== 'unknown' && !entry.receiptKind && entry.state !== 'rejected'
+        ? summary(entry, 'Body omitted for context limit. Read current facts. Never replay.')
+        : entry) : input.entries
+    const context = this.render({ ...input, entries })
     // An oversized input/session identity must not be shortened into another
     // identity, or turn this safety context into a new budget overflow itself.
     if (Buffer.byteLength(context, 'utf8') > this.maxContextBytes) throw new Error('runtime_recovery_context_identity_budget_exceeded')

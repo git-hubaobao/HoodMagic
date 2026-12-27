@@ -15,7 +15,7 @@ function visit(node: Schema, action: (schema: Schema) => void): void {
 const pointerPart = (value: string) => value.replace(/~/gu, '~0').replace(/\//gu, '~1')
 const fragment = (parts: string[]) => `#${encodeURI(`/${parts.map(pointerPart).join('/')}`).replace(/#/gu, '%23')}`
 
-/** The legacy OpenCode args bridge can only emit named arguments. Once its
+/** The legacy embedded agent args bridge can only emit named arguments. Once its
  * actual parameters schema reaches Main, move input-local definitions to that
  * parameters root and shorten their references. No business fields or schema
  * constraints are removed. Resource scopes and nonlocal references stay intact. */

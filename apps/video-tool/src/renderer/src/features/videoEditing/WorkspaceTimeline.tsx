@@ -19,6 +19,7 @@ export const trackItems = (track: EditSequenceTrack): TimelineItem[] => [
 
 type Props = Readonly<{
   readThumbnail?: ReadThumbnail | undefined; sequence: EditSequence; language: 'en' | 'zh'; cursor: number; frame: number; revision: number; disabled: boolean; selection: readonly string[];
+  dragAsset?: import('./WorkspaceAssetBin').WorkspaceAsset | undefined
   selectedTrack?: string; range?: TimelineRange; mode: PlaceMode; onSeek(ms: number): void; onSelection(ids: readonly string[], trackId?: string): void;
   onRange(range: TimelineRange | undefined): void; onMode(mode: PlaceMode): void; onGesture(active: boolean): void; onPatch(revision: number, edits: readonly EditSequencePatch[]): void;
   onEdit(revision: number, edit: EditTimelineIntent): void; onDropAsset(id: string, trackId: string, ms: number): void;
@@ -235,9 +236,24 @@ export function WorkspaceTimeline(props: Props) {
   const moveBlocked = moveDestination?.locked ? t('Target track is locked', '目标轨道已锁定')
     : moveDestination && (moveDestination.kind !== moveSource?.kind || moveDestination.kind === 'subtitle')
       ? t('Cannot move this selection to that track', '无法将选区移动到该轨道') : undefined
-  const dropBlock = (track: EditSequenceTrack) => disabled ? t('An edit is pending', '正在处理剪辑')
+  const media = props.dragAsset
+  const length = media?.kind === 'image' ? Math.min(media.durationMs ?? 3000, 3000) : media?.durationMs
+  const affected = (track: EditSequenceTrack, at: number) => {
+    if (mode === 'insert') return sequence.tracks.flatMap(row => trackItems(row).filter(item => item.end > at))
+    return trackItems(track).filter(item => item.end > at && item.start < at + (length ?? 0))
+  }
+  const dropBlock = (track: EditSequenceTrack, at: number) => disabled ? t('An edit is pending', '正在处理剪辑')
     : track.locked ? t('Target track is locked', '目标轨道已锁定')
-    : track.kind === 'subtitle' ? t('Drop media on a picture or audio track', '请将素材拖放到画面轨或音轨') : undefined
+    : track.kind === 'subtitle' ? t('Drop media on a picture or audio track', '请将素材拖放到画面轨或音轨')
+    : media && track.kind !== (media.kind === 'audio' ? 'audio' : 'video') ? t('Incompatible track', '素材与轨道类型不匹配')
+    : mode === 'move' && affected(track, at).length ? t('Gap too short', '空隙不足')
+    : mode === 'insert' && sequence.tracks.some(row => row.locked && trackItems(row).some(item => item.end > at)) ? t('Insert would move locked material', '插入会移动锁定轨道的内容')
+    : undefined
+  const dropTrack = sequence.tracks.find(track => track.id === dropping?.trackId)
+  const affectedCount = dropTrack && dropping ? affected(dropTrack, dropping.at).length : 0
+  const impact = mode === 'insert' ? t('Shift or split', '后移或拆分') + ' ' + affectedCount
+    : mode === 'overwrite' && length ? t('Replace within', '覆盖范围内') + ' ' + affectedCount + t(' clips', ' 段')
+    : t('No ripple', '其他片段不移动')
   const projectedGeometry = (item: TimelineItem) => {
     let { start, end } = item
     if (!draft?.moved || !draft.ids.includes(item.id)) return { start, end }
@@ -330,12 +346,13 @@ export function WorkspaceTimeline(props: Props) {
                 onDragOver={event => {
                   if (!event.dataTransfer.types.includes(assetDragType)) return
                   event.preventDefault()
-                  const blocked = dropBlock(track)
+                  const at = quantize(target(event.clientX), [], event.altKey, track.id)
+                  const blocked = dropBlock(track, at)
                   event.dataTransfer.dropEffect = blocked ? 'none' : 'copy'
-                  setDropping({ trackId: track.id, at: quantize(target(event.clientX), [], event.altKey, track.id), ...(blocked ? { blocked } : {}) })
+                  setDropping({ trackId: track.id, at, ...(blocked ? { blocked } : {}) })
                 }}
                 onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(undefined) }}
-                onDrop={event => { const id = event.dataTransfer.getData(assetDragType); if (!id) return; event.preventDefault(); setDropping(undefined); if (!dropBlock(track)) props.onDropAsset(id, track.id, quantize(target(event.clientX), [], event.altKey, track.id)) }}>
+                onDrop={event => { const id = event.dataTransfer.getData(assetDragType); if (!id) return; event.preventDefault(); setDropping(undefined); const at = quantize(target(event.clientX), [], event.altKey, track.id); if (!dropBlock(track, at)) props.onDropAsset(id, track.id, at) }}>
                 {track === primaryPicture && !track.locked && !track.clips.length && !rangeTool && dropping?.trackId !== track.id &&
                   <span className="ve-time-empty-picture" style={{ left: visible + 12 }}>{t('Drag media here to start editing', '把素材拖到这里开始剪辑')}</span>}
                 {trackItems(track).map(item => {
@@ -363,7 +380,7 @@ export function WorkspaceTimeline(props: Props) {
                   </div>
                 })}
                 {draft?.moved && draft.side === 'move' && draft.targetTrack === track.id && draft.item?.trackId !== track.id && draft.item && <span className="ve-drop-preview" style={{ left: draft.value * scale, width: (draft.item.end - draft.item.start) * scale }} />}
-                {dropping?.trackId === track.id && <span className="ve-drop-preview" style={{ left: dropping.at * scale, width: 3 }} />}
+                {dropping?.trackId === track.id && <span className="ve-drop-preview" style={{ left: dropping.at * scale, width: Math.max(3, (length ?? 0) * scale) }} />}
                 {(range?.trackId === track.id || (draft?.trackId === track.id && draft.side === 'range')) && (() => {
                   const a = draft?.trackId === track.id && draft.side === 'range' ? draft.origin : range!.startMs
                   const b = draft?.trackId === track.id && draft.side === 'range' ? draft.value : range!.endMs
@@ -376,7 +393,7 @@ export function WorkspaceTimeline(props: Props) {
         </div>
       </div>
     </div>
-    <footer className="ve-timeline-status">{dropping ? dropping.blocked ?? `${t('Place', '放置')} · ${modes[mode]} · ${formatTime(dropping.at)}`
+    <footer className="ve-timeline-status">{dropping ? dropping.blocked ?? `${t('Place', '放置')} · ${modes[mode]} · ${formatTime(dropping.at)}${length ? " – " + formatTime(dropping.at + length) : ""} · ${impact}`
       : moveDestination && draft ? `${trackLabel(moveDestination)} · ${moveBlocked ?? formatTime(draft.value)}` : range ? `${formatTime(range.startMs)} – ${formatTime(range.endMs)}` : t('Shift + drag on a track to mark a range; Alt temporarily disables snapping.', '在轨道上按 Shift 拖动选择区间；Alt 临时关闭吸附。')}</footer>
   </section>
 }

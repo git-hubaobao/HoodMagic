@@ -59,7 +59,6 @@ for (const phase of phases) {
   delete env.ELECTRON_RUN_AS_NODE
   delete env.ELECTRON_RENDERER_URL
   delete env.HOODMAGIC_CREATIVE_FIXTURE_URL
-  delete env.HOODMAGIC_OPENCODE_EXE
   const processLog = fs.openSync(path.join(temp, `${phase}-process.log`), 'w')
   const result = spawnSync(appRequire('electron'), [path.join(applicationRoot, 'src/test-support/nativeCanvasAuthoringAudit.cjs'), file, `--user-data-dir=${profile}`], {
     cwd: applicationRoot, env, windowsHide: true, timeout: 180000, stdio: ['ignore', processLog, processLog],

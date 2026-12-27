@@ -11,6 +11,7 @@ export type MediaCatalogSettingsProps = Readonly<{
   onError(message: string): void
   captureNotificationOperation?: () => NotificationCallbacks
   onOpenNetworkSettings?(): void
+  onSectionChange?(section: 'providers' | 'models'): void
 }>
 
 export type ProviderCapabilityManifest = ProviderCapabilityManifestPublicDto

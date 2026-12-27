@@ -29,7 +29,7 @@ const mutationFields: Record<string, Schema> = { ...Object.assign({}, ...mutatio
 /** Advertised roots and pre-effect validation use the same closed structures.
  * Main adds operation identity and authority only after this pure boundary. */
 export const nativeAssetToolInputSchemas: Readonly<Record<string, Schema>> = {
-  project_create_task: obj({ kind: e(['chat', 'canvas']), title: name }), project_list_tasks: obj({}),
+  project_create_task: obj({ kind: e(['canvas']), title: name }), project_list_tasks: obj({}),
   library_search: obj({ scope, category: e(['all', 'text', 'image', 'video', 'audio', 'other']), folderId: nullableId, search: str(500), cursor: str(2048, 1), limit: { type: 'integer', minimum: 1, maximum: 100 }, recursive: bool, trash: bool }, ['scope']),
   library_folder_impact: obj({ folderId: id }),
   library_import: obj({ grantId: id, relativePaths: arr(str(2048, 1), 500, 1) }),

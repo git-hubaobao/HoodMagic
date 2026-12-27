@@ -4,6 +4,17 @@ import { bailianResponse, execution, fakeClient } from './AudioProtocolTestFixtu
 import { BailianSpeechSynthesizerAdapter } from './BailianSpeechSynthesizerAdapter'
 
 describe('Bailian SpeechSynthesizer preset voice contract', () => {
+  it.each(['Cherry', '__none__'])('rejects %s for Qwen 3.1 Flash before POST', async voiceId => {
+    const fixture = fakeClient(bailianResponse)
+    const request = execution('bailian.speech-synthesizer', 'qwen-audio-3.1-tts-flash', 'bailian_speech_v1', {
+      prompt: '今天阳光很好。', creation: { intent: 'speech' },
+      parameterState: { schemaId: 'bailian_speech_v1', values: { voiceId, format: 'mp3' } },
+    })
+    const adapter = new BailianSpeechSynthesizerAdapter({ httpClient: fixture.httpClient, downloadClient: fixture.httpClient })
+    await expect(adapter.execute(request)).rejects.toThrow(/voice/i)
+    expect(fixture.requests).toHaveLength(0)
+  })
+
   it.each(['qwen-audio-3.0-tts-plus', 'qwen-audio-3.1-tts-flash', 'qwen-audio-3.0-tts-flash'] as const)(
     'accepts exact model %s and maps text/voice',
     async (model) => {

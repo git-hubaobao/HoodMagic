@@ -30,7 +30,8 @@ import {
   connectWorkflowNodes,
 } from '../../../workflow/canvasModel'
 import { PORT_TARGET_HANDLE_BY_SOURCE } from '../../../workflow/canvasWorkflowLoader'
-import { resolveImageSizeForSelection } from '../../../image/imageGenerationParameters'
+import { canvasImageDefaults } from '../../../../../shared/nativeTools/canvasDefaults'
+import type { ImageCreationPreferences } from '../../../../../shared/imageCreationPreferences'
 import { audioPortDestinationModel } from '../../../workflow/canvasAudioPortPolicy'
 import { textPortDestinationModel } from '../../../workflow/canvasTextPortPolicy'
 
@@ -51,6 +52,7 @@ type CreateCanvasPortNodeOptions = Readonly<{
   kind: StandardPortCreationKind
   language: 'en' | 'zh'
   providerRuntimeCatalog: ProviderRuntimeCatalogPublicDto
+  imagePreferences?: ImageCreationPreferences | undefined
   videoDefaults: CanvasVideoDefaults
   workflow: WorkflowDocument
 }>
@@ -67,6 +69,7 @@ export const createCanvasPortNode = ({
   intent,
   kind,
   providerRuntimeCatalog,
+  imagePreferences,
   videoDefaults,
   workflow,
 }: CreateCanvasPortNodeOptions): CreatedCanvasPortNode | undefined => {
@@ -106,51 +109,8 @@ export const createCanvasPortNode = ({
       } } : {}),
     } : audioDefaults ?? { modelConfigId: '', providerId: '', model: '' })
   } else if (kind === 'image') {
-    const selected = findReadyRuntimeCatalogModel(
-      providerRuntimeCatalog,
-      runtimeCatalogDefaultModelId(providerRuntimeCatalog, 'image'),
-      'image',
-      'canvas',
-    )
-    const imageCapabilities = selected?.model.mediaKind === 'image' ? selected.model.capabilities : undefined
-    const defaultResolution = imageCapabilities?.defaultSize2k
-      ? '2k'
-      : imageCapabilities?.defaultSize4k
-        ? '4k'
-        : undefined
-    const defaultSize =
-      defaultResolution === undefined
-        ? undefined
-        : defaultResolution === '2k'
-          ? imageCapabilities?.defaultSize2k
-          : imageCapabilities?.defaultSize4k
-    const imageSize =
-      defaultResolution === undefined || imageCapabilities === undefined
-        ? ''
-        : resolveImageSizeForSelection({
-            ratio: 'smart',
-            resolution: defaultResolution,
-            supportedSizes: imageCapabilities.supportedSizes,
-            ...(defaultSize === undefined ? {} : { defaultSize }),
-          })
-    const configuredImage = imageSize.length > 0
-    next = addImageGenerationNode(
-      workflow,
-      position,
-      {
-        providerProfileId: '',
-        modelConfigId: configuredImage ? (selected?.model.modelConfigId ?? '') : '',
-        // This only gives an unconfigured draft a schema-valid shape. Main cannot
-        // submit it without a model identity and a reviewed catalog selection.
-        size: configuredImage ? imageSize : '1024x1024',
-        aspectRatio: 'smart',
-        resolutionTier: defaultResolution ?? '2k',
-        quality: 'auto',
-        outputFormat: 'png',
-        count: 1,
-      },
-      historicalRunNodeIds,
-    )
+    next = addImageGenerationNode(workflow, position,
+      canvasImageDefaults(providerRuntimeCatalog, undefined, 'canvas', imagePreferences), historicalRunNodeIds)
   } else {
     const videoSource = intent.handleType === 'source' && canvasSourceHandleForNode(origin) === 'video'
     const selected = videoSource

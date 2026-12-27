@@ -252,20 +252,21 @@ describe('Storyboard video cell parameter projection', () => {
     const html = renderToStaticMarkup(<StoryboardGenerationParameters model={videoModel} draft={videoDraft} language="en" onChange={change}
       inheritedDraft={{ mode: 'text_only', parameters: { durationSeconds: 5, seed: -1, generateAudio: true } }}/>)
     expect(html).toContain('Generation mode')
-    expect(html).toContain('value="text_only"')
-    expect(html).toContain('value="first_last_frame"')
+    expect(html).toContain('value="reference"')
+    expect(html).toContain('Legacy default is read-only')
+    expect(html).not.toMatch(/value="(?:text_only|first_frame|last_frame|first_last_frame|extend)"/u)
     expect(html).not.toContain('value="edit"')
     expect(html).toContain('<option value="false" selected="">Off</option>')
     expect(html).toMatch(/aria-label="Seed"[^>]+value="0"/u)
     expect(videoDraft).toEqual(before)
     expect(change).not.toHaveBeenCalled()
   })
-  it('retains an unavailable saved mode and marks it as requiring the video-node workflow', () => {
+  it('retains an unavailable saved mode without offering it as an action', () => {
     const videoDraft = { ...draft, mode: 'edit', parameters: {} }
     const change = vi.fn()
     const html = renderToStaticMarkup(<StoryboardGenerationParameters model={videoModel} draft={videoDraft} language="en" onChange={change}/>)
     expect(html).toContain('<option value="edit" disabled="" selected="">')
-    expect(html).toContain('The selected mode cannot run in this cell.')
+    expect(html).toContain('Only Omni reference is available in this cell.')
     expect(videoDraft.mode).toBe('edit')
     expect(change).not.toHaveBeenCalled()
   })

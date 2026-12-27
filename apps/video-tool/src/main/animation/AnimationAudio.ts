@@ -5,8 +5,16 @@ import { bundledVideoTranscoder } from '../videos/videoPreviewProxy'
 
 export function animationAudioArguments(content: AnimationContent, video: string, audioPaths: readonly string[], output: string): string[] {
   if (audioPaths.length !== content.audio.length || !audioPaths.length) throw new AnimationError('animation_audio_invalid', 'The frozen soundtrack does not match its originals.')
-  const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-i', video]
-  for (const path of audioPaths) args.push('-i', path)
+  const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-i', video]
+  // FFmpeg input options reset at every -i. Never auto-probe a supplied track
+  // as a playlist, and never inherit network-capable protocol defaults.
+  const demuxers = new Map([['audio/mpeg', 'mp3'], ['audio/mp4', 'mov'], ['audio/wav', 'wav'], ['audio/x-wav', 'wav'], ['audio/ogg', 'ogg']])
+  for (const [i, path] of audioPaths.entries()) {
+    const asset = content.assets.find(a => a.id === content.audio[i]!.assetId)
+    const format = asset && demuxers.get(asset.mimeType)
+    if (!format) throw new AnimationError('animation_audio_invalid', 'Choose a supported managed audio original.')
+    args.push('-protocol_whitelist', 'file', '-f', format, '-i', path)
+  }
   const filters = content.audio.map((track, index) => {
     const duration = Math.min(track.durationFrames, content.frameCount - track.startFrame) / content.fps
     const delay = Math.round(track.startFrame / content.fps * 1000)

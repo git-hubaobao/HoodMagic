@@ -425,6 +425,22 @@ export class TextGenerationRuntime {
   }
 
   async getNodeView(workflowId: string, nodeId: string): Promise<TextGenerationNodeView> {
+    return this.projectNodeView(workflowId, nodeId, () => this.getWorkflow(workflowId))
+  }
+
+  // The workflow can contain hundreds of nodes and local asset references.
+  // Share one lazy, trusted snapshot only within this board projection.
+  createNodeViewReader(workflowId: string) {
+    let snapshot: Promise<WorkflowDocument> | undefined
+    const load = () => snapshot ??= this.getWorkflow(workflowId)
+    return (nodeId: string) => this.projectNodeView(workflowId, nodeId, load)
+  }
+
+  private async projectNodeView(
+    workflowId: string,
+    nodeId: string,
+    loadWorkflow: () => Promise<WorkflowDocument>,
+  ): Promise<TextGenerationNodeView> {
     const runs: GenerationRun[] = []
     let cursor: Readonly<{ submissionSequence: number; runId: string }> | undefined
     do {
@@ -439,7 +455,8 @@ export class TextGenerationRuntime {
       : undefined
     const artifactText = selectedArtifact ? await this.readTextArtifact(selectedArtifact) : undefined
     const workflow =
-      artifactText === undefined && !selection?.artifactId ? await this.getWorkflow(workflowId) : undefined
+      artifactText === undefined && !selection?.artifactId ? await loadWorkflow() : undefined
+    if (workflow && workflow.id !== workflowId) throw new Error('Invalid workflow ownership')
     const legacyNode = workflow?.nodes.find((node) => node.id === nodeId)
     const documentText = legacyNode?.type === 'text_generation' ? legacyNode.data.documentText : undefined
     const legacyText =

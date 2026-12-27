@@ -34,7 +34,8 @@ export function StoryboardVideoGenerationParameters({ model, draft, inheritedDra
   disabled?: boolean
 }>) {
   const t = storyboardText(language), capabilities = model.capabilities, p = draft.parameters
-  const effectiveMode = draft.mode ?? inheritedDraft?.mode ?? 'text_only'
+  const inheritedMode = inheritedDraft?.mode ?? 'reference'
+  const effectiveMode = draft.mode ?? inheritedMode
   const modes = STORYBOARD_CELL_VIDEO_MODES.filter(mode => capabilities.operations?.[mode] === 'ready')
   const modeSupported = modes.some(mode => mode === effectiveMode)
   const policy = capabilities.parameterPolicies?.[effectiveMode as keyof NonNullable<typeof capabilities.parameterPolicies>]
@@ -70,11 +71,12 @@ export function StoryboardVideoGenerationParameters({ model, draft, inheritedDra
       const { mode: _previous, ...rest } = draft
       onChange({ ...rest, ...(event.target.value ? { mode: event.target.value } : {}) })
     }}>
-      <option value="">{t('继承：', 'Inherit: ') + storyboardVideoModeLabel(inheritedDraft?.mode ?? 'text_only', language)}</option>
+      <option value="" disabled={inheritedMode !== 'reference'}>{inheritedMode === 'reference' ?
+        t('继承：', 'Inherit: ') + storyboardVideoModeLabel(inheritedMode, language) : t('旧版默认值只读','Legacy default is read-only')}</option>
       {modes.map(mode => <option key={mode} value={mode}>{storyboardVideoModeLabel(mode, language)}</option>)}
-      {draft.mode && !modes.some(mode => mode === draft.mode) ? <option value={draft.mode} disabled>{storyboardVideoModeLabel(draft.mode, language)} · {t('当前不可用', 'Unavailable')}</option> : null}
+      {draft.mode && !modes.some(mode => mode === draft.mode) ? <option value={draft.mode} disabled>{t('当前不可用', 'Unavailable')}</option> : null}
     </select></label>
-    {!modeSupported ? <p role="alert">{t('所选模式无法在此单元格执行。请选择可用模式；视频编辑、延长等操作请使用视频节点。', 'The selected mode cannot run in this cell. Choose an available mode; use a video node for editing, extension, and other advanced operations.')}</p> : null}
+    {!modeSupported ? <p role="alert">{storyboardVideoModeLabel(effectiveMode,language)} · {t('此单元格仅支持全能参考。','Only Omni reference is available in this cell.')}</p> : null}
     {select('aspectRatio', t('比例', 'Ratio'), capabilities.supportedRatios)}
     {select('resolution', t('清晰度', 'Resolution'), policy?.resolutionOptions ?? capabilities.supportedResolutions)}
     {policy?.durationOptions ? select('durationSeconds', t('时长（秒）', 'Duration (seconds)'), policy.durationOptions) : <label>{t('时长（秒）', 'Duration (seconds)')}<input

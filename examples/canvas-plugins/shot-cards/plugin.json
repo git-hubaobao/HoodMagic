@@ -1,0 +1,45 @@
+{
+  "id": "hoodmagic.shot-cards",
+  "name": "分镜创作卡 · Shot Cards",
+  "description": "按镜号记录角色接戏、摄影机运动和场景光线，逐卡存入素材库。Save continuity, camera and lighting notes by shot.",
+  "version": "1.0.0",
+  "apiVersion": "hoodmagic.canvas.plugin/v1",
+  "compatibility": {
+    "min": "1.0.0",
+    "before": "2.0.0"
+  },
+  "entry": {
+    "client": "dist/client.js"
+  },
+  "permissions": [
+    "node.edit",
+    "asset.text.create"
+  ],
+  "contributes": {
+    "nodes": [
+      "continuity",
+      "camera",
+      "lighting"
+    ],
+    "panels": [
+      "continuity-notes",
+      "camera-notes",
+      "lighting-notes"
+    ],
+    "toolbar": [
+      "continuity-publish",
+      "continuity-clear",
+      "camera-publish",
+      "camera-clear",
+      "lighting-publish",
+      "lighting-clear"
+    ],
+    "adapters": [
+      "continuity-text",
+      "camera-text",
+      "lighting-text"
+    ],
+    "tools": [],
+    "generation": []
+  }
+}

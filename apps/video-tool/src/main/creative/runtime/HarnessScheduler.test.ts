@@ -17,15 +17,35 @@ function setup(saved?: HarnessSchedulerSnapshot, verifyAggregate?: HarnessSchedu
   }
   const scheduler = new HarnessScheduler({ projectId: 'project', runtime, store: { load: async () => snapshot, save: async (value, revision) => { expect(snapshot?.revision ?? 0).toBe(revision); snapshot = value } }, verifyDelivery: async (_work, receipt) => receipt.state === 'committed', ...(verifyAggregate?{verifyAggregate}:{}), ...(onInputSettled?{onInputSettled}:{}), maxAgents: 2, mediaBudget: 1 })
   const delivery: RuntimeToolReceipt = { operationId: 'op', state: 'committed', targetRefs: [{ kind: 'document', id: 'real-doc', revision: 1 }] }
-  async function finish(sessionId: string, realDelivery = true) {
+  async function finish(sessionId: string, realDelivery = true, reply = '') {
     const work = scheduler.snapshot().works.find(w => w.runtimeSessionId === sessionId)!
     if (realDelivery) await scheduler.recordDelivery(sessionId, { ...delivery, operationId: `op-${sessionId}-${work.inputId}` })
-    const result = [{ id: work.inputId, role: 'user', parts: [] }, { id: `${sessionId}-assistant`, role: 'assistant', parts: [], completed: true }]
+    const result = [{ id: work.inputId, role: 'user', parts: [] }, { id: `${sessionId}-assistant`, role: 'assistant', parentId: work.inputId, parts: reply?[{type:'text',text:reply}]:[], completed: true }]
     messages.set(sessionId, result); pending.get(sessionId)!.resolve(result); await tick()
   }
   return { scheduler, sends, stopped, messages, finish, snapshot: () => snapshot }
 }
 describe('persistent dependency-aware Harness scheduling', () => {
+  it('saves the assigned public reply without exposing internal summaries', async () => {
+    const {scheduler,sends,finish}=setup()
+    await scheduler.initialize()
+    await scheduler.enqueue({sessionId:'main',role:'canvas_production',objective:'Generate an avatar'})
+    await tick()
+    await finish(sends[0]!.sessionId,false,'交接完毕')
+    await scheduler.waitForIdle()
+    expect(scheduler.snapshot().works[0]?.agentReply).toBe('交接完毕')
+  })
+  it('does not count a saved prompt node as finished Canvas production', async () => {
+    const {scheduler,sends,finish}=setup(undefined,async()=>true)
+    await scheduler.initialize()
+    await scheduler.enqueue({sessionId:'main',role:'canvas_production',objective:'Generate an avatar'})
+    await tick()
+    const session=sends[0]!.sessionId
+    await scheduler.recordDelivery(session,{operationId:'node',state:'completed',tool:'canvas_create_nodes',targetRefs:[]})
+    await finish(session,false)
+    await scheduler.waitForIdle()
+    expect(scheduler.snapshot().works[0]).toMatchObject({state:'failed',error:'canvas_production_plan_missing'})
+  })
   it('reports a settled original planning input even when its work already waits on a native task', async () => {
     const observed: { inputId: string; runtimeSessionId: string | undefined; messages: readonly RuntimeMessage[] }[] = []
     const { scheduler, sends, finish } = setup(undefined, undefined, async (work, messages) => { observed.push({ inputId: work.inputId, runtimeSessionId: work.runtimeSessionId, messages }) })

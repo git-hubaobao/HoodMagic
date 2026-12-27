@@ -114,12 +114,14 @@ export class CanvasStoryboardCommandService {
         'bookId',
         'workspaceItemId',
         'expectedGraphRevision',
+        'expectedBookRevision',
         'rowIds',
         'createVideoNodes',
       ]) ||
       (request.createVideoNodes !== undefined && typeof request.createVideoNodes !== 'boolean') ||
       !identity(request.commandId) ||
       request.commandId.length > 128 ||
+      (request.expectedBookRevision !== undefined && (!Number.isSafeInteger(request.expectedBookRevision) || request.expectedBookRevision < 0)) ||
       !identity(request.bookId) ||
       !identity(request.workspaceItemId) ||
       !Number.isSafeInteger(request.expectedGraphRevision) ||
@@ -138,6 +140,8 @@ export class CanvasStoryboardCommandService {
     const rows = request.rowIds ?? []
     if (!workflow.appliedCanvasCommands?.some((receipt) => receipt.commandId === request.commandId)) {
       const document = await this.d.inputs.d.runtime.documents.get(request.bookId)
+      if (request.expectedBookRevision !== undefined && document.book.revision !== request.expectedBookRevision)
+        return reject('storyboard_conflict', 'The source book changed. Refresh the toolbox first.')
       if (
         document.book.deletedAt ||
         rows.some((rowId) => !document.rows.some((row) => row.rowId === rowId && !row.deletedAt))

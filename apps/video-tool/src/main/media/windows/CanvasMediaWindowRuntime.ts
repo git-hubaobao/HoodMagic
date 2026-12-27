@@ -32,7 +32,7 @@ import {
   CanvasVideoAnnotationTargetService,
   parseCanvasAnnotationTargetJournal,
 } from './CanvasVideoAnnotationTargetService'
-import { projectChatMediaWindowAsset } from './ChatMediaWindowLocalAssetImport'
+import { projectCanvasMediaWindowAsset } from './CanvasMediaAssetProjection'
 import { createMediaSessionOwnerHost } from './MediaSessionOwnerHost'
 import { registerCanvasMediaWindowIpc } from './registerCanvasMediaWindowIpc'
 import {
@@ -363,7 +363,7 @@ export function createCanvasMediaWindowRuntime(options: {
       await service.read(id, sessionId)
       return (await core.readVideoToolData()).assetCache.items
         .filter((asset) => asset.status === 'Active')
-        .map(projectChatMediaWindowAsset)
+        .map(projectCanvasMediaWindowAsset)
     },
     importDocument: (id, sessionId) =>
       guardedImport(id, sessionId, async (owner) => {
@@ -395,7 +395,7 @@ export function createCanvasMediaWindowRuntime(options: {
           )
         )
           return fail('The imported reference does not match the selected local media type.')
-        return { cancelled: false, items: result.items.map(projectChatMediaWindowAsset) }
+        return { cancelled: false, items: result.items.map(projectCanvasMediaWindowAsset) }
       }),
   })
   const unsubscribeData = subscribeVideoToolDataCommitted((path) => {

@@ -1,3 +1,4 @@
+import type { ProjectFileAnimations } from '../projects/files/ProjectFileAnimationsValidation'
 import type { AnimationCatalogPage, AnimationCatalogQuery, AnimationContent, AnimationDeletionImpact, AnimationDocument, AnimationEditorLease, AnimationPurgeReceipt, AnimationPurgeRequest, AnimationRender, AnimationRevisionRequest, AnimationSave, AnimationVersion } from '../../shared/animation/contracts'
 import type { AnimationFadeEdit } from '../../shared/animation/animationEdits'
 
@@ -21,6 +22,10 @@ CREATE TABLE animation_renders (
 CREATE INDEX animation_render_document_idx ON animation_renders(animation_id,updated_at DESC,id);
 `
 export type AnimationStoreCalls = {
+  /** Private project checkpoint only, never exposed through AnimationApi. */
+  archiveRevision: { input: Record<string, never>; result: string }
+  archiveSnapshot: { input: Record<string, never>; result: ProjectFileAnimations }
+  archiveRestore: { input: { animations: ProjectFileAnimations; resume: boolean }; result: void }
   list: { input: Record<string, never>; result: readonly AnimationDocument[] }
   listCatalog: { input: AnimationCatalogQuery; result: AnimationCatalogPage }
   get: { input: { animationId: string }; result: AnimationDocument | undefined }
@@ -48,4 +53,4 @@ export type AnimationStoreCalls = {
 export type AnimationStoreRequest = { [K in keyof AnimationStoreCalls]: { type: K; input: AnimationStoreCalls[K]['input'] } }[keyof AnimationStoreCalls]
 /** Adapt this port to a single animationCall in the existing generation SQLite worker. */
 export interface AnimationPersistence { execute(request: AnimationStoreRequest): Promise<unknown> }
-export const animationReadMethods = new Set(['list', 'listCatalog', 'get', 'versions', 'renderGet', 'renders', 'rendersForEntry', 'deletionImpact'])
+export const animationReadMethods = new Set(['archiveRevision', 'archiveSnapshot', 'list', 'listCatalog', 'get', 'versions', 'renderGet', 'renders', 'rendersForEntry', 'deletionImpact'])

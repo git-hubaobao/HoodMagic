@@ -21,7 +21,7 @@ const runtime = vi.hoisted(() => ({ sequence: 0, calls: [] as {
   invocations: { invocation: RuntimeToolInvocation; outcome?: RuntimeToolReceipt; rejection?: { code?: string; message: string } }[];
   finish(): void;
 }[] }))
-vi.mock('../../../../main/creative/runtime/OpenCodeRuntimeAdapter', () => ({ OpenCodeRuntimeAdapter: class {
+vi.mock('../../../../main/creative/runtime/NativeAgentRuntime', () => ({ NativeAgentRuntime: class {
   constructor(private options: { tools: RuntimeToolPort }) {}
   async start() {} async health() { return { healthy: true, version: '1.19.5' } }
   async createSession() { return `r2_renderer_boundary_${++runtime.sequence}` }
@@ -79,7 +79,7 @@ async function fixture(kind: 'concurrent' | 'approve' | 'reject') {
   const forbidden = async (): Promise<never> => { throw Error('No network, supplier, private config, SDK or actual runtime in this isolated Renderer test.') }
   const service = new CreativeHarnessService({ projects, directory, ports: {}, animation: {} as AnimationApi,
     extensions: new CreativeExtensions({ projects, root: path.join(directory, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} }, fetchImpl: forbidden }),
-    runtimeExecutable: async () => { preparationEntered = true; await heldPreparation; return 'controlled-renderer-boundary-adapter.exe' },
+    prepareRuntime: async () => { preparationEntered = true; await heldPreparation },
     runtimeCheck: async () => ({ version: '1.19.5', state: 'ready', installed: true }),
     resolveModel: async settings => { if (settings.modelId !== 'r2-local-model') throw Error('Only the explicit local test model is accepted.'); return { configurationFingerprint: 'r2-renderer-boundary-binding', binding: { providerId: 'isolated', modelId: 'r2-local-model', protocol: 'chat_completions', toolCallingVerified: true, contextTokens: 32000, maxOutputTokens: 4096 }, transport: forbidden } },
     listModels: async () => [{ modelConfigId: 'r2-local-model', label: 'R2 isolated model', providerLabel: 'Controlled adapter only', state: 'ready' }],

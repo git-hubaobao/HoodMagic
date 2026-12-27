@@ -9,6 +9,8 @@ import { StoryboardInputError, storyboardIdentity, storyboardRecord } from '../.
 import { managedContentUrl } from '../library/ManagedContentStore'
 import type { AudioArtifactStore } from '../../features/generation/audio/AudioArtifactStore'
 import type { GenerationRuntimeHost } from '../../features/generation/GenerationRuntimeHost'
+import { submitStoryboardCanvasIntent, type StoryboardCanvasIntentDependencies } from '../../workflows/StoryboardCanvasIntent'
+import { prepareStoryboardCanvasReferences } from './StoryboardCanvasReferences'
 import { StoryboardCellGenerationService } from './StoryboardCellGenerationService'
 import { StoryboardCoverService } from './StoryboardCoverService'
 import type { AudioSharedExecutionServices } from '../../features/generation/audio/audioGenerationComposition'
@@ -68,6 +70,10 @@ export class StoryboardRuntime {
   ): void {
     this.canvas = api
   }
+  private canvasIntents?: StoryboardCanvasIntentDependencies
+  registerCanvasIntents(dependencies: StoryboardCanvasIntentDependencies): void {
+    this.canvasIntents = dependencies
+  }
   private canvasRecovery: (() => Promise<void>) | undefined
   registerCanvasRecovery(recover: () => Promise<void>): void { this.canvasRecovery = recover }
   private initialization: Promise<void> | undefined
@@ -126,8 +132,12 @@ export class StoryboardRuntime {
       store: d.store,
       host: d.host,
       prepare: (target) => factory.prepare(target),
-      bindForSubmission: command => this.cover ? this.cover.bindForSubmission(command) : command.inputSnapshot.coverPreparationOperationId === undefined ? Promise.resolve() : Promise.reject(new StoryboardInputError('storyboard_cover_unavailable', 'Cover preprocessing is unavailable.')),
-      materialize: (run, artifact) => materializer.materialize(run, artifact),
+      submitCanvas: submission => {
+        if (!this.canvasIntents) throw new StoryboardInputError('storyboard_canvas_unavailable', 'No authoritative board is available for this cell.')
+        return submitStoryboardCanvasIntent(this.canvasIntents, submission, recipe => prepareStoryboardCanvasReferences(d.library, recipe))
+      },
+      bindForSubmission: (command, canvas) => this.cover ? this.cover.bindForSubmission(command, canvas) : command.inputSnapshot.coverPreparationOperationId === undefined ? Promise.resolve() : Promise.reject(new StoryboardInputError('storyboard_cover_unavailable', 'Cover preprocessing is unavailable.')),
+      materialize: (run, artifact, record) => materializer.materialize(run, artifact, record),
       changed: (event) => {
         for (const listener of this.generationChanges) listener(event)
       },
@@ -187,13 +197,11 @@ export class StoryboardRuntime {
         storyboardRecord(input, ['bookId', 'rowId', 'overrides'])
         const overrides = input.overrides === undefined ? {} : sanitizeStoryboardOverrides(input.overrides)
         if (!overrides) throw new StoryboardInputError('storyboard_input_invalid', 'Shot overrides contain unsupported fields or values.')
-        return (
-          await this.compiler.compile(
-            await this.documents.get(storyboardIdentity(input.bookId)),
-            storyboardIdentity(input.rowId),
-            overrides,
-          )
-        ).preview
+        return this.compiler.previewShot(
+          await this.documents.get(storyboardIdentity(input.bookId)),
+          storyboardIdentity(input.rowId),
+          overrides,
+        )
       },
       previewStoryboardVersionRetry: history.preview,
       retryStoryboardCellVersion: history.retry,

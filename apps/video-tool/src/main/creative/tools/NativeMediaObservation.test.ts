@@ -54,7 +54,7 @@ describe('native bounded media observation', () => {
     expect(() => validateNativeDomainSchema(nativeObservationResultSchema, result)).not.toThrow()
     await expect(f.service.observe(f.input)).rejects.toMatchObject({ diagnostics: [{ path: '$.method' }] })
   })
-  it('exposes audio bytes only to compatible transports and accurately records OpenCode audio limitations', async () => {
+  it('exposes audio bytes only to compatible transports and accurately records embedded agent audio limitations', async () => {
     const f = await fixture(), bytes = Buffer.from('RIFF verified local audio fixture')
     Object.assign(f.original, { mediaKind: 'audio', mimeType: 'audio/wav', readBytes: async () => bytes, contentHash: sha(bytes), sizeBytes: bytes.length })
     const result = await f.service.observe({ ...f.input, expectedContentHash: sha(bytes) })

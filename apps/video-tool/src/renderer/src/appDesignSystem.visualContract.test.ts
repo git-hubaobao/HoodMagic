@@ -10,12 +10,12 @@ describe('HoodMagic design variable ownership', () => {
       expect(read(file)).not.toMatch(/--(?:surface-app|selection-bg|spotify-base):/u)
     }
     expect(tokens).toContain('--surface-app: #121212;')
-    expect(tokens).toContain('--surface-app: #f4f4f4;')
-    expect(tokens).toContain('--selection-bg: #1e4b32;')
-    expect(tokens).toContain('--selection-bg: #ddf3e5;')
+    expect(tokens).toContain('--surface-app: #f5f5f4;')
+    expect(tokens).toContain('--selection-bg: #303128;')
+    expect(tokens).toContain('--selection-bg: #f0f2d9;')
     expect(tokens).toContain('--spotify-base: var(--surface-app);')
   })
-  it('retires the broad important override while providing borderless focus, errors and node selection', () => {
+  it('retires the broad important override while providing keyboard focus, errors and node selection', () => {
     expect(styles).not.toContain('!important')
     expect(styles).not.toContain('SpotifyMixUI')
     expect([...styles.matchAll(/outline:\s*([^;]+);/gu)].every(([, value]) => ['none', '0'].includes((value ?? '').trim()))).toBe(true)

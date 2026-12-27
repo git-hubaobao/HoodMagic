@@ -51,6 +51,7 @@ export class CreativeContinuations {
     const parent = await this.d.projects.get('operation', turnId)
     if (!source || source.projectId !== scope.projectId || source.value.phase !== 'completed' || savedScope?.sessionId !== scope.sessionId || savedScope.workItemId !== scope.workItemId || !parent || parent.projectId !== scope.projectId || parent.value.sessionId !== scope.sessionId || !parent.value.frozenInput) throw new KnownToolRejectionError('continuation_source_invalid', 'The source must have a durable native receipt in this exact input scope; inspect unknown operations instead.')
     const receipt = source.value.receipt as CreativeToolReceipt
+    if (source.value.tool === 'harness_delegate' || receipt?.tool === 'harness_delegate') throw new KnownToolRejectionError('continuation_source_invalid', 'Observe this delegated worker with harness_work. Its scheduling receipt is not a native media result.')
     if (!['accepted', 'waiting', 'completed'].includes(receipt?.phase)) throw new KnownToolRejectionError('continuation_source_unknown', 'A cancelled or unknown source cannot authorize an automatic follow-up.')
     const id = `continuation-${creativeFingerprint([scope.projectId, scope.sessionId, input.sourceOperationId, input.stepId])}`
     const prior = await this.d.projects.get<Value>('continuation', id)
@@ -163,6 +164,18 @@ export class CreativeContinuations {
     if (record.value.stopRequested || record.value.state === 'reconciliation_required') return
     if (record.value.state === 'dispatching') { await this.update(record, { state: 'reconciliation_required', error: 'continuation_dispatch_receipt_missing' }); return }
     if (record.value.dispatchClaimId && !this.matchesProof(record, record.value.notAdmittedProof)) { await this.update(record, { state: 'reconciliation_required', error: 'continuation_dispatch_not_proven' }); return }
+    // Earlier versions registered accepted delegations as media waits. Retire
+    // only an unclaimed wait; never change its worker or a dispatched input.
+    if (record.value.state === 'waiting_native' && !record.value.dispatchClaimId && !record.value.workItemId) {
+      const source = await this.d.projects.get('operation',record.value.sourceOperationId)
+      const receipt = source?.value.receipt as CreativeToolReceipt | undefined
+      if (source && source.projectId === record.projectId && source.value.tool === 'harness_delegate' &&
+          receipt?.sessionId === record.value.sessionId && receipt.operationId === source.id &&
+          (receipt.result as {workItemId?:unknown}|undefined)?.workItemId === source.id) {
+        await this.update(record, {state:'cancelled', error:'delegation_observed_by_scheduler'})
+        return
+      }
+    }
     try { if (await this.d.admit(record) === false) return } catch { await this.update(record, { state: 'waiting_user', error: 'continuation_permission_or_target_changed' }); return }
     const receipt = await this.d.observe(record.value.scope, record.value.sourceOperationId)
     const proofs = (receipt.result as { proofs?: readonly { state: string; terminalFailure?: boolean }[] })?.proofs ?? []

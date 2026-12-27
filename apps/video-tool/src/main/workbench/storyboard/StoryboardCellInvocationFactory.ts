@@ -24,6 +24,9 @@ import { freezeAudioCreation } from '../../features/generation/audio/AudioCreati
 import { audioCapabilityFingerprint } from '../../features/generation/audio/AudioGenerationInvocation'
 import type { StoryboardPreparedInvocation } from './StoryboardCellGenerationService'
 import { prepareStoryboardVideoCellInvocation } from './StoryboardVideoCellInvocation'
+import { storyboardReferencePrompt } from '../../../shared/workbench/storyboardReferencePrompt'
+import { storyboardColumnCategory } from '../../../shared/workbench/storyboardColumnCategories'
+import { compileStoryboardVisualPrompt, compileStoryboardVideoPrompt } from './StoryboardPromptCompiler'
 
 export type StoryboardInvocationDependencies = Readonly<{
   store: WorkbenchStorePort; library: WorkbenchLibraryService
@@ -53,7 +56,8 @@ export class StoryboardCellInvocationFactory {
     if (mediaKind !== 'text' && mediaKind !== 'image' && mediaKind !== 'audio' && mediaKind !== 'video') throw new StoryboardInputError('storyboard_generation_unsupported', 'This column does not support cell generation.')
     // v20 materializes legacy active defaults in the visible cell draft once.
     // Retained book/column compatibility records cannot steer a new task invisibly.
-    const draft = cell.draft
+    const inherited = storyboardReferencePrompt(cell, column, document)
+    const draft = inherited ? { ...cell.draft, prompt: inherited.prompt } : cell.draft
     const catalog = await this.d.catalog()
     const defaults = catalog.defaults ?? {}
     const projectedDefaults = {
@@ -81,7 +85,13 @@ export class StoryboardCellInvocationFactory {
       return source
     }
     // Visual book guidance is not spoken dialogue, lyrics, or an audio production prompt.
-    const context: string[] = mediaKind !== 'audio' && document.book.globalContext.trim() ? [document.book.globalContext.trim()] : []
+    const category = column.binding && storyboardColumnCategory(column)
+    const plan = category === 'storyboard_visual_prompt' ? compileStoryboardVisualPrompt(document, target.rowId)
+      : category === 'storyboard_video_prompt' ? compileStoryboardVideoPrompt(document, target.rowId) : undefined
+    if (inherited) includeSource(inherited.source)
+    for (const source of plan?.dependencies ?? []) includeSource(source)
+    const context: string[] = plan ? plan.segments.map(segment => segment.text)
+      : mediaKind !== 'audio' && document.book.globalContext.trim() ? [document.book.globalContext.trim()] : []
     const explicitReferences = [...draft.references ?? []].sort((a, b) => a.order - b.order || a.referenceId.localeCompare(b.referenceId))
     const documentContentIds:string[]=[]
     const contextSelections = [...new Set([...draft.contextSelections, ...explicitReferences.flatMap(ref => ref.source.kind === 'storyboard_context' ? [ref.source.cellId] : [])])]
@@ -91,11 +101,12 @@ export class StoryboardCellInvocationFactory {
       if (!isStoryboardContextCell(source, sourceColumn)) throw new StoryboardInputError('storyboard_cell_type_mismatch', 'Context must reference adopted text or shot duration.')
       const sourceText = storyboardContextText(source, sourceColumn, document.book)
       if (!sourceText) throw new StoryboardInputError('storyboard_reference_missing', 'A selected context cell has no adopted value.')
-      context.push(sourceText)
+      if (!plan?.dependencies.some(dependency => dependency.cellId === cellId)) context.push(sourceText)
     }
     const media: StoryboardMediaSource[] = []
     const mediaRoles: StoryboardReferenceRole[] = []
     const orderedInputs: ({ kind: 'media'; index: number } | { kind: 'document'; source: Extract<NonNullable<typeof draft.references>[number]['source'], { kind: 'document' }> })[] = []
+    const boundSlots = new Set<string>()
     const appendBookReference = async (reference: { slotId: string; cellId?: string; role?: StoryboardReferenceRole }) => {
       const slotId = reference.slotId
       const matches = document.cells.filter(item => (item.value.kind === 'media' || item.value.kind === 'motion') && item.value.slots.some(slot => slot.slotId === slotId))
@@ -108,8 +119,19 @@ export class StoryboardCellInvocationFactory {
       const version = await this.d.store.workbench({ type: 'getStoryboardVersion', input: { versionId: slot.selectedVersionId, cellId: source.cellId } })
       // Historical availability is immutable; managed.resolve below verifies the
       // current original, including a later restoration of the same content ID.
-      if (!version?.mediaSource || version.cellId !== source.cellId) throw new StoryboardInputError('storyboard_reference_missing', 'The selected original is unavailable.')
+      if (!version?.mediaSource || version.versionId !== slot.selectedVersionId || version.cellId !== source.cellId) throw new StoryboardInputError('storyboard_reference_missing', 'The selected original is unavailable.')
+      const role = reference.role ?? slot.role
+      const expected = role === 'reference_audio' ? 'audio' : role === 'reference_video' ? 'video' : 'image'
+      if (role !== 'postproduction' && version.mediaSource.mediaKind !== expected)
+        throw new StoryboardInputError('storyboard_cell_type_mismatch', '请核对参考素材类型。')
+      if (boundSlots.has(slotId)) return
       selected.set(source.cellId, source); orderedInputs.push({ kind: 'media', index: media.length }); media.push(version.mediaSource); mediaRoles.push(reference.role ?? slot.role)
+    }
+    // The automatic attachments have stable ordinals in the compiled text. Explicit
+    // selections of the same slot still validate ownership, but only attach once.
+    for (const asset of plan?.assets ?? []) {
+      await appendBookReference(asset)
+      boundSlots.add(asset.slotId)
     }
     // Every explicit source kind shares the material strip's stable order,
     // including the first image input. Legacy selections follow in stored order.
@@ -144,7 +166,7 @@ export class StoryboardCellInvocationFactory {
       return original
     }))
     const p = draft.parameters, prompt = [context.join('\n\n'), draft.prompt].filter(Boolean).join('\n\n')
-    let snapshots: Pick<StoryboardPreparedInvocation, 'inputSnapshot' | 'configurationSnapshot' | 'videoBindingIdentity'>
+    let snapshots: Pick<StoryboardPreparedInvocation, 'inputSnapshot' | 'configurationSnapshot' | 'videoBindingIdentity' | 'videoProductMode'>
     if (mediaKind === 'text') {
       const attachments: WorkflowTextGenerationAttachment[] = []
       for (const input of orderedInputs) {
@@ -163,7 +185,8 @@ export class StoryboardCellInvocationFactory {
         const imported = await this.d.text.importInput({ kind, bytes: await readBoundedRegularFile(original.filePath, kind === 'video' ? 200 * 1024 ** 2 : 30 * 1024 ** 2), name: original.content.originalName, mimeType: original.content.mimeType })
         attachments.push(applyStoryboardTextProcessing(imported, p))
       }
-      snapshots = await this.d.text.prepareStandalone({ modelConfigId, prompt: draft.prompt, documentText: context.join('\n\n'), attachments, ...(p.maxTokens === undefined ? {} : { maxTokens: p.maxTokens as number }), ...(p.temperature === undefined ? {} : { temperature: p.temperature as number }) })
+      const instruction = plan ? [plan.instruction, draft.prompt.trim()].filter(Boolean).join('\n\n') : draft.prompt
+      snapshots = await this.d.text.prepareStandalone({ modelConfigId, prompt: instruction, documentText: context.join('\n\n'), attachments, ...(p.maxTokens === undefined ? {} : { maxTokens: p.maxTokens as number }), ...(p.temperature === undefined ? {} : { temperature: p.temperature as number }) })
     } else if (mediaKind === 'image') {
       const bindings = await Promise.all(originals.map(async original => {
         const mime = original.content.mimeType
@@ -231,6 +254,7 @@ export class StoryboardCellInvocationFactory {
       const sourceColumn = document.columns.find(item => item.columnId === columnId)!
       return { columnId, fingerprint: workbenchFingerprint({ kind: sourceColumn.kind, binding: sourceColumn.binding, options: sourceColumn.options }) }
     })
-    return { mediaKind, ...snapshots, dependencyGuard: guard, adoptionColumnSemantics, contentIds, contextToken: workbenchFingerprint({ target, guard, snapshots, contentIds }), diagnostics: [] }
+    const provenance = plan ? { promptAssets: plan.assets, ...(plan.previousRowId !== undefined ? { previousRowId: plan.previousRowId } : {}) } : {}
+    return { mediaKind, ...snapshots, ...provenance, ...(mediaKind === 'image' ? { imageContentIds: originals.map(item => item.content.id) } : {}), dependencyGuard: guard, adoptionColumnSemantics, contentIds, contextToken: workbenchFingerprint({ target, guard, snapshots, contentIds, ...provenance }), diagnostics: [] }
   }
 }

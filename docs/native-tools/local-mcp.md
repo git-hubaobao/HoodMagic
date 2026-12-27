@@ -13,7 +13,7 @@
 
 ## 工具目录与回执
 
-- `tools/list` 分页读取完整 schema。重连、升级或 cursor 失效后从第一页重新列目录，调用前检查目标工具的 `schemaHash` 及输入输出校验器。读取模块指南和所属上下文时使用服务返回的资源标识。MCP 提供 Chat、Canvas、分镜本、导演台、动画五份资源指南和 prompts，素材工具通过工具目录获得。
+- `tools/list` 分页读取完整 schema。重连、升级或 cursor 失效后从第一页重新列目录，调用前检查目标工具的 `schemaHash` 及输入输出校验器。读取模块指南和所属上下文时使用服务返回的资源标识。MCP 提供 Canvas、分镜本、导演台、动画四份资源指南和 prompts，素材工具通过工具目录获得。
 - 写操作在 `_meta["hoodmagic/operationToken"]` 传入固定 token（16–128 个英文字母、数字、短横线或下划线）。Main 按客户端和 token 确定业务身份，JSON-RPC ID 只用于传输。同一个 token 与同一参数返回原回执，参数变更产生冲突。
 - 超时、断线或 `effect: unknown` 时，使用同一仍有效的客户端授权重连，再以 `mcp_operation_read({operationToken})` 或 `hoodmagic://native/<clientId>/operations/<operationToken>` 核对原操作。新的协议连接沿用原授权范围和业务身份。结果待确认期间保留原 token，后续由所属 App 会话处理。
 - 已知预检拒绝返回 `rejected`、`effect: none` 和诊断。成功、受理、运行阶段按各自完整领域 schema 校验结果。拒绝、失败、取消和结果未知的回执允许 `result:null`。媒体受理后继续读回原任务及实际成果。

@@ -43,7 +43,7 @@ export type NativeContextSkill = Readonly<{
   source: Readonly<{ kind: 'admission_text'; inputOperationId: string } | { kind: 'tool_receipt'; operationId: string }>
 }>
 export type NativeContextModule = Readonly<{
-  module: 'chat' | 'canvas' | 'storyboard' | 'director' | 'animation' | 'assets'
+  module: 'chat' | 'canvas' | 'storyboard' | 'director' | 'animation' | 'assets' | 'photocraft'
   contractVersion: string; schemaHash: string; guideHash?: string
   toolNames?: readonly string[]; selectedSchemaHash?: string; selectedGuideHash?: string
 }>

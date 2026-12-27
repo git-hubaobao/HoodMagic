@@ -11,10 +11,11 @@ export type WorkspaceAsset = Readonly<{
 type Props = Readonly<{
   language: 'en' | 'zh'; items: readonly WorkspaceAsset[]; library: readonly WorkspaceAsset[]; activeId?: string;
   readThumbnail?: ReadThumbnail | undefined; canvas?: ReactNode; disabled: boolean; importing: boolean;
+  onDragAsset?(asset: WorkspaceAsset | undefined): void
   onImport(files?: readonly File[]): void; onPreview(asset: WorkspaceAsset): void; onPlace(asset: WorkspaceAsset): void;
   onLibraryOpen?(): void; onMoreLibrary?(): void; onReference?(item: WorkspaceAsset): void; onRemove?(id: string): void; onRelink?(id: string): void
 }>
-export function WorkspaceAssetBin({ language, items, library, activeId, canvas, disabled, importing, readThumbnail, onImport, onPreview, onPlace, onLibraryOpen, onMoreLibrary, onReference, onRemove, onRelink }: Props) {
+export function WorkspaceAssetBin({ language, items, library, activeId, canvas, disabled, importing, readThumbnail, onImport, onDragAsset, onPreview, onPlace, onLibraryOpen, onMoreLibrary, onReference, onRemove, onRelink }: Props) {
   const t = (en: string, zh: string) => language === 'zh' ? zh : en
   const [tab, setTab] = useState<'project' | 'library' | 'canvas'>('project')
   const [filter, setFilter] = useState('all')
@@ -48,7 +49,7 @@ export function WorkspaceAssetBin({ language, items, library, activeId, canvas, 
           const Icon = asset.kind === 'audio' ? AudioLines : asset.kind === 'image' ? Image : Film
           return <li key={asset.id} data-active={asset.id === activeId}>
             <button className="ve-asset-preview" type="button" title={asset.name} aria-label={`${t('Preview', '预览')} ${asset.name}`}
-              draggable={!disabled && !asset.missing && !referenceOnly} onDragStart={event => { event.dataTransfer.setData(assetDragType, asset.id); event.dataTransfer.effectAllowed = 'copy' }}
+              draggable={!disabled && !asset.missing && !referenceOnly} onDragEnd={() => onDragAsset?.(undefined)} onDragStart={event => { onDragAsset?.(asset); event.dataTransfer.setData(assetDragType, asset.id); event.dataTransfer.effectAllowed = 'copy' }}
               onClick={() => onPreview(asset)}>
               <EditingThumbnail className="ve-asset-thumb" assetId={asset.id}
                 read={tab === 'project' && asset.kind === 'video' && !asset.missing && !asset.thumbnail ? readThumbnail : undefined} fallback={asset.thumbnail ? <img src={asset.thumbnail} alt="" draggable={false} loading="lazy" /> : <Icon size={17} aria-hidden="true" />} />

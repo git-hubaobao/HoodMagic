@@ -1,0 +1,61 @@
+.photo-inspector {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 284px;
+  min-height: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  box-sizing: border-box;
+  font-size: var(--type-parameter);
+  line-height: 20px;
+  container-type: inline-size;
+}
+.photo-inspector > nav { display: flex; flex-wrap: nowrap; gap: 2px; padding: 8px; border-bottom: 1px solid var(--border-subtle) }
+.photo-inspector nav button { flex: 1; padding: 4px; gap: 4px }
+.photo-inspector nav button[aria-pressed=true], .photo-inspector .photo-shapes button[aria-pressed=true], .photo-layers [data-selected=true] {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+  box-shadow: inset 0 -2px currentColor;
+}
+.photo-inspector > fieldset { flex: 1; overflow: auto; border: 0; margin: 0; padding: 12px; min-width: 0; min-height: 0 }
+.photo-inspector :is(form, section, label) { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere }
+.photo-inspector :is(form, section) { gap: 12px }
+.photo-inspector :is(form, section):not(:first-child) { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-subtle) }
+.photo-inspector :is(form, section) > button, .photo-inspector .photo-pair > button, .photo-history button { background: var(--surface-control) }
+.photo-inspector :is(input,textarea) { box-sizing: border-box; width: 100%; min-width: 0; user-select: text }
+.photo-inspector textarea { resize: vertical; min-height: 84px }
+.photo-inspector .photo-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.photo-inspector .photo-pair > button { padding-inline: 4px; gap: 4px }
+.photo-inspector .photo-color { display: grid; grid-template-columns: 36px 1fr; gap: 8px }
+.photo-inspector input[type=color] { height: 36px; padding: 4px; cursor: pointer }
+.photo-inspector .photo-brush-control label { flex-direction: row; align-items: center; justify-content: space-between }
+.photo-inspector .photo-brush-control input[type=number] { width: 76px }
+.photo-inspector input[type=range] { accent-color: var(--handle-interactive); cursor: pointer; margin: 4px 0 0; padding: 0; height: 18px }
+.photo-layer-actions, .photo-shapes { display: flex; gap: 4px; margin-bottom: 8px }
+.photo-layer-actions button, .photo-shapes button { flex: 1; padding-inline: 4px }
+.photo-delete { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin-bottom: 8px }
+.photo-delete span { width: 100%; overflow-wrap: anywhere }
+.photo-delete button:last-child { color: var(--status-danger) }
+.photo-layers { max-height: 33vh; overflow: auto; padding: 2px }
+.photo-layers > div, .photo-history > div { display: flex; align-items: center; gap: 4px; padding-block: 4px; border-radius: 6px }
+.photo-layers [data-selected=true] { box-shadow: inset 2px 0 currentColor }
+.photo-layers button:last-child { flex: 1; justify-content: space-between; min-width: 0 }
+.photo-layers span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.photo-layers small, .photo-history button, .photo-history > div > small { flex: none }
+.photo-history > div { justify-content: space-between; overflow-wrap: anywhere; padding-block: 10px }
+.photo-history small { display: block }
+@container (max-width: 760px) {
+  .photo-inspector { width: min(240px, 48%) }
+}
+@container (max-width: 264px) {
+  .photo-inspector > nav { padding: 6px }
+  .photo-inspector nav button { flex-direction: column; font-size: 12px; gap: 2px }
+  .photo-inspector > fieldset { padding: 8px }
+}
+@container (max-width: 212px) {
+  .photo-inspector .photo-pair { grid-template-columns: 1fr }
+  .photo-layer-actions, .photo-shapes, .photo-history > div { flex-wrap: wrap }
+}
+.photo-inspector .photo-font { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; min-width: 0 }
+.photo-inspector .photo-font :is(.select-menu-root, .select-menu-button) { width: 100%; min-width: 0 }

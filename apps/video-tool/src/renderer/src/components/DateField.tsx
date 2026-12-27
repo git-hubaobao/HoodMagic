@@ -42,6 +42,10 @@ export function DateField({
   const commit = (next: string) => {
     setText(next)
     setInvalid(false)
+    if (open) {
+      setOpen(false)
+      anchor.current?.focus({ preventScroll: true })
+    }
     onChange(next)
     if (next) {
       const selectedDate = parseCalendarDate(next)
@@ -98,7 +102,7 @@ export function DateField({
           } else setInvalid(true)
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
             event.preventDefault()
             if (!text || parseCalendarDate(text)) commit(text)
             else setInvalid(true)

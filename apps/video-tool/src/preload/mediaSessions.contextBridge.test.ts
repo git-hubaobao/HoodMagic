@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { build } from 'vite'
 
 describe('real Electron sandboxed Main-owner media session bridge', () => {
-  it('runs actual Service/IPC/Preload across contextBridge, rejects foreign owner/scope/expired ids and keeps the App open', async () => {
+  it('runs actual Service/IPC/Preload across contextBridge, rejects foreign and expired ids, has no retired production APIs and keeps the App open', async () => {
     const repo = resolve(process.cwd(), '../..'), parent = join(repo, 'tmp')
-    const evidence = join(repo, 'output/media-in-app-main')
+    const evidence = join(repo, 'output/project-canvas/retirement-context-bridge')
     await mkdir(parent, { recursive: true }); await mkdir(evidence, { recursive: true })
     const root = await mkdtemp(join(parent, 'media-session-context-'))
     const resultPath = join(root, 'result.json')
@@ -23,21 +23,18 @@ describe('real Electron sandboxed Main-owner media session bridge', () => {
     await writeFile(main, `
       import { app, BrowserWindow, ipcMain } from 'electron';
       import { writeFileSync } from 'node:fs';
-      import { ChatMediaWindowService } from ${modulePath('../main/media/windows/ChatMediaWindowService.ts')};
       import { CanvasMediaWindowService } from ${modulePath('../main/media/windows/CanvasMediaWindowService.ts')};
-      import { registerChatMediaWindowIpc } from ${modulePath('../main/media/windows/registerChatMediaWindowIpc.ts')};
       import { registerCanvasMediaWindowIpc } from ${modulePath('../main/media/windows/registerCanvasMediaWindowIpc.ts')};
       import { createMediaSessionMainSenderTrust } from ${modulePath('../main/media/windows/MediaSessionSenderTrust.ts')};
-      import { CHAT_MEDIA_WINDOW_CHANNELS as Chat } from ${modulePath('../shared/ipc/chatMediaWindow.ts')};
       import { CANVAS_MEDIA_WINDOW_CHANNELS as Canvas } from ${modulePath('../shared/ipc/canvasMediaWindow.ts')};
       app.setPath('userData', ${JSON.stringify(join(root, 'profile'))}); app.disableHardwareAcceleration();
-      const journals = { chat:new Map(), canvas:new Map() }, windows = [];
+      const journals = { canvas:new Map() }, windows = [];
       const trusted = createMediaSessionMainSenderTrust({
         packagedRendererPath:${JSON.stringify(join(root, 'index.html'))},
         isApplicationWebContents: sender => windows.some(w => !w.isDestroyed() && w.webContents.id === sender.id),
       });
       const model = {modelConfigId:'image-editor',mediaKind:'image',display:{groupLabel:'Fixture',modelLabel:'Editor'},
-        readiness:'ready',surfaces:{chat:'ready',canvas:'ready'},capabilities:{referenceImage:true,maskedEdit:true,maxReferenceImages:4,maxOutputCount:1,supportedSizes:['1024x1024'],supportedQualities:['auto'],supportedFormats:['png']}};
+        readiness:'ready',surfaces:{chat:'not_applicable',canvas:'ready'},capabilities:{referenceImage:true,maskedEdit:true,maxReferenceImages:4,maxOutputCount:1,supportedSizes:['1024x1024'],supportedQualities:['auto'],supportedFormats:['png']}};
       function dependencies(scope, channel) {
         return {
           assertOwnerActive: owner => {
@@ -55,14 +52,12 @@ describe('real Electron sandboxed Main-owner media session bridge', () => {
           captureAnnotation:async () => {throw Error('unused');},loadAnnotation:async () => {throw Error('unused');},saveAnnotation:async () => {throw Error('unused');},
         };
       }
-      const chat = new ChatMediaWindowService(dependencies('chat',Chat.changed));
       const canvas = new CanvasMediaWindowService(dependencies('canvas',Canvas.changed));
       const ancillary={isMain:trusted,playback:()=>{},listAssets:async()=>[],importDocument:async()=>({cancelled:true}),importLocalAssets:async()=>({cancelled:true,items:[]})};
-      registerChatMediaWindowIpc(ipcMain,{...ancillary,service:chat});
       registerCanvasMediaWindowIpc(ipcMain,{...ancillary,service:canvas});
       ipcMain.on('media-test-report',(event,value)=>{
         if(event.sender!==windows[0]?.webContents || event.senderFrame!==event.sender.mainFrame)return;
-        writeFileSync(${JSON.stringify(resultPath)},JSON.stringify({...value,journals:{chat:[...journals.chat.values()],canvas:[...journals.canvas.values()]},nativeWindowCount:BrowserWindow.getAllWindows().length}));
+        writeFileSync(${JSON.stringify(resultPath)},JSON.stringify({...value,journals:{canvas:[...journals.canvas.values()]},nativeWindowCount:BrowserWindow.getAllWindows().length}));
         app.exit(0);
       });
       app.whenReady().then(async()=>{
@@ -73,25 +68,23 @@ describe('real Electron sandboxed Main-owner media session bridge', () => {
           await w.loadFile(${JSON.stringify(join(root, 'index.html'))});
         }
         const opened=await windows[0].webContents.executeJavaScript(\`(async()=>{
-          const a=await videoTool.openChatMediaWindow({workspaceItemId:'chat-a',source:{kind:'image_artifact',artifactId:'image-v1'},initialMode:'edit'});
           const b=await videoTool.openCanvasMediaWindow({workspaceItemId:'canvas-a',workflowId:'workflow-a',nodeId:'source-a',source:{kind:'image_artifact',artifactId:'image-v1'},target:{kind:'derived'},initialMode:'edit'});
-          return {a,b};
+          const retired = ['createConversation','setChatVideoDraft','openChatMediaWindow','chatMediaSessions','createImageTask','regenerateImageTask','createVideoTask','regenerateVideoTask','submitChatAudio','miniMaxContext','miniMaxRegeneration','klingEditSession','saveChatAudioDraft','addChatAudioArtifactToCanvas','setChatGenerationMode','createProject','deleteProject'];
+          return {b, exposed:retired.filter(name=>name in videoTool), chatKeys:Object.keys(videoTool).filter(name=>/chat/i.test(name))};
         })()\`);
-        const foreign=await windows[1].webContents.executeJavaScript(\`videoTool.chatMediaSessions.readSession(\${JSON.stringify(opened.a.sessionId)}).then(()=>false,()=>true)\`);
+        const foreign=await windows[1].webContents.executeJavaScript(\`videoTool.canvasMediaSessions.readSession(\${JSON.stringify(opened.b.sessionId)}).then(()=>false,()=>true)\`);
         await windows[0].webContents.executeJavaScript(\`(async()=>{
-          const opened=\${JSON.stringify(opened)}, chat=videoTool.chatMediaSessions, canvas=videoTool.canvasMediaSessions;
-          const latest=await chat.readSession(opened.a.sessionId), canvasRead=await canvas.readSession(opened.b.sessionId);
+          const opened=\${JSON.stringify(opened)}, canvas=videoTool.canvasMediaSessions;
+          const latest=await canvas.readSession(opened.b.sessionId);
           const draft={kind:'image',modelConfigId:'image-editor',prompt:'last char 中文末',size:'1024x1024',quality:'auto',outputFormat:'png'};
-          const saved=await chat.saveDraft(opened.a.sessionId,{draft,expectedDraftRevision:latest.draftRevision});
-          const stale=await chat.saveDraft(opened.a.sessionId,{draft:{...draft,prompt:'stale'},expectedDraftRevision:latest.draftRevision}).then(()=>false,()=>true);
-          const crossScope=await chat.readSession(opened.b.sessionId).then(()=>false,()=>true);
-          const canvasSaved=await canvas.saveDraft(opened.b.sessionId,{draft,expectedDraftRevision:canvasRead.draftRevision});
-          const downloaded=await chat.download(opened.a.sessionId);
-          await chat.close(opened.a.sessionId);
-          const expired=await chat.readSession(opened.a.sessionId).then(()=>false,()=>true);
-          const reopened=await videoTool.openChatMediaWindow({workspaceItemId:'chat-a',source:{kind:'image_artifact',artifactId:'image-v1'},initialMode:'edit'});
-          const readback=await chat.readSession(reopened.sessionId);
-          mediaTestReport({saved,canvasSaved,readback,stale,crossScope,expired,foreign:\${foreign},downloaded,newSession:reopened.sessionId!==opened.a.sessionId,mainStillRunning:true});
+          const saved=await canvas.saveDraft(opened.b.sessionId,{draft,expectedDraftRevision:latest.draftRevision});
+          const stale=await canvas.saveDraft(opened.b.sessionId,{draft:{...draft,prompt:'stale'},expectedDraftRevision:latest.draftRevision}).then(()=>false,()=>true);
+          const downloaded=await canvas.download(opened.b.sessionId);
+          await canvas.close(opened.b.sessionId);
+          const expired=await canvas.readSession(opened.b.sessionId).then(()=>false,()=>true);
+          const reopened=await videoTool.openCanvasMediaWindow({workspaceItemId:'canvas-a',workflowId:'workflow-a',nodeId:'source-a',source:{kind:'image_artifact',artifactId:'image-v1'},target:{kind:'derived'},initialMode:'edit'});
+          const readback=await canvas.readSession(reopened.sessionId);
+          mediaTestReport({saved,exposed:opened.exposed,chatKeys:opened.chatKeys,readback,stale,expired,foreign:\${foreign},downloaded,newSession:reopened.sessionId!==opened.b.sessionId,mainStillRunning:true});
         })()\`);
       }).catch(error=>{writeFileSync(${JSON.stringify(resultPath)},JSON.stringify({failure:String(error)}));app.exit(1);});
     `)
@@ -114,13 +107,12 @@ describe('real Electron sandboxed Main-owner media session bridge', () => {
     })
     const text = await readFile(resultPath, 'utf8'), report = JSON.parse(text)
     await writeFile(join(evidence, 'actual-context-bridge.json'), text)
-    expect(report).toMatchObject({ stale: true, crossScope: true, expired: true, foreign: true,
+    expect(report).toMatchObject({ stale: true, exposed: [], chatKeys: [], expired: true, foreign: true,
       newSession: true, mainStillRunning: true, nativeWindowCount: 2, downloaded: { cancelled: true } })
     expect(report.saved).toMatchObject({ draftRevision: 1, draft: { prompt: 'last char 中文末' } })
     expect(report.readback).toMatchObject({ draftRevision: 1, draft: { prompt: 'last char 中文末' } })
-    expect(report.canvasSaved).toMatchObject({ target: { kind: 'derived' }, draftRevision: 1 })
-    expect(report.canvasSaved).not.toHaveProperty('targetNodeId')
-    expect(report.journals.chat).toHaveLength(1)
+    expect(report.saved).toMatchObject({ target: { kind: 'derived' }, draftRevision: 1 })
+    expect(report.saved).not.toHaveProperty('targetNodeId')
     expect(report.journals.canvas).toHaveLength(1)
   }, 60_000)
 })

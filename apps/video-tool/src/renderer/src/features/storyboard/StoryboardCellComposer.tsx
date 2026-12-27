@@ -1,7 +1,7 @@
 import { parseVideoOperationParameters } from '@hoodmagic/video-core'
 import { OfficialPortraitReferenceControl } from '../../components/generation/OfficialPortraitReferenceControl'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AudioLines, LoaderCircle, X } from 'lucide-react'
+import { AtSign, AudioLines, LoaderCircle, X } from 'lucide-react'
 import { ModalSurface } from '../../components/ModalSurface'
 import { NotificationCard, NotificationHost } from '../../app/NotificationHost'
 import { claimGenerationNotification } from '../../components/generation/generationNotificationDedup'
@@ -22,6 +22,9 @@ import type {
 import type { ProviderRuntimeCatalogPublicDto } from '../../../../shared/providerConfigurationV5Contracts'
 import { resolveStoryboardCellModelId } from '../../../../shared/workbench/storyboardCellModelSelection'
 import { workspaceLeaveBarrier } from '../../app/WorkspaceLeaveBarrier'
+import { storyboardReferencePrompt } from '../../../../shared/workbench/storyboardReferencePrompt'
+import { isStoryboardGeneratedColumn } from '../../../../shared/workbench/storyboardColumnCategories'
+import { StoryboardContextPicker } from './StoryboardContextPicker'
 import { StoryboardReferencePicker } from './StoryboardReferencePicker'
 import { flushStoryboardBookHosts, registerStoryboardHost, storyboardCellSession } from './storyboardHostSessions'
 import { StoryboardGenerationContent, storyboardDraftReferenceMediaKinds } from './StoryboardGenerationParameters'
@@ -114,6 +117,8 @@ export function StoryboardCellComposer({
     notifySession()
   }, [session, language, notifySession])
   const [recovering, setRecovering] = useState(true)
+  const [contextDraft, setContextDraft] = useState<StoryboardCell['draft']>()
+  const contextTitleId = useId()
   const [picker, setPicker] = useState<'library'>()
   const [templateRequest, setTemplateRequest] = useState<PromptTemplateOpenRequest>()
   const promptRef = useRef<HTMLTextAreaElement>(null), lyricsRef = useRef<HTMLTextAreaElement>(null)
@@ -139,9 +144,16 @@ export function StoryboardCellComposer({
     [cell.bookId, cell.rowId, cell.columnId, cell.cellId],
   )
   const readDraft = () => (controller.getCell(cell.cellId) ?? cell).draft
+  const inherited = storyboardReferencePrompt(cell, column, document, id => controller.getCell(id))
+  const promptValue = inherited?.prompt ?? cell.draft.prompt
   const templateOwner = { kind: 'storyboard' as const, ...address }
-  const promptTarget = useTemplateTextTarget({ ...templateOwner, field: `${mediaKind ?? 'text'}:prompt` }, cell.draft.prompt,
-    prompt => controller.editDraft(cell.cellId, { ...readDraft(), prompt }), readDraft)
+  const promptTarget = useTemplateTextTarget({ ...templateOwner, field: `${mediaKind ?? 'text'}:prompt` }, promptValue,
+    prompt => {
+      const draft = { ...readDraft(), prompt }
+      if (!prompt && column.binding.kind === 'reference') draft.promptCleared = true
+      else delete draft.promptCleared
+      controller.editDraft(cell.cellId, draft)
+    }, readDraft)
   const lyricsTarget = useTemplateTextTarget({ ...templateOwner, field: 'audio:music:lyrics' }, cell.draft.audioContent?.lyrics ?? String(cell.draft.parameters.lyrics ?? ''),
     lyrics => { const draft = readDraft(); controller.editDraft(cell.cellId, { ...draft, audioContent: { ...(draft.audioContent ?? { instrumental: false, musicInputMode: 'lyrics' }), lyrics } }) }, readDraft)
   const acceptView = useCallback((view: StoryboardGenerationView) => {
@@ -334,7 +346,9 @@ export function StoryboardCellComposer({
       } finally { if (activeSession.current === session) setAdoptingVersionId(undefined) }
     })
   const visibleVersions = useMemo(() => storyboardCellHistoryItems(cell, versions), [cell, versions])
-  useEffect(() => { setAdoptingVersionId(undefined); setPicker(undefined); setTemplateRequest(undefined) }, [cell.bookId, cell.cellId])
+  const manuallyEdited = isStoryboardGeneratedColumn(column) &&
+    versions.some(version => version.cellId === cell.cellId && version.versionId === cell.currentValueVersionId && version.origin === 'manual')
+  useEffect(() => { setAdoptingVersionId(undefined); setContextDraft(undefined); setPicker(undefined); setTemplateRequest(undefined) }, [cell.bookId, cell.cellId])
   return (
     <aside ref={composerRoot} className="storyboard-cell-composer" aria-label={t('单元格编辑器', 'Cell editor')} onKeyDown={event=>{
       event.stopPropagation()
@@ -348,8 +362,13 @@ export function StoryboardCellComposer({
       <header>
         <div>
           <strong>{column.title}</strong>
+          {manuallyEdited && <small className="storyboard-edited">{t('已手动改写', 'Manually edited')}</small>}
 
         </div>
+        {!historyView && mediaKind && <button type="button"
+          aria-label={t('引用本书单元格', 'Reference storyboard cells')} title={t('引用本书单元格', 'Reference storyboard cells')}
+          disabled={busy || Boolean(running) || controller.state.composing}
+          onClick={() => setContextDraft(cell.draft)}><AtSign size={16} /></button>}
         <button type="button" onClick={() => {
           const prompt = promptRef.current
           if (!historyView && prompt) promptSelection.current = { cellId: cell.cellId, start: prompt.selectionStart, end: prompt.selectionEnd, direction: prompt.selectionDirection, scrollTop: prompt.scrollTop }
@@ -395,11 +414,17 @@ export function StoryboardCellComposer({
               onImport={kind => { void importReference(kind) }} onLibrary={() => setPicker('library')}
               onChange={draft => controller.editDraft(cell.cellId, draft)} /></>}
             prompt={<ComposerPrompt ref={promptRef} variant="canvas" aria-label={t('单元格生成提示词', 'Cell generation prompt')}
-              value={cell.draft.prompt} disabled={busy || Boolean(running)} placeholder={t('提示词', 'Prompt')}
+              value={promptValue} disabled={busy || Boolean(running)} placeholder={t('提示词', 'Prompt')}
               onCompositionStart={() => { promptTarget.invalidate(); controller.setComposing(cell.cellId + ':draft', true) }}
               onCompositionEnd={event => { promptTarget.set(event.currentTarget.value); controller.setComposing(cell.cellId + ':draft', false) }}
               onChange={event => promptTarget.set(event.currentTarget.value)}
               onKeyDown={event => {
+                if (event.key === '@' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !controller.state.composing &&
+                  !event.ctrlKey && !event.metaKey && !event.altKey && (event.currentTarget.selectionStart === 0 || /\s/.test(event.currentTarget.value[event.currentTarget.selectionStart - 1] ?? ''))) {
+                  event.preventDefault()
+                  setContextDraft(cell.draft)
+                  return
+                }
                 if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                   event.preventDefault()
                   if (!busy && !recovering && !running && effectiveModelId && !controller.state.composing) void generate()
@@ -429,7 +454,10 @@ export function StoryboardCellComposer({
               }} previewButtonProps={{'aria-label':t('预览 ','Preview ')+source.name,onClick:()=>setMediaPreview(version)}}/></div>:<GenerationVersionText className="storyboard-version-text" label={t('版本正文','Version text')}>{previewText}</GenerationVersionText>}
               footer={<>
               <div className="storyboard-version-main">
-              <div className="storyboard-version-meta"><time dateTime={version.createdAt}>{new Date(version.createdAt).toLocaleString(language)}</time></div>
+              <div className="storyboard-version-meta"><time dateTime={version.createdAt}>{new Date(version.createdAt).toLocaleString(language)}</time>
+                {manuallyEdited && !adopted && version.origin === 'generation' && version.createdAt <= (versions.find(item => item.versionId === cell.currentValueVersionId)?.createdAt ?? '') &&
+                  <span className="storyboard-edited">{t('已过期', 'Outdated')}</span>}
+              </div>
               {source?<><span className="storyboard-version-name" title={source.name}>{source.name}</span>{source.availability!=='available'?<span className="storyboard-version-availability">{t('原件缺失／待恢复','Original missing / pending')}</span>:null}</>:null}
               </div>
               <VersionAdoptionButton language={language} adopted={adopted} disabled={busy || Boolean(source && source.availability !== 'available')}
@@ -443,6 +471,18 @@ export function StoryboardCellComposer({
         <header><h3 id={mediaPreviewTitleId}>{mediaPreview.mediaSource?.name}</h3><button type="button" aria-label={t('关闭预览','Close preview')} onClick={()=>setMediaPreview(undefined)}><X size={18}/></button></header>
         <MediaPreview version={mediaPreview} language={language}/>
       </ModalSurface>:null}
+      {contextDraft && <ModalSurface open portal labelledBy={contextTitleId} onClose={() => setContextDraft(undefined)}
+        backdropClassName="modal-backdrop" surfaceClassName="storyboard-dialog storyboard-context-dialog">
+        <header><h2 id={contextTitleId}>{t('引用本书单元格', 'Reference storyboard cells')}</h2>
+          <button type="button" aria-label={t('关闭', 'Close')} onClick={() => setContextDraft(undefined)}><X size={18} /></button></header>
+        <StoryboardContextPicker cell={{...cell, draft:contextDraft}} document={document} language={language}
+          model={effectiveModel} onChange={setContextDraft} />
+        <footer><button type="button" onClick={() => setContextDraft(undefined)}>{t('取消', 'Cancel')}</button>
+          <button type="button" className="primary-button" onClick={() => {
+            controller.editDraft(cell.cellId, { ...readDraft(), contextSelections:contextDraft.contextSelections, mediaSelections:contextDraft.mediaSelections })
+            setContextDraft(undefined)
+          }}>{t('完成', 'Done')}</button></footer>
+      </ModalSurface>}
       {templateRequest ? <WorkbenchTemplatesView api={api} language={language} mode="picker" target={templateRequest.target} openerRef={templateRequest.openerRef} onClose={() => setTemplateRequest(undefined)} /> : null}
       {picker ? (
         <StoryboardReferencePicker

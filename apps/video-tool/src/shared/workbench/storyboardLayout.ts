@@ -1,5 +1,5 @@
 import type { StoryboardColumn, StoryboardViewPreferences } from './storyboardContracts'
-import { storyboardColumnCategory, isStoryboardRetiredVideoColumn } from './storyboardColumnCategories'
+import { STORYBOARD_COLUMN_CATEGORIES, storyboardColumnCategory, type StoryboardColumnCategory } from './storyboardColumnCategories'
 
 export const STORYBOARD_COLUMN_WIDTH = { min: 64, max: 1000 } as const
 export const STORYBOARD_ROW_HEIGHT = { min: 48, max: 1600, compact: 66, media: 126 } as const
@@ -9,27 +9,48 @@ export const STORYBOARD_RESIZE_THRESHOLD = 3
 export const clampStoryboardColumnWidth = (value: number) => Math.round(Math.min(STORYBOARD_COLUMN_WIDTH.max, Math.max(STORYBOARD_COLUMN_WIDTH.min, value)))
 export const clampStoryboardRowHeight = (value: number) => Math.round(Math.min(STORYBOARD_ROW_HEIGHT.max, Math.max(STORYBOARD_ROW_HEIGHT.min, value)))
 
-function creativeRank(column: StoryboardColumn): number {
-  const category = storyboardColumnCategory(column)
-  if (category) return ['storyboard_image', 'visual', 'camera', 'subject_image', 'dialogue', 'sound_description', 'audio_reference', 'video_reference', 'aspect_ratio', 'resolution', 'duration'].indexOf(category)
-  return isStoryboardRetiredVideoColumn(column) ? 100 : 110
+/** Project one column per fixed role. Keep historical and duplicate columns in the document. */
+export function storyboardFixedColumns(columns: readonly StoryboardColumn[]): StoryboardColumn[] {
+  const byRole = new Map<StoryboardColumnCategory, StoryboardColumn>()
+  for (const column of columns) {
+    const role = storyboardColumnCategory(column)
+    if (!column.deletedAt && role && !byRole.has(role)) byRole.set(role, column)
+  }
+  return STORYBOARD_COLUMN_CATEGORIES.flatMap(role => byRole.get(role) ?? [])
 }
 
 export function storyboardDefaultColumnWidth(column:StoryboardColumn,variant:'main'|'canvas'='main'):number {
-  return variant==='canvas'?creativeRank(column)===0?104:172:creativeRank(column)===0?192:creativeRank(column)===1?320:creativeRank(column)===2?200:180
+  const category = storyboardColumnCategory(column)
+  if (variant === 'canvas') return category === 'storyboard_visual_reference' ? 104 : 172
+  if (column.binding.kind === 'parameter' || category === 'shot_size') return 120
+  if (category === 'storyboard_visual_prompt' || category === 'storyboard_video_prompt') return 320
+  if (category === 'camera_motion') return 200
+  return column.kind === 'image' ? 192 : 180
 }
+
+// The previous upgrade appended the eight new columns after the original nine.
+// Only that inherited layout (with or without its appended tail) should reset.
+const legacyOrder: readonly StoryboardColumnCategory[] = [
+  'storyboard_visual_reference', 'storyboard_visual_prompt', 'camera_motion', 'subject_reference',
+  'sound_description', 'audio_reference', 'aspect_ratio', 'resolution', 'duration',
+]
+const upgradedOrder = [...legacyOrder, ...STORYBOARD_COLUMN_CATEGORIES.filter(role => !legacyOrder.includes(role))]
 
 /** A display projection only. Never changes bindings or semanticOrder. */
 export function storyboardCreativeView(columns: readonly StoryboardColumn[], previous?: StoryboardViewPreferences, variant: 'main' | 'canvas' = 'main'): StoryboardViewPreferences {
-  const ordered = [...columns].sort((a,b) => creativeRank(a) - creativeRank(b))
-  const old = new Map(previous?.columns.map(column => [column.columnId,column]))
+  const fixed = storyboardFixedColumns(columns)
+  const byId = new Map(fixed.map(column => [column.columnId, column]))
+  const old = new Map(previous?.columns.filter(item => byId.has(item.columnId)).map(item => [item.columnId, item]))
+  const saved = [...old.keys()].map(id => byId.get(id)!)
+  const inherited = saved.length >= legacyOrder.length && saved.every((column, index) => storyboardColumnCategory(column) === upgradedOrder[index])
+  const ordered = inherited ? fixed : [...saved, ...fixed.filter(column => !old.has(column.columnId))]
   const base: StoryboardViewPreferences = previous ?? { columns: [], rowHeight: variant === 'canvas' ? 'compact' : 'media', search: '', sort: 'manual' }
   return {
     ...base,
     columns: ordered.map(column => ({
       columnId: column.columnId,
       width: old.get(column.columnId)?.width ?? storyboardDefaultColumnWidth(column,variant),
-      hidden: variant === 'canvas' ? ![0,1].includes(creativeRank(column)) : false,
+      hidden: old.get(column.columnId)?.hidden ?? (variant === 'canvas' && !['storyboard_visual_reference', 'storyboard_visual_prompt'].includes(storyboardColumnCategory(column) ?? '')),
     })),
   }
 }

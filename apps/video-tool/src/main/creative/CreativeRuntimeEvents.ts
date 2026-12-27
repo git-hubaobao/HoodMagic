@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
-import type { Event as OpenCodeEvent } from '@opencode-ai/sdk/v2/types'
 import type { CreativeRuntimeAdapter, RuntimeEvent } from './runtime/contracts'
 
-/** Exhaustive against the fixed official SDK; a dependency schema change fails typecheck. */
-export const OPENCODE_RUNTIME_EVENT_TYPES = {
+/** Event names retained for historical session projections. */
+export const AGENT_RUNTIME_EVENT_TYPES = {
   'catalog.updated': true,
   'command.executed': true,
   'file.edited': true,
@@ -94,8 +93,8 @@ export const OPENCODE_RUNTIME_EVENT_TYPES = {
   'workspace.status': true,
   'worktree.failed': true,
   'worktree.ready': true,
-} as const satisfies Record<OpenCodeEvent['type'] | 'server.heartbeat', true>
-export const isKnownOpenCodeRuntimeEvent = (type: string): boolean => Object.hasOwn(OPENCODE_RUNTIME_EVENT_TYPES, type)
+} as const
+export const isKnownAgentRuntimeEvent = (type: string): boolean => Object.hasOwn(AGENT_RUNTIME_EVENT_TYPES, type)
 export type CreativeRuntimeActivity = Readonly<{
   dedupeKey: string; type: string; sessionId?: string; messageId?: string
 }>
@@ -178,7 +177,7 @@ export function startCreativeRuntimeEvents(options: Readonly<{
           }
           const activity = creativeRuntimeActivity(event)
           if(options.onEvent)await options.onEvent(event)
-          if (!isKnownOpenCodeRuntimeEvent(activity.type) || event.reconciliationRequired) await issue(activity.type, activity.sessionId)
+          if (!isKnownAgentRuntimeEvent(activity.type) || event.reconciliationRequired) await issue(activity.type, activity.sessionId)
           if (seen.has(activity.dedupeKey)) continue
           // The key is also passed to Main so its durable store can deduplicate
           // the same event across consumer/process reconstruction.

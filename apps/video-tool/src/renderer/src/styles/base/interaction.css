@@ -3,7 +3,22 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 button, input, textarea, .select-menu-button { letter-spacing: 0; touch-action: manipulation; }
 
 /* Content surfaces keep their fill. Compact controls own local keyboard feedback. */
-:is(button, a, summary, [tabindex]):focus-visible { outline: none; }
+:is(button, a, summary, [tabindex], input, textarea, select, [contenteditable="true"]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+:where(.primary-button, .secondary-button, .icon-button, .ghost-button, .select-menu-button, .select-menu-option, .action-menu-item) {
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+button:active { transition-duration: 0s; }
+:is(.settings-nav button, .nav-button, .select-menu-option, .action-menu-item):enabled:active {
+  background-color: var(--surface-pressed);
+  transition-duration: 0s;
+}
+:is(.settings-nav button, .nav-button, .select-menu-option):is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"]):enabled:hover {
+  background-color: var(--selection-hover-bg);
+  color: var(--selection-fg);
+}
 :where(.icon-button, .secondary-button, .ghost-button, .link-button, .nav-button,
   .settings-nav button, .workspace-item-select, .workspace-folder-disclosure,
   .workspace-tree-add, .workspace-kind-card, .topbar-settings-button)
@@ -35,7 +50,7 @@ button:is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"]):
   background: var(--focus-bg);
   color: var(--focus-fg);
 }
-:is(input, textarea, [contenteditable="true"]):focus { outline: none; }
+
 :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, [contenteditable="true"]) {
   caret-color: var(--text-primary);
 }
@@ -50,8 +65,33 @@ button:is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"]):
   color: var(--status-danger);
 }
 @media (forced-colors: active) {
+  :root, html[data-theme="light"] { --focus-ring: Highlight; --border-control: ButtonText; }
+  input:is([type="checkbox"], [type="radio"], [type="range"]) { appearance: auto; }
+  button:is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"]) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
   :is(button, a, summary, input, textarea, [tabindex]):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
+}
+
+/* Portal menus and dialogs live outside the app layout. Leave authored media alone. */
+html[data-reduce-motion] {
+  --motion-fast: 0s;
+  --motion-base: 0s;
+}
+html[data-reduce-motion] :is(button, input, textarea, summary, [role="menuitem"], [role="option"],
+  .nav-button, .popover-surface, .settings-panel, .notification-card, .modal-surface,
+  .canonical-usage-record, .workspace-item-row, .library-card, .spin) {
+  transition: none;
+  animation: none;
+  scroll-behavior: auto;
+}
+html[data-reduce-motion] :is(button, [role="menuitem"], [role="option"]) svg {
+  transition: none;
+  animation: none;
 }

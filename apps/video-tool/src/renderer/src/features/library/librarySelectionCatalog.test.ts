@@ -12,6 +12,16 @@ const page = (scope: LibraryScope, items: LibrarySelectionItem[], nextCursor?: s
 const status = async () => ({ connections: [{ id: 'registered-cloud', name: 'Archived fixture', bucket: 'fixture', archived: true, enabled: false }], interruptedBatchCount: 0, publicationWarnings: 0, searchScope: 'known-library' as const })
 
 describe('registered library selection catalog', () => {
+  it('matches the local portrait collection without enumerating cloud connections', async () => {
+    const connections = vi.fn(status)
+    const list = vi.fn(async () => page(local, [item('portrait')]))
+    const result = await loadLibrarySelectionCatalog({ getWorkbenchLibraryStatus: connections, listWorkbenchLibrary: list }, { search: 'portrait', collection: 'portrait', category: 'image' })
+    expect(connections).not.toHaveBeenCalled()
+    expect(list).toHaveBeenCalledOnce()
+    expect(list).toHaveBeenCalledWith({ scope: local, search: 'portrait', collection: 'portrait', category: 'image', recursive: true, limit: 100 })
+    expect(result.items.map(row => row.placement.id)).toEqual(['portrait'])
+    expect(result.unavailableScopes).toEqual([])
+  })
   it('exhausts each registered scope, including archived connections, and keeps placement identities distinct', async () => {
     const list = vi.fn(async (query: Parameters<Parameters<typeof loadLibrarySelectionCatalog>[0]['listWorkbenchLibrary']>[0]) => query.scope.kind === 'local' ? query.cursor ? page(local, [item('local-2')]) : page(local, [item('local-1')], 'next-local') : query.cursor ? page(cloud, [item('cloud-2', cloud)]) : page(cloud, [item('cloud-1', cloud)], 'next-cloud'))
     const result = await loadLibrarySelectionCatalog({ getWorkbenchLibraryStatus: status, listWorkbenchLibrary: list }, { search: 'original' })

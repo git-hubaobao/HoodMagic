@@ -36,13 +36,14 @@ function checkPreload(source, filename) {
     if (!exposed.has('videoTool') || [...exposed.keys()].some(key => !['videoTool', 'hoodmagic'].includes(key)))
       throw Error('Main preload exposed an unexpected window role.')
     const api = exposed.get('videoTool')
-    for (const scope of ['chat', 'canvas']) {
-      const methods = scope === 'canvas' ? [...mediaMethods, 'recoverSubmission', 'cancelGeneration'] : mediaMethods
-      const bridge = api[`${scope}MediaSessions`]
-      if (!bridge || Object.keys(bridge).sort().join() !== [...methods].sort().join() ||
+    const retired = ['chatMediaSessions', 'openChatMediaWindow', 'createConversation',
+      'createVideoTask', 'regenerateVideoTask', 'createImageTask', 'regenerateImageTask']
+    if (retired.some(name => name in api)) throw Error('Retired production bridge exposed by main preload.')
+    const methods = [...mediaMethods, 'recoverSubmission', 'cancelGeneration']
+    const bridge = api.canvasMediaSessions
+    if (!bridge || Object.keys(bridge).sort().join() !== [...methods].sort().join() ||
         methods.some(method => typeof bridge[method] !== 'function')) {
-        throw Error(`${scope} media sessions must expose exactly their narrow session bridge.`)
-      }
+      throw Error('Canvas media sessions must expose exactly their narrow session bridge.')
     }
     if (exposed.has('chatMediaWindow') || exposed.has('canvasMediaWindow')) throw Error('Retired media roles must not be exposed.')
   }

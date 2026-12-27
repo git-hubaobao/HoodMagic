@@ -17,13 +17,13 @@ import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeProjectService } from './CreativeProjectService'
 import { creativeFingerprint } from './CreativeStore'
 import type { AgentModelBinding, AgentModelTransport } from './runtime/contracts'
-import { OPENCODE_VERSION, OPENCODE_WINDOWS_EXE_SHA256 } from './runtime/contracts'
+import { NATIVE_AGENT_VERSION } from './runtime/contracts'
 import { createNativeTextVideoAudioChainFixture } from './tools/NativeTextVideoAudioChainFixture'
 import { createProductionBusinessPorts } from './tools/createProductionBusinessPorts'
 import { createProductionCreativeDeliveryVerifier } from './tools/createProductionCreativeDeliveryVerifier'
 // @ts-expect-error Reusable official runtime local deterministic model fixture.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Parses actual linked tool results returned by OpenCode.
+// @ts-expect-error Parses actual linked tool results returned by embedded agent.
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 // @ts-expect-error Test-only model discovery choices follow actual Main receipts.
 import { createRuntimeDiscoveryFixture } from '../../../../../scripts/creative-runtime-discovery-fixture.mjs'
@@ -63,7 +63,7 @@ async function poll(read: () => Promise<boolean>, label: string, timeout = 90000
   }
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('E03 actual Harness persistence boundary recovery', () => {
+describe('E03 actual Harness persistence boundary recovery', () => {
   it.each(cases)('%s: preserves source/original/native selection and a single follow-up across a fresh Harness', async (boundary: Boundary, description) => {
     const f = await createNativeTextVideoAudioChainFixture()
     const directory = join(output, `${boundary}-${basename(f.f.root)}`); await mkdir(directory, { recursive: true })
@@ -120,11 +120,10 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('E03 actual Harness persist
         directory: join(f.f.root, 'persistence-boundary-creative'),
         extensions: new CreativeExtensions({ projects: owner, root: join(f.f.root, 'persistence-boundary-extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }),
         resolveModel: async () => ({ binding, configurationFingerprint: creativeFingerprint(binding), transport }),
-        runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: OPENCODE_VERSION }),
+        runtimeCheck: async () => ({ installed: true, state: 'ready', version: NATIVE_AGENT_VERSION }),
       })
     }
     try {
-      expect(createHash('sha256').update(await readFile(process.env.HOODMAGIC_OPENCODE_EXE!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       model = await startCreativeHarnessFixture({ outputDirectory: join(directory, 'model-protocol-fixture'), delayMs: 15, scenario: {
         steps: [], finalText: 'The exact original native result and requested follow-up are saved. No replacement generation is authorized.',
         selectCalls: async ({ body, call }: { body: Json; call(name: string, args: Json): Call }) => {
@@ -266,8 +265,8 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('E03 actual Harness persist
       afterRestart = { continuation: completed, input, work: await recoveredProjects.get('work', workId), documents, documentOperations, gates: await service.gates.list(f.created.projectId), projection: await reopened.readAtomicProjection(f.canvas.workflowId), inputAdmissionReceipt: await recoveredProjects.store.workbench({ type: 'creativeReceipt', input: { operationId: inputOperationId } }) }
       const sourceBytes = await readFile(new URL('./CreativeContinuationPersistenceBoundaries.runtime.test.ts', import.meta.url))
       await writeFile(join(directory, 'E03-actual-harness-persistence-proof.json'), JSON.stringify({ status: 'Passed', boundary, description, contractVersion: NATIVE_TOOL_CONTRACT_VERSION,
-        coverage: 'Actual production Harness and official OpenCode, actual V5 native Canvas text adapter through deterministic provider HTTP, native graph/body/original/selection, real continuation/source/worker/claim/input and project_document CAS, one exact fault, fresh Harness with separate SQLite repository and production verification. No seeded business record, forged claim, mocked dispatch, replaced verifier or automatic source replay. C first remains unknown without dispatch; explicit original-identity reconciliation uses actual Main absence proof before reusing the same claim. Source selection preservation is verified; this does not claim all adoption services or a whole Electron process crash.',
-        runtime: { version: OPENCODE_VERSION, sha256: OPENCODE_WINDOWS_EXE_SHA256 }, sourceSha256: createHash('sha256').update(sourceBytes).digest('hex'), profileDirectory: f.f.root, database: f.f.databasePath,
+        coverage: 'Actual production Harness and embedded agent, actual V5 native Canvas text adapter through deterministic provider HTTP, native graph/body/original/selection, real continuation/source/worker/claim/input and project_document CAS, one exact fault, fresh Harness with separate SQLite repository and production verification. No seeded business record, forged claim, mocked dispatch, replaced verifier or automatic source replay. C first remains unknown without dispatch; explicit original-identity reconciliation uses actual Main absence proof before reusing the same claim. Source selection preservation is verified; this does not claim all adoption services or a whole Electron process crash.',
+        runtime: { version: NATIVE_AGENT_VERSION, source: 'embedded', }, sourceSha256: createHash('sha256').update(sourceBytes).digest('hex'), profileDirectory: f.f.root, database: f.f.databasePath,
         ...f.created, ...f.canvas, sourceOperationId, sourceRunId, continuationId, workId, nodeId, documentId, fault, commits, beforeRestart, afterRestart, inspections, linked, modelRequests: requests, contexts, fixtureEvidence: model?.evidence, fixtureDiagnostics: model?.diagnostics, providerSubmissions: f.submissions,
         autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun', otherE03Boundaries: { DRuntimeSendUnknown: 'Unrun', EAdoptionJournalLinkWholeHarness: 'Unrun', wholeProcessCrash: 'Unrun' },
       }, null, 2))

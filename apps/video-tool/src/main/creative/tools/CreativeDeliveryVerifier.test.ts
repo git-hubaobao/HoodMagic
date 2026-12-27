@@ -63,7 +63,25 @@ async function fixture() {
     const receipt = await execute(); await projects.commit(`${input.operationId}:saved`, input, [{ kind: 'operation', id: input.operationId, projectId: input.scope.projectId, expectedRevision: 0, value: { ...input, phase: 'completed', receipt } }], receipt); return receipt
   } } })
   cleanup.push(async () => { await host.waitForIdle(); await host.dispose(); await f.close() })
-  return { f, core, projects, work, scope, task, chatText, host, tools, verifier, generate, gate: (value: Promise<void>) => { gate = value }, uncertain: () => { unknown = true } }
+  // Replay historical receipts using the native Chat service. The current tool
+  // catalog intentionally no longer offers Chat actions to new conversations.
+  async function historicalChat(tool:'chat_text_write'|'chat_text_generate'|'project_create_task',args:{workspaceItemId?:string;expectedRevision?:number;text?:string;expectedDraftRevision?:number;kind?:string;title?:string},trusted:CreativeToolScope){
+    const {operationId,projectId}=trusted, workspaceItemId=args.workspaceItemId!
+    let receipt:CreativeToolReceipt={...trusted,tool,phase:'completed',targets:[],artifacts:[],readVersions:[],warnings:[],nextActions:[],result:{}}
+    if(tool==='chat_text_write'){
+      const result=await chatText.write({operationId,workspaceItemId,expectedRevision:args.expectedRevision!,text:args.text!,role:'assistant'})
+      receipt={...receipt,result,artifacts:[{kind:'chat_message',id:result.id,revision:result.revision,parentId:workspaceItemId}]}
+    }else if(tool==='chat_text_generate'){
+      const result=await chatText.submit({commandId:operationId,workspaceItemId,expectedDraftRevision:args.expectedDraftRevision!})
+      receipt={...receipt,result,phase:'accepted',artifacts:[{kind:'generation_run',id:result.run.id,revision:result.run.revision}]}
+    }else{
+      const result=await projects.createTask({operationId:operationId+'-native',projectId,kind:'chat',title:args.title!}) as {workspaceItemId:string}
+      receipt={...receipt,result,artifacts:[{kind:'task',id:result.workspaceItemId}]}
+    }
+    await projects.commit(operationId+':saved',args,[{kind:'operation',id:operationId,projectId,expectedRevision:0,value:{tool,scope:trusted,phase:'completed',receipt}}],receipt)
+    return receipt
+  }
+  return { f, core, projects, work, scope, task, chatText, host, tools, historicalChat, verifier, generate, gate: (value: Promise<void>) => { gate = value }, uncertain: () => { unknown = true } }
 }
 const runtime = (receipt: CreativeToolReceipt) => ({ ...receipt, state: receipt.phase, targetRefs: receipt.artifacts })
 
@@ -84,7 +102,7 @@ async function nativeSavedVideo(a: Awaited<ReturnType<typeof fixture>>, localSav
   return { coordinator, operationId, taskId, ref, filePath, bytes }
 }
 
-async function nativeImageOutputs(a: Awaited<ReturnType<typeof fixture>>, kind: 'generation' | 'chat-image', outputs: number, failedOutputCount: number, missingLast = false) {
+async function nativeImageOutputs(a: Awaited<ReturnType<typeof fixture>>, kind: 'generation' | 'chat-image', outputs: number, failedOutputCount: number, missingLast = false, aspectRatio?: string) {
   const operationId = `native-${kind}`, trusted = a.scope(operationId), now = '2026-11-13T00:00:00.000Z'
   const taskId = `creative-image-${createHash('sha256').update(JSON.stringify(operationId)).digest('hex').slice(0, 32)}`
   const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1wAAAABJRU5ErkJggg==', 'base64')
@@ -102,7 +120,10 @@ async function nativeImageOutputs(a: Awaited<ReturnType<typeof fixture>>, kind: 
   Object.assign(a.core, { getImageTaskCoordinator: () => coordinator, lookupImageArtifact: async (id: string) => (await a.f.data.read()).imageArtifacts.find(image => image.id === id) })
   const canvasTask = kind === 'generation' ? await a.projects.createTask({ operationId: 'partial-native-canvas', projectId: a.work.projectId, kind: 'canvas', title: 'Partial native results' }) as { workspaceItemId: string } : undefined
   const workflow = canvasTask ? await a.f.repository.getPrimaryWorkflow(canvasTask.workspaceItemId) : undefined
-  const run: GenerationRun = { id: `run-${kind}`, commandId: operationId, commandFingerprint: 'persisted-native-result-fixture', workflowId: workflow?.id ?? `execution-${kind}`, nodeId: `node-${kind}`, ...(canvasTask && workflow ? { owner: { kind: 'canvas' as const, workspaceItemId: canvasTask.workspaceItemId, workflowId: workflow.id, nodeId: `node-${kind}` } } : {}), mediaKind: 'image', status: 'succeeded', revision: 1, submissionSequence: 1, inputSnapshot: {}, configurationSnapshot: {}, submittedBy: 'user', expectedNodeRevision: 0, artifactIds: images.map(image => image.id), ...(failedOutputCount ? { outputSummary: { failedOutputCount } } : {}), acceptedAt: now, updatedAt: now, completedAt: now }
+  const outputSummary: GenerationRun['outputSummary'] = aspectRatio ? { failedOutputCount, parameterEvidence: {
+    version: 1, intent: { aspectRatio, size: '1920x1920' }, frozen: { aspectRatio }, stage: 'completed', outputs: [],
+  } } : failedOutputCount ? { failedOutputCount } : undefined
+  const run: GenerationRun = { id: `run-${kind}`, commandId: operationId, commandFingerprint: 'persisted-native-result-fixture', workflowId: workflow?.id ?? `execution-${kind}`, nodeId: `node-${kind}`, ...(canvasTask && workflow ? { owner: { kind: 'canvas' as const, workspaceItemId: canvasTask.workspaceItemId, workflowId: workflow.id, nodeId: `node-${kind}` } } : {}), mediaKind: 'image', status: 'succeeded', revision: 1, submissionSequence: 1, inputSnapshot: {}, configurationSnapshot: {}, submittedBy: 'user', expectedNodeRevision: 0, artifactIds: images.map(image => image.id), ...(outputSummary ? { outputSummary } : {}), acceptedAt: now, updatedAt: now, completedAt: now }
   if (kind === 'generation') {
     const artifacts: GenerationArtifact[] = images.map(image => ({ id: image.id, runId: run.id, workflowId: run.workflowId, nodeId: run.nodeId, mediaKind: 'image', role: 'output', outputIndex: image.outputIndex, isPrimary: image.outputIndex === 0, availability: 'available', locator: { kind: 'controlled_local', url: image.fileUrl }, contentIdentity: image.contentIdentity, metadata: { mimeType: image.mimeType }, createdAt: now }))
     await (a.f.database as unknown as GenerationStore).adoptReadOnlyProjection(run, artifacts)
@@ -151,7 +172,7 @@ describe('Main-authoritative creative delivery verification', () => {
   })
   it('verifies primary session Chat and documents with no invented worker identity', async () => {
     const a = await fixture(), primary = { projectId: a.work.projectId, sessionId: a.work.sessionId }
-    const written = await a.tools.execute('chat_text_write', { workspaceItemId: a.task.workspaceItemId, expectedRevision: 0, text: 'Primary-session native content' }, { ...primary, operationId: 'primary-native-text' })
+    const written = await a.historicalChat('chat_text_write', { workspaceItemId: a.task.workspaceItemId, expectedRevision: 0, text: 'Primary-session native content' }, { ...primary, operationId: 'primary-native-text' })
     expect(await a.verifier.verify(primary, runtime(written))).toBe(true)
     expect(await a.verifier.aggregate(primary, [runtime(written)])).toEqual({ verified: true, delivery: 'ready' })
     expect(await a.verifier.aggregate(a.work, [runtime(written)])).toEqual({ verified: false, delivery: 'blocked', reason: 'invalid_receipt' })
@@ -166,11 +187,11 @@ describe('Main-authoritative creative delivery verification', () => {
   it('separates a discussion, valid empty Chat containers, current editable text and a stale historical body', async () => {
     const a = await fixture()
     expect(await a.verifier.aggregate(a.work, [])).toEqual({ verified: true, delivery: 'not_required' })
-    const created = await a.tools.execute('project_create_task', { kind: 'chat', title: 'A real initially empty Chat' }, a.scope('aggregate-create-chat'))
+    const created = await a.historicalChat('project_create_task', { kind: 'chat', title: 'A real initially empty Chat' }, a.scope('aggregate-create-chat'))
     expect(await a.verifier.verify(a.work, runtime(created))).toBe(true)
     expect(await a.verifier.aggregate(a.work, [runtime(created)])).toEqual({ verified: false, delivery: 'blocked', reason: 'no_substantive_content' })
     const workspaceItemId = (created.result as { workspaceItemId: string }).workspaceItemId
-    const written = await a.tools.execute('chat_text_write', { workspaceItemId, expectedRevision: 0, text: 'Authored editable native text, without a provider request.' }, a.scope('aggregate-write-text'))
+    const written = await a.historicalChat('chat_text_write', { workspaceItemId, expectedRevision: 0, text: 'Authored editable native text, without a provider request.' }, a.scope('aggregate-write-text'))
     expect(await a.verifier.aggregate(a.work, [runtime(created), runtime(written)])).toEqual({ verified: true, delivery: 'ready' })
     const message = written.result as { id: string; revision: number }
     await a.chatText.write({ operationId: 'human-cleared-current-text', workspaceItemId, messageId: message.id, expectedRevision: message.revision, role: 'assistant', text: '' })
@@ -203,16 +224,31 @@ describe('Main-authoritative creative delivery verification', () => {
     expect((await a.verifier.aggregate(a.work, [runtime(bookCreated)])).delivery).toBe('blocked')
     const book = bookCreated.result as import('../../../shared/workbench/storyboardContracts').StoryboardDocument, cell = book.cells.find(item => book.columns.find(column => column.columnId === item.columnId)?.kind === 'text')!
     const bookWritten = await a.tools.execute('storyboard_apply', { bookId: book.book.bookId, guard: { cells: [{ cellId: cell.cellId, expectedValueRevision: cell.valueRevision }] }, operation: { kind: 'setCellValue', cellId: cell.cellId, value: { kind: 'text', text: 'A real authored shot: hold the product silhouette against a blue background.' } } }, a.scope('aggregate-write-book'))
+    const savedBook = await books.get(book.book.bookId)
+    expect(bookWritten.artifacts).toContainEqual({kind:'storyboard', id:book.book.bookId, revision:savedBook.book.revision})
     expect(await a.verifier.aggregate(a.work, [runtime(bookCreated), runtime(bookWritten)])).toEqual({ verified: true, delivery: 'ready' })
     const sceneCreated = await a.tools.execute('director_create', { title: 'Formal native stage' }, a.scope('aggregate-create-scene'))
     expect(await a.verifier.verify(a.work, runtime(sceneCreated))).toBe(true)
     expect((await a.verifier.aggregate(a.work, [runtime(sceneCreated)])).delivery).toBe('blocked')
     const scene = sceneCreated.result as import('../../../shared/workbench/director').DirectorScene
-    const renamed = await a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: scene.revision, edits: [{ type: 'change_object', objectId: scene.content.objects[0]!.id, patch: { name: 'A renamed default floor' } }] }, a.scope('aggregate-rename-default'))
+    const locked=scene.content.objects.find(item=>item.locked)!,editable=scene.content.objects.find(item=>!item.locked)!
+    await expect(a.tools.execute('director_edit',{sceneId:scene.id,expectedRevision:scene.revision,edits:[{type:'change_object',objectId:locked.id,patch:{name:'A renamed default floor'}}]},a.scope('locked-floor'))).rejects.toThrow(/unlock/)
+    const renamed = await a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: scene.revision, edits: [{ type: 'change_object', objectId: editable.id, patch: { name: 'A renamed default item' } }] }, a.scope('aggregate-rename-default'))
     expect((await a.verifier.aggregate(a.work, [runtime(sceneCreated), runtime(renamed)])).delivery).toBe('blocked')
-    const authored = await a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: (renamed.result as { revision: number }).revision, edits: [{ type: 'change_object', objectId: scene.content.objects[2]!.id, patch: { position: [1.5, 0, 0] } }] }, a.scope('aggregate-author-scene'))
+    const authored = await a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: (renamed.result as { revision: number }).revision, edits: [{ type: 'change_object', objectId: editable.id, patch: { position: [1.5, 0, 0] } }] }, a.scope('aggregate-author-scene'))
     expect(await a.verifier.aggregate(a.work, [runtime(sceneCreated), runtime(renamed), runtime(authored)])).toEqual({ verified: true, delivery: 'ready' })
     expect(a.generate).not.toHaveBeenCalled(); expect(a.f.notCalled).not.toHaveBeenCalled()
+  })
+  it.each(['1:1', 'smart', '16:9'])('checks actual original proportions for %s without resubmitting or losing the original', async ratio => {
+    const a = await fixture(), source = await nativeImageOutputs(a, 'generation', 1, 0, false, ratio)
+    const collected = await a.tools.execute('delivery_collect', { sourceOperationId: source.operationId }, a.scope('check-original-ratio'))
+    const mismatch = ratio === '16:9'
+    expect(collected).toMatchObject({ phase: 'completed', execution: mismatch ? 'failed' : 'succeeded', delivery: mismatch ? 'partial' : 'ready' })
+    expect(collected.artifacts).toHaveLength(1)
+    expect(collected.result).toMatchObject({ terminalFailure: mismatch, proofs: expect.arrayContaining([
+      expect.objectContaining({ originals: [expect.objectContaining({ sha256: source.sha256 })] })
+    ]) })
+    expect(a.generate).not.toHaveBeenCalled()
   })
   for (const kind of ['generation', 'chat-image'] as const) it.each([
     { label: 'complete', outputs: 1, failed: 0, missing: false, delivery: 'ready', retained: 1 },
@@ -253,6 +289,31 @@ describe('Main-authoritative creative delivery verification', () => {
     expect(a.generate).not.toHaveBeenCalled(); expect(a.f.notCalled).not.toHaveBeenCalled()
     expect(JSON.stringify(collected)).not.toContain(a.f.dataDirectory)
   })
+  it('rejects persisted Canvas edit receipts with a different command, revision, unchanged node or inherited run', async () => {
+    const a = await fixture()
+    const task = await a.tools.execute('project_create_task', { kind: 'canvas', title: 'Native manuscript' }, a.scope('canvas-owner'))
+    const { workflowId, workflowRevision } = task.result as { workflowId: string; workflowRevision: number }
+    const saved = await a.tools.execute('canvas_apply', {
+      workflowId, expectedGraphRevision: workflowRevision,
+      operations: [{ type: 'add_nodes', nodes: [{ id: 'body', type: 'prompt', position: { x: 10, y: 10 }, data: { text: 'Original', label: 'Body' } }] }],
+    }, a.scope('saved-edit'))
+    expect(await a.verifier.verify(a.work, runtime(saved))).toBe(true)
+    const result = saved.result as { commandId: string; graphRevision: number; changedNodeIds: string[] }
+    for (const mismatch of ['command', 'revision', 'node', 'run']) {
+      const scope = a.scope('invalid-' + mismatch)
+      const receipt: CreativeToolReceipt = {
+        ...saved, ...scope,
+        result: { ...result, commandId: mismatch === 'command' ? result.commandId : scope.operationId,
+          graphRevision: mismatch === 'revision' ? result.graphRevision + 1 : result.graphRevision,
+          changedNodeIds: mismatch === 'node' ? [] : result.changedNodeIds },
+        artifacts: mismatch === 'run' ? [...saved.artifacts, { kind: 'generation_run', id: 'prior-run' }] : saved.artifacts,
+      }
+      await a.projects.commit(scope.operationId + ':saved', receipt, [{ kind: 'operation', id: scope.operationId, projectId: scope.projectId,
+        expectedRevision: 0, value: { tool: receipt.tool, scope, phase: 'completed', receipt } }], receipt)
+      expect(await a.verifier.verify(a.work, runtime(receipt)), mismatch).toBe(false)
+    }
+    expect(a.generate).not.toHaveBeenCalled()
+  })
   it('verifies a persisted legacy Canvas delivery through the native task mapping and rejects ambiguous ownership', async () => {
     const a = await fixture(), trusted = a.scope('legacy-delivery'), createdAt = '2026-11-07T00:00:00.000Z'
     await a.f.data.transact(data => ({ ...data, workspaceItems: [...data.workspaceItems, { id: 'legacy-delivery-task', kind: 'canvas', workflowOwnerId: 'legacy-delivery-owner', title: 'Legacy', sortOrder: 100, createdAt, updatedAt: createdAt }] }))
@@ -267,7 +328,7 @@ describe('Main-authoritative creative delivery verification', () => {
     expect(a.generate).not.toHaveBeenCalled()
   })
   it('requires the durable original operation and work scope, and proves an immutable native message even after a human edit', async () => {
-    const a = await fixture(), written = await a.tools.execute('chat_text_write', { workspaceItemId: a.task.workspaceItemId, expectedRevision: 0, text: 'Agent 的可编辑交付' }, a.scope('write'))
+    const a = await fixture(), written = await a.historicalChat('chat_text_write', { workspaceItemId: a.task.workspaceItemId, expectedRevision: 0, text: 'Agent 的可编辑交付' }, a.scope('write'))
     expect(await a.verifier.verify(a.work, runtime(written))).toBe(true)
     expect(await a.verifier.verify({ ...a.work, id: 'other-work' }, runtime(written))).toBe(false)
     expect(await a.verifier.verify(a.work, { ...runtime(written), operationId: 'forged-model-claim' })).toBe(false)
@@ -282,12 +343,13 @@ describe('Main-authoritative creative delivery verification', () => {
     try {
       const draft = await a.chatText.draft(a.task.workspaceItemId)
       const saved = await a.chatText.saveDraft({ operationId: 'draft', workspaceItemId: a.task.workspaceItemId, expectedRevision: draft.revision, text: '生成文案', modelConfigId: 'fixture-text' })
-      const admitted = await a.tools.execute('chat_text_generate', { workspaceItemId: a.task.workspaceItemId, expectedDraftRevision: saved.revision }, a.scope('submit-text'))
+      const admitted = await a.historicalChat('chat_text_generate', { workspaceItemId: a.task.workspaceItemId, expectedDraftRevision: saved.revision }, a.scope('submit-text'))
       expect(admitted.phase).toBe('accepted')
       expect(await a.verifier.verify(a.work, { ...runtime(admitted), state: 'completed' })).toBe(false)
       const pending = await a.tools.execute('delivery_collect', { sourceOperationId: admitted.operationId }, a.scope('collect-pending'))
       expect(pending.phase).toBe('waiting'); expect(pending.artifacts).toEqual([])
       release(); const runId = (admitted.result as { run: { id: string } }).run.id; await a.host.waitForRun(runId)
+      await a.chatText.generationView({workspaceItemId:a.task.workspaceItemId,runId})
       const collected = await a.tools.execute('delivery_collect', { sourceOperationId: admitted.operationId }, a.scope('collect-completed'))
       expect(collected.phase).toBe('completed'); expect(collected.artifacts).toEqual([expect.objectContaining({ kind: 'generation_run', id: runId })])
       expect(await a.verifier.verify(a.work, runtime(collected))).toBe(true); expect(a.generate).toHaveBeenCalledTimes(1)
@@ -302,7 +364,7 @@ describe('Main-authoritative creative delivery verification', () => {
   it('never promotes an unknown submission, or an unrelated successful run read, into a delivery', async () => {
     const a = await fixture(); a.uncertain()
     const draft = await a.chatText.draft(a.task.workspaceItemId), saved = await a.chatText.saveDraft({ operationId: 'draft', workspaceItemId: a.task.workspaceItemId, expectedRevision: draft.revision, text: 'unknown text', modelConfigId: 'fixture-text' })
-    const admitted = await a.tools.execute('chat_text_generate', { workspaceItemId: a.task.workspaceItemId, expectedDraftRevision: saved.revision }, a.scope('submit-unknown'))
+    const admitted = await a.historicalChat('chat_text_generate', { workspaceItemId: a.task.workspaceItemId, expectedDraftRevision: saved.revision }, a.scope('submit-unknown'))
     await a.host.waitForRun((admitted.result as { run: { id: string } }).run.id)
     const collected = await a.tools.execute('delivery_collect', { sourceOperationId: admitted.operationId }, a.scope('collect-unknown'))
     expect(collected.phase).toBe('outcome_unknown'); expect(await a.verifier.verify(a.work, runtime(collected))).toBe(false)

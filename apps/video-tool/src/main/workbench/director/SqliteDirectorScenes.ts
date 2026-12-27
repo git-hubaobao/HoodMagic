@@ -54,7 +54,7 @@ export class SqliteDirectorScenes {
     if (query.search?.trim()) { where.push("search_text LIKE ? ESCAPE '\\'"); params.push(`%${searchText(query.search.trim()).replace(/[\\%_]/gu, '\\$&')}%`) }
     const filter = where.join(' AND ')
     const total = Number(this.database.prepare(`SELECT COUNT(*) AS count FROM director_scenes WHERE ${filter}`).get(...params)!.count)
-    const rows = this.database.prepare(`SELECT id,revision,title,object_count,camera_count,shot_count,duration_seconds,created_at,updated_at,deleted_at FROM director_scenes WHERE ${filter} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`).all(...params, query.limit!, offset) as WorkbenchRow[]
+    const rows = this.database.prepare(`SELECT id,revision,title,coalesce(json_array_length(content_json,'$.desk.project.objects'),object_count) AS object_count,camera_count,shot_count,coalesce(json_extract(content_json,'$.desk.project.timeline.durationSec'),duration_seconds) AS duration_seconds,created_at,updated_at,deleted_at FROM director_scenes WHERE ${filter} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`).all(...params, query.limit!, offset) as WorkbenchRow[]
     const items = rows.map((row) => ({ ...this.preview(String(row.id), Number(row.revision)), id: String(row.id), revision: Number(row.revision), title: String(row.title), objectCount: Number(row.object_count), cameraCount: Number(row.camera_count), shotCount: Number(row.shot_count), durationSeconds: Number(row.duration_seconds), createdAt: String(row.created_at), updatedAt: String(row.updated_at), ...(row.deleted_at === null ? {} : { deletedAt: String(row.deleted_at) }) }))
     return { items, total, revision, ...(offset + items.length < total ? { nextCursor: Buffer.from(JSON.stringify({ revision, fingerprint, offset: offset + items.length })).toString('base64url') } : {}) }
   }
@@ -78,6 +78,14 @@ export class SqliteDirectorScenes {
     if (preview && preview.frame >= content.timeline.frameCount) throw new DirectorInputError('director_preview_invalid', 'The scene preview time is outside its document.')
     return this.receipt(input.operationId, ['save', input.sceneId, input.expectedRevision, content, input.recovery ?? null, ...(preview ? [preview] : [])], () => {
       const current = this.require(input.sceneId); this.expected(current, input.expectedRevision)
+      if (current.content.desk && workbenchFingerprint({...current.content,desk:null,title:null})!==workbenchFingerprint({...content,desk:null,title:null}))
+        throw new DirectorInputError('director_scene_version_unsupported','Cannot apply classic commands to an Agentic project.')
+      if (!!current.content.desk !== !!content.desk || !!current.content.stage !== !!content.stage) throw new DirectorInputError('director_scene_version_unsupported', 'Convert in a copy.')
+      for (const original of current.content.objects) {
+        if (!original.locked) continue
+        const changed = content.objects.find(item => item.id === original.id)
+        if (!changed || changed.locked && canonicalWorkbenchJson({ ...original, name: changed.name, visible: changed.visible }) !== canonicalWorkbenchJson(changed)) throw new DirectorInputError('director_object_locked', 'Unlock before editing.')
+      }
       if (input.recovery) {
         directorRecord(input.recovery, ['id', 'expectedRevision'])
         const recovery = this.recovery(input.recovery.id)
@@ -95,10 +103,31 @@ export class SqliteDirectorScenes {
       const base = this.database.prepare('SELECT content_json FROM director_scene_versions WHERE scene_id=? AND revision=?').get(current.id, directorRevision(input.expectedRevision))
       const pending = this.database.prepare('SELECT 1 FROM director_recoveries WHERE scene_id=? LIMIT 1').get(current.id)
       const content = nativeDomainPreflight('director', () => {
+        if (current.content.desk) throw new DirectorInputError('director_scene_version_unsupported','Use desk_shot on an Agentic camera object.')
         if (!base || pending) throw new DirectorInputError('director_scene_conflict', 'The source version is unavailable or a recovery draft exists. Resolve it and reread the scene before editing.')
         return pushInSelectedDirectorShot(parseDirectorSceneContent(workbenchJson(base.content_json)), current.content, input.shotId)
       }, '$.edits[0].shotId')
       return this.persist(current, content)
+    })
+  }
+  purge(input: DirectorStoreCalls['purgeDirectorScene']['input']): DirectorStoreCalls['purgeDirectorScene']['result'] {
+    directorRecord(input, ['operationId','sceneId','expectedRevision'])
+    return this.receipt(input.operationId, ['purge', input], () => {
+      const scene = this.require(input.sceneId, true)
+      this.expected(scene, input.expectedRevision)
+      if (!scene.deletedAt) throw new DirectorInputError('director_purge_requires_trash', 'Move the scene to trash first.')
+      const id = scene.id
+      for (const row of this.database.prepare('SELECT id FROM director_recoveries WHERE scene_id=?').all(id)) this.removeRecovery(String(row.id))
+      for (const row of this.database.prepare('SELECT revision FROM director_scene_versions WHERE scene_id=?').all(id))
+        this.roots.replaceRoots({ownerKind:'scene',ownerId:directorRetentionOwner('version',id,Number(row.revision)),roots:[]})
+      this.database.prepare("DELETE FROM workbench_content_roots WHERE owner_kind IN ('scene','operation') AND owner_id=?").run(directorRetentionOwner('texture-import',id))
+      this.database.prepare('DELETE FROM director_scene_previews WHERE scene_id=?').run(id)
+      this.database.prepare('DELETE FROM director_scene_versions WHERE scene_id=?').run(id)
+      // Retain request fingerprints but never replay deleted scene data.
+      this.database.prepare("UPDATE director_receipts SET result_json=json_object('purged',1) WHERE json_extract(result_json,'$.id')=? OR json_extract(result_json,'$.sceneId')=?").run(id,id)
+      this.database.prepare('DELETE FROM director_scenes WHERE id=?').run(id)
+      this.bump()
+      return {sceneId:id, deleted:true as const}
     })
   }
   trash(input: DirectorStoreCalls['trashDirectorScene']['input']): DirectorScene {
@@ -196,7 +225,7 @@ export class SqliteDirectorScenes {
     directorOperationId(operationId)
     const fingerprint = workbenchFingerprint(input)
     const previous = this.database.prepare('SELECT fingerprint,result_json FROM director_receipts WHERE operation_id=?').get(operationId)
-    if (previous) { if (previous.fingerprint !== fingerprint) throw new DirectorInputError('director_operation_conflict', 'This operation identity belongs to a different scene action.'); return workbenchJson<T>(previous.result_json) }
+    if (previous) { if (previous.fingerprint !== fingerprint) throw new DirectorInputError('director_operation_conflict', 'This operation identity belongs to a different scene action.'); if (previous.result_json === '{"purged":1}') throw new DirectorInputError('director_scene_unavailable', 'Scene permanently deleted.'); return workbenchJson<T>(previous.result_json) }
     const result = apply()
     this.database.prepare('INSERT INTO director_receipts(operation_id,fingerprint,result_json,created_at) VALUES(?,?,?,?)').run(operationId, fingerprint, canonicalWorkbenchJson(result), this.now())
     return result

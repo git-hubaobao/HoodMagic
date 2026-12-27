@@ -1,8 +1,9 @@
+import { parseDesktopPreferences } from './desktopPreferences'
 import type { VideoToolData, VideoToolSettings } from './schema/types'
 import { parseLibraryViewPreferences } from './libraryViewPreferences'
 import { parseProviderOrderPreferences } from './providerOrderPreferences'
 
-export const USER_PREFERENCE_KEYS = ['appearanceTheme', 'interfaceLanguage', 'libraryViewPreferences', 'providerOrderPreferences'] as const
+export const USER_PREFERENCE_KEYS = ['appearanceTheme', 'interfaceLanguage', 'libraryViewPreferences', 'providerOrderPreferences', 'desktopPreferences'] as const
 export type UserPreferenceKey = typeof USER_PREFERENCE_KEYS[number]
 export type UserPreferences = Pick<VideoToolSettings, UserPreferenceKey>
 export type UserPreferencePatch = Partial<UserPreferences>
@@ -37,6 +38,7 @@ export function parseUserPreferencePatch(value: unknown): UserPreferencePatch {
   return {
     ...(value.appearanceTheme === 'dark' || value.appearanceTheme === 'light' ? { appearanceTheme: value.appearanceTheme } : {}),
     ...(value.interfaceLanguage === 'zh' || value.interfaceLanguage === 'en' ? { interfaceLanguage: value.interfaceLanguage } : {}),
+    ...(Object.hasOwn(value, 'desktopPreferences') ? { desktopPreferences: parseDesktopPreferences(value.desktopPreferences) } : {}),
     ...(Object.hasOwn(value, 'libraryViewPreferences') ? { libraryViewPreferences: parseLibraryViewPreferences(value.libraryViewPreferences) } : {}),
     ...(Object.hasOwn(value, 'providerOrderPreferences') ? { providerOrderPreferences: parseProviderOrderPreferences(value.providerOrderPreferences) } : {}),
   }
@@ -85,6 +87,7 @@ export function applyUserPreferencesPatch<T extends VideoToolData>(data: T, requ
     if (key === 'appearanceTheme') next.appearanceTheme = parsed.patch.appearanceTheme!
     else if (key === 'interfaceLanguage') next.interfaceLanguage = parsed.patch.interfaceLanguage!
     else if (key === 'libraryViewPreferences') next.libraryViewPreferences = parsed.patch.libraryViewPreferences!
+    else if (key === 'desktopPreferences') next.desktopPreferences = parsed.patch.desktopPreferences!
     else next.providerOrderPreferences = parsed.patch.providerOrderPreferences!
     fields[key] = { clientId: parsed.clientId, sequence: parsed.sequence }
   }
@@ -104,6 +107,6 @@ export function userPreferenceReceipt(data: VideoToolData, operationId: string):
   return {
     operationId,
     revision: data.userPreferenceMutationState?.revision ?? 0,
-    preferences: { appearanceTheme: data.settings.appearanceTheme, interfaceLanguage: data.settings.interfaceLanguage, ...(data.settings.libraryViewPreferences ? { libraryViewPreferences: data.settings.libraryViewPreferences } : {}), ...(data.settings.providerOrderPreferences ? { providerOrderPreferences: data.settings.providerOrderPreferences } : {}) },
+    preferences: { ...(data.settings.desktopPreferences ? {desktopPreferences:data.settings.desktopPreferences} : {}), appearanceTheme: data.settings.appearanceTheme, interfaceLanguage: data.settings.interfaceLanguage, ...(data.settings.libraryViewPreferences ? { libraryViewPreferences: data.settings.libraryViewPreferences } : {}), ...(data.settings.providerOrderPreferences ? { providerOrderPreferences: data.settings.providerOrderPreferences } : {}) },
   }
 }

@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ChatResultCanvasTransferredEvent } from '../../../../../shared/ipc/chatResultCanvasTransfer'
 import { createHistory, redoHistory, undoHistory } from '../../../workflow/history'
 import { CanvasTransferEventJournal } from '../../canvasTransfer/CanvasTransferEventJournal'
-import { ChatResultCanvasTransferController, type CanvasTransferUiApi } from '../../canvasTransfer/ChatResultCanvasTransferController'
 import { previewPendingCanvasTransferHistory } from './pendingCanvasTransferHistory'
 
 const prompt = (id: string, text: string): WorkflowNode => ({
@@ -111,19 +110,11 @@ describe('pending transfers captured while Canvas is unmounted', () => {
     expect(journal.pending(loaded.id)).toEqual([])
   })
 
-  it('root controller journals even another operation with no dialog/Canvas mounted, then first load can undo/redo it once', () => {
+  it('deduplicates a retained transfer receipt and restores one undo after reopen', () => {
     const event = addition(createCanvasPrimaryWorkflow('target'), 'image-A')
-    let listener!: Parameters<CanvasTransferUiApi['onChatResultCanvasTransferred']>[0]
-    const api = {
-      listChatResultCanvasTargets: vi.fn(), addChatResultToCanvas: vi.fn(), getChatResultCanvasTransferReceipt: vi.fn(),
-      onChatResultCanvasTransferred: vi.fn((callback: Parameters<CanvasTransferUiApi['onChatResultCanvasTransferred']>[0]) => { listener = callback; return vi.fn() }),
-    } satisfies CanvasTransferUiApi
     const journal = new CanvasTransferEventJournal()
-    const controller = new ChatResultCanvasTransferController({ api, eventJournal: journal })
-    const disconnect = controller.connect()
-    listener(event)
-    listener(structuredClone(event))
-    expect(controller.snapshot()).toMatchObject({ open: false, receipt: undefined, request: undefined })
+    journal.record(event)
+    journal.record(structuredClone(event))
     expect(journal.pending(event.workflow.id)).toEqual([event])
     const result = previewPendingCanvasTransferHistory(createHistory(event.workflow), journal.pending(event.workflow.id))
     expect(result.integratedOperationIds).toEqual([event.receipt.operationId])
@@ -138,10 +129,8 @@ describe('pending transfers captured while Canvas is unmounted', () => {
       { type: 'restore_nodes', nodes: event.workflow.nodes, insertAt: 0 },
     ])
     journal.consume(result.integratedOperationIds)
-    listener(event)
+    journal.record(event)
     expect(journal.pending(event.workflow.id)).toEqual([])
-    expect(api.addChatResultToCanvas).not.toHaveBeenCalled()
-    disconnect()
   })
 
   it('rebuilds several additions chronologically while every unrelated current graph/metadata change survives both undos', () => {

@@ -1,9 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCanvasMediaSessionsApi, createCanvasMediaWindowMainApi } from '../../preload/canvasMediaWindowApi'
-import { createChatMediaSessionsApi, createChatMediaWindowMainApi } from '../../preload/chatMediaWindowApi'
 import { CANVAS_MEDIA_WINDOW_CHANNELS as Canvas } from '../../shared/ipc/canvasMediaWindow'
-import { CHAT_MEDIA_WINDOW_CHANNELS as Chat } from '../../shared/ipc/chatMediaWindow'
 import { markDirectorRenderWindow } from '../workbench/director/DirectorFrameProtocol'
 import { broadcastMediaPlayback } from './MediaPlaybackArbitration'
 
@@ -34,40 +32,28 @@ describe('stateless Main cross-surface playback arbitration', () => {
   it('arbitrates different players in the same owner webContents without suppressing its own-window event', () => {
     const owner = surface(1)
     const playing = new Map([['inline', true], ['preview', false], ['editor', true]])
-    for (const playerId of playing.keys()) createChatMediaSessionsApi(owner.transport).onPlaybackChanged(event => {
+    for (const playerId of playing.keys()) createCanvasMediaSessionsApi(owner.transport).onPlaybackChanged(event => {
       if (event.playerId !== playerId) playing.set(playerId, false)
     })
     playing.set('preview', true)
     broadcastMediaPlayback({ playerId: 'preview', webContentsId: 1 })
     expect([...playing]).toEqual([['inline', false], ['preview', true], ['editor', false]])
-    expect(owner.window.webContents.send).toHaveBeenCalledWith(Chat.playbackChanged, { playerId: 'preview', webContentsId: 1 })
+    expect(owner.window.webContents.send).toHaveBeenCalledWith(Canvas.playbackChanged, { playerId: 'preview', webContentsId: 1 })
   })
-  it.each(['canvas', 'chat'] as const)('%s play reaches both real child preloads and both main-window subscriptions exactly once', origin => {
-    expect(Canvas.playbackChanged).not.toBe(Chat.playbackChanged)
-    const canvas = surface(10), chat = surface(20), main = surface(1)
-    const canvasChanged = vi.fn(), chatChanged = vi.fn(), mainCanvasChanged = vi.fn(), mainChatChanged = vi.fn()
+  it('delivers a single playback event to the Canvas session and main owner, until unsubscribe', () => {
+    const canvas = surface(10), main = surface(1)
+    const sessionChanged = vi.fn(), ownerChanged = vi.fn()
     const unsubscribe = [
-      createCanvasMediaSessionsApi(canvas.transport).onPlaybackChanged(canvasChanged),
-      createChatMediaSessionsApi(chat.transport).onPlaybackChanged(chatChanged),
-      createCanvasMediaWindowMainApi(main.transport).onCanvasMediaPlayback(mainCanvasChanged),
-      createChatMediaWindowMainApi(main.transport).onChatMediaPlayback(mainChatChanged),
+      createCanvasMediaSessionsApi(canvas.transport).onPlaybackChanged(sessionChanged),
+      createCanvasMediaWindowMainApi(main.transport).onCanvasMediaPlayback(ownerChanged),
     ]
-    let canvasPlaying = origin === 'chat', chatPlaying = origin === 'canvas'
-    createCanvasMediaSessionsApi(canvas.transport).onPlaybackChanged(event => { if (event.playerId !== 'canvas-player') canvasPlaying = false })
-    createChatMediaSessionsApi(chat.transport).onPlaybackChanged(event => { if (event.playerId !== 'chat-player') chatPlaying = false })
-    const event = { playerId: `${origin}-player`, webContentsId: origin === 'canvas' ? 10 : 20 }
+    const event = { playerId: 'canvas-player', webContentsId: 10 }
     broadcastMediaPlayback(event)
-    for (const callback of [canvasChanged, chatChanged, mainCanvasChanged, mainChatChanged]) {
-      expect(callback).toHaveBeenCalledTimes(1)
-      expect(callback).toHaveBeenCalledWith(event)
-    }
-    expect(canvasPlaying).toBe(false); expect(chatPlaying).toBe(false)
-    for (const { window } of [canvas, chat, main]) {
-      expect(window.webContents.send.mock.calls).toEqual([[Chat.playbackChanged, event], [Canvas.playbackChanged, event]])
-    }
-    unsubscribe.forEach(remove => { remove() })
+    for (const callback of [sessionChanged, ownerChanged]) expect(callback).toHaveBeenCalledExactlyOnceWith(event)
+    for (const { window } of [canvas, main]) expect(window.webContents.send.mock.calls).toEqual([[Canvas.playbackChanged, event]])
+    unsubscribe.forEach(remove => remove())
     broadcastMediaPlayback(event)
-    for (const callback of [canvasChanged, chatChanged, mainCanvasChanged, mainChatChanged]) expect(callback).toHaveBeenCalledTimes(1)
+    for (const callback of [sessionChanged, ownerChanged]) expect(callback).toHaveBeenCalledTimes(1)
   })
 
   it('skips closed native windows, destroyed contents and dedicated Director renderers without retaining state', () => {
@@ -76,7 +62,7 @@ describe('stateless Main cross-surface playback arbitration', () => {
     const unmark = markDirectorRenderWindow(4)
     try {
       broadcastMediaPlayback({ playerId: 'opaque-player', webContentsId: 1 })
-      expect(live.window.webContents.send).toHaveBeenCalledTimes(2)
+      expect(live.window.webContents.send).toHaveBeenCalledTimes(1)
       for (const { window } of [closed, contents, director]) expect(window.webContents.send).not.toHaveBeenCalled()
       const later = surface(5)
       expect(later.window.webContents.send).not.toHaveBeenCalled()

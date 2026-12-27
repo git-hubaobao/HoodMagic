@@ -55,7 +55,7 @@ html[data-theme="light"] select option {
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--brand-solid);
+  background: var(--brand-mark);
   mask: url("/brand-mark.svg") center / 28px 28px no-repeat;
 }
 
@@ -96,7 +96,7 @@ html[data-theme="light"] select option {
 }
 
 .sidebar-section-title strong {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .danger-menu-item {
@@ -104,7 +104,7 @@ html[data-theme="light"] select option {
 }
 
 .success-icon {
-  color: var(--primary);
+  color: var(--status-success);
 }
 
 .nav-button,
@@ -516,7 +516,7 @@ textarea {
 
 input:where(:not([type]), [type="text"], [type="number"], [type="search"], [type="email"], [type="password"], [type="url"], [type="tel"], [type="date"], [type="time"], [type="datetime-local"]),
 select {
-  min-height: 34px;
+  min-height: var(--control-height);
   padding: 0 10px;
 }
 
@@ -530,19 +530,49 @@ input:where([type="checkbox"], [type="radio"]) {
   flex: 0 0 16px;
   accent-color: var(--primary);
   appearance: none;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  box-sizing: border-box;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--border-control);
   background: var(--surface-control);
   border-radius: 4px;
   cursor: pointer;
 }
 input[type="radio"] { border-radius: 50%; }
-input:is([type="checkbox"], [type="radio"]):checked {
-  background: var(--brand-solid);
+input:is([type="checkbox"], [type="radio"]):enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--text-primary);
 }
-input[type="checkbox"]:checked::after {
-  content: "✓"; display: block; color: var(--brand-on-solid); text-align: center; line-height: 16px; font-size: 12px;
+input:is([type="checkbox"], [type="radio"]):checked,
+input[type="checkbox"]:indeterminate {
+  background: var(--text-primary);
+  box-shadow: none;
+}
+input:is([type="checkbox"], [type="radio"]):disabled {
+  cursor: not-allowed;
+  background: var(--state-disabled-bg);
+}
+input:is([type="checkbox"], [type="radio"]):disabled:checked,
+input[type="checkbox"]:disabled:indeterminate {
+  background: var(--state-disabled-text);
+}
+input[type="checkbox"]:is(:checked, :indeterminate)::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--surface-app);
+  clip-path: polygon(0 51%, 13% 38%, 38% 63%, 87% 13%, 100% 26%, 38% 89%);
+}
+input[type="checkbox"]:indeterminate::after {
+  clip-path: inset(5px 1px);
 }
 input[type="radio"]:checked::after {
-  content: ""; display: block; width: 6px; height: 6px; margin: 5px; border-radius: 50%; background: var(--brand-on-solid);
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--surface-app);
 }
 input[type="range"] {
   width: 100%;
@@ -556,7 +586,7 @@ input[type="range"] {
 }
 input[type="range"] { appearance: none; background: transparent; }
 input[type="range"]::-webkit-slider-runnable-track { height: 4px; border: 0; border-radius: 4px; background: var(--surface-hover); }
-input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--brand-solid); }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--text-primary); }
 input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 4px; }
 input[type="color"] { width: 32px; height: 28px; min-height: 28px; padding: 2px; }
 input[type="file"] { width: 100%; min-width: 0; height: auto; padding: 0; }
@@ -925,7 +955,7 @@ select:focus {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--primary);
+  color: var(--text-primary);
   text-align: left;
 }
 
@@ -1038,7 +1068,7 @@ select:focus {
 }
 
 .asset-empty-state svg {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .asset-empty-state strong {
@@ -1080,7 +1110,7 @@ select:focus {
 
 .asset-video {
   background: color-mix(in srgb, var(--primary) 16%, transparent);
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .asset-audio {
@@ -1089,7 +1119,7 @@ select:focus {
 }
 
 .asset-state-active {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .asset-state-failed {
@@ -1102,7 +1132,7 @@ select:focus {
 }
 
 .asset-card a {
-  color: var(--primary);
+  color: var(--text-primary);
   font-size: var(--type-meta);
 }
 
@@ -1158,7 +1188,7 @@ select:focus {
 }
 
 .asset-uploader-heading svg {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .upload-tabs {
@@ -1283,7 +1313,7 @@ select:focus {
 }
 
 .dream-reference-tile svg {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .dream-prompt-row textarea {
@@ -1542,7 +1572,7 @@ select:focus {
 }
 
 .director-header h2 svg {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .director-actions {
@@ -1761,7 +1791,7 @@ select:focus {
 }
 
 .media-reference-title svg {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .reference-chip-list {
@@ -2427,7 +2457,7 @@ select:focus {
   border: 0;
   border-radius: 14px;
   background: color-mix(in srgb, var(--bg-soft) 86%, transparent);
-  color: var(--primary);
+  color: var(--text-primary);
   backdrop-filter: blur(8px);
   pointer-events: none;
 }
@@ -3628,7 +3658,7 @@ select:focus {
 }
 
 .workspace-kind-card[data-kind="canvas"] .workspace-kind-icon {
-  color: var(--brand-accent);
+  color: var(--status-info);
 }
 
 .workspace-kind-copy {
@@ -4235,7 +4265,7 @@ select:focus {
 .prompt-template-row-reference-badge {
 
   background: color-mix(in srgb, var(--primary) 10%, transparent);
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 .prompt-template-row-actions {
@@ -4290,10 +4320,10 @@ select:focus {
 
 .prompt-template-editor-kicker {
   margin: 0;
-  color: var(--primary);
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 
@@ -4414,7 +4444,7 @@ select:focus {
   border-radius: var(--radius-md);
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.14px;
+  letter-spacing: 0;
 }
 
 .prompt-template-editor-actions button[type="submit"] {

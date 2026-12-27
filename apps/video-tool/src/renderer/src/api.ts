@@ -12,14 +12,9 @@ export const hasVideoToolBridge = (api: VideoToolApi | undefined): api is VideoT
       typeof api.getSettings === 'function' &&
       typeof api.saveSettings === 'function' &&
       typeof api.getSessionState === 'function' &&
-      typeof api.createConversation === 'function' &&
-      typeof api.setActiveConversation === 'function' &&
-      typeof api.setActiveProject === 'function' &&
-      typeof api.createProject === 'function' &&
-      typeof api.deleteProject === 'function' &&
-      typeof api.deleteConversation === 'function' &&
-      typeof api.moveConversation === 'function' &&
-      typeof api.createVideoTask === 'function' &&
+      typeof api.creative === 'function' &&
+      typeof api.createWorkspaceItem === 'function' &&
+      typeof api.applyCanvasCommand === 'function' &&
       typeof api.uploadLocalAssetFile === 'function' &&
       typeof api.stageLocalAssetReference === 'function' &&
       typeof api.getObjectStorageConfig === 'function' &&
@@ -68,7 +63,6 @@ export const hasVideoToolBridge = (api: VideoToolApi | undefined): api is VideoT
       typeof api.stageImageReferences === 'function' &&
       typeof api.stageImageArtifactReference === 'function' &&
       typeof api.releaseImageReferences === 'function' &&
-      typeof api.createImageTask === 'function' &&
       typeof api.cancelImageTask === 'function' &&
       typeof api.deleteImageTask === 'function' &&
       typeof api.listImageTasks === 'function' &&

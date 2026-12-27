@@ -3,36 +3,14 @@ import type {
   ImageArtifactPublicDto,
   ImageTask,
   ImageTaskEvent,
-  StagedImageReferencePublicDto,
 } from '@hoodmagic/image-core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import * as appModule from './App'
 import { projectReadyRuntimeImageProfiles } from './app/AppImageState'
-import { ImageTaskCard } from './components/image/ImageTaskCard'
-import {
-  ChatResultCanvasTransferController,
-  type CanvasTransferUiApi,
-} from './features/canvasTransfer/ChatResultCanvasTransferController'
-import type { AddChatResultToCanvasRequest, ChatResultCanvasReceipt } from '../../shared/ipc/chatResultCanvasTransfer'
 import { filterImageTasksForChat } from './generation/generationTimeline'
 import { reconcileImageTaskEvent } from './image/imageTaskEventModel'
-
-const resultMenus = vi.hoisted(() => [] as Array<{
-  label: string
-  items: Array<{ id: string; disabled?: boolean | undefined; onSelect(): void }>
-}>)
-vi.mock('./components/ActionMenu', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./components/ActionMenu')>()
-  return {
-    ...actual,
-    ActionMenu: (props: Parameters<typeof actual.ActionMenu>[0]) => {
-      resultMenus.push({ label: props.label, items: [...props.items] })
-      return <actual.ActionMenu {...props} />
-    },
-  }
-})
 
 const appSourceFiles = [
   './App.tsx',
@@ -47,36 +25,6 @@ const appSourceFiles = [
 const source = appSourceFiles.map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
 const settingsSource = readFileSync(new URL('./views/SettingsView.tsx', import.meta.url), 'utf8')
 const historySource = readFileSync(new URL('./features/usage/CanonicalUsagePanel.tsx', import.meta.url), 'utf8')
-const generationSourceFiles = [
-  './views/GenerateView.tsx',
-  './views/generation/GenerateViewLayout.tsx',
-  './views/generation/GenerationComposerDock.tsx',
-  './views/generation/GenerationTimelinePane.tsx',
-  './views/generation/ImageGenerationComposer.tsx',
-  './views/generation/VideoGenerationComposer.tsx',
-  './views/generation/AssetReferenceDialog.tsx',
-  './views/generation/useGenerateViewController.tsx',
-  './views/generation/useGenerationTimeline.ts',
-  './views/generation/imageComposerRuntimeContracts.ts',
-  './views/generation/useImageComposerRuntime.ts',
-  './views/generation/useImageComposerRuntimeEffects.ts',
-  './views/generation/useImageComposerRuntimeSelection.ts',
-  './views/generation/useImageComposerState.ts',
-  './views/generation/useVideoComposerState.ts',
-  './views/generation/generationDerivedState.ts',
-  './views/generation/generationInputActions.ts',
-  './views/generation/imageComposerActions.ts',
-  './views/generation/imageGenerationActions.ts',
-  './views/generation/imageGenerationModel.ts',
-  './views/generation/imageSubmitLifecycle.ts',
-  './views/generation/videoGenerationActions.ts',
-  './views/generation/videoGenerationModel.ts',
-  './views/generation/generateViewContracts.ts',
-] as const
-const generateSource = generationSourceFiles
-  .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
-  .join('\n')
-
 const task = (id: string, workspaceItemId: string, status: ImageTask['status']): ImageTask => ({
   id,
   type: 'image_generation',
@@ -110,17 +58,6 @@ const artifact = (id: string, taskId: string): ImageArtifactPublicDto => ({
   contentIdentity: `identity-${id}`,
   promotions: [],
   createdAt: '2026-07-16T00:01:00.000Z',
-})
-
-const reference = (referenceId: string): StagedImageReferencePublicDto => ({
-  source: 'staged_file',
-  referenceId,
-  name: `${referenceId}.png`,
-  mimeType: 'image/png',
-  size: 4,
-  width: 32,
-  height: 24,
-  expiresAt: '2026-07-17T12:00:00.000Z',
 })
 
 const deferred = <T,>() => {
@@ -176,23 +113,6 @@ type LifecycleFactory = (
   }>,
 ) => Readonly<{ ready: Promise<void>; dispose(): void }>
 
-type CapturedChatReferenceHandoff = Readonly<{
-  deliver(chatId: string, nextReference: StagedImageReferencePublicDto): boolean
-  pendingFor(chatId: string): readonly StagedImageReferencePublicDto[]
-  consume(chatId: string, referenceIds: readonly string[]): void
-  reject(chatId: string, referenceIds: readonly string[]): Promise<void>
-  discardChat(chatId: string): Promise<void>
-  dispose(): Promise<void>
-}>
-
-type HandoffFactory = (
-  options: Readonly<{
-    chatExists(chatId: string): boolean
-    release(referenceIds: readonly string[]): Promise<void>
-    onChange(): void
-  }>,
-) => CapturedChatReferenceHandoff
-
 type EffectGenerationGuardFactory = () => Readonly<{
   start(): Readonly<{
     isCurrent(): boolean
@@ -200,36 +120,10 @@ type EffectGenerationGuardFactory = () => Readonly<{
   }>
 }>
 
-type RunWorkspaceItemDeletion = (
-  options: Readonly<{
-    itemId: string
-    deleteItem(itemId: string): Promise<unknown>
-    commitSession(session: unknown): void
-    discardChat(itemId: string): Promise<void>
-    refreshTasks(): Promise<void>
-    onReferenceCleanupError(): void
-    onTaskRefreshError(): void
-    onDeleted(): void
-  }>,
-) => Promise<void>
-
-type StageImageReferenceForCapturedChat = (
-  options: Readonly<{
-    artifactId: string
-    chatId: string
-    stage(artifactId: string): Promise<StagedImageReferencePublicDto>
-    deliver(chatId: string, nextReference: StagedImageReferencePublicDto): boolean
-    release(referenceIds: readonly string[]): Promise<void>
-  }>,
-) => Promise<void>
-
 const appFactories = appModule as unknown as Readonly<{
   createAppImageStateCoordinator?: CoordinatorFactory
   startAppImageStateLifecycle?: LifecycleFactory
-  createCapturedChatReferenceHandoff?: HandoffFactory
   createAppEffectGenerationGuard?: EffectGenerationGuardFactory
-  runWorkspaceItemDeletion?: RunWorkspaceItemDeletion
-  stageImageReferenceForCapturedChat?: StageImageReferenceForCapturedChat
 }>
 
 const createCoordinatorHarness = (
@@ -286,7 +180,7 @@ describe('App image state ownership', () => {
             maxOutputCount: 1,
           },
           readiness: 'ready' as const,
-          surfaces: { chat: 'ready' as const, canvas: 'ready' as const },
+          surfaces: { chat: 'unavailable' as const, canvas: 'ready' as const },
         },
         {
           modelConfigId: 'disabled-image',
@@ -337,87 +231,6 @@ describe('App image state ownership', () => {
     expect(source).not.toContain('ImageProviderProfilePublicDto')
   })
 
-  it('routes Chat results through the common dialog and Main transfer, not the legacy picker or image command', () => {
-    expect(source).toContain('useChatResultCanvasTransfer(api)')
-    expect(source).toContain('onAddChatResultToCanvas={chatResultCanvasTransfer.open}')
-    expect(generateSource).toContain('onAddChatResultToCanvas={onAddChatResultToCanvas}')
-    expect(source).toContain('<AddChatResultToCanvasDialog')
-    expect(source).toContain('controller={chatResultCanvasTransfer.controller}')
-    expect(source).toContain('<ChatResultCanvasTransferNotice')
-    expect(source).toContain('onOpenCanvas={openChatResultCanvas}')
-    expect(source).not.toContain('openImageCanvasTargetPicker')
-    expect(source).not.toContain('<CanvasTargetPicker')
-    expect(source).not.toContain('pendingCanvasDelivery')
-    expect(source).not.toContain("type: 'insert_image_artifact'")
-    // Existing Canvas callers still receive the image catalog, not a pending Chat insertion.
-    expect(source).toContain('<CanvasCommandDeliveryProvider')
-  })
-
-  it('sends only the clicked second image’s source and target revision to Main, once, without early navigation', async () => {
-    resultMenus.length = 0
-    const originalTask = task('four-image-task', 'original-chat', 'succeeded')
-    const images = Array.from({ length: 4 }, (_, index) => ({
-      ...artifact(`image-${index + 1}`, originalTask.id), outputIndex: index,
-    }))
-    const imageTask: ImageTask = {
-      ...originalTask, request: { ...originalTask.request, count: 4 },
-      result: { artifactIds: images.map((image) => image.id), failedOutputCount: 0 },
-    }
-    const response = deferred<ChatResultCanvasReceipt>()
-    const api = {
-      listChatResultCanvasTargets: vi.fn(async () => [
-        { workspaceItemId: 'target-canvas', workflowId: 'target-workflow', title: 'Canvas', graphRevision: 9 },
-      ]),
-      addChatResultToCanvas: vi.fn(async (_request: AddChatResultToCanvasRequest) => response.promise),
-      getChatResultCanvasTransferReceipt: vi.fn(async (_operationId: string): Promise<ChatResultCanvasReceipt | undefined> => undefined),
-      onChatResultCanvasTransferred: vi.fn(() => vi.fn()),
-      setActiveWorkspaceItem: vi.fn(),
-      createWorkspaceItem: vi.fn(),
-      applyCanvasCommand: vi.fn(),
-    } satisfies CanvasTransferUiApi & Record<string, unknown>
-    const controller = new ChatResultCanvasTransferController({ api, operationId: () => 'second-image-operation' })
-    const legacyInsertion = vi.fn(), onError = vi.fn()
-    renderToStaticMarkup(
-      <ImageTaskCard
-        task={imageTask} artifacts={images} language="en"
-        onCancel={async () => {}} onUsePromptAgain={vi.fn()} onEditPromptAndResend={vi.fn()}
-        onDownloadArtifact={async () => ({ cancelled: false })}
-        onStageArtifactReference={async () => {}} onAddArtifactToCanvas={legacyInsertion}
-        onAddChatResultToCanvas={(intent) => { void controller.open(intent) }} onToast={vi.fn()} onError={onError}
-      />,
-    )
-    const action = resultMenus.filter((menu) => menu.label === 'More image actions')[1]?.items.find((item) => item.id === 'canvas')
-    expect(action?.disabled).toBe(false)
-    action?.onSelect()
-    await vi.waitFor(() => expect(controller.snapshot().targetsStatus).toBe('ready'))
-    expect(controller.snapshot()).toMatchObject({
-      open: true, intent: { source: { kind: 'image_artifact', workspaceItemId: 'original-chat', taskId: imageTask.id, artifactId: 'image-2' } },
-    })
-    expect(api.addChatResultToCanvas).not.toHaveBeenCalled()
-    const first = controller.submit(), second = controller.submit()
-    expect(api.addChatResultToCanvas).toHaveBeenCalledTimes(1)
-    expect(api.addChatResultToCanvas).toHaveBeenCalledWith({
-      operationId: 'second-image-operation',
-      source: { kind: 'image_artifact', workspaceItemId: 'original-chat', taskId: 'four-image-task', artifactId: 'image-2' },
-      target: { kind: 'existing', workspaceItemId: 'target-canvas', expectedGraphRevision: 9 },
-    })
-    expect(controller.snapshot().open).toBe(true)
-    const published: ChatResultCanvasReceipt = {
-      operationId: 'second-image-operation', state: 'published', targetWorkspaceItemId: 'target-canvas',
-      targetTitle: 'Canvas', workflowId: 'target-workflow', nodeId: 'permanent-node',
-      runId: 'V1-run', artifactId: 'V1-artifact', graphRevision: 10,
-    }
-    response.resolve(published)
-    await Promise.all([first, second])
-    expect(controller.snapshot()).toMatchObject({ open: false, status: 'published', receipt: published })
-    expect(api.setActiveWorkspaceItem).not.toHaveBeenCalled()
-    expect(api.createWorkspaceItem).not.toHaveBeenCalled()
-    expect(api.applyCanvasCommand).not.toHaveBeenCalled()
-    expect(legacyInsertion).not.toHaveBeenCalled()
-    expect(onError).not.toHaveBeenCalled()
-    expect(imageTask.request.count).toBe(4)
-  })
-
   it('hydrates V5 runtime catalog plus all tasks and the one explicit global artifact restart view', () => {
     expect(source).toContain('api.listProviderRuntimeCatalog()')
     expect(source).toContain('const [imageTasks, setImageTasks]')
@@ -427,13 +240,6 @@ describe('App image state ownership', () => {
     expect(source).toContain('api.listImageArtifacts({})')
     expect(source).toContain('setImageTasks(')
     expect(source).toContain('setImageArtifacts(')
-  })
-
-  it('derives active Chat images only from exact origin.workspaceItemId and keys the composer', () => {
-    expect(source).toContain('filterImageTasksForChat(imageTasks, activeItem.id)')
-    expect(source).toContain('workspaceItemId={activeItem.id}')
-    expect(source).toContain('key={activeItem.id}')
-    expect(source).not.toContain('filterQuickGenerateTasks(imageTasks')
   })
 
   it('subscribes once, unsubscribes exactly, and delegates event ownership to Foundation', () => {
@@ -562,27 +368,8 @@ describe('App image state ownership', () => {
     coordinator?.dispose()
   })
 
-  it('passes the separate global image domains, keyed Chat references, and narrow actions to each reviewed view', () => {
-    const generate = source.slice(
-      source.indexOf('<GenerateView'),
-      source.indexOf('/>', source.indexOf('<GenerateView')),
-    )
-    expect(generate).toContain('key={activeItem.id}')
-    expect(generate).toContain('workspaceItemId={activeItem.id}')
-    expect(generate).toContain('imageTasks={visibleImageTasks}')
-    expect(generate).toContain('imageArtifacts={imageArtifacts}')
-    expect(generate).toContain('providerRuntimeCatalog={providerRuntimeCatalog}')
-    expect(generate).not.toContain('mediaCatalog={mediaCatalog}')
-    expect(generate).toContain('pendingImageReferences={activePendingImageReferences}')
-    expect(generate).toContain('onConsumePendingImageReferences=')
-    expect(generate).toContain('onRejectPendingImageReferences=')
-    expect(generate).toContain('onImageTaskCreated={upsertCreatedImageTask}')
-    expect(generate).toContain('onCancelImageTask={cancelImageTask}')
-    expect(generate).toContain('onDeleteImageTask={deleteImageTask}')
-    expect(generate).toContain('onDeleteTask={deleteTask}')
-    expect(generate).toContain('onDownloadImageArtifact={downloadImageArtifact}')
-    expect(generate).not.toContain('onImageReferencesChange=')
-
+  it('keeps the retired generation page out of the application and reads global assets', () => {
+    expect(source).not.toMatch(/<GenerateView|<ChatTextWorkspace|<AddChatResultToCanvasDialog/u)
     // Canvas receives a nested JSX classification slot. Its actual catalog
     // reference is verified by rendering AppWorkspace in
     // app/AppWorkspace.classification.test.tsx, not by slicing at a nested />.
@@ -594,9 +381,9 @@ describe('App image state ownership', () => {
     expect(assets).toContain('imageTasks={imageTasks}')
     expect(assets).toContain('imageArtifacts={imageArtifacts}')
     expect(assets).toContain('groupCache={groupCache}')
-    expect(assets).toContain('activeChatWorkspaceItemId=')
+    expect(assets).not.toContain('activeChatWorkspaceItemId=')
     expect(assets).toContain('onDownloadImageArtifact={downloadImageArtifact}')
-    expect(assets).toContain('onUseImageArtifactAsReference={useImageArtifactAsReference}')
+    expect(assets).not.toContain('onUseImageArtifactAsReference={useImageArtifactAsReference}')
 
     // Task history has moved into Settings and is projected by Main across all
     // media. Passing the Chat-only task array here would omit Canvas/audio work.
@@ -609,15 +396,14 @@ describe('App image state ownership', () => {
     expect(source).toContain('await actions.locateGenerationSource(attemptId)')
   })
 
-  it('keeps Chat task refresh task-only, Assets global, and Settings history on canonical Main queries', () => {
-    expect(source).toContain('const refreshChatTasks = useCallback')
-    expect(source).toContain('coordinator.refreshTasks(() => api.listImageTasks())')
+  it('keeps Assets global, and Settings history on canonical Main queries', () => {
+    expect(source).not.toContain('const refreshChatTasks = useCallback')
     expect(source).toContain('const refreshGlobalImages = useCallback')
     expect(source).toContain('coordinator.refreshGlobal(async () => {')
     expect(source).toContain('const refreshHistory = useCallback')
     expect(source).toContain('const refreshAssets = useCallback')
     expect(source.match(/api\.listImageArtifacts\(\{\}\)/gu) ?? []).toHaveLength(2)
-    expect(source).toContain('onRefreshTasks={refreshChatTasks}')
+    expect(source).not.toContain('onRefreshTasks={refreshChatTasks}')
     expect(historySource).toMatch(/api\s*\.\s*queryGenerationHistory\(/u)
     expect(historySource).toContain('api.onCanonicalUsageChanged(')
     expect(source).not.toContain('onRefreshTasks={refreshHistory}')
@@ -633,80 +419,15 @@ describe('App image state ownership', () => {
     expect(source).not.toContain('downloadImageArtifact(artifactId).filePath')
   })
 
-  it('reloads the V5 runtime catalog on settings close and keeps captured Chat reference ownership through delete and cleanup', () => {
+  it('reloads the V5 runtime catalog on settings close and does not hand references to old owners', () => {
     expect(source).toContain('api.listProviderRuntimeCatalog()')
-    expect(source).toContain('createCapturedChatReferenceHandoff({')
-    expect(source).toContain('stageImageReferenceForCapturedChat({')
-    expect(source).toContain('stageArtifactImageReference(artifactId, api)')
-    expect(source).toContain('imageReferenceHandoff.deliver(capturedChatWorkspaceItemId, staged)')
-    expect(source).toMatch(/imageReferenceHandoff\s*\.reject\(/u)
-    expect(source).toContain('runWorkspaceItemDeletion({')
-    expect(source).toContain('imageReferenceHandoff.discardChat(workspaceItemId)')
-    expect(source).toContain('imageReferenceHandoff.dispose()')
-    expect(source).not.toContain('acceptedImageReferenceStore')
+    for (const name of ['createCapturedChatReferenceHandoff', 'stageImageReferenceForCapturedChat', 'runWorkspaceItemDeletion']) {
+      expect(appModule).not.toHaveProperty(name)
+      expect(source).not.toContain(name)
+    }
     expect(source).not.toContain('defaultImageModel?.maxReferenceImages')
     expect(source).not.toContain('onImageReferencesChange=')
     expect(source).not.toContain('stageArtifactImageReference(artifactId, api).then(() => activeItem')
-  })
-})
-
-describe('App image callback orchestration', () => {
-  it('keeps a successful Workspace deletion successful when reference cleanup fails', async () => {
-    const runDeletion = appFactories.runWorkspaceItemDeletion
-    expect(runDeletion).toBeTypeOf('function')
-    if (!runDeletion) return
-    const order: string[] = []
-    const cleanupError = vi.fn()
-    const refreshError = vi.fn()
-    const deleted = vi.fn(() => order.push('deleted'))
-
-    await runDeletion({
-      itemId: 'chat-a',
-      deleteItem: async (itemId) => {
-        order.push(`delete:${itemId}`)
-        return { activeWorkspaceItemId: undefined }
-      },
-      commitSession: () => order.push('commit'),
-      discardChat: async (itemId) => {
-        order.push(`discard:${itemId}`)
-        throw new Error('lease release failed')
-      },
-      refreshTasks: async () => {
-        order.push('refresh')
-      },
-      onReferenceCleanupError: () => {
-        order.push('cleanup-error')
-        cleanupError()
-      },
-      onTaskRefreshError: refreshError,
-      onDeleted: deleted,
-    })
-
-    expect(order).toEqual(['delete:chat-a', 'commit', 'discard:chat-a', 'cleanup-error', 'refresh', 'deleted'])
-    expect(cleanupError).toHaveBeenCalledOnce()
-    expect(refreshError).not.toHaveBeenCalled()
-    expect(deleted).toHaveBeenCalledOnce()
-  })
-
-  it('releases a staged reference and rejects when its captured Chat was deleted', async () => {
-    const stageForChat = appFactories.stageImageReferenceForCapturedChat
-    expect(stageForChat).toBeTypeOf('function')
-    if (!stageForChat) return
-    const staged = reference('deleted-chat-reference')
-    const release = vi.fn(async (_referenceIds: readonly string[]) => undefined)
-
-    await expect(
-      stageForChat({
-        artifactId: 'artifact-a',
-        chatId: 'deleted-chat',
-        stage: async () => staged,
-        deliver: () => false,
-        release,
-      }),
-    ).rejects.toThrow('Captured Chat reference delivery was rejected.')
-
-    expect(release).toHaveBeenCalledOnce()
-    expect(release).toHaveBeenCalledWith(['deleted-chat-reference'])
   })
 })
 
@@ -1019,156 +740,5 @@ describe('App image coordinator lifecycle', () => {
     expect(filterImageTasksForChat(harness.tasks, activeChatId)).toEqual([])
     expect(filterImageTasksForChat(harness.tasks, 'chat-a')).toEqual([terminalA])
     expect(harness.artifacts.map(({ id }) => id)).toEqual(['late-a'])
-  })
-})
-
-describe('captured Chat reference handoff', () => {
-  it('transfers Generate-accepted references out of the App pending handoff before Settings reload or cleanup', async () => {
-    const handoffFactory = appFactories.createCapturedChatReferenceHandoff
-    expect(handoffFactory).toBeTypeOf('function')
-    if (!handoffFactory) return
-    const release = vi.fn(async (_referenceIds: readonly string[]) => undefined)
-    const handoff = handoffFactory({
-      chatExists: (chatId) => chatId === 'chat-a',
-      release,
-      onChange: vi.fn(),
-    })
-    const pending = [reference('selected-a'), reference('selected-b')]
-    pending.forEach((item) => {
-      handoff.deliver('chat-a', item)
-    })
-
-    handoff.consume(
-      'chat-a',
-      pending.map((item) => item.referenceId),
-    )
-    await handoff.dispose()
-
-    expect(handoff.pendingFor('chat-a')).toEqual([])
-    expect(release).not.toHaveBeenCalled()
-    expect(generateSource).toMatch(/acceptPendingReferences\(\s*pendingImageReferences,?\s*\)/u)
-    expect(generateSource).toContain('modelConfigId: imageModelConfigId')
-    expect(generateSource).toContain('maxReferenceImages,')
-    expect(generateSource).toContain('useRevisionedDraftState<StagedReferenceTrayItem[]>(initialComposerDraft?.image.references ?? [], imageDraftRevisionRef)')
-    expect(generateSource).toContain('if (detail?.itemId !== workspaceItemId) return')
-  })
-
-  it('does not release Generate-owned submit-in-flight references during App disposal', async () => {
-    const handoffFactory = appFactories.createCapturedChatReferenceHandoff
-    expect(handoffFactory).toBeTypeOf('function')
-    if (!handoffFactory) return
-    const release = vi.fn(async (_referenceIds: readonly string[]) => undefined)
-    const handoff = handoffFactory({
-      chatExists: (chatId) => chatId === 'chat-a',
-      release,
-      onChange: vi.fn(),
-    })
-    const submitted = reference('submitted-in-flight')
-    const later = reference('added-later')
-    handoff.deliver('chat-a', submitted)
-    handoff.deliver('chat-a', later)
-    handoff.consume('chat-a', [submitted.referenceId, later.referenceId])
-
-    await handoff.dispose()
-
-    expect(release).not.toHaveBeenCalled()
-    expect(source).not.toContain('replaceImageReferencesForChat')
-  })
-
-  it('releases each Generate-rejected pending lease exactly once', async () => {
-    const factory = appFactories.createCapturedChatReferenceHandoff
-    expect(factory).toBeTypeOf('function')
-    if (!factory) return
-    const release = vi.fn(async (_referenceIds: readonly string[]) => undefined)
-    const handoff = factory({
-      chatExists: (chatId) => chatId === 'chat-a',
-      release,
-      onChange: vi.fn(),
-    })
-    const references = [reference('keep-first'), reference('overflow-b'), reference('overflow-c')]
-    references.forEach((item) => {
-      handoff.deliver('chat-a', item)
-    })
-
-    handoff.consume('chat-a', ['keep-first'])
-    await handoff.reject('chat-a', ['overflow-b', 'overflow-c', 'overflow-b'])
-
-    expect(handoff.pendingFor('chat-a')).toEqual([])
-    expect(release).toHaveBeenCalledOnce()
-    expect(release).toHaveBeenCalledWith(['overflow-b', 'overflow-c'])
-  })
-
-  it('keeps a staged descriptor keyed to captured Chat A after active navigation changes to B', () => {
-    const chats = new Set(['chat-a', 'chat-b'])
-    const release = vi.fn(async (_referenceIds: readonly string[]) => undefined)
-    const onChange = vi.fn()
-    const factory = appFactories.createCapturedChatReferenceHandoff
-    expect(factory).toBeTypeOf('function')
-    if (!factory) return
-    const handoff = factory({ chatExists: (chatId) => chats.has(chatId), release, onChange })
-
-    let activeChatId = 'chat-a'
-    const capturedChatId = activeChatId
-    const staged = reference('captured-a')
-    activeChatId = 'chat-b'
-    expect(handoff.deliver(capturedChatId, staged)).toBe(true)
-
-    expect(activeChatId).toBe('chat-b')
-    expect(handoff.pendingFor('chat-a')).toEqual([staged])
-    expect(handoff.pendingFor('chat-b')).toEqual([])
-    expect(handoff.pendingFor('chat-a')).not.toBe(handoff.pendingFor('chat-a'))
-    expect(onChange).toHaveBeenCalledOnce()
-    expect(release).not.toHaveBeenCalled()
-  })
-
-  it('transfers consumed leases without release and releases rejected or deleted Chat leases once', async () => {
-    const chats = new Set(['chat-a'])
-    const release = vi.fn(async (_referenceIds: readonly string[]) => undefined)
-    const factory = appFactories.createCapturedChatReferenceHandoff
-    expect(factory).toBeTypeOf('function')
-    if (!factory) return
-    const handoff = factory({ chatExists: (chatId) => chats.has(chatId), release, onChange: vi.fn() })
-    const consumed = reference('consumed')
-    const rejected = reference('over-limit')
-    const deleted = reference('deleted-chat')
-    handoff.deliver('chat-a', consumed)
-    handoff.deliver('chat-a', rejected)
-    handoff.deliver('chat-a', deleted)
-
-    handoff.consume('chat-a', ['consumed', 'consumed'])
-    expect(release).not.toHaveBeenCalled()
-    await handoff.reject('chat-a', ['over-limit', 'over-limit'])
-    await handoff.reject('chat-a', ['over-limit'])
-    chats.delete('chat-a')
-    await handoff.discardChat('chat-a')
-
-    expect(release.mock.calls).toEqual([[['over-limit']], [['deleted-chat']]])
-    expect(handoff.pendingFor('chat-a')).toEqual([])
-  })
-
-  it('rejects missing/deleted Chat delivery and disposes every still-owned ID exactly once', async () => {
-    const chats = new Set(['chat-a', 'chat-b'])
-    const release = vi.fn(async (_referenceIds: readonly string[]) => undefined)
-    const factory = appFactories.createCapturedChatReferenceHandoff
-    expect(factory).toBeTypeOf('function')
-    if (!factory) return
-    const handoff = factory({ chatExists: (chatId) => chats.has(chatId), release, onChange: vi.fn() })
-    const notOwned = reference('not-owned')
-    chats.delete('chat-b')
-    expect(handoff.deliver('chat-b', notOwned)).toBe(false)
-    if (!handoff.deliver('chat-b', notOwned)) {
-      await release([notOwned.referenceId])
-    }
-
-    handoff.deliver('chat-a', reference('owned-a'))
-    chats.add('chat-b')
-    handoff.deliver('chat-b', reference('owned-b'))
-    await handoff.dispose()
-    await handoff.dispose()
-
-    expect(release.mock.calls).toEqual([[['not-owned']], [['owned-a', 'owned-b']]])
-    expect(handoff.deliver('chat-a', reference('after-dispose'))).toBe(false)
-    expect(handoff.pendingFor('chat-a')).toEqual([])
-    expect(handoff.pendingFor('chat-b')).toEqual([])
   })
 })

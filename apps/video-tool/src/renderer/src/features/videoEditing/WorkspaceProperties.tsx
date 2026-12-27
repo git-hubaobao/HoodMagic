@@ -1,35 +1,63 @@
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { DEFAULT_EDIT_CUE_STYLE, DEFAULT_EDIT_SETTINGS, DEFAULT_EDIT_TRANSFORM, type EditSequence, type EditSequenceSettings, type EditTimelineIntent } from '@hoodmagic/video-core'
+import { SelectMenu } from '../../components/SelectMenu'
 import type { TimelineItem } from './WorkspaceTimeline'
 
 const readNumber = (form: FormData, name: string) => Number(form.get(name))
-export function WorkspaceSettings({ sequence, language, disabled, apply }: Readonly<{ sequence: EditSequence; language: 'en' | 'zh'; disabled: boolean; apply(settings: EditSequenceSettings): Promise<boolean> }>) {
+const sizes = [
+  { aspect: '16:9', values: [[1280, 720], [1920, 1080], [3840, 2160]] },
+  { aspect: '9:16', values: [[720, 1280], [1080, 1920], [2160, 3840]] },
+  { aspect: '1:1', values: [[720, 720], [1080, 1080], [2160, 2160]] },
+  { aspect: '4:5', values: [[720, 900], [1080, 1350], [2160, 2700]] },
+] as const
+const rates = ['24000/1001', '24/1', '25/1', '30000/1001', '30/1', '50/1', '60000/1001', '60/1']
+type SettingsProps = Readonly<{ sequence: EditSequence; language: 'en' | 'zh'; disabled: boolean; apply(settings: EditSequenceSettings): Promise<boolean> }>
+export function WorkspaceSettings(props: SettingsProps) {
+  const settings = props.sequence.settings ?? DEFAULT_EDIT_SETTINGS
+  return <SettingsForm key={JSON.stringify(settings)} {...props} settings={settings}/>
+}
+function SettingsForm({ settings, language, disabled, apply }: SettingsProps & { settings: EditSequenceSettings }) {
   const t = (en: string, zh: string) => language === 'zh' ? zh : en
-  const settings = sequence.settings ?? DEFAULT_EDIT_SETTINGS
+  const initial = sizes.find(item => item.values.some(([w,h]) => w === settings.width && h === settings.height))
+  const [aspect, setAspect] = useState<string>(initial?.aspect ?? '')
+  const [index, setIndex] = useState(initial?.values.findIndex(([w,h]) => w === settings.width && h === settings.height) ?? 1)
+  const values = sizes.find(item => item.aspect === aspect)?.values
+  const [rate, setRate] = useState(() => rates.find(value => value === settings.frameRate.numerator + '/' + settings.frameRate.denominator) ?? '')
+  const [invalid, setInvalid] = useState(false)
+  const custom = { value: '', label: t('Custom','自定义') }
   return <details className="ve-settings" onKeyDown={event => {
-    if (event.key !== 'Escape' || !event.currentTarget.open || event.nativeEvent.isComposing) return
+    if (event.key !== 'Escape' || event.defaultPrevented || !event.currentTarget.open || event.nativeEvent.isComposing) return
     event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus()
   }}><summary>{t('Project settings', '工程设置')}</summary>
-    <form className="ve-popover" key={JSON.stringify(settings)} onSubmit={event => {
-      event.preventDefault(); const result = new FormData(event.currentTarget)
+    <form className="ve-popover" onSubmit={event => {
+      event.preventDefault()
+      const form = new FormData(event.currentTarget)
       const details = event.currentTarget.closest('details')
-      void apply({ width: readNumber(result, 'width'), height: readNumber(result, 'height'), frameRate: { numerator: readNumber(result, 'numerator'), denominator: readNumber(result, 'denominator') } }).then(saved => {
+      const [width, height] = values?.[index] ?? [readNumber(form, 'width'), readNumber(form, 'height')]
+      const [numerator = 0, denominator = 0] = rate ? rate.split('/').map(Number) : [readNumber(form, 'numerator'), readNumber(form, 'denominator')]
+      if (numerator < denominator || numerator > 120 * denominator) { setInvalid(true); return }
+      setInvalid(false)
+      void apply({ width, height, frameRate: { numerator, denominator } }).then(saved => {
         if (!saved || !details?.isConnected) return
         details.open = false
         details.querySelector('summary')?.focus({ preventScroll: true })
       })
     }}>
       <h3>{t('Project picture', '工程画幅')}</h3>
-      <label>{t('Aspect preset', '画幅预设')} <select defaultValue="" onChange={event => {
-        const [width, height] = event.target.value.split(':').map(Number); if (!width || !height) return
-        const form = event.target.form
-        const w = form?.elements.namedItem('width'); const h = form?.elements.namedItem('height')
-        if (w instanceof HTMLInputElement && h instanceof HTMLInputElement) { w.value = String(width); h.value = String(height) }
-      }}><option value="">{t('Custom', '自定义')}</option><option value="1280:720">16:9</option><option value="720:1280">9:16</option><option value="1080:1080">1:1</option></select></label>
-      <label>{t('Width (px)', '宽度（像素）')} <input name="width" type="number" required min={2} max={8192} step={2} defaultValue={settings.width} /></label>
-      <label>{t('Height (px)', '高度（像素）')} <input name="height" type="number" required min={2} max={8192} step={2} defaultValue={settings.height} /></label>
-      <label>{t('Frame-rate numerator', '帧率分子')} <input name="numerator" type="number" required min={1} max={100000} defaultValue={settings.frameRate.numerator} /></label>
-      <label>{t('Frame-rate denominator', '帧率分母')} <input name="denominator" type="number" required min={1} max={100000} defaultValue={settings.frameRate.denominator} /></label>
+      <div className="ve-setting-row">{t('Aspect', '画幅')}<SelectMenu ariaLabel={t('Aspect preset','画幅预设')} value={aspect}
+        onChange={setAspect} options={[...sizes.map(item => ({ value: item.aspect, label: item.aspect })), custom]}/></div>
+      {values ? <div className="ve-setting-row">{t('Resolution','分辨率')}<SelectMenu ariaLabel={t('Resolution','分辨率')} value={String(index)}
+        onChange={value => setIndex(Number(value))} options={values.map(([w,h], i) => ({ value: String(i), label: w + ' × ' + h }))}/></div> : <>
+        <label>{t('Width (px)', '宽度（像素）')} <input name="width" type="number" required min={2} max={8192} step={2} defaultValue={settings.width} /></label>
+        <label>{t('Height (px)', '高度（像素）')} <input name="height" type="number" required min={2} max={8192} step={2} defaultValue={settings.height} /></label>
+      </>}
+      <div className="ve-setting-row">{t('Frame rate','帧率')}<SelectMenu ariaLabel={t('Frame rate','帧率')} value={rate} onChange={value => { setRate(value); setInvalid(false) }}
+        options={[...rates.map(value => { const [n,d] = value.split('/'); return { value, label: Number((Number(n)/Number(d)).toFixed(3)) + ' fps' } }), custom]}/></div>
+      {!rate && <>
+        <label>{t('Frame-rate numerator', '帧率分子')} <input name="numerator" type="number" required min={1} max={100000} defaultValue={settings.frameRate.numerator} /></label>
+        <label>{t('Frame-rate denominator', '帧率分母')} <input name="denominator" type="number" required min={1} max={100000} defaultValue={settings.frameRate.denominator} /></label>
+        {invalid && <span role="alert">{t('Frame rate must be 1–120 fps.', '帧率应在 1 至 120 fps 之间。')}</span>}
+      </>}
       <button type="submit" className="ve-primary" disabled={disabled}>{t('Save project settings', '保存工程设置')}</button>
     </form>
   </details>

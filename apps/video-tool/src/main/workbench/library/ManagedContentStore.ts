@@ -93,7 +93,7 @@ export class ManagedContentStore {
     return withContentPublication(this.dataDirectory, () => this.publication.recover())
   }
 
-  async importFile(source: string, options: { signal?: AbortSignal; onProgress?(ratio: number): void; ownerOperationId?: string; originalName?: string; preserveUndecodable?: boolean } = {}): Promise<{ content: ManagedWorkbenchContent; reused: boolean; facts: ContentFacts }> {
+  async importFile(source: string, options: { expectedId?: string; expectedKind?: ManagedWorkbenchContent["contentKind"]; signal?: AbortSignal; onProgress?(ratio: number): void; ownerOperationId?: string; originalName?: string; preserveUndecodable?: boolean } = {}): Promise<{ content: ManagedWorkbenchContent; reused: boolean; facts: ContentFacts }> {
     if (typeof source !== 'string' || !isAbsolute(source)) throw new WorkbenchInputError('invalid_file_source', 'Choose an absolute local file.')
     const before = await lstat(source)
     if (!before.isFile() || before.isSymbolicLink() || before.size > MAX_WORKBENCH_FILE_BYTES) throw new WorkbenchInputError('invalid_file_source', 'Choose a regular file smaller than 2 GiB, not a symbolic link or directory.')
@@ -117,6 +117,8 @@ export class ManagedContentStore {
       const facts = await sniffContent(staged, name, copied, options.preserveUndecodable)
       const hash = digest.digest('hex')
       const content: ManagedWorkbenchContent = { id: `${hash}.${facts.extension}`, sha256: hash, relativePath: `blobs/${hash}.${facts.extension}`, mimeType: facts.mimeType, sizeBytes: copied, contentKind: facts.contentKind, originalName: name, createdAt: new Date().toISOString() }
+      if (options.expectedId && options.expectedId !== content.id || options.expectedKind && options.expectedKind !== content.contentKind)
+        throw new WorkbenchInputError('content_identity_conflict','The selected file does not match the expected original or media kind.')
       return await withContentPublication(this.dataDirectory, async () => {
         options.signal?.throwIfAborted()
         const stagedHandle = await open(staged, 'r+')

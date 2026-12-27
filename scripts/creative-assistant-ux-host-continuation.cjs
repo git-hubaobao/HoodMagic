@@ -75,7 +75,7 @@ async function run(t) {
   if (t.report.hostContinuation) (t.report.hostContinuationAttempts ??= []).push(t.report.hostContinuation)
   const facts = t.report.hostContinuation = { status: 'Unrun', startedAt: new Date().toISOString(), token, identity, trace: [], hosts: {}, businessPublicApiWrites: 0,
     hostSessions: {}, originalSelection,
-    boundary: 'Caller actual packaged Windows App, production Main/preload/SQLite, real UI human saves and official OpenCode runtime. Each host uses a distinct actual UI-created session, and unknown earlier turns are neither retried nor released. Temporary local model-decision router only for these three unique markers; no replacement Main, paid provider or OAuth calls.' }
+    boundary: 'Caller actual packaged Windows App, production Main/preload/SQLite, real UI human saves and native agent runtime. Each host uses a distinct actual UI-created session, and unknown earlier turns are neither retried nor released. Temporary local model-decision router only for these three unique markers; no replacement Main, paid provider or OAuth calls.' }
   const stageReady = () => p.waitForFunction(() => !document.querySelector('.view-stage')?.inert)
   const click = (locator, label) => t.s.click(locator, 'host continuation: ' + label)
   const showTree = async () => {

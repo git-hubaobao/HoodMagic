@@ -388,6 +388,9 @@ export class ImageTaskPersistence {
       const current = stopRemovedModelLegacyTasks(input)
       let next = current
       for (const task of current.imageTasks) {
+        // A legacy Chat row is a recovery record. Startup must not turn it into
+        // a new queue item or change its last known acceptance state.
+        if (task.request.origin.kind === 'chat') continue
         if (['queued', 'running', 'submission_unknown'].includes(task.status) && (
           task.request.runtimeBinding?.adapterId.startsWith('moyu.') ||
           current.providerConfigurationV5?.retiredModelBindings.some(binding => binding.modelConfigId === task.request.modelConfigId && binding.retiredProtocol.startsWith('moyu.'))
@@ -415,7 +418,7 @@ export class ImageTaskPersistence {
     })
     return {
       interrupted: interrupted.map(cloneImageTask),
-      queued: data.imageTasks.filter((task) => task.status === 'queued').map(cloneImageTask),
+      queued: data.imageTasks.filter((task) => task.request.origin.kind === 'workflow' && task.status === 'queued').map(cloneImageTask),
     }
   }
 

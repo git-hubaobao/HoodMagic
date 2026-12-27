@@ -23,6 +23,7 @@ export type GoalNativeSnapshot = Readonly<{ token: string; ref: GoalNativeRef }>
   | Readonly<{ kind: 'canvas'; value: WorkflowDocument }>
   | Readonly<{ kind: 'storyboard'; value: StoryboardDocument }>
   | Readonly<{ kind: 'director'; value: DirectorScene }>
+  | Readonly<{ kind: 'photocraft'; value: import('../../shared/photo-editor').PhotoDocument; action: string }>
   | Readonly<{ kind: 'animation'; value: AnimationDocument }>
   | Readonly<{ kind: 'text'; text: string }>
 )

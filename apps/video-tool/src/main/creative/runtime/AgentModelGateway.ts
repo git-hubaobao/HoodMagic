@@ -22,6 +22,7 @@ async function boundedProgress<T>(operation: Promise<T>, code: string): Promise<
   finally { if (timer) clearTimeout(timer) }
 }
 type GatewayInput = {
+  animationAttempts?: Map<string, number>
   inputId: string; active: boolean; modelAdmissions: number; toolInvocations: number; localRejections: string[]
   guard: RuntimeToolLoopGuard; progressWrite: Promise<void>
   stopping?: Promise<void>; termination?: Readonly<{ proof: RuntimeNoProgressProof; commit: RuntimeNoProgressCommit }> | Readonly<{ unknown: true }>
@@ -44,7 +45,13 @@ function json(response: ServerResponse, code: number, value: unknown): void {
   response.writeHead(code, { 'content-type': 'application/json' }); response.end(JSON.stringify(value))
 }
 
-/** Authenticated loopback proxy. No retry, protocol fallback, real endpoint, or credential is given to OpenCode. */
+export class GatewayFailure extends Error {
+  constructor(readonly status: number, readonly payload: Record<string, unknown>) {
+    super(typeof payload.error === 'string' ? payload.error : 'gateway_failed')
+  }
+}
+
+/** Direct admission for the embedded agent. Only compatibility tests need the HTTP bridge. */
 export class AgentModelGateway {
   private server: Server | undefined
   private readonly token = randomBytes(32).toString('hex')
@@ -85,10 +92,14 @@ export class AgentModelGateway {
     })
   }
   registerSession(sessionId: string): void { this.sessions.add(sessionId) }
+  private defaultToolNames(sessionId: string) {
+    return [...NATIVE_DISCOVERY_TOOLS, ...this.options.tools.pinnedToolNames?.(sessionId) ?? []]
+  }
   /** Explicit model discovery updates only which registered definitions are
    * projected upstream. It never creates or grants a native capability. */
   selectToolModules(sessionId:string,modules:readonly string[],toolNames?:readonly string[],operationId?:string):readonly string[] {
     if(!this.sessions.has(sessionId))throw new KnownToolRejectionError('runtime_session_not_authorized','The runtime session is unavailable.')
+    if (this.options.tools.fixedToolNames?.(sessionId)) throw new KnownToolRejectionError('native_module_not_granted', 'This worker has a fixed catalog.')
     const mapping=this.options.moduleForTool??{},known=new Set(Object.values(mapping))
     const refuse=(code:string,message:string,path:string):never=>{throw new KnownToolRejectionError(code,message,'not_executed',[{code,category:'parameter',messageZh:'请按当前步骤选择更少的已注册工具；之前的合法选集保持。',messageEn:message,effect:'none',path,recovery:'after_correction'}])}
     if(modules.length>6||new Set(modules).size!==modules.length||modules.some(module=>!known.has(module)))refuse('native_module_unsupported','Select distinct modules returned by native_modules.','$.modules')
@@ -96,12 +107,13 @@ export class AgentModelGateway {
     if(toolNames&&(toolNames.length===0||toolNames.length>128||new Set(toolNames).size!==toolNames.length))refuse('native_tool_selection_invalid','Select 1–128 distinct registered tool names.','$.toolNames')
     for(const [index,name] of toolNames?.entries()??[])if(!registered.has(name)||mapping[name]&&!selected.has(mapping[name]!))refuse('native_tool_selection_invalid','Select registered tools belonging to the requested modules, or selectable host tools returned by native_modules.',`$.toolNames[${index}]`)
     if(!modules.length&&!toolNames?.length)refuse('native_module_unsupported','Select modules or an explicit toolNames subset.','$.modules')
-    const requested=toolNames?new Set<string>([...NATIVE_DISCOVERY_TOOLS,...toolNames]):undefined
-    const names=this.options.tools.definitions.filter(tool=>requested?requested.has(tool.name):NATIVE_DISCOVERY_TOOLS.includes(tool.name as never)||!!mapping[tool.name]&&selected.has(mapping[tool.name]!)).map(tool=>tool.name)
+    const defaults = new Set(this.defaultToolNames(sessionId))
+    const requested = toolNames && new Set(toolNames)
+    const names=this.options.tools.definitions.filter(tool=>defaults.has(tool.name)||(requested?requested.has(tool.name):!!mapping[tool.name]&&selected.has(mapping[tool.name]!))).map(tool=>tool.name)
     if(names.length>128)refuse('native_module_limit','This selection exceeds the adapted model tool limit. Select fewer tools for the next step.','$.toolNames')
     const wire=this.wireToolCatalogs.get(sessionId)
     if(this.options.binding.contextPolicy){
-      // Module loading runs after the authenticated official runtime supplied
+      // Module loading runs after the native adapter supplied
       // its complete tool catalog. Use its real envelope, not source bytes.
       if(!wire||names.some(name=>!wire.has(name)))refuse('native_tool_catalog_unavailable','Read native_modules in this runtime before changing the selected tools.','$.toolNames')
       try{assertAgentModelInputBudget({tools:names.map(name=>wire!.get(name))},this.options.binding,this.options.binding.maxOutputTokens+NATIVE_SELECTION_CONTEXT_RESERVE_TOKENS)}
@@ -206,7 +218,55 @@ export class AgentModelGateway {
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.headers.authorization !== `Bearer ${this.token}`) { json(response, 401, { error: 'unauthorized' }); return }
     if (request.method !== 'POST') { json(response, 405, { error: 'method_not_allowed' }); return }
-    const controller = new AbortController(); this.requests.add(controller)
+    const controller = new AbortController()
+    response.once('close', () => { if (!response.writableEnded) controller.abort() })
+    try {
+      const session = request.headers['x-hoodmagic-session-id']
+      const receipt = await this.dispatch(request.url ?? '', typeof session === 'string' ? session : undefined, await readJson(request), controller, async upstream => {
+        // Forward bytes and finish reason unchanged, including streaming tool deltas and usage.
+        response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' })
+        if (upstream.body) {
+          await new Promise<void>((resolve, reject) => {
+            const stream = Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream<Uint8Array>)
+            const abort = () => stream.destroy(new Error('gateway_stream_cancelled'))
+            controller.signal.addEventListener('abort', abort, { once: true })
+            const finish = (error?: Error) => { controller.signal.removeEventListener('abort', abort); if (error) reject(error); else resolve() }
+            stream.once('error', finish); response.once('error', finish); response.once('finish', () => finish()); stream.pipe(response)
+            if (controller.signal.aborted) abort()
+          })
+        } else response.end()
+      })
+      if (receipt) json(response, 200, receipt)
+    } catch (error) {
+      if (response.headersSent) response.destroy()
+      else if (error instanceof GatewayFailure) json(response, error.status, error.payload)
+      else json(response, 400, { error: error instanceof Error ? error.message : 'gateway_failed' })
+    }
+  }
+  /** Consume the model stream before releasing its inference slot. No socket or credentials. */
+  async model(session: string, body: Record<string, unknown>, signal: AbortSignal, consume: (response: Response) => Promise<void>): Promise<void> {
+    const url = this.options.binding.protocol === 'responses' ? '/v1/responses' : '/v1/chat/completions'
+    await this.direct(url, session, body, signal, consume)
+  }
+  async invoke(body: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+    try { return await this.direct('/tools/execute', undefined, body, signal, async () => {}) }
+    catch (error) {
+      // Preserve Main's unknown-outcome receipt for reconciliation. Its gate still blocks replay.
+      if (error instanceof GatewayFailure) return error.payload
+      throw error
+    }
+  }
+  private async direct(url: string, session: string | undefined, body: Record<string, unknown>, signal: AbortSignal, consume: (response: Response) => Promise<void>) {
+    signal.throwIfAborted()
+    if (Buffer.byteLength(JSON.stringify(body)) > MAX_BODY) throw new Error('gateway_request_too_large')
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    signal.addEventListener('abort', abort, { once: true })
+    try { return await this.dispatch(url, session, body, controller, consume) }
+    finally { signal.removeEventListener('abort', abort) }
+  }
+  private async dispatch(url: string, session: string | undefined, body: Record<string, unknown>, controller: AbortController, consume: (response: Response) => Promise<void>) {
+    this.requests.add(controller)
     let releaseModel: (() => void) | undefined
     let authorizedModelSession: string | undefined
     let authorizedModelInput: GatewayInput | undefined
@@ -214,14 +274,13 @@ export class AgentModelGateway {
     let modelGuard: RuntimeToolLoopGuard | undefined
     let modelSubmitted = false
     const rejectLocal = (code: string): never => { localRejectionCode = code; throw new Error(code) }
-    response.once('close', () => { if (!response.writableEnded) controller.abort() })
     try {
-      const body = await readJson(request)
-      if (request.url === '/tools/execute') {
+      if (url === '/tools/execute') {
         const { sessionId, messageId, callId, toolName, args } = body
         if (![sessionId, messageId, callId, toolName].every(x => typeof x === 'string' && x.length > 0)) throw new Error('runtime_tool_identity_missing')
         if (!this.sessions.has(sessionId as string) && !await this.options.authorizeSession?.(sessionId as string)) throw new Error('runtime_session_not_authorized')
         if (!this.options.tools.definitions.some(x => x.name === toolName)) throw new Error('runtime_unknown_tool')
+        const fixed = this.options.tools.fixedToolNames?.(sessionId as string)
         const selected=this.activeToolSelections.get(sessionId as string)
         const tracked = this.inputs.get(sessionId as string)
         if (tracked && !tracked.active) throw new KnownToolRejectionError('runtime_input_retired', 'This runtime input was stopped. No new native tool invocation was executed.')
@@ -230,12 +289,22 @@ export class AgentModelGateway {
         const invocation = { sessionId: sessionId as string, messageId: messageId as string, callId: callId as string, toolName: toolName as string, args, ...(tracked ? { inputId: tracked.inputId } : {}) }
         tracked?.guard.toolStarted()
         try {
-          if(this.options.moduleForTool&&(selected?!selected.names.has(toolName as string):!NATIVE_DISCOVERY_TOOLS.includes(toolName as never)))throw new KnownToolRejectionError('native_module_not_loaded','Discover and select this exact tool with native_load_modules before calling it.')
+          if(fixed ? !fixed.includes(toolName as string) : this.options.moduleForTool&&(selected?!selected.names.has(toolName as string):!this.defaultToolNames(sessionId as string).includes(toolName as string)))throw new KnownToolRejectionError('native_module_not_loaded','Discover and select this exact tool with native_load_modules before calling it.')
+          if (tracked && toolName === 'animation_save') {
+            const target = (args as {animationId?: unknown})?.animationId
+            if (typeof target === 'string') {
+              const attempts = tracked.animationAttempts ??= new Map<string, number>()
+              const count = attempts.get(target) ?? 0
+              if (count >= 3) throw new KnownToolRejectionError('animation_repair_limit',
+                'Stop editing this animation for this request. Report the last saved revision and any unresolved issue.')
+              attempts.set(target, count + 1)
+            }
+          }
           const receipt = await this.options.tools.execute(invocation, controller.signal)
           if (recoveryInput) this.recoveryContext.remember(recoveryInput, invocation, receipt)
           tracked?.guard.returned(invocation, receipt, this.options.tools.definitions.find(definition => definition.name === toolName))
           if (tracked) await this.persistProgress(tracked)
-          json(response, 200, receipt); return
+          return receipt
         } catch (error) {
           if (tracked) {
             if (error instanceof KnownToolRejectionError) { this.recoveryContext.rememberRefusal(recoveryInput, invocation, error); tracked.guard.rejected(invocation, error) }
@@ -250,31 +319,34 @@ export class AgentModelGateway {
       }
       const binding = this.options.binding
       const expectedPath = binding.protocol === 'responses' ? '/v1/responses' : '/v1/chat/completions'
-      if (request.url !== expectedPath) { json(response, 404, { error: 'protocol_not_selected' }); return }
-      const runtimeSessionId = request.headers['x-opencode-session-id']
+      if (url !== expectedPath) throw new GatewayFailure(404, { error: 'protocol_not_selected' })
+      const runtimeSessionId = session
       if (typeof runtimeSessionId !== 'string' || (!this.sessions.has(runtimeSessionId) && !await this.options.authorizeSession?.(runtimeSessionId))) throw new Error('runtime_session_not_authorized')
       authorizedModelSession = runtimeSessionId
       authorizedModelInput = this.inputs.get(runtimeSessionId)
       if (authorizedModelInput && !authorizedModelInput.active) rejectLocal('gateway_input_retired_before_submission')
-      if (!binding.toolCallingVerified) throw new Error('agent_model_tool_calling_not_verified')
       if (body.model !== 'creative-agent') throw new Error('agent_model_alias_mismatch')
       let projectedBody:Record<string,unknown>={...body}
-      if(this.options.moduleForTool&&Array.isArray(body.tools)){
-        const selected=this.activeToolSelections.get(runtimeSessionId),mapping=this.options.moduleForTool,registered=new Set(this.options.tools.definitions.map(tool=>tool.name))
+      const fixed = this.options.tools.fixedToolNames?.(runtimeSessionId)
+      const available = fixed ?? this.activeToolSelections.get(runtimeSessionId)?.names ?? this.defaultToolNames(runtimeSessionId)
+      if((fixed || this.options.moduleForTool)&&Array.isArray(body.tools)){
+        const visible=new Set(available),registered=new Set(this.options.tools.definitions.map(tool=>tool.name))
         const catalog=new Map<string,unknown>()
         for(const tool of body.tools){const value=tool as {name?:string;function?:{name?:string}},name=value.function?.name??value.name;if(name&&registered.has(name))catalog.set(name,hoistRuntimeWireTool(tool))}
         // Compaction requests have no tools. They must not erase this catalog.
-        if(catalog.size)this.wireToolCatalogs.set(runtimeSessionId,catalog)
-        projectedBody.tools=body.tools.filter(tool=>{const value=tool as {name?:string;function?:{name?:string}},name=value.function?.name??value.name;return !!name&&registered.has(name)&&(selected?selected.names.has(name):NATIVE_DISCOVERY_TOOLS.includes(name as never))})
+        if(!fixed && catalog.size)this.wireToolCatalogs.set(runtimeSessionId,catalog)
+        projectedBody.tools=body.tools.filter(tool=>{const value=tool as {name?:string;function?:{name?:string}},name=value.function?.name??value.name;return !!name&&registered.has(name)&&visible.has(name)})
       }
       if (Array.isArray(projectedBody.tools)) projectedBody.tools = projectedBody.tools.map(hoistRuntimeWireTool)
       if (Array.isArray(projectedBody.tools) && projectedBody.tools.length > 128) rejectLocal('agent_tool_limit')
       const correction = authorizedModelInput?.guard.correction()
       if (correction) this.recoveryContext.activate(this.recoveryContext.captureInput(runtimeSessionId))
-      try {
-        projectedBody = this.recoveryContext.project(runtimeSessionId, projectedBody, binding.protocol)
-        if (authorizedModelInput) projectedBody = authorizedModelInput.guard.project(projectedBody, binding.protocol, [...this.activeToolSelections.get(runtimeSessionId)?.names ?? NATIVE_DISCOVERY_TOOLS])
+      const selectedBody = projectedBody
+      const project = (bounded: boolean) => {
+        projectedBody = this.recoveryContext.project(runtimeSessionId, selectedBody, binding.protocol, bounded)
+        if (authorizedModelInput) projectedBody = authorizedModelInput.guard.project(projectedBody, binding.protocol, [...available])
       }
+      try { project(false) }
       catch (error) {
         if (error instanceof Error && ['runtime_recovery_context_identity_budget_exceeded', 'runtime_recovery_context_request_shape_invalid'].includes(error.message)) rejectLocal(error.message)
         throw error
@@ -286,7 +358,15 @@ export class AgentModelGateway {
       const tokenLimit = (suppliedLimits[0] as number | undefined) ?? binding.maxOutputTokens
       const tokenParameter = binding.tokenParameter ?? (binding.protocol === 'responses' ? 'max_output_tokens' : 'max_tokens')
       if (binding.protocol === 'responses' ? tokenParameter !== 'max_output_tokens' : tokenParameter === 'max_output_tokens') throw new Error('agent_token_parameter_protocol_mismatch')
-      try { assertAgentModelInputBudget(projectedBody, binding, tokenLimit) }
+      try {
+        try { assertAgentModelInputBudget(projectedBody, binding, tokenLimit) }
+        catch (error) {
+          if (!(error instanceof Error) || error.message !== 'agent_context_budget_exceeded' ||
+              !this.activeToolSelections.has(runtimeSessionId) || !Array.isArray(projectedBody.tools) || !projectedBody.tools.length) throw error
+          project(true)
+          assertAgentModelInputBudget(projectedBody, binding, tokenLimit)
+        }
+      }
       catch (error) {
         if (error instanceof Error && error.message === 'agent_context_budget_exceeded') {
           const recoveryInput = this.recoveryContext.captureInput(runtimeSessionId)
@@ -326,32 +406,21 @@ export class AgentModelGateway {
       // Persisting a prepared correction before this call would be false proof.
       if (correction && tracked) { tracked.guard.transported(fingerprint, binding.protocol); await this.persistProgress(tracked) }
       const upstream = await transmission
-      // Forward bytes and finish reason unchanged, including streaming tool deltas and usage.
-      response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' })
-      if (upstream.body) {
-        await new Promise<void>((resolve, reject) => {
-          const stream = Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream<Uint8Array>)
-          const abort = () => stream.destroy(new Error('gateway_stream_cancelled'))
-          controller.signal.addEventListener('abort', abort, { once: true })
-          const finish = (error?: Error) => { controller.signal.removeEventListener('abort', abort); if (error) reject(error); else resolve() }
-          stream.once('error', finish); response.once('error', finish); response.once('finish', () => finish()); stream.pipe(response)
-          if (controller.signal.aborted) abort()
-        })
-      } else response.end()
+      await consume(upstream)
     } catch (error) {
       const code = error instanceof Error ? error.message : 'gateway_failed'
       if (authorizedModelSession && localRejectionCode) {
         authorizedModelInput?.localRejections.push(localRejectionCode)
       }
       if (modelSubmitted && modelGuard) modelGuard.markUnconfirmed()
-      if (!response.headersSent && localRejectionCode === 'agent_context_budget_exceeded') {
-        // The pinned official runtime recognizes 413/context_length_exceeded
+      if (error instanceof GatewayFailure) throw error
+      if (localRejectionCode === 'agent_context_budget_exceeded') {
+        // The native runtime recognizes 413/context_length_exceeded
         // and compacts this session before continuing. This rejection happened
         // before durable model admission/transport; no supplier call is replayed.
-        json(response, 413, { error: { code: 'context_length_exceeded', type: 'invalid_request_error', message: 'agent_context_budget_exceeded: maximum context length exceeded' } })
+        throw new GatewayFailure(413, { error: { code: 'context_length_exceeded', type: 'invalid_request_error', message: 'agent_context_budget_exceeded: maximum context length exceeded' } })
       }
-      else if (!response.headersSent) json(response, 400, request.url !== '/tools/execute' ? {error:code} : error instanceof KnownToolRejectionError ? {error:error.message,code:error.code,effect:error.outcome==='not_executed'?'none':'committed',recovery:error.outcome==='not_executed'?'after_correction':'none',diagnostics:error.diagnostics} : {error:'The Main operation did not return a confirmed result. Inspect the original operation identity.',code:'tool_outcome_unknown',effect:'unknown',recovery:'inspect_original'})
-      else response.destroy()
+      throw new GatewayFailure(400, url !== '/tools/execute' ? {error:code} : error instanceof KnownToolRejectionError ? {error:error.message,code:error.code,effect:error.outcome==='not_executed'?'none':'committed',recovery:error.outcome==='not_executed'?'after_correction':'none',diagnostics:error.diagnostics} : {error:'The Main operation did not return a confirmed result. Inspect the original operation identity.',code:'tool_outcome_unknown',effect:'unknown',recovery:'inspect_original'})
     } finally { modelGuard?.modelFinished(); releaseModel?.(); this.requests.delete(controller) }
   }
   async close(): Promise<void> {

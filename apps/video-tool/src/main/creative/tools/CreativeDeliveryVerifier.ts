@@ -1,3 +1,6 @@
+import { productionTargetOutputs } from '../../workflows/CanvasProductionOutputs'
+import type { CanvasProductionPlan } from '../../workflows/CanvasProductionPlan'
+import { effectiveCreativeDeliveries } from '../CreativeEffectiveDeliveries'
 import type { CreativeProjectDeletionBlocker } from '../../../shared/creative/projectDeletion'
 import type { CreativeObjectRef, CreativeToolReceipt, CreativeToolScope } from '../../../shared/creative/tools'
 import { libraryIdentity, libraryRecord, WorkbenchInputError } from '../../../shared/workbench/libraryValidation'
@@ -112,15 +115,33 @@ export class CreativeDeliveryVerifier implements CreativeDeliveryVerifierPort {
       const durable = await this.source(receipt.operationId, scope)
       if(durable.tool==='project_document')return durable.phase==='completed'&&this.verifyDocument(work,receipt)
       if (durable.phase !== 'completed' || !same(durable.artifacts, receipt.targetRefs) || (receipt.tool !== undefined && receipt.tool !== durable.tool)) return false
+      if(durable.tool==='canvas_production_plan')return this.verifyProduction(durable)
       let source = durable
       if (durable.tool === 'delivery_collect') {
         if (!libraryRecord(durable.result) || typeof durable.result.sourceOperationId !== 'string') return false
         source = await this.source(durable.result.sourceOperationId, scope)
         if (source.tool === 'delivery_collect' || nonDeliveries.test(source.tool)) return false
-      } else if (nonDeliveries.test(source.tool)) return false
+      } else if (source.tool!=='editing_preview' && nonDeliveries.test(source.tool)) return false
       const proofs = await this.d.inspect(source, scope)
       return proofs.length > 0 && proofs.every(proof => proof.state === 'completed' && !proof.terminalFailure) && same(proofs.map(proof => proof.ref), durable.artifacts)
     } catch { return false }
+  }
+
+  private async verifyProduction(receipt:CreativeToolReceipt){
+    const row=await this.d.projects.get<CanvasProductionPlan>('operation','canvas-production-'+creativeFingerprint(receipt.operationId))
+    const plan=row?.value
+    if(!plan||row?.projectId!==receipt.projectId||plan.kind!=='canvas_production'||plan.state!=='succeeded'||plan.operationId!==receipt.operationId||plan.workItemId!==receipt.workItemId||plan.sessionId!==receipt.sessionId)return false
+    const outputs=productionTargetOutputs(plan)
+    if(!outputs.length||!same(receipt.artifacts,outputs.map(o=>o.ref)))return false
+    for(const workId of new Set(outputs.map(o=>o.workId))){
+      if(!workId)return false
+      const child=await this.d.projects.get<HarnessWork>('work',workId)
+      if(child?.projectId!==receipt.projectId||child.value.sessionId!==receipt.sessionId||child.value.state!=='succeeded'||child.value.reviewRequired||child.value.role==='canvas_production')return false
+      const deliveries=effectiveCreativeDeliveries(child.value.deliveries)
+      if(deliveries.some(d=>d.tool==='canvas_production_plan')||outputs.some(o=>o.workId===workId&&!deliveries.some(d=>d.operationId===o.operationId)))return false
+      if(!(await this.aggregate(child.value,deliveries)).verified)return false
+    }
+    return true
   }
 
   async aggregate(work: CreativeDeliveryWork, receipts: readonly RuntimeToolReceipt[]): Promise<CreativeAggregateDelivery> {
@@ -139,6 +160,7 @@ export class CreativeDeliveryVerifier implements CreativeDeliveryVerifierPort {
           continue
         }
         let source = await this.source(receipt.operationId, scope)
+        if (source.tool === 'canvas_production_plan') return {verified:true,delivery:'ready'}
         if (source.tool === 'delivery_collect') source = await this.source((source.result as { sourceOperationId: string }).sourceOperationId, scope)
         const substantive = this.d.substantive ? await this.d.substantive(source, scope) : (await this.d.inspect(source, scope)).some(proof => proof.state === 'completed' && !proof.terminalFailure && !!proof.originals?.length)
         if (substantive) return { verified: true, delivery: 'ready' }

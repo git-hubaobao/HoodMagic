@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { OpenCodeRuntimeAdapter } from './OpenCodeRuntimeAdapter'
+import { NativeAgentRuntime } from './NativeAgentRuntime'
 import { NATIVE_DISCOVERY_TOOLS } from './AgentModelGateway'
 import { RUNTIME_NO_PROGRESS_CORRECTION, RuntimeInputNoProgressError } from './RuntimeToolLoopGuard'
 import { KnownToolRejectionError } from '../CreativeToolRejection'
-import { OPENCODE_WINDOWS_EXE_SHA256, type AgentProtocol, type RuntimeNoProgressProof, type RuntimeProgressState, type RuntimeToolDefinition, type RuntimeToolInvocation } from './contracts'
+import { type AgentProtocol, type RuntimeNoProgressProof, type RuntimeProgressState, type RuntimeToolDefinition, type RuntimeToolInvocation } from './contracts'
 // @ts-expect-error Existing local model protocol fixture. It performs no domain operations.
 import { startCreativeHarnessFixture } from '../../../../../../scripts/creative-harness-fixture.mjs'
 
-const executable = process.env.HOODMAGIC_OPENCODE_EXE
 const evidenceRoot = path.resolve('../../output/creative-assistant-ux-2026-11-09/execution-ux-2026-11-16/implementation-2026-11-17/runtime')
 const profileRoot = path.resolve('../../tmp/autonomy-r2-runtime')
 type Json = Record<string, unknown>
@@ -22,7 +21,7 @@ const definitions: RuntimeToolDefinition[] = [
   { name: 'canvas_apply', description: 'Write the requested text into the current editable Canvas.', parameters: { type: 'object', properties: { expectedRevision: { type: 'integer' }, text: { type: 'string' } }, required: ['expectedRevision', 'text'], additionalProperties: false }, access: 'write', nativeEntry: 'fixture.apply' },
 ]
 
-describe.skipIf(!executable)('official runtime semantic no-progress correction and bounded input termination', () => {
+describe('embedded runtime semantic no-progress correction and bounded input termination', () => {
   it.each((['chat_completions', 'responses'] as const).flatMap(protocol => ['correct', 'stop', 'unknown-gate', 'reject-correct', 'reject-stop', 'single-stop'].map(mode => ({ protocol, mode }))))('$protocol: $mode follows the actual wire and exact original input', async ({ protocol, mode }) => {
     await Promise.all([mkdir(profileRoot, { recursive: true }), mkdir(evidenceRoot, { recursive: true })])
     const profileDirectory = await mkdtemp(path.join(profileRoot, 'profile-')), evidenceDirectory = await mkdtemp(path.join(evidenceRoot, `${protocol}-${mode}-`))
@@ -30,7 +29,7 @@ describe.skipIf(!executable)('official runtime semantic no-progress correction a
     const native = { id: 'same-native-canvas', revision: 5, nodes: [{ id: 'editable-text', data: { text: 'Before correction' } }], edges: [] }
     await writeFile(nativeFile, JSON.stringify(native))
     const calls: RuntimeToolInvocation[] = [], wire: Json[] = [], states: RuntimeProgressState[] = [], proofs: RuntimeNoProgressProof[] = []
-    let runtime!: OpenCodeRuntimeAdapter, sessionId = '', reads = 0, wrote = false, verified = false, afterWriteRead = false, step = 0, correctionRequests = 0
+    let runtime!: NativeAgentRuntime, sessionId = '', reads = 0, wrote = false, verified = false, afterWriteRead = false, step = 0, correctionRequests = 0
     const fixture = await startCreativeHarnessFixture({ delayMs: 0, outputDirectory: path.join(evidenceDirectory, 'model-protocol'), scenario: { steps: [], selectCalls: ({ body, call }: { body: Json; call(name: string, args: Json): unknown }) => {
       if (JSON.stringify(body).includes('FOLLOWUP_AFTER_INTERNAL_STOP')) return []
       if (++step > 24) throw new Error('No-progress deterministic replay exceeded its bounded expected steps.')
@@ -47,7 +46,7 @@ describe.skipIf(!executable)('official runtime semantic no-progress correction a
       return [call(mode === 'single-stop' ? 'canvas_read' : reads % 2 === 0 ? 'project_context' : 'canvas_read', {})]
     } } }) as Fixture
     const persist = async (_sessionId: string, _inputId: string, state: RuntimeProgressState) => { states.push(structuredClone(state)); await writeFile(path.join(profileDirectory, 'progress.json'), JSON.stringify(state)) }
-    runtime = new OpenCodeRuntimeAdapter({ executablePath: executable!, profileDirectory, binding: { providerId: 'local-deterministic', modelId: 'fixture-agent', protocol: protocol as AgentProtocol, toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 65536 }, moduleForTool: { canvas_read: 'canvas', canvas_apply: 'canvas' },
+    runtime = new NativeAgentRuntime({ profileDirectory, binding: { providerId: 'local-deterministic', modelId: 'fixture-agent', protocol: protocol as AgentProtocol, toolCallingVerified: true, maxOutputTokens: 4096, contextTokens: 65536 }, moduleForTool: { canvas_read: 'canvas', canvas_apply: 'canvas' },
       progress: { persist, restore: async () => undefined, commitStop: async proof => {
         proofs.push(proof)
         if (mode === 'unknown-gate') return undefined
@@ -75,7 +74,6 @@ describe.skipIf(!executable)('official runtime semantic no-progress correction a
     let error: unknown, messages: unknown, status: 'Passed' | 'Failed' = 'Failed'
     const timer = setTimeout(() => { if (sessionId) void runtime.stop(sessionId).catch(() => undefined) }, 85_000)
     try {
-      expect(createHash('sha256').update(await readFile(executable!)).digest('hex')).toBe(OPENCODE_WINDOWS_EXE_SHA256)
       await runtime.start(); sessionId = await runtime.createSession({ title: `R2 exact ${protocol} ${mode}` })
       try { messages = await runtime.send(sessionId, 'Improve the editable project composition and verify the result. This is an isolated deterministic no-progress replay.', inputId) } catch (caught) { error = caught }
       expect(fixture.diagnostics.firstError).toBeNull()
@@ -110,7 +108,7 @@ describe.skipIf(!executable)('official runtime semantic no-progress correction a
       status = 'Passed'
     } finally {
       clearTimeout(timer); await runtime.close(); await fixture.close()
-      await writeFile(path.join(evidenceDirectory, 'actual-wire-and-native-result.json'), JSON.stringify({ status, boundary: 'Official pinned runtime + production Gateway/adapter + deterministic local model + isolated file-backed native tool fixture and progress callback. This is not production Harness CAS/gate proof, autonomous model, media provider or packaged UI evidence.', executable, profileDirectory, protocol, mode, inputId, sessionId, native, calls, wire, states, proofs, correctionRequests, error: error instanceof Error ? { name: error.name, message: error.message } : error, messages, fixtureDiagnostics: fixture.diagnostics }, null, 2))
+      await writeFile(path.join(evidenceDirectory, 'actual-wire-and-native-result.json'), JSON.stringify({ status, boundary: 'Embedded runtime + production Gateway/adapter + deterministic local model + isolated file-backed native tool fixture and progress callback. This is not production Harness CAS/gate proof, autonomous model, media provider or packaged UI evidence.', profileDirectory, protocol, mode, inputId, sessionId, native, calls, wire, states, proofs, correctionRequests, error: error instanceof Error ? { name: error.name, message: error.message } : error, messages, fixtureDiagnostics: fixture.diagnostics }, null, 2))
     }
   }, 100_000)
 })

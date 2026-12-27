@@ -54,7 +54,12 @@ export const validateCanvasRequiredReferences = (
   const parameters = parseVideoOperationParameters(node.data as unknown as Record<string,unknown>)
   if (!parameters) return [diagnostic('invalid_graph','Video service parameters are invalid.',node.id,'inputs',`nodes.${node.id}.data`)]
   const resources = [...(parameters.providerResources ?? []), ...(parameters.officialRegistrations ?? [])]
-  const mode = resolveWorkflowVideoGenerationMode(node, references.length + resources.length + (parameters.kling?.elements?.length ?? 0))
+  const total = references.length + resources.length + (parameters.kling?.elements?.length ?? 0)
+  const requested = resolveWorkflowVideoGenerationMode(node, total)
+  const mode = requested === 'reference' && total === 0 && !parameters.attachments?.length && inputRules?.promptOnly === true
+    ? 'text_only' : requested
+  if (mode === 'text_only' && inputRules?.promptOnly === false)
+    return [diagnostic('missing_input', '请接入至少一张图片或一段视频。', node.id, 'referenceImages', `nodes.${node.id}.inputs`)]
   if (resources.length && (!['reference','edit','extend'].includes(mode) || mode !== 'reference' && resources.some(r=>r.mediaKind==='video'))) return [diagnostic('incompatible_media','Provider resources cannot replace a local primary source.',node.id,'inputs',`nodes.${node.id}.inputs`)]
   const imageCount = references.filter((reference) => reference.mediaKind === 'image').length + resources.filter(r=>r.mediaKind==='image').length
   const videoCount = references.filter((reference) => reference.mediaKind === 'video').length + resources.filter(r=>r.mediaKind==='video').length

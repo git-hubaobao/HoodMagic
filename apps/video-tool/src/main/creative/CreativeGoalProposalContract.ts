@@ -70,6 +70,7 @@ function targetKinds(r: GoalRequirement): readonly string[] {
     case 'canvas_graph': return ['workflow', 'template']
     case 'storyboard_grid': return ['storyboard']
     case 'director_structure': return ['director_scene']
+    case 'photocraft_structure': return ['photocraft']
     case 'animation_structure': return ['animation']
     case 'text_exact': return ['chat_message', 'library_entry']
     case 'adopted': return ['canvas_node', 'chat_message', 'storyboard_cell', 'task']

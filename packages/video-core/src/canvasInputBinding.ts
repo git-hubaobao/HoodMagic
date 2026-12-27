@@ -1,4 +1,5 @@
 import type { WorkflowDocument, WorkflowEdge, WorkflowNode } from './shared/types/workflow'
+import { isDocumentSourceType } from './workflowDocumentSource'
 import type { WorkflowEdgeBinding, WorkflowOutputSelection } from './workflowSelection'
 
 export type CanvasInputBinding =
@@ -22,6 +23,7 @@ export function resolveEditableCanvasPrompt(
 /** A result card owns a fixed identity; its owner's later selection is irrelevant. */
 export function resolveCanvasInputBinding(workflow: WorkflowDocument, edge: WorkflowEdge): CanvasInputBinding {
   const source = workflow.nodes.find((node) => node.id === edge.sourceNodeId)
+  if (isDocumentSourceType(source?.type)) return { ok: false, message: 'A document source has no output. Use a saved export instead.' }
   if (source?.type === 'storyboard_source' || edge.binding?.mode === 'storyboard_row') return { ok: false, message: 'Storyboard rows require the Main Canvas shot compiler.' }
   // Imported history is resolved to verified input content by Main before it reaches
   // the execution binding compiler. Never reinterpret it as a local generation run.

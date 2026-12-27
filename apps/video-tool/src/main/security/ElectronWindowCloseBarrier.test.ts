@@ -14,6 +14,7 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: electron.showMessageBox },
 }))
 class FakeWindow extends EventEmitter {
+  isVisible() { return false }
   destroyed = false
   webContents: { id: number; mainFrame: object; send: ReturnType<typeof vi.fn> }
   constructor(id: number) {
@@ -58,6 +59,43 @@ afterEach(() => {
 })
 
 describe('native window close save acknowledgement', () => {
+  it('only releases a hidden renderer after its own successful save, never after an early return', async () => {
+    const { installWindowCloseBarrier, releaseHiddenWindow, registerWindowCloseGuard } = await import('./ElectronWindowCloseBarrier')
+    const window = new FakeWindow(101)
+    const owner = window as unknown as BrowserWindow
+    installWindowCloseBarrier(owner)
+    const controller = new AbortController()
+    const removeGuard = registerWindowCloseGuard(101, async () => true)
+    await releaseHiddenWindow(owner, controller.signal)
+    expect(window.webContents.send).not.toHaveBeenCalled()
+    removeGuard()
+    const rejected = releaseHiddenWindow(owner, controller.signal)
+    window.respond(false)
+    await rejected
+    expect(window.destroyed).toBe(false)
+    const cancelled = releaseHiddenWindow(owner, controller.signal)
+    controller.abort()
+    window.respond(true)
+    await cancelled
+    expect(window.destroyed).toBe(false)
+    const confirmed = releaseHiddenWindow(owner, new AbortController().signal)
+    window.respond(true)
+    await confirmed
+    expect(window.destroyed).toBe(true)
+  })
+  it('keeps a hidden renderer without showing a timeout dialog when drafts cannot be confirmed', async () => {
+    vi.useFakeTimers()
+    const { installWindowCloseBarrier, releaseHiddenWindow } = await import('./ElectronWindowCloseBarrier')
+    const window = new FakeWindow(102)
+    const owner = window as unknown as BrowserWindow
+    installWindowCloseBarrier(owner)
+    const attempt = releaseHiddenWindow(owner, new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(15000)
+    await attempt
+    expect(window.destroyed).toBe(false)
+    expect(electron.showMessageBox).not.toHaveBeenCalled()
+    expect(window.webContents.send).toHaveBeenCalledWith('video-tool:window:close-aborted', { requestId: window.requestId() })
+  })
   it('pauses only the owner main-frame matching request for a renderer decision, then rearms ordinary save timeout', async () => {
     vi.useFakeTimers()
     const { installWindowCloseBarrier } = await import('./ElectronWindowCloseBarrier')

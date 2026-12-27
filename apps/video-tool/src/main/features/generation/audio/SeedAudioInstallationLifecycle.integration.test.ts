@@ -747,6 +747,14 @@ it.each([
     voice: 'longanlingxin',
   },
   {
+    vendor: 'bailian',
+    scope: 'bailian.audio',
+    url: 'https://dashscope.aliyuncs.com/api/v1',
+    upstream: 'qwen-audio-3.1-tts-flash',
+    schema: 'bailian_speech_v1',
+    voice: 'longanhuan_v3.1',
+  },
+  {
     vendor: 'volcengine',
     scope: 'volcengine.seed-tts',
     url: 'https://openspeech.bytedance.com',
@@ -755,7 +763,7 @@ it.each([
     voice: 'zh_female_xiaohe_uranus_bigtts',
   },
 ] as const)(
-  'persists $vendor Speech installation through production Canvas execution and result recovery',
+  'persists $vendor $upstream Speech installation through production Canvas execution and result recovery',
   async ({ vendor, scope, url, upstream, schema, voice }) => {
     await mkdir(join(process.cwd(), '../../tmp/audio-speech-lifecycle'), { recursive: true })
     const directory = await mkdtemp(join(process.cwd(), '../../tmp/audio-speech-lifecycle/case-'))

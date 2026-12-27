@@ -3,7 +3,7 @@
 .audio-generation-composer .audio-creation-methods { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .audio-generation-composer :is(.audio-creation-editor label, .canvas-music-description) { display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; }
 .audio-generation-composer .audio-creation-editor label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 5px; }
-.audio-generation-composer .audio-creation-editor input[type="checkbox"] { appearance: auto; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; min-height: 16px; flex: 0 0 16px; padding: 0; margin: 0; }
+.audio-generation-composer .audio-creation-editor input[type="checkbox"] { box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; min-height: 16px; flex: 0 0 16px; padding: 0; margin: 0; }
 .audio-generation-composer__writing { display: grid; gap: 8px; min-width: 0; }
 .audio-generation-composer__references-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .audio-generation-composer__references-actions:empty { display: none; }

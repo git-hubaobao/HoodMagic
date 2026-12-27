@@ -31,6 +31,8 @@ import {
   VideoGenerationRequestPreparer,
 } from '../../features/generation/video/VideoGenerationRequestPreparer'
 import { createVideoGenerationComposition } from '../../features/generation/video/videoGenerationComposition'
+import type { ProviderConfigurationV5RuntimeCatalogPublicDto } from '../../media/mediaConfigurationV5Contracts'
+import { builtInModelPresets } from '../../media/registry/builtInProviderPresets'
 import { bundledVideoTranscoder } from '../../videos/videoPreviewProxy'
 import { VideoToolDataStore } from '../../videoToolDataStore'
 import { WorkflowRepository } from '../../workflows/workflowRepository'
@@ -236,10 +238,29 @@ async function fixture(mode: Mode, framesPerSecond = 24, preMetadata = false) {
   await repository.getPrimaryWorkflow('target-canvas', createCanvasPrimaryWorkflow)
   const databasePath = join(root, 'generation.sqlite')
   let database = new SqliteGenerationRepository(databasePath)
+  const preset = builtInModelPresets().find(p => p.providerDefinitionId === 'volcengine' && p.upstreamModel === model)!
+  const catalog: ProviderConfigurationV5RuntimeCatalogPublicDto = {
+    version: 5,
+    providerProfiles: [{ id: 'volcengine', name: 'Test Ark', providerDefinitionId: 'volcengine', enabled: true }],
+    providerConnections: [{
+      id: 'native-connection', providerProfileId: 'volcengine', slotId: 'generation', enabled: true,
+      endpoint: { status: 'configured' }, credential: { fields: [], complete: true, usable: true },
+      configurationStatus: { state: 'complete' },
+    }],
+    mediaModelConfigs: [{
+      id: configuration.modelConfigId, providerConnectionId: 'native-connection', mediaKind: 'video',
+      upstreamModel: model, label: model, adapterId: preset.adapterId, contractVersion: 1,
+      capabilitySchemaId: preset.capabilitySchemaId, capabilityValues: preset.capabilityValues,
+      enabled: true, buildStatus: { state: 'supported' }, configurationStatus: { state: 'complete' },
+      connectionTestSupport: { mode: 'unsupported', reasonCode: 'not_required' }, runtimeReadiness: { state: 'ready' },
+    }],
+    defaults: {}, retiredModelBindings: [],
+  }
   const makeHost = () =>
     new GenerationRuntimeHost({
       dataDirectory: root,
       store: database,
+      getRuntimeCatalog: async () => catalog,
       getWorkflow: (id) => repository.getWorkflow(id),
       resolveVideoStaticAssetContentIdentity: createMainVideoStaticAssetContentIdentityResolver(() =>
         dataStore.readStrict(),
@@ -355,6 +376,7 @@ async function fixture(mode: Mode, framesPerSecond = 24, preMetadata = false) {
     resolveMediaModel: vi.fn(),
     getMediaProviderCredential: vi.fn(),
     resolveRuntimeBinding: async () => ({
+      providerDefinitionId: 'volcengine',
       modelConfigId: 'native-seedance25',
       providerProfileId: 'volcengine',
       providerConnectionId: 'native-connection',
@@ -454,7 +476,7 @@ async function fixture(mode: Mode, framesPerSecond = 24, preMetadata = false) {
 }
 
 describe('transferred native inputs preserve real media facts through source cleanup and restart', () => {
-  it.each(['reference', 'edit', 'extend'] as const)(
+  it.each(['reference', 'edit'] as const)(
     '%s reaches the native Seedance 2.5 POST and V2 after source cleanup',
     async (mode) => {
       const f = await fixture(mode)
@@ -516,7 +538,23 @@ describe('transferred native inputs preserve real media facts through source cle
     expect((await f.host.queries.getSelection(f.receipt.workflowId, f.receipt.nodeId))?.runId).toBe(f.receipt.runId)
   })
 
-  it.each(['reference', 'edit', 'extend'] as const)(
+  it.each([false, true])('keeps historical extend inputs but blocks a new submission (missing facts: %s)', async missingFacts => {
+    const f = await fixture('extend', 24, missingFacts)
+    const originals = (await f.dataStore.readStrict()).assetCache.items
+    expect(originals).toHaveLength(5)
+    for (const asset of originals) {
+      expect(asset.localAssetOwner?.workspaceItemId).toBe('target-canvas')
+      expect(hash(await readFile(asset.localFilePath!))).toBe(asset.contentHash)
+    }
+    await expect(f.start()).rejects.toMatchObject({ code: 'invalid_graph', message: expect.stringContaining('.model') })
+    expect(f.uploads).toHaveLength(0)
+    expect(f.requests).toHaveLength(0)
+    expect((await f.host.queries.listNodeRuns(f.receipt.workflowId, f.receipt.nodeId)).items).toHaveLength(1)
+    expect((await f.host.queries.getSelection(f.receipt.workflowId, f.receipt.nodeId))?.runId).toBe(f.receipt.runId)
+    expect((await f.dataStore.readStrict()).assetCache.items).toEqual(originals)
+  })
+
+  it.each(['reference', 'edit'] as const)(
     '%s backfills already-published aliases from verified originals at the actual Main resolver boundary',
     async (mode) => {
       const f = await fixture(mode, 24, true)

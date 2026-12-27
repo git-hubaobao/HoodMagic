@@ -23,15 +23,23 @@ async function escape(){for(const type of ['keyDown','keyUp'])await auditBridge(
 function assertResizeOwnership(){const edges=[...document.querySelectorAll('[role=separator]')];check(edges.length===columns.length*(rows.length+1)+rows.length,'only expected grid resize edges');check(edges.every(edge=>edge.matches('[data-storyboard-resize=column]')?edge.parentElement.matches('.storyboard-column-header,.storyboard-grid-cell'):edge.matches('[data-storyboard-resize=row]')&&edge.parentElement.matches('.storyboard-grid-row')),'resize edges belong to their original grid row or column');check(!document.querySelector('.storyboard-row-action-trigger'),'no legacy row sizing menu')}
 runRendererAudit(async()=>{
  await wait(()=>button('Arrange'),'sheet');assertResizeOwnership();
- await click(document.querySelector('input[aria-label="Select shot 02"]'));await click(button('Arrange'));await wait(()=>document.querySelector('.storyboard-arrangement'),'arrange modal');
+ await click(document.querySelector('input[aria-label="Select shot 02"]'));
+ check(document.querySelector('[aria-label="Select all shots"]').indeterminate,'partial row selection must be visible');
+ await click(button('Arrange'));await wait(()=>document.querySelector('.storyboard-arrangement'),'arrange modal');
+ const choice=document.querySelector('.storyboard-arrangement-column input[type=checkbox]');
+ const css=getComputedStyle(choice);
+ check(choice.checked && css.padding==='0px' && css.borderRadius==='4px' && css.width==='16px' && getComputedStyle(choice,'::after').clipPath!=='none','column checkbox lost the shared checkmark');
+ await click(choice.closest('label'));await wait(()=>preferences.columns[0].hidden,'hide column from label');
+ choice.focus();for(const type of ['keyDown','keyUp'])await auditBridge().input({type,keyCode:'Space'});
+ await wait(()=>!preferences.columns[0].hidden && choice.checked,'restore column from keyboard');
  await setValue(document.querySelector('input[aria-label="Image width"]'),'314');await wait(()=>preferences.columns[0].width===314,'width persisted');
- await click(button('Row height scope'));await click(button('Selected shots'));await escape();await setValue(document.querySelector('input[aria-label="Row height"]'),'248');await click(button('Apply'));await wait(()=>preferences.rowHeights.a===248,'selected row persisted');check(preferences.rowHeights.b===undefined,'unselected row changed');
+ await click(button('Row height scope'));await click(button('Selected shots'));await setValue(document.querySelector('input[aria-label="Row height"]'),'248');await click(button('Apply'));await wait(()=>preferences.rowHeights.a===248,'selected row persisted');check(preferences.rowHeights.b===undefined,'unselected row changed');
  await click(button('Image move right'));await wait(()=>preferences.columns[0].columnId==='visual','display order saved');check(doc.columns[0].columnId==='image','display changed document identity');
- await click(button('Shot sorting'));await click(button('Shot ascending'));await escape();await wait(()=>preferences.sort==='shot_ascending','sort saved');
+ await click(button('Shot sorting'));await click(button('Shot ascending'));await wait(()=>preferences.sort==='shot_ascending','sort saved');
  await click(button('Close'));await wait(()=>!document.querySelector('.storyboard-arrangement'),'arrange closed');check(document.querySelector('.storyboard-grid-row [data-grid-address]').dataset.gridAddress==='row:b','sort follows shot labels without identity change');
  const head=document.querySelector('.storyboard-column-header');check(head.dataset.gridAddress==='column:visual','column display order');const b=document.querySelector('[data-grid-address="b-visual"] textarea');check(b.value==='Text stays assigned to b','content still belongs to original row');
  render();await wait(()=>!head.isConnected,'old view unmounted');await wait(()=>document.querySelector('.storyboard-column-header')?.dataset.gridAddress==='column:visual','remount keeps acknowledged layout');assertResizeOwnership();
- await click(document.querySelector('.storyboard-column-header button'));await wait(()=>document.querySelector('.storyboard-column-dialog'),'column editor');check(document.querySelectorAll('.storyboard-column-dialog>label').length===2,'column editor only name and category');check(!button('Reset column width')&&!button('Hide column'),'no dimensions/display in column editor');await click(button('Close'));
+ await click(document.querySelector('.storyboard-column-header button'));await wait(()=>document.querySelector('.storyboard-column-dialog'),'column editor');check(document.querySelectorAll('.storyboard-column-dialog>label').length===1,'column editor only name');check(!button('Reset column width')&&!button('Hide column'),'no dimensions/display in column editor');await click(button('Close'));
  check(writes===0&&saves>=4,'layout is host preference only');await auditBridge().capture('arrange-single-entry-final');return{passed:true};
 });
 `,

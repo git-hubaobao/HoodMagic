@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { MANNEQUIN_POSE_PRESETS } from './agentic/editor/presets/mannequinPosePresets'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,6 +32,53 @@ async function fixture() {
 const title = (controller: DirectorDocumentController, value: string) => controller.edit((draft) => ({ ...draft, title: value }))
 
 describe('director editor with real scene/recovery transactions', () => {
+  it('saves a walk preset and texture map across SQLite key ordering without a second dirty edit', async () => {
+    const f = await fixture()
+    const scene = await f.service.create({ operationId: 'create-walk', title: 'Walk', editor: 'agentic' })
+    const c = f.make(scene.id)
+    await c.initialize()
+    const controls = MANNEQUIN_POSE_PRESETS.find(pose => pose.id === 'walk')!.controls
+    c.edit(content => {
+      const actor = content.desk!.project.objects[0]!
+      actor.characterRig = { rigType: 'mannequin', posePresetId: 'walk', controls }
+      return content
+    })
+    await c.flush()
+    c.edit(content => {
+      content.desk!.project.assets.push({
+        id: 'prop', kind: 'prop', sourceType: 'model', fileName: 'prop.fbx', url: 'data:application/octet-stream;base64,QQ==',
+        textures: { 'z.png': 'data:image/png;base64,QQ==', 'a.png': 'data:image/png;base64,Qg==' },
+      })
+      return content
+    })
+    const saved = await c.flush()
+    expect(saved.content.desk!.project.objects[0]!.characterRig!.controls).toEqual(controls)
+    expect(saved.content.desk!.project.assets[0]!.textures?.['z.png']).toBe('data:image/png;base64,QQ==')
+    c.edit(content => {
+      const rig = content.desk!.project.objects[0]!.characterRig!
+      rig.controls = Object.fromEntries(Object.entries(rig.controls).reverse())
+      return content
+    })
+    expect(c.getSnapshot().dirty).toBe(false)
+    expect(f.api.saveDirectorScene).toHaveBeenCalledTimes(2)
+    expect(await f.service.recoveries(scene.id)).toEqual([])
+    const reopened = f.make(scene.id)
+    await reopened.initialize()
+    expect(reopened.getSnapshot().draft).toEqual(saved.content)
+  })
+  it.each(['checkpoint', 'save'] as const)('rejects a changed %s reply and safely replays the write', async fault => {
+    const f = await fixture()
+    const mismatch = <T extends DirectorScene | DirectorRecovery>(result: T): T => ({
+      ...result, content: { ...result.content, objects: [...result.content.objects].reverse() },
+    })
+    if (fault === 'checkpoint') f.api.checkpointDirectorScene.mockImplementationOnce(async request => mismatch(await f.service.checkpoint(request)))
+    else f.api.saveDirectorScene.mockImplementationOnce(async request => mismatch(await f.service.save(request)))
+    title(f.controller, 'Keep local changes')
+    await expect(f.controller.flush()).rejects.toMatchObject({ code: 'director_save_acknowledgement_invalid' })
+    expect(f.controller.getSnapshot()).toMatchObject({ dirty: true, draft: { title: 'Keep local changes' } })
+    await f.controller.retryPendingAction()
+    expect(f.controller.getSnapshot()).toMatchObject({ dirty: false, scene: { revision: 2 } })
+  })
   it('serializes preview refreshes and preserves edits during the preview save', async () => {
     const f = await fixture(), gate = deferred<void>(), reached = deferred<void>()
     const dataUrl = 'data:image/png;base64,' + (await sharp({ create: { width: 8, height: 8, channels: 3, background: '#276754' } }).png().toBuffer()).toString('base64')

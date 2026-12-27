@@ -1,4 +1,4 @@
-/** C01: actual native preflight -> production Harness/OpenCode -> model request,
+/** C01: actual native preflight -> production Harness/embedded agent -> model request,
  * plus the actual registered Main handler, production Preload and UI projector.
  * The local model makes deterministic choices; no provider generation occurs. */
 import { createHash } from 'node:crypto'
@@ -21,7 +21,7 @@ import type { AgentModelBinding, AgentModelTransport } from './runtime/contracts
 import { createNativeTextVideoAudioChainFixture } from './tools/NativeTextVideoAudioChainFixture'
 // @ts-expect-error Reusable official-runtime local model protocol fixture.
 import { startCreativeHarnessFixture } from '../../../../../scripts/creative-harness-fixture.mjs'
-// @ts-expect-error Reads actual linked results returned by official OpenCode.
+// @ts-expect-error Reads actual linked results returned by embedded agent.
 import { creativeScenarioReplies } from '../../../../../scripts/creative-harness-e2e-scenario.mjs'
 
 type Json = Record<string, unknown>
@@ -31,7 +31,7 @@ type Linked = { inputId: string; callId: string; tool: string; args: Json; recei
 type PreloadPreflight = Awaited<ReturnType<ReturnType<typeof createGenerationV2IpcApi>['preflightCanvasNodeGeneration']>>
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {}
 const clone = <T>(value: T): T => structuredClone(value)
-const out = resolve('../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native/canvas-diagnostics')
+const out = resolve(process.env.HOODMAGIC_CREATIVE_TEST_OUTPUT ?? '../../output/creative-assistant-ux-2026-11-09/native-tools-2026-11-12/native', 'canvas-diagnostics')
 
 function context(body: Json): NativeContextEnvelopeV2 {
   const messages = (Array.isArray(body.messages) ? body.messages : Array.isArray(body.input) ? body.input : []) as Json[]
@@ -44,7 +44,7 @@ function context(body: Json): NativeContextEnvelopeV2 {
   throw new Error('canvas_diagnostics_actual_context_missing')
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('C01 native Canvas diagnostics across runtime and production Preload', () => {
+describe('C01 native Canvas diagnostics across runtime and production Preload', () => {
   it('preserves the actual revision diagnostic and original tool operation, rereads and edits the saved graph, then reaches ready preflight without generation', async () => {
     const f = await createNativeTextVideoAudioChainFixture()
     const directory = join(out, basename(f.f.root)); await mkdir(directory, { recursive: true })
@@ -144,7 +144,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('C01 native Canvas diagnost
       service = new CreativeHarnessService({ projects: f.projects, ports: f.ports, animation: {} as never,
         extensions: new CreativeExtensions({ projects: f.projects, root: join(f.f.root, 'C01-extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }),
         directory: join(f.f.root, 'C01-creative'), resolveModel: async () => ({ binding, configurationFingerprint: creativeFingerprint(binding), transport }),
-        runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!, runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
+        runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
       })
       await service.initialize()
       const settings = await service.settings()
@@ -180,7 +180,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('C01 native Canvas diagnost
       expect(requests.some(request => { const replies = creativeScenarioReplies(object(request.body)) as Map<string, Json>; return object(replies.get(rejected.callId)).operationId === rejected.receipt.operationId })).toBe(true)
       const source = await readFile(new URL('./CreativeCanvasDiagnostics.runtime.test.ts', import.meta.url), 'utf8')
       await writeFile(join(directory, 'C01-runtime-preload-proof.json'), JSON.stringify({ status: 'Passed', contractVersion: NATIVE_TOOL_CONTRACT_VERSION,
-        boundary: 'Actual native SQLite/workflow/Main preflight, production Harness and official OpenCode, local deterministic model choices, actual linked next model requests, actual Main IPC registration with an in-memory transport shell, production Preload DTO and actual renderer diagnostic projector. No Electron IPC process or rendered controls claim. Preload preserves code/path/node/version but its native DTO does not contain operationId; that identity is proven against the tool journal and mapped by workflow/node/revision.',
+        boundary: 'Actual native SQLite/workflow/Main preflight, production Harness and embedded agent, local deterministic model choices, actual linked next model requests, actual Main IPC registration with an in-memory transport shell, production Preload DTO and actual renderer diagnostic projector. No Electron IPC process or rendered controls claim. Preload preserves code/path/node/version but its native DTO does not contain operationId; that identity is proven against the tool journal and mapped by workflow/node/revision.',
         realModelAutonomy: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun',
         sourceSha256: createHash('sha256').update(source).digest('hex'), profileDirectory: f.f.root, database: f.f.databasePath,
         ...f.created, ...f.canvas, nodeId, staleIdentity, stale, ready, originalOperation, rejectedOperationId: rejected.receipt.operationId,

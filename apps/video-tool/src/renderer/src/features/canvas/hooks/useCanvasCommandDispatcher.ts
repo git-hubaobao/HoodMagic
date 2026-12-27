@@ -24,6 +24,8 @@ type UseCanvasCommandDispatcherOptions = Readonly<{
   addVideo: (position: CanvasPoint) => void
   addSequence?: (position: CanvasPoint) => void
   addStoryboard?: (position: CanvasPoint) => void
+  addDirector?: (position: CanvasPoint) => void
+  addPhotoEditor?: (position: CanvasPoint) => void
   assetBindingTargetRef: RefObject<CanvasAssetBindingTarget | undefined>
   assetInsertionCoordinatorRef: RefObject<Readonly<{ setAnchor: (anchor: CanvasPoint) => void }>>
   closeMultiSelectionToolbar: () => void
@@ -57,6 +59,8 @@ export const useCanvasCommandDispatcher = ({
   addText,
   addVideo,
   addStoryboard,
+  addDirector,
+  addPhotoEditor,
   addSequence,
   assetBindingTargetRef,
   assetInsertionCoordinatorRef,
@@ -119,6 +123,12 @@ export const useCanvasCommandDispatcher = ({
         case 'create-storyboard':
           addStoryboard?.(command.position)
           return
+        case 'create-director':
+          addDirector?.(command.position)
+          return
+        case 'create-photocraft':
+          addPhotoEditor?.(command.position)
+          return
         case 'open-assets':
           assetBindingTargetRef.current = undefined
           setAssetBindingTarget(undefined)
@@ -174,6 +184,8 @@ export const useCanvasCommandDispatcher = ({
       addText,
       addVideo,
       addStoryboard,
+      addDirector,
+      addPhotoEditor,
       addSequence,
       assetBindingTargetRef,
       assetInsertionCoordinatorRef,

@@ -44,6 +44,7 @@ type FixtureInput = { body: Json; requestIndex: number; userText: string; call(n
 type LocalScenario = { steps: unknown[]; selectCalls(input: FixtureInput): ModelCall[] | Promise<ModelCall[]>; finalText?: (input: { body: Json }) => string }
 type Fixture = { origin: string; evidence: unknown[]; diagnostics: unknown; close(): Promise<void> }
 type RuntimeStep = { tool: string; args: Json | (() => Json); inspect?(receipt: Json): void | Promise<void> }
+type CanvasTarget = { workspaceItemId: string; workflowId: string; workflowRevision: number }
 type LinkedReceipt = { inputId: string; callId: string; tool: string; args: Json; receipt: Json }
 type RuntimeProgram = { steps: RuntimeStep[]; next: number; pending?: { step: RuntimeStep; call: ModelCall; args: Json } }
 const dispose: (() => void | Promise<unknown>)[] = []
@@ -83,7 +84,13 @@ function modelText(body: Json): string {
   return JSON.stringify(body.messages ?? body.input ?? [])
 }
 function requireRead(receipt: Json) { expect(receipt.state).toBe('read'); expect(receipt.code).toBeUndefined() }
-function requireCompleted(receipt: Json) { expect(receipt.state ?? receipt.phase).toBe('completed'); expect(receipt.code).toBeUndefined() }
+function requireCompleted(receipt: Json) { expect(receipt.state ?? receipt.phase, JSON.stringify(receipt)).toBe('completed'); expect(receipt.code).toBeUndefined() }
+
+function addPrompt(workflowId: string, expectedGraphRevision: number, id: string, text: string, x = 100) {
+  return { workflowId, expectedGraphRevision, operations: [
+    { type: 'add_nodes', nodes: [{ id, type: 'prompt', position: { x, y: 100 }, data: { label: id, text } }] },
+  ] }
+}
 
 /** Control flow follows actual call IDs and actual linked tool receipts. This
  * script supplies deterministic model choices, never a replacement Agent loop. */
@@ -144,7 +151,7 @@ async function setup(scenario: LocalScenario, options: {
   }
   const projects = new CreativeProjectService(store, f.data)
   const chatText = new ChatTextService({ store, chatExists: async id => (await f.data.read()).workspaceItems.some(item => item.id === id && item.kind === 'chat') })
-  // Only lazy accessors used by the selected native Chat/input paths are bound.
+  // Only lazy accessors used by historical Chat inputs and local Canvas edits are bound.
   // Other domains/providers are not exercised or claimed by this suite.
   const core = {
     readVideoToolData: () => f.data.readStrict(), getVideoToolDataStore: () => f.data,
@@ -173,16 +180,16 @@ async function setup(scenario: LocalScenario, options: {
     await options.transport?.(captured)
     return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request.body), signal: request.signal })
   }
+  const ports = createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier: verifier })
   const service = new CreativeHarnessService({ projects, directory: path.join(f.root, 'creative'), extensions,
     grants: new CreativeDirectoryGrants(projects), animation, deliveryVerifier: verifier,
-    ports: createProductionBusinessPorts({ core, workflows, projects, chatText, deliveryVerifier: verifier }),
+    ports,
     inputReferences: inputs.list, prepareInputContext: inputs.prepare, prepareInputMedia: inputs.media,
     listModels: async () => ['fixture-model-a', 'fixture-model-b'].map(modelConfigId => ({ modelConfigId, label: modelConfigId, providerLabel: 'Local deterministic protocol fixture', state: 'ready' as const })),
     resolveModel: async settings => {
       const binding: AgentModelBinding = { providerId: 'local-protocol-fixture', modelId: settings.modelId || 'fixture-model-a', protocol: 'chat_completions', toolCallingVerified: true, supportsImages: true, maxOutputTokens: 4096, contextTokens: 64000 }
       return { binding, configurationFingerprint: creativeFingerprint(binding), transport }
     },
-    runtimeExecutable: async () => process.env.HOODMAGIC_OPENCODE_EXE!,
     runtimeCheck: async () => ({ installed: true, state: 'ready', version: '1.19.5' }),
   })
   dispose.push(() => service.close())
@@ -207,12 +214,15 @@ async function setup(scenario: LocalScenario, options: {
     }, turnId)
   }
   async function evidence(name: string, records: unknown) {
-    await writeFile(path.join(directory, `${name}.json`), JSON.stringify({ status: 'Passed', evidenceBoundary: 'Actual production Main Harness/SQLite/native Chat/input media preparation + official OpenCode runtime; local deterministic MODEL protocol only. No real model autonomy, paid provider, OAuth, upload, Electron or packaged UI.', profileDirectory: f.dataDirectory, databasePath: f.databasePath, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, records, modelRequests: requests, fixtureRequests: fixture.evidence, fixtureDiagnostics: fixture.diagnostics }, null, 2))
+    await writeFile(path.join(directory, `${name}.json`), JSON.stringify({ status: 'Passed', evidenceBoundary: 'Actual production Main Harness/SQLite/historical Chat inputs/Canvas edits/input media preparation + embedded agent runtime; local deterministic MODEL protocol only. No real model autonomy, paid provider, OAuth, upload, Electron or packaged UI.', profileDirectory: f.dataDirectory, databasePath: f.databasePath, contractVersion: NATIVE_TOOL_CONTRACT_VERSION, records, modelRequests: requests, fixtureRequests: fixture.evidence, fixtureDiagnostics: fixture.diagnostics }, null, 2))
   }
-  return { f, projects, chatText, extensions, service, inputs, fixture, commits, requests, created, saved, completed, evidence }
+  async function createCanvas(operationId: string) {
+    return await ports.createTask!({ operationId, kind: 'canvas', title: operationId, scope: { ...created, operationId } }) as CanvasTarget
+  }
+  return { f, projects, chatText, extensions, service, inputs, fixture, commits, requests, created, saved, completed, evidence, createCanvas }
 }
 
-describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('native v2 context through production Main/SQLite and official OpenCode (local deterministic model)', () => {
+describe('native v2 context through production Main/SQLite and embedded agent (local deterministic model)', () => {
   it('persists v2 before dispatch and atomically edits a queued goal, formal message and envelope under the original input identity', async () => {
     const firstTurn = 'context-primary-held', queuedTurn = 'context-primary-queued', hold = deferred()
     const program = scripted(() => [])
@@ -306,13 +316,15 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('native v2 context through 
 
   it('rebuilds the full worker envelope through real paged tool receipts, clips unrelated native text, and rejects other input/work/session carriers and writes', async () => {
     let chatA = '', chatB = '', otherSession = '', foreignTurn = '', olderParent = ''
+    let canvasA: CanvasTarget, canvasB: CanvasTarget
+    const delivery = 'ALLOWED_A_NATIVE_DELIVERY: 新文案进入获准画板。'
     const siblingCarriers = new Map<string, string>()
     const pages: { workerId: string; objectId: string; revision: number; offset: number; text: string; hasMore: boolean; nextOffset?: number }[] = []
     const scopesRejected: LinkedReceipt[] = []
     const program = scripted((envelope, runner) => {
       if (envelope.identity.turnId === 'context-scope-parent') return [
-        { tool: 'harness_delegate', args: { role: 'copy', objective: 'FIXTURE_WORKER_COPY: 修改唯一获准的 Chat A。', dependsOn: [], targetRefs: [chatA] }, inspect: receipt => { expect(receipt.workItemId).toEqual(expect.any(String)) } },
-        { tool: 'harness_delegate', args: { role: 'assets', objective: 'FIXTURE_WORKER_ASSETS: 仅读取自身上下文，不触碰其他作品。', dependsOn: [], targetRefs: [chatB] }, inspect: receipt => { expect(receipt.workItemId).toEqual(expect.any(String)) } },
+        { tool: 'harness_delegate', args: { role: 'copy', objective: 'FIXTURE_WORKER_COPY: 参考历史文本 A，仅修改画板 A。', dependsOn: [], targetRefs: [chatA, canvasA.workspaceItemId] }, inspect: receipt => { expect(receipt.workItemId).toEqual(expect.any(String)) } },
+        { tool: 'harness_delegate', args: { role: 'assets', objective: 'FIXTURE_WORKER_ASSETS: 仅读取自身上下文，不触碰其他作品。', dependsOn: [], targetRefs: [chatB, canvasB.workspaceItemId] }, inspect: receipt => { expect(receipt.workItemId).toEqual(expect.any(String)) } },
       ]
       if (envelope.admission.source.kind !== 'worker') return []
       const workId = envelope.identity.workItemId!, ownCarrier = envelope.identity.turnId
@@ -346,11 +358,11 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('native v2 context through 
         // Private frozen state has no public schema field. This separate
         // negative case checks field diagnostics, not authorization scope.
         { tool: 'project_context_read', args: { collection: 'inputs', objectId: ownCarrier, field: 'frozenInput', limit: 1000 }, inspect: receipt => expect(receipt).toMatchObject({ code: 'native_parameter_invalid', effect: 'none', recovery: 'after_correction', diagnostics: [expect.objectContaining({ code: 'native_parameter_invalid', category: 'parameter', path: '$.field', effect: 'none' })] }) },
-        { tool: 'native_load_modules', args: { modules: ['chat'] }, inspect: requireRead },
+        { tool: 'native_load_modules', args: { modules: ['canvas'], toolNames: ['canvas_apply'] }, inspect: requireRead },
       ]
       if (envelope.admission.executionObjective.text.includes('FIXTURE_WORKER_COPY')) {
-        steps.push({ tool: 'chat_text_write', args: { workspaceItemId: chatB, expectedRevision: 0, text: 'FORBIDDEN_B_OVERWRITE' }, inspect: receipt => expect(receipt, `Actual linked worker target rejection: ${JSON.stringify(receipt)}`).toMatchObject({ code: 'worker_target_not_granted', effect: 'none', recovery: 'after_correction' }) })
-        steps.push({ tool: 'chat_text_write', args: { workspaceItemId: chatA, expectedRevision: 0, text: 'ALLOWED_A_NATIVE_DELIVERY: 新文案进入真实 Chat。' }, inspect: requireCompleted })
+        steps.push({ tool: 'canvas_apply', args: addPrompt(canvasB.workflowId, canvasB.workflowRevision, 'forbidden-b', 'FORBIDDEN_B_OVERWRITE'), inspect: receipt => expect(receipt, `Actual linked worker target rejection: ${JSON.stringify(receipt)}`).toMatchObject({ code: 'worker_target_not_granted', effect: 'none', recovery: 'after_correction' }) })
+        steps.push({ tool: 'canvas_apply', args: addPrompt(canvasA.workflowId, canvasA.workflowRevision, 'allowed-a', delivery), inspect: requireCompleted })
       }
       return steps
     })
@@ -359,14 +371,19 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('native v2 context through 
     const taskA = await a.projects.createTask({ operationId: 'context-create-chat-a', projectId: a.created.projectId, kind: 'chat', title: 'Chat A' }) as { workspaceItemId: string }
     const taskB = await a.projects.createTask({ operationId: 'context-create-chat-b', projectId: a.created.projectId, kind: 'chat', title: 'Chat B' }) as { workspaceItemId: string }
     chatA = taskA.workspaceItemId; chatB = taskB.workspaceItemId
+    // Historical Chat stays readable as input. Only current Canvas tools can edit the outputs.
+    canvasA = await a.createCanvas('context-output-a')
+    canvasB = await a.createCanvas('context-output-b')
+    const untouchedB = await a.f.repository.getWorkflow(canvasB.workflowId)
     await a.chatText.write({ operationId: 'context-chat-a-user-text', workspaceItemId: chatA, expectedRevision: 0, role: 'user', text: 'A_SAVED_NATIVE_SOURCE_TEXT' })
     await a.chatText.write({ operationId: 'context-chat-b-user-text', workspaceItemId: chatB, expectedRevision: 0, role: 'user', text: 'B_UNRELATED_SAVED_SOURCE_TEXT' })
     const second = await a.projects.createSession({ operationId: 'context-other-session', projectId: a.created.projectId, title: 'Other scope' }) as { sessionId: string }; otherSession = second.sessionId
     foreignTurn = 'context-foreign-session-input'; olderParent = 'context-other-parent-input'
     await a.service.request({ type: 'send', operationId: foreignTurn, sessionId: otherSession, text: 'FOREIGN_SESSION_PRIVATE_GOAL' }); await a.completed(foreignTurn)
     await a.service.request({ type: 'send', operationId: olderParent, sessionId: a.created.sessionId, text: 'OTHER_PARENT_PRIVATE_CARRIER' }); await a.completed(olderParent)
-    const refs = (await a.inputs.list(a.created.projectId)).filter(reference => reference.kind === 'object' && [chatA, chatB].includes(reference.id))
-    expect(refs).toHaveLength(2)
+    const references = await a.inputs.list(a.created.projectId)
+    const refs = [chatA, chatB, canvasA.workspaceItemId, canvasB.workspaceItemId].map(id => references.find(reference => reference.kind === 'object' && reference.id === id)!)
+    expect(refs.every(Boolean)).toBe(true)
     await a.service.request({ type: 'send', operationId: 'context-scope-parent', sessionId: a.created.sessionId, text: 'PARENT_ROOT_GOAL: 分工继续现有作品，各自只改获准对象。', context: refs })
     await a.completed('context-scope-parent')
     await poll(async () => {
@@ -376,7 +393,7 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('native v2 context through 
     const works = await a.projects.list('work', a.created.projectId), workerEnvelopes = await Promise.all(works.map(work => a.saved(`delegate-turn:${work.id}`)))
     for (const envelope of workerEnvelopes) {
       const work = works.find(record => record.id === envelope.identity.workItemId)!
-      expect(envelope).toMatchObject({ version: 2, phase: 'dispatch', admission: { source: { kind: 'worker', inputOperationId: `delegate-turn:${work.id}`, sourceTurnId: 'context-scope-parent', sourceWorkItemId: work.id }, goal: { text: 'PARENT_ROOT_GOAL: 分工继续现有作品，各自只改获准对象。', operationId: 'context-scope-parent' }, executionObjective: { text: work.value.objective, source: { kind: 'work', id: work.id, field: 'objective' }, authority: 'task_data_only' }, permission: { accessPolicy: 'worker_explicit_targets', workItemId: work.id, writeTargetRefs: [{ kind: 'task', id: (work.value.targetRefs as string[])[0] }] } } })
+      expect(envelope).toMatchObject({ version: 2, phase: 'dispatch', admission: { source: { kind: 'worker', inputOperationId: `delegate-turn:${work.id}`, sourceTurnId: 'context-scope-parent', sourceWorkItemId: work.id }, goal: { text: 'PARENT_ROOT_GOAL: 分工继续现有作品，各自只改获准对象。', operationId: 'context-scope-parent' }, executionObjective: { text: work.value.objective, source: { kind: 'work', id: work.id, field: 'objective' }, authority: 'task_data_only' }, permission: { accessPolicy: 'worker_explicit_targets', workItemId: work.id, writeTargetRefs: (work.value.targetRefs as string[]).map(id => ({ kind: 'task', id })) } } })
       expect(envelope.admission.references.map(reference => reference.id)).toEqual(work.value.targetRefs)
       const chosenA = (work.value.targetRefs as string[]).includes(chatA)
       expect(envelope.admission.referenceContent.text).toContain(chosenA ? 'A_SAVED_NATIVE_SOURCE_TEXT' : 'B_UNRELATED_SAVED_SOURCE_TEXT')
@@ -400,35 +417,66 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('native v2 context through 
     expect(privateFieldRejections).toHaveLength(2)
     for (const rejection of scopesRejected) expect(rejection).toMatchObject({ args: { field: 'contextEnvelope' }, receipt: { code: 'context_scope_denied', effect: 'none' } })
     const chatAMessages = await a.chatText.messages({ workspaceItemId: chatA, limit: 100 }), chatBMessages = await a.chatText.messages({ workspaceItemId: chatB, limit: 100 })
-    expect(chatAMessages.items.map(message => message.text)).toContain('ALLOWED_A_NATIVE_DELIVERY: 新文案进入真实 Chat。')
+    expect(chatAMessages.items.map(message => message.text)).toEqual(['A_SAVED_NATIVE_SOURCE_TEXT'])
     expect(chatBMessages.items.map(message => message.text)).toEqual(['B_UNRELATED_SAVED_SOURCE_TEXT'])
-    expect(program.receipts.filter(receipt => receipt.tool === 'chat_text_write' && receipt.args.workspaceItemId === chatB)).toEqual([expect.objectContaining({ receipt: expect.objectContaining({ effect: 'none', recovery: 'after_correction' }) })])
+    const graphA = await a.f.repository.getWorkflow(canvasA.workflowId), graphB = await a.f.repository.getWorkflow(canvasB.workflowId)
+    expect(graphA.nodes).toMatchObject([{ type: 'prompt', data: { text: delivery } }])
+    expect(graphB).toEqual(untouchedB)
+    expect(program.receipts.filter(receipt => receipt.tool === 'canvas_apply' && receipt.args.workflowId === canvasB.workflowId)).toEqual([expect.objectContaining({ receipt: expect.objectContaining({ effect: 'none', recovery: 'after_correction' }) })])
     // Every rejection above came through an offered tool in the actual worker
     // runtime; direct ProjectService reads alone are not scope evidence.
-    await a.evidence('worker-context-paging-scope', { parent: await a.saved('context-scope-parent'), works, workerEnvelopes, pages, scopeRejections: scopesRejected, privateFieldRejections, chatAMessages, chatBMessages, linkedReceipts: program.receipts })
+    await a.evidence('worker-context-paging-scope', { parent: await a.saved('context-scope-parent'), works, workerEnvelopes, pages, scopeRejections: scopesRejected, privateFieldRejections, chatAMessages, chatBMessages, graphA, graphB, linkedReceipts: program.receipts })
   }, 240000)
 
-  it('keeps the original user goal separate from the exact persisted continuation step after a verified native Chat-text source', async () => {
-    let chat = '', sourceOperationId = ''
-    const rootGoal = 'ROOT_USER_CREATIVE_GOAL: 在真实 Chat 保存初稿，再按原目标继续补写结尾。'
-    const stepGoal = 'EXACT_REGISTERED_STEP: 检查已保存初稿，为同一 Chat 补写结尾；禁止重新提交来源。'
+  it('keeps the original user goal separate from the exact persisted continuation step after a verified native Canvas text source', async () => {
+    let canvas: CanvasTarget, sourceOperationId = '', sourceRevision = 0, draftNodeId = ''
+    const rootGoal = 'ROOT_USER_CREATIVE_GOAL: 在画板保存初稿，再按原目标继续补写结尾。'
+    const stepGoal = 'EXACT_REGISTERED_STEP: 检查已保存初稿，为同一画板补写结尾；禁止重新提交来源。'
+    const draft = 'VERIFIED_NATIVE_DRAFT: 正文初稿持久化并保留不可变版本。'
+    const ending = 'CONTINUED_NATIVE_ENDING: 由已保存初稿继续写入的正式结尾。'
     const program = scripted(envelope => envelope.admission.source.kind === 'continuation' ? [
-      { tool: 'native_load_modules', args: { modules: ['chat'] }, inspect: requireRead },
-      { tool: 'chat_text_write', args: { workspaceItemId: chat, expectedRevision: 0, text: 'CONTINUED_NATIVE_ENDING: 由已保存初稿继续写入的正式结尾。' }, inspect: requireCompleted },
+      { tool: 'native_load_modules', args: { modules: ['canvas'], toolNames: ['canvas_read', 'canvas_apply'] }, inspect: requireRead },
+      { tool: 'canvas_read', args: { workflowId: canvas.workflowId }, inspect: receipt => {
+        requireCompleted(receipt)
+        expect(receipt.result).toMatchObject({ revision: sourceRevision, nodes: [{ id: draftNodeId, type: 'prompt', data: { text: draft } }] })
+      } },
+      { tool: 'canvas_apply', args: () => addPrompt(canvas.workflowId, sourceRevision, 'ending', ending, 560), inspect: requireCompleted },
     ] : envelope.identity.turnId === 'context-continuation-root' ? [
-      { tool: 'native_load_modules', args: { modules: ['chat'] }, inspect: requireRead },
-      { tool: 'chat_text_write', args: { workspaceItemId: chat, expectedRevision: 0, text: 'VERIFIED_NATIVE_DRAFT: 正文初稿持久化并保留不可变版本。' }, inspect: receipt => { requireCompleted(receipt); sourceOperationId = String(receipt.operationId) } },
+      { tool: 'native_goal_propose', args: {
+        purpose: 'goal_proposal', intent: 'native',
+        slots: [{ id: 'writing', kind: 'workflow', source: 'existing', ref: { kind: 'workflow', id: canvas.workflowId } }],
+        requirements: [{ id: 'complete-story', kind: 'canvas_graph', targetSlot: 'writing', exact: true,
+          nodes: [{ key: 'draft', type: 'prompt', data: { text: draft } }, { key: 'ending', type: 'prompt', data: { text: ending } }], edges: [] }],
+      }, inspect: receipt => { requireCompleted(receipt); expect(receipt.result).toMatchObject({ state: 'policy_admitted' }) } },
+      { tool: 'native_load_modules', args: { modules: ['canvas'], toolNames: ['canvas_apply', 'native_continue_after'] }, inspect: requireRead },
+      { tool: 'canvas_apply', args: addPrompt(canvas.workflowId, canvas.workflowRevision, 'draft', draft), inspect: receipt => {
+        requireCompleted(receipt)
+        sourceOperationId = String(receipt.operationId)
+        sourceRevision = Number(asObject(receipt.result).graphRevision)
+        expect(sourceRevision).toBe(canvas.workflowRevision + 1)
+        const changed = asObject(receipt.result).changedNodeIds
+        expect(changed).toEqual([expect.any(String)])
+        draftNodeId = (changed as string[])[0]!
+      } },
       { tool: 'native_continue_after', args: () => ({ sourceOperationId, stepId: 'continue-native-ending', objective: stepGoal }), inspect: receipt => { expect(receipt.state).toBe('accepted') } },
     ] : [])
     const a = await setup(program.scenario)
-    chat = (await a.projects.createTask({ operationId: 'context-continuation-chat', projectId: a.created.projectId, kind: 'chat', title: 'Persistent native continuation' }) as { workspaceItemId: string }).workspaceItemId
+    canvas = await a.createCanvas('context-continuation-canvas')
     await a.service.request({ type: 'send', operationId: 'context-continuation-root', sessionId: a.created.sessionId, text: rootGoal })
     await a.completed('context-continuation-root')
     const [registered] = await a.service.continuations.list(a.created.projectId, a.created.sessionId)
+    expect(registered?.value.goalScope).toMatchObject({ rootTurnId: 'context-continuation-root', requirementIds: ['complete-story'] })
     expect(registered).toMatchObject({ value: { turnId: 'context-continuation-root', sourceOperationId, objective: stepGoal, frozenInput: { nativeGoalText: rootGoal, nativeGoalTurnId: 'context-continuation-root' } } })
     const sourceBefore = await a.projects.get('operation', sourceOperationId)
-    expect(sourceBefore).toMatchObject({ value: { tool: 'chat_text_write', phase: 'completed', receipt: { artifacts: expect.arrayContaining([expect.objectContaining({ kind: 'task', id: chat }), expect.objectContaining({ kind: 'chat_message', parentId: chat, revision: 1 })]) } } })
-    await poll(async () => { await a.service.tickContinuations(); return (await a.projects.get('continuation', registered!.id))?.value.state === 'completed' }, 'durable continuation source observation and exact dispatch')
+    expect(sourceBefore).toMatchObject({ value: { tool: 'canvas_apply', phase: 'completed', receipt: { artifacts: expect.arrayContaining([expect.objectContaining({ kind: 'workflow', id: canvas.workflowId, revision: sourceRevision }), expect.objectContaining({ kind: 'canvas_node', parentId: canvas.workflowId, revision: sourceRevision })]) } } })
+    await poll(async () => {
+      await a.service.tickContinuations()
+      const current = await a.projects.get('continuation', registered!.id)
+      if (['reconciliation_required', 'waiting_user', 'cancelled'].includes(String(current?.value.state))) {
+        throw new Error(`native_context_continuation_terminal:${current?.value.state}:${current?.value.error}`)
+      }
+      return current?.value.state === 'completed'
+    }, 'durable continuation source observation and exact dispatch')
     const continued = (await a.projects.get('continuation', registered!.id))!, inputId = String(continued.value.runtimeInputOperationId)
     const envelope = await a.saved(inputId), originalEnvelope = await a.saved('context-continuation-root')
     expect(envelope.admission.goal).toEqual(originalEnvelope.admission.goal)
@@ -437,15 +485,17 @@ describe.skipIf(!process.env.HOODMAGIC_OPENCODE_EXE)('native v2 context through 
     expect(envelope.admission.source).toMatchObject({ kind: 'continuation', inputOperationId: inputId, sourceTurnId: 'context-continuation-root', sourceOperationId, continuationId: registered!.id })
     expect(envelope.admission.goal.text).not.toBe(stepGoal)
     expect(await a.projects.get('operation', sourceOperationId)).toEqual(sourceBefore)
-    const actualMessages = await a.chatText.messages({ workspaceItemId: chat, limit: 100 })
-    expect(actualMessages.items.map(message => message.text)).toEqual(['VERIFIED_NATIVE_DRAFT: 正文初稿持久化并保留不可变版本。', 'CONTINUED_NATIVE_ENDING: 由已保存初稿继续写入的正式结尾。'])
-    expect(program.receipts.filter(receipt => receipt.tool === 'chat_text_write')).toHaveLength(2)
+    const graph = await a.f.repository.getWorkflow(canvas.workflowId)
+    expect(graph.revision).toBe(sourceRevision + 1)
+    expect(graph.nodes).toMatchObject([{ id: draftNodeId, type: 'prompt', data: { text: draft } }, { type: 'prompt', data: { text: ending } }])
+    expect((await a.projects.get('operation', inputId))?.value.goalAssessment).toMatchObject({ complete: true })
+    expect(program.receipts.filter(receipt => receipt.tool === 'canvas_apply')).toHaveLength(2)
     const exactWire = a.requests.find(request => promptEnvelope(request.body).context.identity.turnId === inputId)!
     expect(promptEnvelope(exactWire.body).context.admission.executionObjective.text).toBe(stepGoal)
     const requestsBefore = a.requests.length
     await a.service.tickContinuations(); await a.service.tickContinuations()
     expect(a.requests).toHaveLength(requestsBefore)
-    await a.evidence('continuation-original-goal-step', { registered, continued, sourceBefore, originalEnvelope, envelope, actualMessages, linkedReceipts: program.receipts })
+    await a.evidence('continuation-original-goal-step', { registered, continued, sourceBefore, originalEnvelope, envelope, graph, linkedReceipts: program.receipts })
   }, 240000)
 
   it('associates real managed image bytes with only the gateway original input and leaves an earlier prepared same-hash observation untouched', async () => {

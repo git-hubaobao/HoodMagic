@@ -1,3 +1,4 @@
+import { createProductionCreativeDeliveryVerifier } from './createProductionCreativeDeliveryVerifier'
 /** Shared production Main/native media fixture. Only provider HTTP and media downloads return local deterministic content; no model planning or paid calls. */
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -166,8 +167,9 @@ export async function createNativeTextVideoAudioChainFixture() {
   const workflows = { getWorkflowRepository: () => f.repository, getGenerationRuntimeHost: () => host } as MainWorkflowRuntime
   const transfer = createChatResultCanvasTransferRuntime({ core, workflows, publish: vi.fn() })
   const chatText = new ChatTextService({ store: f.store, chatExists: async id => (await f.data.readStrict()).workspaceItems.some(item => item.id === id && item.kind === 'chat') })
-  const ports = createProductionBusinessPorts({ core, workflows, projects, chatText, getChatResultCanvasTransfer: () => transfer, canvas: { application, assetAdoption: {} as CanvasAssetAdoptionService } })
-  const harness = new CreativeHarnessService({ projects, ports, directory: join(directory, 'creative'), animation: {} as never, extensions: new CreativeExtensions({ projects, root: join(directory, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }), resolveModel: f.notCalled, runtimeExecutable: f.notCalled, runtimeCheck: f.notCalled })
+  const ports = createProductionBusinessPorts({ core, workflows, projects, chatText, canvas: { application, assetAdoption: {} as CanvasAssetAdoptionService } })
+  const deliveryVerifier = createProductionCreativeDeliveryVerifier({ core, workflows, projects, chatText, animation: {} as never })
+  const harness = new CreativeHarnessService({ projects, ports, deliveryVerifier, directory: join(directory, 'creative'), animation: {} as never, extensions: new CreativeExtensions({ projects, root: join(directory, 'extensions'), credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} } }), resolveModel: f.notCalled, runtimeExecutable: f.notCalled, runtimeCheck: f.notCalled })
   const execute = (name: string, input: unknown, operationId: string) => harness.business.execute(name, input, { ...created, operationId })
   const canvas = (await execute('project_create_task', { kind: 'canvas', title: 'B04 editable native text' }, 'b04-create-canvas')).result as { workflowId: string; workspaceItemId: string }
   return { f, created, projects, ports, workflows, chatText, application, providerFetch, configuration, model, audioModel, videoModel, video, videoCoordinator, videoRequests, videoOriginals, videoDownloads, videoTransport, host, core, text, audio, audioArtifacts, chatAudio, chatAudioOutput, transfer, execute, harness, canvas, submissions, audioSubmissions, audioOriginals, getWorkflow, close: async () => { await harness.close(); await transfer.dispose(); await chatAudioOutput.dispose(); await chatAudio.dispose(); await host.dispose(); video.dispose(); await f.close({ preserveFiles: true }) } }

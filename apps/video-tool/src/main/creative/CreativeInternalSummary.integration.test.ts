@@ -10,7 +10,7 @@ import { CreativeHarnessService } from './CreativeHarnessService'
 import { CreativeExtensions } from './CreativeExtensions'
 
 const fixture = vi.hoisted(() => ({ instances: [] as { inputId: string; messages: RuntimeMessage[]; sends: number; finish(messages: RuntimeMessage[]): void; fail(): void }[] }))
-vi.mock('./runtime/OpenCodeRuntimeAdapter', () => ({ OpenCodeRuntimeAdapter: class {
+vi.mock('./runtime/NativeAgentRuntime', () => ({ NativeAgentRuntime: class {
   inputId = ''; messagesValue: RuntimeMessage[] = []; sends = 0; resolve?: (messages: RuntimeMessage[]) => void; reject?: (error: Error) => void
   constructor() { const instance = this; fixture.instances.push({ get inputId() { return instance.inputId }, get messages() { return instance.messagesValue }, set messages(value) { instance.messagesValue = value }, get sends() { return instance.sends }, finish: messages => { this.messagesValue = messages; this.resolve?.(messages) }, fail: () => this.reject?.(new Error('The original prompt HTTP response was lost; do not replay.')) }) }
   async start() {} async close() {} async listSessions() { return [] }

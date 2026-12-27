@@ -5,6 +5,7 @@ import type { VideoToolDataStore } from '../videoToolDataStore'
 import type { WorkbenchStorePort } from '../workbench/WorkbenchStoreContracts'
 import type { CreationMode, CreativeCommit, CreativeEntityKind, CreativeMessage, CreativeMutation, CreativeProject, CreativeRecord, CreativeSession, CreativeSnapshot, CreativeTask } from '../../shared/creative/contracts'
 import { creativeFingerprint } from './CreativeStore'
+import { homeToolGrant, isHomeTool } from './HomeToolAgent'
 import { CREATIVE_CONTEXT_COLLECTIONS, creativeContextPage, type CreativeContextCollection } from './CreativeModelContext'
 import { orderCreativeMessagesByTurn } from '../../shared/creative/conversationOrder'
 import { KnownToolRejectionError } from './CreativeToolRejection'
@@ -12,15 +13,67 @@ import { KnownToolRejectionError } from './CreativeToolRejection'
 const id=(prefix:string)=>`${prefix}-${randomUUID()}`
 export const creativeName=(value:unknown):string=>{if(typeof value!=='string'||!value.trim()||value.length>200)throw new Error('A name of 1–200 characters is required.');return value.trim()}
 export class CreativeProjectService {
-  constructor(readonly store:WorkbenchStorePort,private data:Pick<VideoToolDataStore,'read'|'transact'>,private hasActiveTask?:(workspaceItemId:string)=>Promise<boolean>){}
+  constructor(readonly store:WorkbenchStorePort,private data:Pick<VideoToolDataStore,'read'|'transact'>,private hasActiveTask?:(workspaceItemId:string)=>Promise<boolean>,private readonly fileDomain=false){}
   get<T=Record<string,unknown>>(kind:CreativeEntityKind,identity:string):Promise<CreativeRecord<T>|undefined>{return this.store.workbench({type:'creativeGet',input:{kind,id:identity}}) as Promise<CreativeRecord<T>|undefined>}
-  async list(kind:CreativeEntityKind,projectId?:string):Promise<readonly CreativeRecord[]>{const records:CreativeRecord[]=[];let afterId:string|undefined;for(;;){const page=await this.store.workbench({type:'creativeList',input:{kind,...(projectId?{projectId}:{}),limit:1000,...(afterId?{afterId}:{})}});records.push(...page.filter(record=>kind!=='link'||!record.value.unlinkedAt));if(page.length<1000)return records;afterId=page.at(-1)!.id}}
+  async list(kind:CreativeEntityKind,projectId?:string):Promise<readonly CreativeRecord[]>{const records:CreativeRecord[]=[]
+    if(kind==='link' && projectId && isHomeTool(projectId)) {
+      const project=await this.get('project',projectId)
+      if(project?.value.lifecycle==='active') records.push(homeToolGrant(project))
+    }
+    let afterId:string|undefined;for(;;){const page=await this.store.workbench({type:'creativeList',input:{kind,...(projectId?{projectId}:{}),limit:1000,...(afterId?{afterId}:{})}});records.push(...page.filter(record=>kind!=='link'||!record.value.unlinkedAt));if(page.length<1000)return records;afterId=page.at(-1)!.id}}
   async requireProject(projectId:string,active=true):Promise<CreativeProject>{const p=await this.get<CreativeProject['value']>('project',projectId);if(!p||(active&&p.value.lifecycle!=='active'))throw new Error('The creative project is unavailable.');return p}
+  // File restore publishes a complete batch through commit, not createProject/createTask.
+  private async guardFileMutations(operationId: string, input: unknown, mutations: readonly CreativeMutation[]): Promise<readonly CreativeMutation[]> {
+    const roots = mutations.filter(m => m.kind === 'project')
+    if (roots.length > 1) throw new Error('A project file can contain only one project.')
+    const root = roots[0]
+    if (root) {
+      if (root.value.lifecycle !== 'active') throw new Error('A file project cannot be archived or moved to trash.')
+      if (root.value.creationMode !== 'canvas') throw new Error('Project files require Canvas mode.')
+    }
+    for (const task of mutations) {
+      if (task.kind !== 'task') continue
+      if (!task.projectId || task.value.taskKind !== 'canvas') throw new Error('Project files support project-owned Canvas tasks only.')
+      if (task.expectedRevision === 0) {
+        // Only v2 restore may publish existing boards. New boards go through prepare.
+        if (task.value.phase !== 'prepared' && !(root?.expectedRevision === 0 && task.projectId === root.id && task.value.phase === 'committed')) {
+          throw new Error('A file board cannot change owners.')
+        }
+        continue
+      }
+      const prior = await this.get('task', task.id)
+      if (prior && (prior.projectId !== task.projectId || prior.value.workspaceItemId !== task.value.workspaceItemId ||
+        (prior.value.sessionId && prior.value.sessionId !== task.value.sessionId))) {
+        throw new Error('A file board cannot change owners.')
+      }
+    }
+    if (root?.expectedRevision !== 0) return mutations
+    // Older profiles have no claim. For simultaneous first writes the fixed key's
+    // revision is checked atomically with the root, including during v2 restore.
+    if ((await this.list('project')).length && !(await this.replay(operationId, input))) {
+      throw new Error('A project file can contain only one project.')
+    }
+    return [...mutations, { kind: 'settings', id: 'project-file-root-v2', expectedRevision: 0, value: { projectId: root.id } }]
+  }
+  private folderObserver: ((mutations: readonly CreativeMutation[]) => void) | undefined
+  observeFolders(observer: (mutations: readonly CreativeMutation[]) => void) {
+    this.folderObserver = observer
+    return () => { this.folderObserver = undefined }
+  }
+  private libraryObserver: ((mutations: readonly CreativeMutation[]) => void) | undefined
+  observeLibrary(observer: (mutations: readonly CreativeMutation[]) => void) {
+    this.libraryObserver = observer
+    return () => { this.libraryObserver = undefined }
+  }
   async commit(operationId:string,input:unknown,mutations:readonly CreativeMutation[],result:unknown,event?:CreativeCommit['event'],readChecks?:CreativeCommit['readChecks']):Promise<unknown>{
+    if(this.fileDomain)mutations=await this.guardFileMutations(operationId,input,mutations)
     // Every session writer (queue, draft, refs and runtime completion) uses the
     // same order. Keep the caller's operation fingerprint, CAS and receipt exact.
     const ordered=mutations.map(mutation=>mutation.kind==='session'&&Array.isArray(mutation.value.messages)?{...mutation,value:{...mutation.value,messages:orderCreativeMessagesByTurn(mutation.value.messages as CreativeMessage[])}}:mutation)
-    return this.store.workbench({type:'creativeCommit',input:{operationId,fingerprint:creativeFingerprint(input),mutations:ordered,result,...(event?{event}:{}),...(readChecks?{readChecks}:{})}})
+    const committed = await this.store.workbench({type:'creativeCommit',input:{operationId,fingerprint:creativeFingerprint(input),mutations:ordered,result,...(event?{event}:{}),...(readChecks?{readChecks}:{})}})
+    this.libraryObserver?.(ordered)
+    this.folderObserver?.(ordered)
+    return committed
   }
   async readChecks(projectId:string,kinds:readonly CreativeEntityKind[]):Promise<NonNullable<CreativeCommit['readChecks']>>{
     const checks:NonNullable<CreativeCommit['readChecks']>[number][]=[]
@@ -38,7 +91,7 @@ export class CreativeProjectService {
     const projectId=id('creative-project'),workspaceId=id('harness-workspace'),sessionId=id('harness-session')
     return this.commit(input.operationId,input,[
       {kind:'project',id:projectId,expectedRevision:0,value:{title:creativeName(input.title),creationMode:input.creationMode,lifecycle:'active',brief:'',sortOrder:Date.now()}},
-      {kind:'workspace',id:workspaceId,projectId,expectedRevision:0,value:{runtimeKind:'opencode',runtimeProfileRevision:1,contextRevision:1}},
+      {kind:'workspace',id:workspaceId,projectId,expectedRevision:0,value:{runtimeKind:'hoodmagic',runtimeProfileRevision:1,contextRevision:1}},
       {kind:'session',id:sessionId,projectId,expectedRevision:0,value:{title:input.title,workspaceId,role:'primary',messages:[],draft:''}},
     ],{projectId,workspaceId,sessionId},{projectId,type:'project_created',data:{projectId,sessionId}})
   }
@@ -57,6 +110,7 @@ export class CreativeProjectService {
     return this.commit(input.operationId,input,[{kind:'session',id:session.id,projectId:session.projectId,expectedRevision:input.expectedRevision,value:{...session.value,...(input.title!==undefined?{title:creativeName(input.title)}:{}),...(input.modelId!==undefined?{modelId:input.modelId.trim()}:{}),...(input.lifecycle!==undefined?{lifecycle:input.lifecycle}:{})}}],{sessionId:session.id,revision:input.expectedRevision+1},{projectId:session.projectId!,sessionId:session.id,type:'session_updated',data:{sessionId:session.id}})
   }
   async updateProject(input:{operationId:string;projectId:string;expectedRevision:number;title?:string;brief?:string;modelId?:string;sortOrder?:number;creationMode?:CreationMode;lifecycle?:'active'|'archived'|'trashed'}):Promise<unknown>{
+    if(this.fileDomain&&input.sortOrder!==undefined)throw new Error('A file project cannot be reordered.')
     const prior=await this.replay(input.operationId,input);if(prior)return prior.result
     const p=await this.requireProject(input.projectId,false)
     if(input.sortOrder!==undefined&&(!Number.isSafeInteger(input.sortOrder)||input.sortOrder<0))throw new Error('Invalid project order.');
@@ -66,11 +120,13 @@ export class CreativeProjectService {
     if(input.lifecycle!==undefined&&!['active','archived','trashed'].includes(input.lifecycle))throw new Error('Invalid lifecycle.')
     return this.commit(input.operationId,input,[{kind:'project',id:p.id,expectedRevision:input.expectedRevision,value:{...p.value,...(input.sortOrder!==undefined?{sortOrder:input.sortOrder}:{}),...(input.modelId!==undefined?{modelId:input.modelId.trim()}:{}),...(input.title!==undefined?{title:creativeName(input.title)}:{}),...(input.brief!==undefined?{brief:input.brief}:{}),...(input.creationMode?{creationMode:input.creationMode}:{}),...(input.lifecycle?{lifecycle:input.lifecycle}:{})}}],{projectId:p.id,revision:p.revision+1},{projectId:p.id,type:'project_updated',data:{lifecycle:input.lifecycle}})
   }
-  reorderProjects(request:import('../../shared/creative/contracts').CreativeProjectReorderRequest):Promise<import('../../shared/creative/contracts').CreativeProjectReorderResult>{
+  async reorderProjects(request:import('../../shared/creative/contracts').CreativeProjectReorderRequest):Promise<import('../../shared/creative/contracts').CreativeProjectReorderResult>{
+    if(this.fileDomain)throw new Error('A file project cannot be reordered.')
     return this.store.workbench({type:'creativeReorderProjects',input:{request}})
   }
   async createTask(raw:{operationId:string;projectId:string;sessionId?:string;kind:'canvas'|'chat';title:string}):Promise<unknown>{
     const input={operationId:raw.operationId,projectId:raw.projectId,kind:raw.kind,title:raw.title,...(raw.sessionId!==undefined?{sessionId:raw.sessionId}:{})}
+    if(this.fileDomain&&input.kind!=='canvas')throw new Error('Project files support Canvas tasks only.')
     if(!['canvas','chat'].includes(input.kind))throw new Error('Invalid task kind.')
     creativeName(input.title);await this.requireProject(input.projectId)
     if(input.sessionId!==undefined){const session=await this.get('session',input.sessionId);if(!session||session.projectId!==input.projectId||session.value.role!=='primary')throw new Error('Task owner must be an existing primary conversation in this project.')}
@@ -108,6 +164,7 @@ export class CreativeProjectService {
   }
   async synchronizeDeletedTasks():Promise<void>{const data=await this.data.read();for(const task of await this.list('task'))if(task.value.phase==='committed'&&!data.workspaceItems.some(item=>item.id===task.value.workspaceItemId))await this.commit(`detach-deleted-${task.id}:${task.revision}`,{id:task.id,revision:task.revision},[{kind:'task',id:task.id,projectId:task.projectId,expectedRevision:task.revision,value:{...task.value,phase:'deleted'}}],{taskId:task.id})}
   async moveTask(input:{operationId:string;workspaceItemId:string;projectId?:string;expectedRevision:number}):Promise<unknown>{
+    if(this.fileDomain)throw new Error('A file board cannot change owners.')
     const prior=await this.replay(input.operationId,input);if(prior)return prior.result
     if(input.projectId)await this.requireProject(input.projectId)
     const data=await this.data.read();if(!data.workspaceItems.some(item=>item.id===input.workspaceItemId))throw new Error('Task not found.')

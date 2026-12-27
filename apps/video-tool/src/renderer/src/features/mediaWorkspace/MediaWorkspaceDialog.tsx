@@ -3,7 +3,6 @@ import { workspaceLeaveBarrier } from '../../app/WorkspaceLeaveBarrier'
 import { ModalSurface } from '../../components/ModalSurface'
 import { PopoverBoundaryProvider } from '../../components/PopoverBoundaryContext'
 import { CanvasMediaWindowApp } from '../canvasMediaWindow/CanvasMediaWindowApp'
-import { MediaWindowApp } from '../mediaWindow/MediaWindowApp'
 import { mediaWorkspace, type MediaWorkspaceLifecycle } from './MediaWorkspaceCoordinator'
 import { MediaWorkspaceAppVideoControls } from './MediaWorkspaceVideoControls'
 import './mediaWorkspace.css'
@@ -46,9 +45,7 @@ export function MediaWorkspaceDialog() {
       >
         <PopoverBoundaryProvider boundaryRef={boundaryRef}>
           <MediaWorkspaceAppVideoControls.Provider value>
-            {state.scope === 'chat'
-              ? <MediaWindowApp key={session.sessionId} api={state.api} embedded previewEditAllowed={state.previewEditAllowed} onLifecycleReady={registerLifecycle} />
-              : <CanvasMediaWindowApp key={session.sessionId} api={state.api} embedded previewEditAllowed={state.previewEditAllowed} onLifecycleReady={registerLifecycle} />}
+            <CanvasMediaWindowApp key={session.sessionId} api={state.api} embedded previewEditAllowed={state.previewEditAllowed} onLifecycleReady={registerLifecycle} />
           </MediaWorkspaceAppVideoControls.Provider>
         </PopoverBoundaryProvider>
       </div>

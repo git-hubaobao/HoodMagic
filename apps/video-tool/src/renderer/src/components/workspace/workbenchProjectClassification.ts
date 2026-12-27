@@ -11,6 +11,26 @@ export function workbenchClassificationProjects(snapshot: CreativeSnapshot | und
   return (snapshot?.projects ?? []).filter(project => project.value.lifecycle === 'active')
 }
 
+export function preferredProjectBoard(snapshot: CreativeSnapshot, projectId: string, activeId?: string) {
+  if (!workbenchClassificationProjects(snapshot).some(project => project.id === projectId)) return
+  const counts = new Map<string,number>()
+  for (const {value:{workspaceItemId:id}} of snapshot.tasks) counts.set(id,(counts.get(id) ?? 0) + 1)
+  const boards = snapshot.tasks.filter(task => task.projectId === projectId && task.value.taskKind === 'canvas' &&
+    task.value.phase === 'committed' && counts.get(task.value.workspaceItemId) === 1)
+  return (boards.find(task => task.value.workspaceItemId === activeId) ?? boards[0])?.value.workspaceItemId
+}
+
+export function storyboardCanvasTargets(items: readonly WorkspaceItem[], snapshot: CreativeSnapshot | undefined, bookId?: string) {
+  if (!snapshot) return []
+  const links = snapshot.links.filter(link => !link.value.unlinkedAt && link.value.objectId === bookId &&
+    (link.value.objectKind === 'storyboard' || link.value.objectKind === 'storyboard_book'))
+  const grouped = groupWorkbenchProjectItems(items, snapshot)
+  if (!links.length) return grouped.independent.filter(item => item.kind === 'canvas')
+  const owners = new Set(links.filter(link => link.value.relation === 'owned' && link.value.access === 'write').map(link => link.projectId))
+  if (owners.size !== 1) return []
+  return grouped.projects.find(group => owners.has(group.project.id))?.items.filter(item => item.kind === 'canvas') ?? []
+}
+
 /** Join the native list by visible task ID, never by title, folder or workflow owner. */
 export function groupWorkbenchProjectItems(items: readonly WorkspaceItem[], snapshot: CreativeSnapshot | undefined) {
   const projects = workbenchClassificationProjects(snapshot).map(project => ({ project, items: [] as WorkspaceItem[] }))

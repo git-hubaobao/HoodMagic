@@ -28,7 +28,7 @@
 | `node scripts/verify-creative-tool-panel.cjs` | 先执行 `pnpm run build`。用隔离 profile 验证 Windows 开发构建的任务面板、原生按键归焦、草稿恢复，以及独立剪辑的创建和冷重开。 |
 | `node scripts/verify-media-in-app-editing.cjs` | 检查实际 Electron 媒体编辑。开发模式先运行 `pnpm run build`，也可用 `--packaged` 检查已有程序包。参数见 `--help` |
 
-Windows 打包按仓库内的兼容版本和哈希校验 OpenCode 运行时。网络受限时，可把匹配的官方 ZIP 放在 `tmp/creative-runtime/opencode-windows-x64.zip` 作为构建输入，打包仍校验归档、清单和许可证。缓存与校验规则见 [运行时打包工具](lib/opencode-runtime-bundle.cjs)。
+创作助手、图片编辑和导演台建模随应用编译。验证时直接使用当前构建和隔离的工程目录。
 
 - 实际 App 验证使用隔离 profile 和当次生成的夹具。涉及窗口焦点的检查逐个运行，结束后关闭本次启动的进程。
 - 按实际执行范围记录源码、构建或 EXE／`app.asar` 的身份。`--packaged` 使用已有包，源码变化后要验证新行为时先重新打包。
@@ -40,4 +40,8 @@ Windows 打包按仓库内的兼容版本和哈希校验 OpenCode 运行时。�
 
 复用工具放在 `scripts/` 或源码测试支持目录。临时文件放 `tmp/`，测试输出放 `output/`。测试使用同次运行生成的夹具，独立参考文件或已有证据按需显式传入。
 
-先用 `pnpm run clean:workspace -- --dry-run` 预览本机命中清理白名单的生成物。确认不需保留其中的诊断、测试 profile 或备份后，再按本次授权执行 `pnpm run clean:workspace`。清理工具保留源码、依赖、Git、Windows 解压版和应用实际用户数据。清理后，依赖开发构建的工具需要先重新 build。
+测试结束并关闭隔离程序后，先执行 `pnpm run clean:workspace -- --tests-only --dry-run`。核对列表后，执行 `pnpm run clean:workspace -- --tests-only` 释放测试空间，保留当前开发构建。工具按测试套件路径、随机目录名和夹具标记筛选，包括委派状态、目标契约、自主执行、助手运行时和旧工程迁移测试。遇到独立 Git 仓库、目录联接、符号链接、依赖目录或已识别的报告时跳过该项。
+
+清理工具按文件名保护常见凭据与备份，允许删除明确命名的模拟凭据。它不会检查文件内容。运行前仍需核对预览，尤其要检查临时目录里是否保存了真实调用资料。
+
+如需同时清理开发构建、覆盖率及编译缓存，先用 `pnpm run clean:workspace -- --dry-run` 预览，再执行 `pnpm run clean:workspace`。之后依赖开发构建的工具需要重新 build。两种模式都保留 `output/` 验收资料、未识别的临时目录、运行时下载缓存及 Windows 解压版。历史验收资料按任务单独核对，避免整目录删除。

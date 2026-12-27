@@ -188,7 +188,10 @@ export class VideoBoundTaskPreparer {
       }
       return fail('video_bound_task_binding_invalid')
     }
-    if (gatewayBinding.provider !== binding.provider || gatewayBinding.accountScope !== binding.accountScope) {
+    // The same adapter can serve both an official and a third-party route.
+    // Never send a previously accepted task ID across that boundary.
+    if (gatewayBinding.provider !== binding.provider || gatewayBinding.accountScope !== binding.accountScope ||
+        gatewayBinding.contract !== snapshot.contract) {
       fail('video_bound_task_binding_invalid')
     }
     return Object.freeze({

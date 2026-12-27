@@ -1,8 +1,6 @@
 /** Private Main/runtime contracts. Never expose server tokens or filesystem locators in preload. */
-export const OPENCODE_VERSION = '1.19.5' as const
-export const OPENCODE_COMMIT = '810c0eba1a7348036f8bdf61e6632d0c36c6876c' as const
-export const OPENCODE_WINDOWS_ZIP_SHA256 = '09a6e693157f0887e504f2cf4357a8cbddc5ead5d0dffb9a269dcc47c48640f5'
-export const OPENCODE_WINDOWS_EXE_SHA256 = 'd7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa'
+export const NATIVE_AGENT_VERSION = 'hoodmagic-1' as const
+export const LEGACY_AGENT_VERSION = '1.19.5' as const
 export type AgentProtocol = 'chat_completions' | 'responses'
 export type AgentModelBinding = Readonly<{
   providerId: string; modelId: string; protocol: AgentProtocol; toolCallingVerified: boolean
@@ -60,6 +58,10 @@ export type RuntimeToolReceipt = Readonly<{
 }>
 export type RuntimeFilePart = Readonly<{ type: 'file'; mime: 'image/png' | 'image/jpeg' | 'image/webp'; url: string; filename?: string }>
 export type RuntimeToolPort = Readonly<{
+  /** A Main-issued fixed catalog replaces discovery and any prior selection. */
+  fixedToolNames?(sessionId: string): readonly string[] | undefined
+  /** Main may keep required tools available alongside discovery and dynamic module selections. */
+  pinnedToolNames?(sessionId: string): readonly string[] | undefined
   definitions: readonly RuntimeToolDefinition[]
   execute(invocation: RuntimeToolInvocation, signal: AbortSignal): Promise<RuntimeToolReceipt>
 }>
@@ -98,9 +100,7 @@ export interface CreativeHarnessRuntimeAdapter extends CreativeRuntimeAdapter {
   nativeToolSelection(sessionId: string): RuntimeNativeToolSelection | undefined
 }
 export type CreativeHarnessRuntimeOptions = Readonly<{
-  resolveExecutablePath: () => Promise<string>
   profileDirectory: string
-  workDirectory: string
   binding: AgentModelBinding
   transport: AgentModelTransport
   tools: RuntimeToolPort

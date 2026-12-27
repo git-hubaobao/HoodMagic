@@ -1,11 +1,7 @@
-import { sanitizeEditSequenceCommandPatches } from '@hoodmagic/video-core'
 import type { EditProjectService } from '../../editProjects/EditProjectService'
-import { resolveCreativeCanvasResult } from '../CreativeCanvasResultScope'
-import type { NativeLinkedSequenceTarget } from './NativeCanvasSequence'
+import { createLinkedEditPorts, linkedCanvasSelection } from './NativeCanvasSequenceLinked'
 import { createNativeCanvasNodes, verifyNativeCanvasCreationReceipt } from './NativeCanvasCreation'
 import { NativeCanvasMaskEdit } from './NativeCanvasMaskEdit'
-import { NativeChatMediaPreparation, rejectKnownChatImagePreparation } from './NativeChatMediaPreparation'
-import { NativeChatVideoRecovery } from './NativeChatVideoRecovery'
 import { KnownToolRejectionError } from '../CreativeToolRejection'
 import { createProductionNativeMediaObservation } from './createProductionNativeMediaObservation'
 import { createCanvasPrimaryWorkflow, sanitizeEditSequenceOutputIntent } from '@hoodmagic/video-core'
@@ -15,7 +11,6 @@ import type { CanvasGenerationApplicationService } from '../../features/generati
 import type { CanvasAssetAdoptionService } from '../../features/generation/canvas/CanvasAssetAdoptionService'
 import type { CreativeProjectService } from '../CreativeProjectService'
 import type { ChatTextService } from '../../workbench/chatText/ChatTextService'
-import { projectTask } from '../../images/registerImageIpcProjection'
 import { libraryIdentity, libraryRecord, WorkbenchInputError } from '../../../shared/workbench/libraryValidation'
 import { parseTemplateMetadata } from '../../../shared/workbench/templateValidation'
 import { workbenchFingerprint } from '../../workbench/SqliteWorkbenchRecords'
@@ -27,9 +22,6 @@ import type { ProjectImportDestination } from '../../../shared/workbench/portabl
 import type { CreativeDeliveryVerifierPort } from './CreativeDeliveryVerifier'
 import { CreativeGenerationCloudPolicy } from './CreativeGenerationCloudPolicy'
 import { CreativeCanvasHistoryService, type CreativeCanvasCommand } from './CreativeCanvasHistoryService'
-import { canvasTextData } from '../../../shared/nativeTools/canvasDefaults'
-import type { ChatResultCanvasTransferService } from '../../workbench/canvasTransfer/ChatResultCanvasTransferService'
-import { CreativeChatMediaDraftService } from './CreativeChatMediaDraftService'
 import { resolveCreativeLibraryTargets } from './CreativeLibraryAuthority'
 import { readNativeCanvasSelectionProof } from './NativeCanvasSelectionProof'
 import { createControlledGenerationArtifactPathResolver } from '../../features/generation/sqlite/ControlledGenerationArtifactPathResolver'
@@ -41,63 +33,35 @@ import { parseCanvasLocalMediaCommand } from '../../workflows/registerCanvasLoca
 import { canvasLocalMediaActor, type NativeCanvasRenderRead } from './NativeCanvasRender'
 import { canvasSequenceAdoptTargets, prepareNativeCanvasSequence, prepareNativeCanvasSequencePatch, type NativeCanvasSequencePatchRequest } from './NativeCanvasSequence'
 
+// Resolve primary graph identities from one workspace read. Listing must not
+// open or initialize graphs, nor advertise an ambiguous owner as a write target.
+export async function listProductionCanvasTasks(projects: CreativeProjectService, projectId: string,
+  items: Awaited<ReturnType<MainCoreRuntime['readVideoToolData']>>['workspaceItems']) {
+  const owners = new Map<string, string>()
+  const seen = new Set<string>(), ambiguous = new Set<string>()
+  for (const item of items) {
+    if (item.kind !== 'canvas') continue
+    if (seen.has(item.workflowOwnerId)) ambiguous.add(item.workflowOwnerId)
+    seen.add(item.workflowOwnerId)
+    owners.set(item.id, item.workflowOwnerId)
+  }
+  const tasks = (await projects.list('task', projectId)).filter(task => task.value.taskKind === 'canvas')
+  return tasks.map(task => {
+    const owner = owners.get(String(task.value.workspaceItemId))
+    return task.value.phase === 'committed' && owner && !ambiguous.has(owner)
+      ? { ...task, workflowId: createCanvasPrimaryWorkflow(owner).id } : task
+  })
+}
+
 /** Lazy production bindings. Each call enters an existing Main application use case. */
 export function createProductionBusinessPorts(d: {
   core: MainCoreRuntime; workflows: MainWorkflowRuntime; projects: CreativeProjectService; chatText: ChatTextService
   canvas?: { application: CanvasGenerationApplicationService; assetAdoption: CanvasAssetAdoptionService }
   importGrantedFiles?: CreativeBusinessPorts['importGrantedFiles']
   deliveryVerifier?: CreativeDeliveryVerifierPort
-  getChatResultCanvasTransfer?: () => ChatResultCanvasTransferService
   editProjects?: EditProjectService
   canvasLocalMedia?: Pick<CanvasLocalMediaGateway, 'start' | 'get'> & Partial<Pick<CanvasLocalMediaGateway, 'resume'>>
 }): CreativeBusinessPorts {
-  const linkedSequencePorts = (() => {
-    const editProjects = d.editProjects
-    if (!editProjects) return {}
-    const target = async (input: NativeLinkedSequenceTarget, authorize: () => Promise<void>, checkGraphRevision = true) => {
-      await authorize()
-      const { workflow } = await resolveCreativeCanvasResult({ projects: d.projects, repository: d.workflows.getWorkflowRepository() },
-        { projectId: input.scope.projectId, kind: 'canvas_node', id: input.nodeId, parentId: input.workflowId })
-      if (checkGraphRevision && workflow.revision !== input.expectedGraphRevision)
-        throw new KnownToolRejectionError('canvas_history_revision_conflict', 'Read the current Canvas before operating on its timeline.')
-      const node = workflow.nodes.find(node => node.id === input.nodeId)
-      if (node?.type !== 'edit_sequence' || !node.data.editProjectId)
-        throw new KnownToolRejectionError('edit_project_canvas_link_missing', 'Open the timeline in Video Editing to adopt it first, or use the legacy timeline tools.')
-      const project = await editProjects.get(node.data.editProjectId)
-      if (project.canvas?.workflowId !== workflow.id || project.canvas.workflowOwnerId !== workflow.projectId || project.canvas.nodeId !== node.id)
-        throw new KnownToolRejectionError('edit_project_canvas_link_conflict', 'The authoritative edit project does not belong to this Canvas timeline.')
-      return project
-    }
-    const ports: Pick<CreativeBusinessPorts, 'readLinkedEditProject' | 'patchLinkedEditProject' | 'readLinkedEditProjectOperation'> = {
-      readLinkedEditProject: (input, authorize) => target(input, authorize),
-      patchLinkedEditProject: async (input, authorize) => {
-        const project = await target(input, authorize)
-        const command = prepareNativeCanvasSequencePatch(input).operations[0]
-        if (command?.type !== 'sequence_patch' || command.edits.some(edit => 'outputInsert' in edit || 'outputAdopt' in edit))
-          throw new KnownToolRejectionError('edit_project_patch_invalid', 'Linked edit projects do not accept legacy output binding commands.')
-        const edits = sanitizeEditSequenceCommandPatches(command.edits)
-        if (!edits) throw new KnownToolRejectionError('edit_project_patch_invalid', 'The clip changes are not valid.')
-        await authorize()
-        try {
-          return await editProjects.apply({ editProjectId: project.id, expectedRevision: input.expectedSequenceRevision,
-            operationId: input.commandId, type: 'patch', edits })
-        } catch (error) {
-          const code = error instanceof Error ? error.message.split(':', 1)[0] : undefined
-          if (code && /^(?:edit_project_(?:revision_conflict|no_change|operation_identity_conflict)|sequence_(?:patch_invalid|clip_missing|clip_range_invalid|split_invalid|subtitle_track_invalid))$/u.test(code))
-            throw new KnownToolRejectionError(code, 'The edit project did not change. Reread the live revision and check the requested edit.')
-          throw error
-        }
-      },
-      readLinkedEditProjectOperation: async (input, authorize) => {
-        const project = await target(input, authorize, false)
-        const original = await d.projects.get('operation', input.originalOperationId)
-        const originalScope = original?.value.scope as CreativeToolScope | undefined
-        if (original?.projectId !== input.scope.projectId || originalScope?.sessionId !== input.scope.sessionId || original.value.tool !== 'canvas_edit_project_patch') return null
-        return await editProjects.getOperation({ editProjectId: project.id, operationId: input.originalOperationId }) ?? null
-      },
-    }
-    return ports
-  })()
   const { canvasLocalMedia } = d
   const canvasLocalMediaPorts = (() => {
     if (!canvasLocalMedia) return {}
@@ -141,8 +105,6 @@ export function createProductionBusinessPorts(d: {
   })()
   const cloudPolicy = new CreativeGenerationCloudPolicy(d)
   const history = new CreativeCanvasHistoryService({ projects: d.projects, repository: d.workflows.getWorkflowRepository() })
-  const mediaDraft = new CreativeChatMediaDraftService(d)
-  const chatVideoRecovery = new NativeChatVideoRecovery(d)
   const requireScope = async (scope: CreativeToolScope) => {
     if (!scope || (await d.projects.session(scope.sessionId)).projectId !== scope.projectId) throw new WorkbenchInputError('creative_scope_invalid', 'Main must supply the granted project session.')
     await d.projects.requireProject(scope.projectId)
@@ -228,22 +190,32 @@ export function createProductionBusinessPorts(d: {
     }
     return inspection
   }
-  const frozenText = async (input: { workspaceItemId: string; messageId: string; expectedMessageRevision: number; operationId: string; scope: CreativeToolScope }) => {
-    await requireScope(input.scope); await d.projects.assertTask(input.scope.projectId, input.workspaceItemId)
-    const preparation = `${input.operationId}:native-text-adoption`, prior = await d.projects.replay(preparation, input)
-    if (prior) return prior.result as { id: string; revision: number; text: string }
-    const message = await d.chatText.get({ workspaceItemId: input.workspaceItemId, messageId: input.messageId })
-    if (!message || message.deletedAt || message.revision !== input.expectedMessageRevision) throw new WorkbenchInputError('chat_text_source_changed', 'The native Chat text message changed. Read its current revision before adopting it.')
-    await d.projects.commit(preparation, input, [], { id: message.id, revision: message.revision, text: message.text })
-    return message
-  }
   const chat = async (id: unknown) => {
     const workspaceItemId = libraryIdentity(id)
     if (!(await d.core.readVideoToolData()).workspaceItems.some(item => item.id === workspaceItemId && item.kind === 'chat')) throw new WorkbenchInputError('chat_owner_missing', 'The target is not an existing Chat task.')
     return workspaceItemId
   }
-  const refuseChatVideoOwner = (): never => {
-    throw new KnownToolRejectionError('chat_video_owner_invalid', '该视频不属于指定的真实 Chat。 The video task belongs to a different Chat.', 'not_executed', [{ code: 'chat_video_owner_invalid', category: 'permission', path: '$.taskId', messageZh: '该视频不属于指定的真实 Chat，尚未执行。', messageEn: 'The exact video task is unavailable in this Chat; nothing executed.', effect: 'none', recovery: 'after_reread' }])
+  const historicalTask = async (kind: 'image' | 'video', input: { scope: CreativeToolScope; workspaceItemId: string; taskId: string }) => {
+    const { scope } = input, workspaceItemId = libraryIdentity(input.workspaceItemId), taskId = libraryIdentity(input.taskId)
+    if ((await d.projects.session(scope.sessionId)).projectId !== scope.projectId) throw new WorkbenchInputError('chat_owner_missing', 'The historical session belongs to a different project.')
+    await d.projects.assertTask(scope.projectId, workspaceItemId)
+    const data = await d.core.readVideoToolData()
+    const owners = data.workspaceItems.filter(item => item.id === workspaceItemId)
+    const missing = () => new WorkbenchInputError('chat_owner_missing', 'The historical task has no unambiguous original owner.')
+    if (owners.length !== 1 || owners[0]?.kind !== 'chat') throw missing()
+    // Goal verification needs identity and state only. Never call listTasks(),
+    // schedule provider requests or return local files or request snapshots.
+    const result = (row: { status: string; error?: { code?: string | undefined } | undefined }) => ({ workspaceItemId, taskId, state: row.status,
+      task: { id: taskId, ...(row.error?.code ? { error: { code: row.error.code } } : {}) } })
+    if (kind === 'image') {
+      const rows = data.imageTasks.filter(task => task.id === taskId), row = rows[0]
+      if (rows.length !== 1 || !row || row.request.origin.kind !== 'chat' || row.request.origin.workspaceItemId !== workspaceItemId) throw missing()
+      return result(row)
+    }
+    const rows = data.tasks.filter(task => task.id === taskId), row = rows[0]
+    if (rows.length !== 1 || !row || row.conversationId !== workspaceItemId || row.origin?.kind === 'workflow' ||
+      (row.origin?.conversationId !== undefined && row.origin.conversationId !== workspaceItemId)) throw missing()
+    return result(row)
   }
   const ownedRun = async (scope: CreativeToolScope, runId: string, access: 'read' | 'write') => {
     if (!scope) throw new WorkbenchInputError('generation_scope_missing', 'Main must supply the granted project scope.')
@@ -318,6 +290,10 @@ export function createProductionBusinessPorts(d: {
     },
     cancelGrantedImport: async ({ scope, batchId }) => { await requireImport(scope, batchId); return d.core.getWorkbenchLibraryService().cancelImport(batchId) },
     resolveBusinessToolTargets: async (tool, input, scope) => {
+      if (tool === 'canvas_edit_project_read' || tool === 'canvas_edit_project_patch' || tool === 'canvas_edit_project_operation') {
+        await linkedCanvasSelection(d.projects, d.workflows.getWorkflowRepository(), scope, libraryIdentity(input.workflowId), libraryIdentity(input.nodeId))
+        return [] // CreativeBusinessTools adds the exact workflow + canvas_node refs.
+      }
       if (tool === 'canvas_sequence_patch') {
         const request = { ...input, scope } as NativeCanvasSequencePatchRequest
         const intent = sanitizeEditSequenceOutputIntent(request.edits)?.[0]
@@ -332,27 +308,17 @@ export function createProductionBusinessPorts(d: {
           return canvasSequenceAdoptTargets(request, workflow)
         }
       }
-      if (tool === 'chat_video_recover') return chatVideoRecovery.targets({ ...input, scope } as import('./NativeChatVideoRecovery').NativeChatVideoRecoveryRequest)
       // Reject foreign or fabricated batch identities before opening a write journal.
       if (tool === 'library_import_cancel') { await requireImport(scope, libraryIdentity(input.batchId)); return [] }
       if (tool === 'template_apply' || tool === 'project_canvas_import_inspect') return mergeTargets(input.destination as ProjectImportDestination | undefined, scope)
       if (tool === 'template_save_prepare') return templateTargets(input as unknown as CanvasTemplateSaveRequest, scope)
       if (tool === 'template_save_commit') return (await requireTemplatePreparation(libraryIdentity(input.preparedOperationId), scope)).value.targets
       if (tool === 'generation_cancel' || tool === 'generation_read') return generationOwnerTargets(scope, libraryIdentity(input.runId), tool === 'generation_cancel' ? 'write' : 'read')
-      if (tool.startsWith('chat_audio_') && typeof input.runId === 'string') {
-        await requireScope(scope)
-        const workspaceItemId = await chat(input.workspaceItemId)
-        await d.projects.assertTask(scope.projectId, workspaceItemId)
-        // The native read verifies the message, run, media kind and execution
-        // partition together. Human-created history need not have an Agent link.
-        await d.core.getChatAudioService().message({ workspaceItemId, messageId: libraryIdentity(input.messageId), runId: libraryIdentity(input.runId) })
-        return [{ kind: 'task', id: workspaceItemId }]
-      }
       if (tool === 'director_render_cancel') {
         const exported = (await readDirectorExportSnapshot(d.projects.store, libraryIdentity(input.exportId))).export
         return [{ kind: 'director_scene', id: exported.sceneId }]
       }
-      if (['library_folder_impact', 'library_mutate', 'library_text', 'library_upload', 'chat_text_to_library', 'chat_audio_to_library'].includes(tool)) {
+      if (['library_folder_impact', 'library_mutate', 'library_text', 'library_upload'].includes(tool)) {
         await requireScope(scope)
         return resolveCreativeLibraryTargets(d.core.getWorkbenchLibraryService(), tool, input, scope.operationId)
       }
@@ -360,14 +326,31 @@ export function createProductionBusinessPorts(d: {
       const inspected = await requirePreparation(libraryIdentity(input.preparedOperationId), scope), target = inspected.destination
       return target?.kind === 'current_canvas' ? [{ kind: 'task', id: target.workspaceItemId }, { kind: 'workflow', id: target.workflowId, revision: target.expectedRevision }] : []
     },
+    getChatTextMessage: d.chatText.get,
+    listChatTextVersions: d.chatText.versions,
+    listChatTextGenerations: async ({ workspaceItemId, scope }) => {
+      await chat(workspaceItemId)
+      if ((await d.projects.session(scope.sessionId)).projectId !== scope.projectId) throw new WorkbenchInputError('chat_owner_missing', 'The historical session belongs to a different project.')
+      await d.projects.assertTask(scope.projectId, workspaceItemId)
+      const records = await d.projects.store.workbench({ type: 'chatTextGenerationRecords', input: { workspaceItemId } })
+      return Promise.all(records.map(async record => {
+        const run = await d.workflows.getGenerationRuntimeHost().queries.requireRun(record.runId)
+        if (run.mediaKind !== 'text' || run.owner?.kind !== 'chat' || run.owner.workspaceItemId !== workspaceItemId || run.owner.messageId !== record.messageId)
+          throw new WorkbenchInputError('generation_owner_invalid', 'Historical text does not belong to the original message.')
+        return { messageId: record.messageId, outputs: record.outputs, run: { id: run.id, commandId: run.commandId } }
+      }))
+    },
+    getChatImageTask: input => historicalTask('image', input),
+    getChatVideoTask: input => historicalTask('video', input),
     createTask: async input => {
+      if (input.kind !== 'canvas') throw new KnownToolRejectionError('creative_task_kind_invalid', 'Only a Canvas can be created.')
       const result = await d.projects.createTask({ operationId: input.operationId, projectId: input.scope.projectId, sessionId: input.scope.sessionId, kind: input.kind, title: input.title })
-      if (input.kind !== 'canvas' || !libraryRecord(result)) return result
+      if (!libraryRecord(result)) return result
       const workspaceItemId = libraryIdentity(result.workspaceItemId)
       const workflow = await d.workflows.getWorkflowRepository().getPrimaryWorkflow(await d.projects.canvasWorkflowOwnerId(workspaceItemId), createCanvasPrimaryWorkflow)
       return { ...result, workflowId: workflow.id, workflowRevision: workflow.revision }
     },
-    listTasks: input => d.projects.list('task', input.scope.projectId),
+    listTasks: async input => listProductionCanvasTasks(d.projects, input.scope.projectId, (await d.core.readVideoToolData()).workspaceItems),
     getWorkflow: id => d.workflows.getWorkflowRepository().getWorkflow(id),
     getCanvasGenerationSelection: async ({ workflowId, nodeId, scope }) => {
       const workflow = await canvasSelectionTarget({ workflowId, nodeId, scope })
@@ -419,13 +402,15 @@ export function createProductionBusinessPorts(d: {
     createCanvasNodes: async input => {
       await requireScope(input.scope)
       const catalog = await d.core.getMediaConfigurationV5Service().listRendererGenerationRuntimeCatalog()
-      const nodes = createNativeCanvasNodes(catalog, input.nodes)
+      const imagePreferences = input.nodes.some(node => node.kind === 'image')
+        ? (await d.core.readVideoToolData()).settings.desktopPreferences : undefined
+      const nodes = createNativeCanvasNodes(catalog, input.nodes, imagePreferences)
       const command: CreativeCanvasCommand = { workflowId: input.workflowId, expectedGraphRevision: input.expectedGraphRevision,
         commandId: input.commandId, scope: input.scope, operations: [{ type: 'add_nodes', nodes }] }
       return verifyNativeCanvasCreationReceipt(await history.apply(command), command, nodes)
     },
     ...canvasLocalMediaPorts,
-    ...linkedSequencePorts,
+    ...(d.editProjects ? createLinkedEditPorts(d.projects, d.workflows.getWorkflowRepository(), d.editProjects) : {}),
     createCanvasSequence: async (input, authorize) => {
       await requireScope(input.scope)
       const workflow = await canvasSelectionTarget({ ...input, nodeId: input.clips[0]!.nodeId })
@@ -442,127 +427,13 @@ export function createProductionBusinessPorts(d: {
       return history.applyPreparedSequence(prepareNativeCanvasSequencePatch(input), input.scope, authorize)
     },
     prepareCanvasMaskEdit: async input => { await requireScope(input.scope); return new NativeCanvasMaskEdit({core:d.core,workflows:d.workflows,history}).prepare(input) },
-    applyCanvasCommand: input => history.apply(input),
+    applyCanvasCommand: ({ scope, ...command }, authorizeWorker) => authorizeWorker
+      ? history.applyIntent(command, scope, authorizeWorker)
+      : history.apply({ ...command, scope }),
     proveOriginalCanvasPrepared: input => history.canRetryPrepared(input),
     retryOriginalCanvasPrepared: input => history.retryPrepared(input),
     undoCanvasCommand: (input, authorize) => history.reverse(input, 'undo', authorize),
     redoCanvasCommand: (input, authorize) => history.reverse(input, 'redo', authorize),
-    getChatTextDraft: d.chatText.draft, saveChatTextDraft: d.chatText.saveDraft, listChatTextMessages: d.chatText.messages,
-    getChatTextMessage: d.chatText.get, writeChatText: d.chatText.write, listChatTextVersions: d.chatText.versions, restoreChatTextVersion: d.chatText.restore,
-    getChatTextConfiguration: d.chatText.configuration, submitChatText: d.chatText.submit, listChatTextGenerations: d.chatText.generations,
-    getChatTextGeneration: d.chatText.generationView, cancelChatText: d.chatText.cancel, recoverChatText: d.chatText.recover,
-    transferChatTextToCanvas: async input => {
-      await requireScope(input.scope)
-      await d.projects.assertTask(input.scope.projectId, input.workspaceItemId)
-      await d.projects.assertTask(input.scope.projectId, input.targetWorkspaceItemId)
-      const preparation = `${input.operationId}:native-text-adoption`
-      const prior = await d.projects.replay(preparation, input)
-      type Prepared = { id: string; revision: number; text: string; command: CreativeCanvasCommand }
-      let prepared: Prepared
-      const draftId = `chat-text-${workbenchFingerprint(input.operationId).slice(0, 24)}`
-      if (prior) {
-        prepared = prior.result as Prepared
-        if (!prepared.command) throw new Error('Legacy Chat adoption has no frozen Canvas command. Check the original operation; do not create a replacement.')
-      } else {
-        const target = await d.workflows.getWorkflowRepository().getPrimaryWorkflow(await d.projects.canvasWorkflowOwnerId(input.targetWorkspaceItemId))
-        if (target.revision !== input.expectedGraphRevision) throw new KnownToolRejectionError('canvas_history_revision_conflict', '画板已发生变化，尚未执行。 Canvas changed; reread before adopting.')
-        const version = await d.chatText.getVersion(input).catch((error: unknown) => {
-          if (error instanceof WorkbenchInputError && ['chat_text_source_changed', 'chat_text_message_missing', 'chat_text_version_missing'].includes(error.code)) {
-            throw new KnownToolRejectionError(error.code, `Chat 正文或指定版本已变化或不可用，尚未采用。 ${error.message}`, 'not_executed', [{ code: error.code, category: 'conflict', path: '$.expectedMessageRevision', messageZh: '重新读取当前正文并比较指定版本；不要覆盖人工修改。', messageEn: error.message, effect: 'none', recovery: 'after_reread' }])
-          }
-          throw error
-        })
-        const position = { x: 80 + (target.nodes.length % 4) * 340, y: 80 + Math.floor(target.nodes.length / 4) * 260 }
-        const data = canvasTextData({ modelConfigId: '', providerId: '', model: '' })
-        const command: CreativeCanvasCommand = { scope: input.scope, commandId: input.operationId, workflowId: target.id, expectedGraphRevision: input.expectedGraphRevision,
-          operations: [{ type: 'add_nodes', nodes: [{ id: draftId, type: 'text_generation', position, data: { ...data, documentText: version.text } }] }] }
-        prepared = { id: version.messageId, revision: version.revision, text: version.text, command }
-        await d.projects.commit(preparation, input, [], prepared)
-      }
-      const result = await history.apply(prepared.command)
-      const nodeId = result.nodeIdentityAssignments.find(assignment => assignment.draftNodeId === draftId)?.permanentNodeId
-      if (result.commandId !== prepared.command.commandId || result.workflow.id !== prepared.command.workflowId
-        || result.graphRevision !== prepared.command.expectedGraphRevision + 1 || !nodeId
-        || !result.changedNodeIds.includes(nodeId)) {
-        throw new Error('Could not verify the adopted Canvas node in the native command receipt. Reconcile the same operation identity.')
-      }
-      // Native replay can pair the original write receipt with a later graph.
-      if (result.workflow.revision === result.graphRevision) {
-        const committed = result.workflow.nodes.find(item => item.id === nodeId)
-        if (committed?.type !== 'text_generation' || committed.data.documentText !== prepared.text) throw new Error('The committed Canvas text does not match the selected Chat version.')
-      }
-      const workflow = await d.workflows.getWorkflowRepository().getWorkflow(prepared.command.workflowId)
-      const node = workflow.nodes.find(item => item.id === nodeId)
-      return { ...result, workflow, targetNodeId: nodeId, targetNodeState: node?.type === 'text_generation' ? 'present' : 'unavailable',
-        sourceWorkspaceItemId: input.workspaceItemId, sourceMessageId: prepared.id, sourceMessageRevision: prepared.revision, targetWorkspaceItemId: input.targetWorkspaceItemId }
-    },
-    saveChatTextToLibrary: async (input, authorize) => {
-      const message = await frozenText(input)
-      const entry = await d.core.getWorkbenchLibraryService().createText({ operationId: input.operationId, title: input.title, content: message.text, format: 'plain', folderId: input.folderId }, authorize)
-      return { entryId: entry.id, entry, sourceWorkspaceItemId: input.workspaceItemId, sourceMessageId: message.id, sourceMessageRevision: message.revision }
-    },
-    getChatAudioDraft: id => d.core.getChatAudioService().draft(id),
-    saveChatAudioDraft: input => d.core.getChatAudioService().saveDraft(input),
-    submitChatAudio: input => d.core.getChatAudioService().submit(input),
-    listChatAudioMessages: input => d.core.getChatAudioService().messages(input),
-    getChatAudioMessage: input => d.core.getChatAudioService().message(input),
-    cancelChatAudio: input => d.core.getChatAudioService().cancel(input),
-    recoverChatAudio: input => d.core.getChatAudioService().recover(input),
-    pinChatAudioArtifact: input => d.core.getChatAudioService().pin(input),
-    saveChatAudioArtifactToLibrary: (input, authorize) => authorize
-      ? d.core.getWorkbenchLibraryService().withCatalogAuthorization(authorize, () => d.core.getChatAudioOutputService().saveToLibrary(input))
-      : d.core.getChatAudioOutputService().saveToLibrary(input),
-    readChatMediaDraft: input => mediaDraft.read(input), saveChatMediaDraft: input => mediaDraft.save(input),
-    submitChatImage: async (input, authorizePrepared) => {
-      const workspaceItemId = await chat(input.workspaceItemId)
-      if (!libraryRecord(input.request)) throw new WorkbenchInputError('chat_image_request_invalid', 'An image request is required.')
-      const commandId = libraryIdentity(input.commandId), taskId = `creative-image-${workbenchFingerprint(commandId).slice(0, 32)}`
-      const coordinator = d.core.getImageTaskCoordinator()
-      const prior = (await coordinator.list()).find(task => task.id === taskId)
-      if (prior) return { workspaceItemId, task: projectTask(prior), taskId: prior.id, state: prior.status }
-      const request = await new NativeChatMediaPreparation(d.core).image(workspaceItemId,input.request)
-      await authorizePrepared?.(request)
-      const task = await coordinator.create(request, { taskId }).catch(rejectKnownChatImagePreparation)
-      return { workspaceItemId, taskId: task.id, task: projectTask(task), state: task.status }
-    },
-    submitChatVideo: async (input, authorizePrepared) => {
-      const workspaceItemId = await chat(input.workspaceItemId)
-      if (!libraryRecord(input.request)) throw new WorkbenchInputError('chat_video_request_invalid', 'A video request is required.')
-      const commandId = libraryIdentity(input.commandId), taskId = `creative-video-${workbenchFingerprint(commandId).slice(0, 32)}`
-      const coordinator = d.core.getVideoTaskCoordinator()
-      const prior = (await d.core.readVideoToolData()).tasks.find(task => task.id === taskId)
-      if (prior) {
-        if(prior.hidden||prior.origin?.kind!=='quick_generate'||prior.conversationId!==workspaceItemId||prior.origin.conversationId!==workspaceItemId)refuseChatVideoOwner()
-        return { workspaceItemId, taskId: prior.id, task: prior, state: prior.status }
-      }
-      const request = await new NativeChatMediaPreparation(d.core).video(workspaceItemId,input.request)
-      await authorizePrepared?.(request)
-      const task = await coordinator.createTask(request, { kind: 'quick_generate', conversationId: workspaceItemId }, { taskId })
-      return { workspaceItemId, taskId: task.id, task, state: task.status }
-    },
-    getChatImageTask: async input => {
-      const workspaceItemId = await chat(input.workspaceItemId), task = (await d.core.getImageTaskCoordinator().list()).find(item => item.id === libraryIdentity(input.taskId))
-      if (!task || task.request.origin.kind !== 'chat' || task.request.origin.workspaceItemId !== workspaceItemId) throw new WorkbenchInputError('chat_image_owner_invalid', 'The image task belongs to a different Chat.')
-      return { workspaceItemId, taskId: task.id, state: task.status, task: projectTask(task) }
-    },
-    cancelChatImageTask: async input => {
-      const workspaceItemId = await chat(input.workspaceItemId), coordinator = d.core.getImageTaskCoordinator(), task = (await coordinator.list()).find(item => item.id === libraryIdentity(input.taskId))
-      if (!task || task.request.origin.kind !== 'chat' || task.request.origin.workspaceItemId !== workspaceItemId) throw new WorkbenchInputError('chat_image_owner_invalid', 'The image task belongs to a different Chat.')
-      const next = await coordinator.cancel(task.id)
-      return { workspaceItemId, taskId: task.id, state: next?.status ?? task.status, ...(next ? { task: projectTask(next) } : {}) }
-    },
-    recoverChatVideoTask: (input, authorize) => chatVideoRecovery.recover(input, authorize),
-    getChatVideoTask: async input => {
-      const workspaceItemId = await chat(input.workspaceItemId), task = (await d.core.readVideoToolData()).tasks.find(item => item.id === libraryIdentity(input.taskId))
-      if (!task || task.hidden || task.origin?.kind !== 'quick_generate' || task.conversationId !== workspaceItemId || task.origin.conversationId !== workspaceItemId) return refuseChatVideoOwner()
-      return { workspaceItemId, taskId: task.id, state: task.status, task }
-    },
-    cancelChatVideoTask: async input => {
-      const workspaceItemId = await chat(input.workspaceItemId), coordinator = d.core.getVideoTaskCoordinator(), task = (await d.core.readVideoToolData()).tasks.find(item => item.id === libraryIdentity(input.taskId))
-      if (!task || task.hidden || task.origin?.kind !== 'quick_generate' || task.conversationId !== workspaceItemId || task.origin.conversationId !== workspaceItemId) return refuseChatVideoOwner()
-      const next = await coordinator.cancelTask(task.id)
-      return { workspaceItemId, taskId: task.id, state: next?.status ?? task.status, ...(next ? { task: next } : {}) }
-    },
     getGenerationRun: input => ownedRun(input.scope, input.runId, 'read'),
     cancelGenerationRun: async (input, authorize) => { const run = await ownedRun(input.scope, input.runId, 'write'); await authorize(); return d.workflows.getGenerationRuntimeHost().cancel({ type: 'cancel_generation', reason: 'user', commandId: input.commandId, runId: run.id }) },
     listStoryboardBooks: input => d.core.getStoryboardRuntime().api.listStoryboardBooks(input),
@@ -678,12 +549,6 @@ export function createProductionBusinessPorts(d: {
     listProviderRuntimeCatalog: () => d.core.getMediaConfigurationV5Service().listRendererGenerationRuntimeCatalog(),
     ...(d.importGrantedFiles ? { importGrantedFiles: d.importGrantedFiles } : {}),
     ...(d.deliveryVerifier ? { collectCreativeDelivery: input => d.deliveryVerifier!.collect(input) } : {}),
-    ...(d.getChatResultCanvasTransfer ? { transferChatResultToCanvas: async (input: Parameters<NonNullable<CreativeBusinessPorts['transferChatResultToCanvas']>>[0]) => {
-      const { scope, ...request } = input
-      await requireScope(scope); await d.projects.assertTask(scope.projectId, request.source.workspaceItemId)
-      if (request.target.kind === 'existing') await d.projects.assertTask(scope.projectId, request.target.workspaceItemId)
-      return d.getChatResultCanvasTransfer!().add(request, { requireExactTargetRevision: true })
-    } } : {}),
   }
   if (d.canvas) {
     const canvas = d.canvas

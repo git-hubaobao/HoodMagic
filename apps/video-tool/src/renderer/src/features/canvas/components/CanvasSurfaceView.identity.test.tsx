@@ -1,4 +1,5 @@
 import { createPrimaryWorkflow } from '@hoodmagic/video-core'
+import { ReactFlowProvider } from '@xyflow/react'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -44,7 +45,7 @@ describe('Canvas surface project action ownership', () => {
     } as unknown as Parameters<typeof CanvasSurfaceView>[0]['controller']
     const assistantSlot = createElement('button', { type: 'button' }, 'Creative assistant')
     const props = { api: {}, assets: [], itemId: taskId, onError: vi.fn(), assistantAction: assistantSlot } as unknown as Parameters<typeof CanvasSurfaceView>[0]['props']
-    renderToStaticMarkup(createElement(CanvasSurfaceView, { controller, props }))
+    renderToStaticMarkup(createElement(ReactFlowProvider, { children: createElement(CanvasSurfaceView, { controller, props }) }))
     expect(observed.template).toHaveLength(1)
     expect(observed.template[0]).toMatchObject({ workspaceItemId: taskId, graphRevision: workflow.revision, flushWorkflow })
     expect(observed.transfer).toHaveLength(1)

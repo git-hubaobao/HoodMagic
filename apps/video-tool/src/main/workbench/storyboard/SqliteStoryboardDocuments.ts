@@ -1,4 +1,6 @@
 import { storyboardCreativeView } from '../../../shared/workbench/storyboardLayout'
+import { isStoryboardGeneratedColumn, isStoryboardRetiredVideoColumn } from '../../../shared/workbench/storyboardColumnCategories'
+import { ensureStoryboardFixedColumns } from './SqliteStoryboardFixedColumns'
 import { resolveTextExecutionParameters } from '@hoodmagic/video-core'
 import type { DatabaseSync } from 'node:sqlite'
 import type { StoryboardBook, StoryboardCell, StoryboardCellValue, StoryboardCellVersion, StoryboardCheckpoint, StoryboardColumnDefinition, StoryboardCommandEnvelope, StoryboardCommandReceipt, StoryboardDocument, StoryboardMediaSlot, StoryboardOperation } from '../../../shared/workbench/storyboardContracts'
@@ -30,7 +32,10 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
   }),total}
  }
  get(bookId: string, includeDeleted = false): StoryboardDocument {
-  return this.readDocument(this.book(bookId,includeDeleted),includeDeleted)
+  this.book(bookId,includeDeleted)
+  const migrationDiagnostic=ensureStoryboardFixedColumns(this.db,bookId)
+  const document=this.readDocument(this.book(bookId,includeDeleted),includeDeleted)
+  return migrationDiagnostic ? {...document,migrationDiagnostic} : document
  }
  protected retainedDocument(bookId:string):StoryboardDocument { return this.readDocument(bookFromRow(this.raw('storyboard_books',bookId)),true) }
  private readDocument(book:StoryboardBook,includeDeleted:boolean):StoryboardDocument {
@@ -42,12 +47,14 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
  }
  window(input: StoryboardStoreCalls['getStoryboardSheetWindow']['input']): StoryboardDocument {
   storyboardRecord(input,['bookId','offset','limit','sequence'])
-  const bookId = storyboardIdentity(input.bookId), book = this.book(bookId), offset = storyboardInteger(input.offset), limit = Math.max(1,storyboardInteger(input.limit,1000))
+  const bookId = storyboardIdentity(input.bookId), offset = storyboardInteger(input.offset), limit = Math.max(1,storyboardInteger(input.limit,1000))
+  this.book(bookId)
+  const migrationDiagnostic=ensureStoryboardFixedColumns(this.db,bookId), book=this.book(bookId)
   if(input.sequence !== undefined && storyboardInteger(input.sequence)!==book.revision) return sbFail('storyboard_window_stale','The document changed. Refresh the sheet window.')
   const columns=(this.db.prepare('SELECT * FROM storyboard_columns WHERE book_id=? AND deleted_at IS NULL ORDER BY order_key,id').all(bookId) as Row[]).map(columnFromRow)
   const rows=(this.db.prepare('SELECT * FROM storyboard_rows WHERE book_id=? AND deleted_at IS NULL ORDER BY order_key,id LIMIT ? OFFSET ?').all(bookId,limit,offset) as Row[]).map(rowFromRow)
   const cells = rows.length ? (this.db.prepare(`SELECT c.* FROM storyboard_cells c JOIN storyboard_columns k ON k.id=c.column_id WHERE c.book_id=? AND k.deleted_at IS NULL AND c.row_id IN (${rows.map(()=>'?').join(',')})`).all(bookId,...rows.map(row=>row.rowId)) as Row[]).map(cellFromRow) : []
-  return {book,columns,rows,cells}
+  return {book,columns,rows,cells,...(migrationDiagnostic?{migrationDiagnostic}:{})}
  }
  address(input: StoryboardStoreCalls['getStoryboardCell']['input']): StoryboardCell {
   storyboardRecord(input,['target','includeDeleted']); const a=parseStoryboardAddress(input.target), c=this.cell(a.cellId,a.bookId,input.includeDeleted===true)
@@ -157,6 +164,7 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
    case 'batchSetValues': for(const item of op.values) this.validateValue(bookId,item.cellId,item.value); for(const item of op.values) this.setValue(bookId,item.cellId,item.value,patches); return
    case 'saveCellDraft': {
     const c=this.cell(op.cellId,bookId)
+    this.assertEditableColumn(c.columnId,bookId)
     this.validateDraftTextParameterChanges(op.draft,c.draft)
     this.validateDraftReferences(c,op.draft)
     for(const id of op.draft.contextSelections) { const selected=this.cell(id,bookId),column=columnFromRow(this.raw('storyboard_columns',selected.columnId)); if(!['text','motion'].includes(selected.value.kind) && !(column.binding.kind==='parameter' && column.binding.parameterKey==='durationSeconds' && ['scalar','inherited','empty'].includes(selected.value.kind))) return sbFail('storyboard_owner_invalid','A draft context must select adopted text or shot duration in this book.') }
@@ -191,29 +199,18 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
    case 'renameRow': { const row=this.requireRow(op.rowId,bookId); this.patch('storyboard_rows',op.rowId,{title:op.title,shot_number:op.shotNumber,revision:Number(row.revision)+1},patches); return }
    case 'insertColumn': {
     this.uniqueParameter(bookId,op.column)
-    const firstParameter=op.column.binding.kind==='parameter'?undefined:this.db.prepare("SELECT MIN(order_key) AS n FROM storyboard_columns WHERE book_id=? AND deleted_at IS NULL AND json_extract(binding_json,'$.kind')='parameter'").get(bookId)?.n
-    const order=firstParameter==null?Number(this.db.prepare('SELECT COALESCE(MAX(order_key),-1)+1 AS n FROM storyboard_columns WHERE book_id=?').get(bookId)?.n):Number(firstParameter)
-    if(firstParameter!=null)for(const column of this.db.prepare('SELECT id,order_key,revision FROM storyboard_columns WHERE book_id=? AND order_key>=?').all(bookId,order) as Row[])this.patch('storyboard_columns',String(column.id),{order_key:Number(column.order_key)+1,revision:Number(column.revision)+1},patches)
-    this.insertColumn(bookId,op.column,order,patches);return
+    return sbFail('storyboard_columns_fixed','Storyboard columns are fixed.')
    }
    case 'updateColumn': {
-    const column=this.requireColumn(op.columnId,bookId); this.uniqueParameter(bookId,op.column,op.columnId)
-    if(column.kind!==op.column.kind && this.db.prepare("SELECT command_id FROM storyboard_generation_requests WHERE column_id=? AND state IN ('preparing','queued','running','submission_unknown','materialization_pending') LIMIT 1").get(op.columnId)) return sbFail('storyboard_generation_active','Wait for active cell generation before converting this column to a different content type.')
-    const cells=(this.db.prepare('SELECT * FROM storyboard_cells WHERE column_id=?').all(op.columnId) as Row[]).map(cellFromRow)
-    if(!['text','motion'].includes(op.column.kind)&&[columnFromRow(column).generationDefaults,...cells.map(c=>c.draft)].some(draft=>draft.references?.some(reference=>reference.source.kind==='document')))sbFail('storyboard_conversion_required','Remove document references before converting this column to a non-text generation type.')
-    const previousBinding=columnFromRow(column).binding
-    const roleChanged=op.column.binding.kind==='reference' && (previousBinding.kind!=='reference' || previousBinding.role!==op.column.binding.role)
-    for(const c of cells) {
-     try { validateStoryboardValue(op.column,c.value) } catch { if(!op.preserveIncompatible) return sbFail('storyboard_conversion_required','The column contains incompatible content. Keep it archived or create a new column.'); this.setValue(bookId,c.cellId,{kind:'empty'},patches,'restore',true); continue }
-     if(roleChanged && op.column.binding.kind==='reference' && (c.value.kind==='media'||c.value.kind==='motion')) {
-      const role=op.column.binding.role
-      this.setValue(bookId,c.cellId,{...c.value,slots:c.value.slots.map(slot=>({...slot,role,includedInVideoInput:role!=='postproduction'}))},patches,'restore',true)
-     }
-    }
-    this.patch('storyboard_columns',op.columnId,{title:op.column.title,kind:op.column.kind,binding_json:sbJson(op.column.binding),options_json:sbJson(op.column.options),revision:Number(column.revision)+1},patches); return
+    const column=columnFromRow(this.requireColumn(op.columnId,bookId))
+    this.uniqueParameter(bookId,op.column,op.columnId)
+    if(column.kind!==op.column.kind || sbJson(column.binding)!==sbJson(op.column.binding) || sbJson(column.options)!==sbJson(op.column.options))
+      return sbFail('storyboard_columns_fixed','Only the column title can be changed.')
+    this.patch('storyboard_columns',op.columnId,{title:op.column.title,revision:column.revision+1},patches);return
    }
-   case 'deleteColumn': case 'restoreColumn': { const column=this.requireColumn(op.columnId,bookId,true); if(op.kind==='restoreColumn') this.uniqueParameter(bookId,columnFromRow(column),op.columnId); this.patch('storyboard_columns',op.columnId,{deleted_at:op.kind==='deleteColumn'?this.now():null,revision:Number(column.revision)+1},patches); return }
+   case 'deleteColumn': case 'restoreColumn': return sbFail('storyboard_columns_fixed','Storyboard columns can be hidden but not removed.')
    case 'setColumnGenerationDefaults': {
+    this.assertEditableColumn(op.columnId,bookId)
     const column=this.requireColumn(op.columnId,bookId),b=this.book(bookId)
     if(!['text','image','audio','video','motion'].includes(String(column.kind))) return sbFail('storyboard_generation_unsupported','This column does not support generation defaults.')
     this.validateDraftTextParameterChanges(op.draft,columnFromRow(column).generationDefaults)
@@ -224,6 +221,7 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
    case 'renameBook': this.patch('storyboard_books',bookId,{title:op.title},patches); return
    case 'adoptCellVersion': {
     const c=this.cell(op.cellId,bookId),v=this.version(op.versionId,c.cellId); if(!v) return sbFail('storyboard_version_missing','The selected version is unavailable.')
+    this.assertEditableColumn(c.columnId,bookId)
     const value=this.adoptedValue(c,v,op.slotId); this.setValue(bookId,c.cellId,value,patches,'restore',false,v); return
    }
   }
@@ -281,8 +279,16 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
  }
  private insertCell(bookId:string,rowId:string,columnId:string):string { const id=sbId(); this.db.prepare('INSERT INTO storyboard_cells(id,book_id,row_id,column_id,value_json,draft_json) VALUES(?,?,?,?,?,?)').run(id,bookId,rowId,columnId,sbJson({kind:'empty'}),sbJson(emptyStoryboardDraft())); return id }
  private reorderRows(ids:readonly string[],patches:Patch[]):void { for(const [index,id] of ids.entries()) { const row=this.raw('storyboard_rows',id); if(Number(row.order_key)!==index) this.patch('storyboard_rows',id,{order_key:index,revision:Number(row.revision)+1},patches) } }
- private validateValue(bookId:string,cellId:string,value:StoryboardCellValue,includeDeleted=false):StoryboardCell {
-  const c=this.cell(cellId,bookId,includeDeleted),column=columnFromRow(this.raw('storyboard_columns',c.columnId)); validateStoryboardValue(column,value)
+ private assertEditableColumn(id:string,bookId:string):void {
+  const column=columnFromRow(this.requireColumn(id,bookId))
+  if(isStoryboardRetiredVideoColumn(column) || column.kind==='video'&&column.binding.kind==='record_only')
+    return sbFail('storyboard_column_read_only','This legacy video column is read-only.')
+ }
+ private validateValue(bookId:string,cellId:string,value:StoryboardCellValue,includeDeleted=false,origin:StoryboardCellVersion['origin']='manual'):StoryboardCell {
+  const c=this.cell(cellId,bookId,includeDeleted),column=columnFromRow(this.raw('storyboard_columns',c.columnId)); validateStoryboardValue(column,value,origin==='restore'&&includeDeleted)
+  if(!includeDeleted)this.assertEditableColumn(c.columnId,bookId)
+  if(origin==='manual'&&isStoryboardGeneratedColumn(column)&&c.value.kind!=='text')
+    return sbFail('storyboard_generation_required','Generate or adopt a video prompt before editing its text.')
   if(value.kind==='media' || value.kind==='motion') for(const slot of value.slots) {
    if(!slot.selectedVersionId) continue
    const v=this.version(slot.selectedVersionId,c.cellId); if(!v?.mediaSource) return sbFail('storyboard_original_missing','Only an adopted immutable media version can fill a slot.')
@@ -293,7 +299,7 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
   return c
  }
  setValue(bookId:string,cellId:string,value:StoryboardCellValue,patches:Patch[],origin:StoryboardCellVersion['origin']='manual',includeDeleted=false,provenance?:StoryboardCellVersion):void {
-  const c=this.validateValue(bookId,cellId,value,includeDeleted),versionId=sbId()
+  const c=this.validateValue(bookId,cellId,value,includeDeleted,origin),versionId=sbId()
   this.putVersion({versionId,cellId,origin,value,createdAt:this.now(),...(provenance?.frozenInputId?{frozenInputId:provenance.frozenInputId}:{}),...(provenance?.sourceRunId?{sourceRunId:provenance.sourceRunId}:{}),...(provenance?.foreignHistory?{foreignHistory:true}:{})})
   this.patch('storyboard_cells',cellId,{value_json:sbJson(value),current_value_version_id:versionId,value_revision:c.valueRevision+1,revision:c.revision+1},patches)
  }
@@ -351,8 +357,8 @@ export class SqliteStoryboardDocuments extends StoryboardRows {
  checkpoints(bookId:string):readonly StoryboardCheckpoint[] { this.book(bookId,true); return (this.db.prepare('SELECT * FROM storyboard_checkpoints WHERE book_id=? ORDER BY created_at DESC,id DESC LIMIT 200').all(bookId) as Row[]).map(r=>({checkpointId:String(r.id),bookId,title:String(r.title),createdAt:String(r.created_at),sequence:Number(r.sequence)})) }
  createCheckpoint(input:StoryboardStoreCalls['createStoryboardCheckpoint']['input']):StoryboardCheckpoint { storyboardRecord(input,['commandId','bookId','title']); storyboardIdentity(input.bookId); storyboardText(input.title,256); return this.receipt(storyboardIdentity(input.commandId),{kind:'checkpoint',...input},()=>this.checkpoint(input.bookId,input.title)) }
  preferences(input:StoryboardStoreCalls['getStoryboardViewPreferences']['input']):StoryboardStoreCalls['getStoryboardViewPreferences']['result'] {
-  storyboardRecord(input,['bookId','hostId']); this.book(input.bookId); const row=this.db.prepare('SELECT preferences_json FROM storyboard_view_preferences WHERE book_id=? AND host_id=?').get(input.bookId,storyboardIdentity(input.hostId))
-  return row?sbParse(row.preferences_json):input.hostId.startsWith('canvas:')?storyboardCreativeView(this.get(input.bookId).columns,undefined,'canvas'):{columns:this.get(input.bookId).columns.map(c=>({columnId:c.columnId,width:180,hidden:false})),rowHeight:'compact',search:'',sort:'manual'}
+  storyboardRecord(input,['bookId','hostId']); this.book(input.bookId); ensureStoryboardFixedColumns(this.db,input.bookId); const row=this.db.prepare('SELECT preferences_json FROM storyboard_view_preferences WHERE book_id=? AND host_id=?').get(input.bookId,storyboardIdentity(input.hostId))
+  return row?sbParse(row.preferences_json):storyboardCreativeView(this.get(input.bookId).columns,undefined,input.hostId.startsWith('canvas:')?'canvas':'main')
  }
  savePreferences(input:StoryboardStoreCalls['saveStoryboardViewPreferences']['input']):void {
   storyboardRecord(input,['bookId','hostId','preferences']); this.book(input.bookId); const p=parseStoryboardViewPreferences(input.preferences)

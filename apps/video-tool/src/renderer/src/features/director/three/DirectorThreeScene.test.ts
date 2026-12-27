@@ -44,7 +44,7 @@ describe('shared editor/export three-dimensional scene projection', () => {
   })
   it('reuses mesh geometry across transform edits and releases only removed object resources', () => {
     const scene = content(), graph = new DirectorThreeScene(); graph.update(scene)
-    const person = graph.objects.get(scene.objects[2]!.id)!, mesh = person.children[0] as THREE.Mesh, dispose = vi.spyOn(mesh.geometry, 'dispose')
+    const person = graph.objects.get(scene.objects[2]!.id)!, mesh = person.getObjectByProperty('isMesh', true) as THREE.Mesh, dispose = vi.spyOn(mesh.geometry, 'dispose')
     graph.update({ ...scene, objects: scene.objects.map((object) => object.id === person.userData.directorObjectId ? { ...object, position: [2, 0, 1] } : object) })
     expect(graph.objects.get(scene.objects[2]!.id)).toBe(person); expect(person.position.toArray()).toEqual([2, 0, 1]); expect(dispose).not.toHaveBeenCalled()
     graph.update({ ...scene, objects: scene.objects.slice(0, 2) }); expect(dispose).toHaveBeenCalledOnce(); graph.dispose()

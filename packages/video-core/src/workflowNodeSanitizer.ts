@@ -1,5 +1,7 @@
 import { sanitizeWorkflowImageAdvancedOptions as sanitizeImageAdvancedOptions, type WorkflowImageAdvancedOptions as ImageAdvancedOptions } from './workflowImageAdvancedOptions'
+import { isWorkflowPluginData } from './workflowCanvasPlugin'
 import { sanitizeStoryboardSourceData, sanitizeStoryboardOverrides } from './workflowStoryboard'
+import { isDocumentSourceType, sanitizeDocumentSourceData } from './workflowDocumentSource'
 import { sanitizeEditSequence } from './editSequence'
 import { sanitizeLocalMediaRecipe } from './localMediaRecipe'
 import type { VideoGenerationMode } from './shared/types/videoGeneration'
@@ -157,6 +159,10 @@ const sanitizeCoreWorkflowNodeValue = (
   }
   const data = value.data
   const grouped = hasOwn(value, 'groupId') ? { groupId: value.groupId as string } : {}
+  if (isDocumentSourceType(value.type)) {
+    const binding = sanitizeDocumentSourceData(value.type, data)
+    return binding ? { node: { id: value.id, type: value.type, position, ...grouped, data: binding } } : { code: 'invalid_node' }
+  }
   if (value.type === 'local_media_recipe') {
     const recipe = sanitizeLocalMediaRecipe(data.recipe)
     return recipe && hasExactKeys(data, ['name', 'recipe']) && isNonBlankString(data.name, 500)
@@ -456,7 +462,8 @@ const sanitizeCoreWorkflowNodeValue = (
 
   if (value.type === 'prompt') {
     if (
-      !hasExactKeys(data, ['label', 'text']) ||
+      !hasExactKeys(data, ['label', 'text'], ['plugin']) ||
+      (hasOwn(data,'plugin') && !isWorkflowPluginData(data.plugin)) ||
       !isNonBlankString(data.label, 500) ||
       typeof data.text !== 'string' ||
       data.text.length > workflowLimits.maxPromptLength
@@ -464,7 +471,8 @@ const sanitizeCoreWorkflowNodeValue = (
       return { code: 'invalid_node' }
     }
     return {
-      node: { id: value.id, type: value.type, position, ...grouped, data: { label: data.label, text: data.text } },
+      node: { id: value.id, type: value.type, position, ...grouped, data: { label: data.label, text: data.text,
+        ...(isWorkflowPluginData(data.plugin) ? {plugin:structuredClone(data.plugin)} : {}) } },
     }
   }
 

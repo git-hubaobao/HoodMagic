@@ -1,0 +1,22 @@
+.photo-directory {
+  display:flex; flex-direction:column; height:100%; width:100%; min-width:0; min-height:0;
+  overflow:hidden; color:var(--text-primary); background:var(--surface-app);
+}
+.photo-directory .workspace-page-heading button, .photo-directory .photo-directory-toolbar button {
+  background:transparent; color:var(--text-secondary); border-radius:6px;
+}
+.photo-directory .workspace-page-heading button:enabled:hover, .photo-directory .photo-directory-toolbar button:enabled:hover {
+  color:var(--text-primary); background:var(--surface-hover);
+}
+.photo-directory-toolbar > span, .photo-directory-search, .photo-directory > p {
+  color:var(--text-secondary); font:400 14px/20px var(--font-ui);
+}
+.photo-directory-toolbar > span {max-width:35%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.photo-directory-search input {border:0; color:var(--text-primary)}
+.photo-directory-search:focus-within {outline:2px solid var(--focus-ring)}
+.photo-directory > p {margin:16px 20px}
+.photo-directory > p[role=alert] {color:var(--status-danger)}
+.photo-directory-grid {min-height:0; overflow:auto; overscroll-behavior:contain}
+.photo-directory-preview {position:relative; overflow:hidden}
+.photo-directory-preview img {position:absolute; inset:0; width:100%; height:100%; object-fit:contain}
+.photo-directory-open:focus-visible {outline:2px solid var(--focus-ring); outline-offset:-2px}

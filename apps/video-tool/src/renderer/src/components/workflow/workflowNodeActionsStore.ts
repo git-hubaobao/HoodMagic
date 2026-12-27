@@ -318,6 +318,10 @@ export const createWorkflowNodeActionsStore = (initial: WorkflowNodeActions): Wo
   let current = initial
   let index = buildProjectionIndex(initial.workflow)
   const snapshots = new Map<string, WorkflowNodeActions>()
+  // Each card has multiple useSyncExternalStore consumers. A render, subscribe
+  // and consistency check must all read the same projection without rebuilding
+  // its maps, callbacks and workflow slice until the provider publishes again.
+  const projected = new Set<string>()
   const listeners = new Map<string, Set<Listener>>()
   const stableActions = Object.freeze({
     getMentionCandidates: (...args: Parameters<WorkflowNodeActions['getMentionCandidates']>) =>
@@ -390,7 +394,10 @@ export const createWorkflowNodeActionsStore = (initial: WorkflowNodeActions): Wo
 
   const getSnapshot = (nodeId?: string): WorkflowNodeActions => {
     if (!nodeId) return current
-    const next = projectNodeActions(current, index, stableActions, nodeId, snapshots.get(nodeId))
+    const previous = snapshots.get(nodeId)
+    if (previous && projected.has(nodeId)) return previous
+    const next = projectNodeActions(current, index, stableActions, nodeId, previous)
+    projected.add(nodeId)
     snapshots.set(nodeId, next)
     return next
   }
@@ -415,6 +422,7 @@ export const createWorkflowNodeActionsStore = (initial: WorkflowNodeActions): Wo
       const previous = current
       const workflowChanged = previous.workflow !== next.workflow
       current = next
+      projected.clear()
       if (workflowChanged) index = buildProjectionIndex(next.workflow)
 
       const globalListeners = listeners.get(GLOBAL_SUBSCRIPTION)

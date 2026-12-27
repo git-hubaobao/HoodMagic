@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CanvasSelectionTarget, CreativeCanvasSelectionReference } from '../../shared/creative/assistant'
+import { createCreativeInputContext } from './CreativeInputContext'
+import { assertCreativeCanvasNodeData } from './tools/CreativeCanvasToolContract'
+import { projectNativeChatCanvasResult, validateNativeChatCanvasResult } from './tools/NativeChatCanvasResultSchemas'
+import { selectedBindings } from './PluginProjection'
 import { resolveCreativeCanvasSelection } from './CreativeCanvasSelectionReference'
 
 function fixture() {
@@ -45,6 +49,30 @@ describe('exact saved Canvas selection references',()=>{
     expect(await f.call(text.reference)).toEqual(text)
     f.setRevision(text.reference.sourceGraphRevision+1)
     await expect(f.call(text.reference)).rejects.toMatchObject({detail:{code:'input_reference_changed'}})
+  })
+
+  it('derives PhotoEditor identity from the saved node and rechecks its link and revision', async () => {
+    const f=fixture()
+    const node:WorkflowNode={ id:'some-node', type:'photocraft_source', position:{x:0,y:0}, data:{documentId:'linked-id',sourceRevision:2,label:'label-is-not-an-id'} }
+    f.setNode(node)
+    const graph=await f.d.workflows.getWorkflow()
+    const projected = projectNativeChatCanvasResult('canvas_read',graph)
+    validateNativeChatCanvasResult('canvas_read',projected)
+    expect(projected).toMatchObject({ nodes:[node] })
+    expect(()=>assertCreativeCanvasNodeData([{type:'add_nodes',nodes:[node]}])).toThrow()
+    expect(selectedBindings(graph,[])).toEqual([])
+    expect(selectedBindings(graph,[node.id])).toEqual([{kind:'photocraft',nodeId:node.id,id:'linked-id',sourceRevision:2}])
+    const {reference}=await f.call(f.reference({type:'node'}),true)
+    const get=vi.fn(async()=>({id:'linked-id',revision:3}))
+    const list=vi.fn(async()=>[{value:{objectKind:'photocraft',objectId:'linked-id'}}])
+    const context=createCreativeInputContext({...f.d,projects:{...f.d.projects,list},photoEditor:{assertProject:vi.fn(),get}} as unknown as Parameters<typeof createCreativeInputContext>[0])
+    const prepare=()=>context.prepare('P',[{...reference,label:'spoofed'}])
+    expect(await prepare()).toContain('photoId "linked-id", saved revision 3')
+    expect(get).toHaveBeenCalledWith('linked-id')
+    list.mockResolvedValueOnce([])
+    await expect(prepare()).rejects.toMatchObject({detail:{code:'input_reference_changed'}})
+    get.mockResolvedValueOnce({id:'linked-id',revision:1})
+    await expect(prepare()).rejects.toMatchObject({detail:{code:'input_reference_changed'}})
   })
 
   it('issues only an exact timed reference for a verified local original, never an observation',async()=>{

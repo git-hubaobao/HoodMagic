@@ -1,3 +1,6 @@
+import { registerMediaArtifactProtocol, type MediaArtifactProtocolHandler } from '../../media/registerMediaArtifactProtocol'
+import { undoPluginAdoption } from '../../plugins/UndoPluginAdoption'
+import { CreativeProjectService } from '../../creative/CreativeProjectService'
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import sharp from 'sharp'
@@ -87,9 +90,74 @@ async function fixture(kind: 'image' | 'video' = 'image', distinctCanvasOwner = 
 }
 
 describe('captured director original reference insertion and immutable source reopening', () => {
+  it.each(['image','video'] as const)('publishes the same %s original once and recovers a lost acknowledgement by lookup', async kind => {
+    const f = await fixture(kind,true)
+    const graph = await f.getCanvas('canvas-A')
+    const inserted = await f.repository.applyCanvasCommand({workflowId:graph.id,expectedGraphRevision:graph.revision,commandId:'insert-stage',
+      operations:[{type:'add_nodes',nodes:[{id:'stage',type:'director_stage',position:{x:0,y:0},
+        data:{label:'Director',documentId:f.snapshot.sceneId,sourceRevision:f.snapshot.sceneRevision}}]}]})
+    const stageId = inserted.nodeIdentityAssignments[0]!.permanentNodeId
+    const request = {workspaceItemId:'canvas-A',stageId,exportId:f.exportId,action:'publish',
+      port:kind==='image'?'camera_frame':'motion_video',expectedGraphRevision:inserted.graphRevision} as const
+    await expect(f.service.stageOutput({...request,workspaceItemId:'canvas-B'})).rejects.toThrow()
+    await expect(f.service.stageOutput({...request,port:kind==='video'?'camera_frame':'motion_video'})).rejects.toThrow()
+    expect(await f.service.stageOutput({...request,action:'lookup'})).toBeNull()
+    if (kind==='video') {
+      f.loseGraph()
+      await expect(f.service.stageOutput(request)).rejects.toThrow('Lost graph')
+    } else await f.service.stageOutput(request)
+    const receipt = await f.make().stageOutput({...request,action:'lookup'})
+    expect(receipt?.nodeId).toBeTruthy()
+    expect(await f.service.stageOutput(request)).toEqual(receipt)
+    const saved = await f.getCanvas('canvas-A')
+    expect(saved.nodes).toHaveLength(2)
+    expect(saved.nodes[1]).toMatchObject({id:receipt!.nodeId,type:kind+'_asset',data:{assetId:receipt!.assetId}})
+    const original = (await f.dataStore.readStrict()).assetCache.items.find(a=>a.id===receipt!.assetId)!
+    expect(original.directorStage).toMatchObject({sourceKind:'director_stage',contentId:f.original.content.id,
+      exportId:f.exportId,contentHash:f.original.content.sha256,sourceRevision:f.snapshot.sceneRevision})
+    const reopened = await new VideoToolDataStore(f.dataPath).readStrict()
+    const cached = reopened.assetCache.items.find(a=>a.id===receipt!.assetId)!
+    expect(cached.directorStage).toEqual(original.directorStage)
+    const bytes = await readFile(f.sourcePath)
+    expect(await readFile(cached.localFilePath!)).toEqual(bytes)
+    if (kind==='image') {
+      let handler!: ImageArtifactProtocolHandler
+      registerImageArtifactProtocol({ rootDirectory:join(f.root,'local-assets'),handle:(_scheme,value)=>{handler=value} },
+        async id=>lookupImageArtifactInVideoToolData(reopened,id))
+      expect(Buffer.from(await (await handler(new Request(cached.assetUrl))).arrayBuffer())).toEqual(bytes)
+    } else {
+      let handler!: MediaArtifactProtocolHandler
+      registerMediaArtifactProtocol({allowedRootDirectories:[join(f.root,'local-assets')],handle:(_scheme,value)=>{handler=value},
+        resolve:id=>id===cached.id?{filePath:cached.localFilePath!,mimeType:cached.mimeType!}:undefined})
+      const response=await handler(new Request(cached.assetUrl,{headers:{range:'bytes=0-511'}}))
+      expect(response.status).toBe(206)
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes.subarray(0,512))
+    }
+    expect(f.applyCommand).toHaveBeenCalledTimes(1)
+    expect(f.network).not.toHaveBeenCalled()
+  })
+  it('only reverses the exact published node, not the original or later user edits', async () => {
+    const f = await fixture('image', true)
+    const projects = new CreativeProjectService(f.port, f.dataStore)
+    const undo = {type:'undoPluginAdoption',pluginId:'director',request:f.canvas} as const
+    await expect(undoPluginAdoption(undo,projects,f.repository)).rejects.toThrow()
+    const result = await f.service.attach(f.canvas)
+    const receipt = await undoPluginAdoption(undo,projects,f.repository)
+    expect(receipt.nodeId).toBe(result.nodeId)
+    expect(await undoPluginAdoption(undo,projects,f.repository)).toEqual(receipt)
+    const graph = await f.getCanvas('canvas-A')
+    expect(graph.nodes).toHaveLength(0)
+    expect(await f.service.attach(f.canvas)).toEqual(result)
+    const next = {...f.canvas,operationId:'attach-again',target:{kind:'canvas' as const,workspaceItemId:'canvas-A',expectedGraphRevision:graph.revision}}
+    const second = await f.service.attach(next)
+    const moved = await f.repository.applyCanvasCommand({commandId:'manual',workflowId:graph.id,expectedGraphRevision:graph.revision+1,
+      operations:[{type:'move_nodes',positions:{[second.nodeId!]:{x:333,y:123}}}]})
+    await expect(undoPluginAdoption({...undo,request:next},projects,f.repository)).rejects.toThrow()
+    expect((await f.getCanvas('canvas-A')).revision).toBe(moved.graphRevision)
+  })
   it.each(['image', 'video'] as const)('recovers a registered scoped %s through Canvas integrity with the same identity and persisted original', async kind => {
     const f = await fixture(kind)
-    await f.service.attach(f.chat)
+    await f.service.attach(f.canvas)
     const before = await f.dataStore.readStrict(), asset = before.assetCache.items[0]!
     const facts = createMainCanvasAssetVerifiedFactsStore(f.dataStore)
     const strict = new CanvasAssetIntegrityResolver({ assets: facts, localAssetDirectory: join(f.root, 'local-assets') })
@@ -112,7 +180,7 @@ describe('captured director original reference insertion and immutable source re
   })
   it('rejects tampered or forged scoped Director assets without repairing their identity', async () => {
     const f = await fixture()
-    await f.service.attach(f.chat)
+    await f.service.attach(f.canvas)
     const asset = (await f.dataStore.readStrict()).assetCache.items[0]!
     const recover = (value: typeof asset) => recoverRegisteredDirectorCanvasAsset(value, { library: f.library, dataStore: f.dataStore, localAssetDirectory: join(f.root, 'local-assets') })
     await expect(recover({ ...asset, localFilePath: f.sourcePath })).rejects.toMatchObject({ code: 'asset_identity_invalid' })
@@ -219,23 +287,10 @@ describe('captured director original reference insertion and immutable source re
     expect((await f.dataStore.readStrict()).assetCache.items).toEqual([])
     expect(f.getCanvas).not.toHaveBeenCalled(); expect(f.applyCommand).not.toHaveBeenCalled()
   })
-  it('adds one original to the captured Chat without touching active Chat B, image draft or provider history', async () => {
-    const f = await fixture(), beforeB = await f.item('chat-B'), result = await f.service.attach(f.chat), item = await f.item()
-    expect(result).toMatchObject({ workspaceItemId: 'chat-A', draftRevision: 1, entryId: f.entry.id })
-    expect(item.videoDraft!.composer!.videoPrompt).toBe(initialDraft().composer!.videoPrompt)
-    expect(item.videoDraft!.composer!.image).toEqual(initialDraft().composer!.image)
-    expect(item.videoDraft!.composer!.imagePrompt).toBe('Keep image intent too'); expect(item.videoDraft!.seed).toBe('123')
-    expect(item.videoDraft!.composer!.videoReferences).toHaveLength(1)
-    expect(await f.item('chat-B')).toEqual(beforeB); expect((await f.dataStore.readStrict()).activeWorkspaceItem).toEqual({ kind: 'chat', id: 'chat-B' })
-    const asset = (await f.dataStore.readStrict()).assetCache.items.find((asset) => asset.id === item.videoDraft!.composer!.videoReferences[0]!.assetId)!
-    expect(asset.directorExportId).toBe(f.exportId); expect(await readFile(asset.localFilePath!)).toEqual(await readFile(f.sourcePath))
-    expect(f.getCanvas).not.toHaveBeenCalled(); expect(f.applyCommand).not.toHaveBeenCalled(); expect(f.network).not.toHaveBeenCalled()
-    expect((await f.db.canonicalUsage({ type: 'summary', input: { timezone: 'UTC' } })).totalAttempts).toBe(0)
-  })
-  it('serves the verified frozen PNG for a scoped Chat asset without widening the legacy protocol', async () => {
+  it('serves the verified frozen PNG for a scoped Canvas asset without widening the legacy protocol', async () => {
     const f = await fixture()
-    await f.service.attach(f.chat)
-    const reference = (await f.item()).videoDraft!.composer!.videoReferences[0]!
+    await f.service.attach(f.canvas)
+    const reference = { assetId:(await f.dataStore.readStrict()).assetCache.items[0]!.id }
     const asset = (await f.dataStore.readStrict()).assetCache.items.find(item => item.id === reference.assetId)!
     let legacyHandler!: ImageArtifactProtocolHandler
     registerImageArtifactProtocol({ rootDirectory: join(f.root, 'local-assets'), handle: (_scheme, handler) => { legacyHandler = handler } }, async id => lookupImageArtifactInVideoToolData(await f.dataStore.readStrict(), id))
@@ -249,13 +304,13 @@ describe('captured director original reference insertion and immutable source re
     const bytes = Buffer.from(await response.arrayBuffer())
     expect(bytes).toEqual(await readFile(f.sourcePath))
     expect(await sharp(bytes).metadata()).toMatchObject({ width: 1280, height: 720, format: 'png' })
-    expect((await f.item()).videoDraft!.composer!.videoReferences).toEqual([reference])
+    expect((await f.item()).videoDraft!.composer!.videoReferences).toEqual([])
     expect((await f.dataStore.readStrict()).assetCache.items.find(item => item.id === asset.id)).toEqual(asset)
     expect(f.network).not.toHaveBeenCalled()
   })
   it('does not expose a managed preview for a mismatched or damaged director image original', async () => {
     const f = await fixture()
-    await f.service.attach(f.chat)
+    await f.service.attach(f.canvas)
     const asset = (await f.dataStore.readStrict()).assetCache.items[0]!
     const mismatched = await f.library.sources.projectAssets([
       { ...asset, directorExportId: 'director-render:missing' },
@@ -269,38 +324,11 @@ describe('captured director original reference insertion and immutable source re
     expect(damaged?.url).toBeUndefined()
     expect(f.network).not.toHaveBeenCalled()
   })
-  it('preserves a newer video draft and rejects a stale captured target before creating a reference', async () => {
-    const f = await fixture()
-    await f.dataStore.transact((data) => setChatVideoDraft(data, 'chat-A', { ...initialDraft(), seed: 'changed' }))
-    await expect(f.service.attach(f.chat)).rejects.toMatchObject({ code: 'director_target_revision_conflict' })
-    expect((await f.item()).videoDraft!.seed).toBe('changed'); expect((await f.item()).videoDraft!.composer!.videoReferences).toEqual([])
-    expect(await f.db.workbench({ type: 'getOperation', input: { id: directorReferenceOperationId(f.chat.operationId) } })).toBeUndefined()
-  })
-  it.each(['loseDraft', 'losePublishedAck'] as const)('recovers %s after a real profile restart without repeating an already committed reference', async (fault) => {
-    const f = await fixture(); f[fault]()
-    await expect(f.service.attach(f.chat)).rejects.toThrow('Lost')
-    const persisted = await new VideoToolDataStore(f.dataPath).readStrict(), item = persisted.workspaceItems.find((item) => item.id === 'chat-A') as ChatWorkspaceItem
-    expect(item.videoDraft!.composer!.videoReferences).toHaveLength(1); expect(item.videoDraftReceipts).toHaveLength(1)
-    const projected = toVideoToolSessionState(persisted).workspaceItems.find((item) => item.id === 'chat-A')!
-    expect(projected).not.toHaveProperty('videoDraftReceipts'); expect(projected).toHaveProperty('videoDraftRevision', 1)
-    const fresh = f.make(); await fresh.recover()
-    const result = await fresh.attach(f.chat)
-    expect(result.draftRevision).toBe(1); expect((await f.item()).videoDraft!.composer!.videoReferences).toHaveLength(1)
-    expect((await f.item()).videoDraftReceipts).toEqual([])
-  })
-  it('does not resurrect a reference removed after acknowledgement when the same user operation is repeated', async () => {
-    const f = await fixture(), first = await f.service.attach(f.chat)
-    validateNativeDomainSchema(schemaForNativeResult('director_attach')!,first)
-    await f.dataStore.transact((data) => setChatVideoDraft(data, 'chat-A', initialDraft()))
-    expect(await f.service.attach(f.chat)).toEqual(first)
-    expect((await f.item()).videoDraft!.composer!.videoReferences).toEqual([]); expect((await f.item()).videoDraftRevision).toBe(2)
-  })
-  it('does not recreate a deleted Chat or silently redirect it to the current Chat', async () => {
-    const f = await fixture()
-    await f.dataStore.transact((data) => ({ ...data, workspaceItems: data.workspaceItems.filter((item) => item.id !== 'chat-A') }))
-    await expect(f.service.attach(f.chat)).rejects.toMatchObject({ code: 'director_target_missing' })
-    expect((await f.item('chat-B')).videoDraft!.composer!.videoReferences).toEqual([])
-    expect((await f.dataStore.readStrict()).workspaceItems.some((item) => item.id === 'chat-A')).toBe(false)
+  it('rejects a retired destination before staging or mutating a legacy draft',async()=>{
+    const f = await fixture(), before = await f.dataStore.readStrict()
+    expect(()=>f.service.attach(f.chat)).toThrow()
+    expect(await f.dataStore.readStrict()).toEqual(before)
+    expect(f.network).not.toHaveBeenCalled()
   })
   it('inserts one true read-only Canvas result with the permanent assigned node ID and exact frozen source', async () => {
     const f = await fixture(), result = await f.service.attach(f.canvas)
@@ -334,13 +362,13 @@ describe('captured director original reference insertion and immutable source re
     expect((await f.getCanvas('canvas-A')).nodes).toHaveLength(1)
   })
   it('rejects changing the destination under the same operation identity even after the original was published', async () => {
-    const f = await fixture(); await f.service.attach(f.chat)
-    await expect(f.service.attach({ ...f.chat, target: { kind: 'chat', workspaceItemId: 'chat-B', expectedDraftRevision: 0 } })).rejects.toMatchObject({ code: 'director_operation_conflict' })
+    const f = await fixture(); await f.service.attach(f.canvas)
+    await expect(f.service.attach({ ...f.canvas, target: { kind: 'canvas', workspaceItemId: 'canvas-B', expectedGraphRevision: 0 } })).rejects.toMatchObject({ code: 'director_operation_conflict' })
     expect((await f.item('chat-B')).videoDraft!.composer!.videoReferences).toEqual([])
   })
   it('opens the latest existing source but makes a separately identified scene from the old export snapshot', async () => {
     const f = await fixture()
-    await f.sceneService.save({ operationId: 'scene-later', sceneId: f.scene.id, expectedRevision: 1, content: { ...f.scene.content, title: 'Latest scene edits', objects: [] } })
+    await f.sceneService.save({ operationId: 'scene-later', sceneId: f.scene.id, expectedRevision: 1, content: { ...f.scene.content, title: 'Latest scene edits', objects: f.scene.content.objects.filter(item => item.locked) } })
     expect((await f.sceneService.openExportSource(f.exportId)).content.title).toBe('Latest scene edits')
     const copy = await f.sceneService.copyExportSource({ operationId: 'source-copy', exportId: f.exportId })
     expect(copy.content.title).toBe(f.scene.content.title); expect(copy.id).not.toBe(f.scene.id)

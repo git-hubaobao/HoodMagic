@@ -1,0 +1,35 @@
+.modal-surface-backdrop > .chat-audio-voice-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  overflow: hidden;
+}
+.chat-audio-voice-dialog > :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 20px;
+}
+.chat-audio-voice-dialog > header h2 { margin: 0; font: 600 18px/26px var(--font-ui); }
+.chat-audio-voice-dialog > footer { justify-content: flex-end; }
+.voice-dialog-content {
+  min-height: 0;
+  padding: 4px 20px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+}
+.voice-dialog-content .voice-resource-settings {
+  margin: 0;
+  max-width: none;
+  padding: 0;
+  background: transparent;
+}
+.voice-dialog-content details { border-top: 1px solid var(--border-subtle); margin-top: 16px; }
+.voice-dialog-content summary { cursor: pointer; padding: 12px 0; font-weight: 500; }
+.voice-dialog-content details label { display: grid; gap: 4px; margin-bottom: 12px; }
+.voice-dialog-content details :is(input, textarea) { padding: 8px; width: 100%; min-width: 0; }
+.voice-dialog-content details textarea { min-height: 72px; resize: vertical; }
+.voice-dialog-content details p { color: var(--text-secondary); font-size: 13px; line-height: 20px; }
+.voice-dialog-content output { display: block; margin-top: 8px; }

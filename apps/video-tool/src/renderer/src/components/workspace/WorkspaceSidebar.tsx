@@ -1,6 +1,6 @@
 import type { WorkspaceItem } from '@hoodmagic/storage'
 import { ChevronDown, MessageSquare, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { useEffect, useMemo, useState, type JSX } from 'react'
 import { ActionMenu } from '../ActionMenu'
 import { CanvasTaskIcon } from '../CanvasTaskIcon'
 import { formatMessage } from '../../i18n'
@@ -13,10 +13,9 @@ import {
 import type { WorkspaceSidebarProps } from './WorkspaceSidebarContracts'
 import { WorkspaceSidebarDialog } from './WorkspaceSidebarDialog'
 import { useWorkspaceSidebarController } from './useWorkspaceSidebarController'
-import { workspaceChatTextActions, workspaceCollapseKey } from './workspaceSidebarActions'
+import { workspaceCollapseKey } from './workspaceSidebarActions'
 import { WorkspaceItemRow } from './WorkspaceItemRow'
 import { WorkspaceProjectGroup } from './WorkspaceProjectGroup'
-import { WorkspaceProjectMoveDialog, type WorkspaceProjectMoveRequest } from './WorkspaceProjectMoveDialog'
 import { groupWorkbenchProjectItems } from './workbenchProjectClassification'
 import './workspace-project-groups.css'
 export {
@@ -32,7 +31,6 @@ export const WorkspaceSidebar = ({
   onDeleteFolder,
   onSelectItem,
   onRenameItem,
-  onOpenChatTextRecords,
   onMoveItem,
   onDeleteItem,
   onSessionChange,
@@ -44,9 +42,6 @@ export const WorkspaceSidebar = ({
   )
   const zh = language === 'zh'
   const [projectDisclosures, setProjectDisclosures] = useState<ReadonlyMap<string, boolean>>(() => new Map())
-  const [projectMove, setProjectMove] = useState<WorkspaceProjectMoveRequest>()
-  const projectMoveOpener = useRef<HTMLElement | null>(null)
-  const nextFocus = useRef<string | undefined>(undefined)
   const {
     copy,
     groups,
@@ -61,7 +56,6 @@ export const WorkspaceSidebar = ({
     textDialogOpenerRef,
     workspaceTreeRef,
     toggleFolder,
-    expandFolder,
     moveItem,
     dragOverFolder,
     dropOnFolder,
@@ -101,27 +95,13 @@ export const WorkspaceSidebar = ({
   useEffect(() => {
     if (activeProjectGroup) expandProject(activeProjectGroup)
   }, [activeItem?.id, activeProjectGroup])
-  useEffect(() => {
-    if (projectMove || !nextFocus.current) return
-    const id = nextFocus.current
-    nextFocus.current = undefined
-    const frame = requestAnimationFrame(() => {
-      const row = Array.from(workspaceTreeRef.current?.querySelectorAll<HTMLButtonElement>('[data-workspace-item-id]') ?? [])
-        .find(button => button.dataset.workspaceItemId === id)
-      ;(row ?? workspaceTreeRef.current?.querySelector<HTMLButtonElement>('.workspace-tree-add'))?.focus()
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [projectMove, workspaceTreeRef])
   const renderTask = (item: WorkspaceItem, local: boolean) => {
-    const ItemIcon = item.kind === 'chat' ? MessageSquare : CanvasTaskIcon
-    const membership = projectTree?.memberships.get(item.id)
-    const canChangeProject = !!projectContext && projectContext.state === 'ready' && membership !== null &&
-      (!membership || membership.value.taskKind === item.kind)
+    const ItemIcon = CanvasTaskIcon
     return <WorkspaceItemRow
       key={item.id}
       selected={activeItem?.id === item.id}
       title={item.title}
-      description={item.kind === 'chat' ? copy.chat : copy.canvas}
+      description={copy.canvas}
       icon={<ItemIcon aria-hidden="true" size={14} />}
       onSelect={() => void onSelectItem(item.id)}
       buttonProps={{ 'data-workspace-item-id': item.id }}
@@ -136,14 +116,6 @@ export const WorkspaceSidebar = ({
       }}
       menu={{ label: copy.moreActions, items: [
         { id: 'rename', label: copy.renameItem, onSelect: () => requestRenameItem(item.id, item.kind, item.title, document.activeElement as HTMLElement) },
-        ...workspaceChatTextActions(item, language, onOpenChatTextRecords),
-        ...(projectContext ? [{
-          id: 'project-membership', label: zh ? '更改项目归属…' : 'Change project membership…', disabled: !canChangeProject,
-          onSelect: () => {
-            projectMoveOpener.current = document.activeElement as HTMLElement
-            setProjectMove({ id: item.id, title: item.title, projectId: membership?.projectId, revision: membership?.revision ?? 0 })
-          },
-        }] : []),
         ...(local ? groups.map(target => ({
           id: `move-${target.folder?.id ?? 'ungrouped'}`,
           label: `${copy.moveTo} · ${target.folder?.name ?? copy.ungrouped}`,
@@ -158,7 +130,7 @@ export const WorkspaceSidebar = ({
     <section aria-label={copy.title} className="workspace-tree" ref={workspaceTreeRef}>
       <header className="workspace-tree-header">
         <strong>{copy.title}</strong>
-        <button
+        {!projectContext?.fileProject && <button
           aria-label={copy.newFolder}
           className="workspace-tree-add"
           onClick={(event) => requestCreateFolder(event.currentTarget)}
@@ -166,7 +138,7 @@ export const WorkspaceSidebar = ({
           type="button"
         >
           <Plus aria-hidden="true" size={14} />
-        </button>
+        </button>}
       </header>
       <div className="workspace-folder-list">
         {projectContext?.state === 'error' ? <div className="workspace-project-status" role="status">
@@ -186,8 +158,8 @@ export const WorkspaceSidebar = ({
             onOpen={projectId && projectContext ? () => projectContext.onOpenProject(projectId) : undefined}
           >{expanded ? group.items.map(item => renderTask(item, false)) : null}</WorkspaceProjectGroup>
         })}
-        {groupsForDisplay.length ? <p className="workspace-project-section">{copy.independentTasks}</p> : null}
-        {groups.map((group) => {
+        {!projectContext?.fileProject && groupsForDisplay.length ? <p className="workspace-project-section">{copy.independentTasks}</p> : null}
+        {!projectContext?.fileProject && groups.map((group) => {
           const folderId = group.folder?.id
           const collapsed = collapsedFolders.has(workspaceCollapseKey(folderId))
           const folderName = group.folder?.name ?? copy.ungrouped
@@ -266,25 +238,6 @@ export const WorkspaceSidebar = ({
           )
         })}
       </div>
-      {projectContext && projectMove && projectTree ? <WorkspaceProjectMoveDialog
-        key={projectMove.id}
-        language={language}
-        request={projectMove}
-        context={projectContext}
-        membership={projectTree.memberships.get(projectMove.id)}
-        projects={projectTree.projects.map(group => group.project)}
-        openerRef={projectMoveOpener}
-        onClose={() => setProjectMove(undefined)}
-        onMoved={projectId => {
-          if (projectId) expandProject(`project:${projectId}`)
-          else {
-            const folderId = session.workspaceItems.find(item => item.id === projectMove.id)?.folderId
-            expandFolder(session.folders.some(folder => folder.id === folderId) ? folderId : undefined)
-          }
-          nextFocus.current = projectMove.id
-          setProjectMove(undefined)
-        }}
-      /> : null}
       <WorkspaceSidebarDialog
         language={language}
         onClose={() => setTextDialog(undefined)}

@@ -1,5 +1,5 @@
 import { createPrimaryWorkflow } from '@hoodmagic/video-core'
-import { createElement } from 'react'
+import { createElement, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
@@ -33,6 +33,33 @@ describe('useCanvasWorkbenchSelectionState', () => {
     expect(state.selectedEdgeIds).toEqual(new Set())
     expect(state.flowEdgesRef.current).toHaveLength(workflow.edges.length)
     expect(state.nodeControllerRef.current.primarySelectedNodeId).toBe('video-1')
+  })
+
+  it('projects initial edges once and keeps remapped endpoints across rerenders', () => {
+    const workflow = createPrimaryWorkflow('selection-render', '2026-07-29T00:00:00.000Z')
+    let reads = 0
+    const initialWorkflow = {
+      ...workflow,
+      get edges() {
+        reads++
+        return workflow.edges
+      },
+    }
+    const state = mountHook(() => {
+      const [remapped, setRemapped] = useState(false)
+      const selection = useCanvasWorkbenchSelectionState({
+        initialSelectedNodeId: 'video-1',
+        initialWorkflow,
+        mountedRef: { current: false },
+      })
+      if (!remapped) {
+        selection.remapNodeIdentityAssignments([{ draftNodeId: 'video-1', permanentNodeId: 'video-2' }])
+        setRemapped(true)
+      }
+      return selection
+    })
+    expect(state.flowEdgesRef.current[0]?.target).toBe('video-2')
+    expect(reads).toBe(1)
   })
 
   it('reconciles removed selections and updates controller refs while unmounted', () => {

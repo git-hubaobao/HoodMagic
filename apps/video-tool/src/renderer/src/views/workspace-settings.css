@@ -1,0 +1,112 @@
+.settings-modal-backdrop .modal-surface.settings-modal { max-height:calc(100dvh - 96px); min-height:0 }
+.settings-modal .settings-hub .general-settings-panel .settings-panel-heading { position:static }
+.settings-modal .settings-hub .general-settings-panel { height:auto; min-height:0; overflow:visible }
+.settings-modal .settings-hub .general-settings-panel .general-settings-fields { overflow:visible }
+.workspace-history { height:100%; min-width:0; min-height:0; overflow:auto }
+.settings-modal .settings-hub .settings-nav { overflow:auto; min-height:0; display:flex; flex-direction:column; align-items:stretch; padding:4px }
+.settings-modal .settings-hub .settings-nav button { flex:none; height:auto; min-height:36px; white-space:normal; text-align:left; word-break:normal }
+.settings-modal .settings-nav .settings-search { width:100%; min-width:0; padding:8px; margin-bottom:8px; height:36px; color:var(--text-primary); background:var(--surface-control); border-radius:8px }
+.settings-modal .settings-nav:has(> [data-settings-section]) .settings-no-match, .settings-modal .settings-categories { display:none }
+.settings-modal .settings-no-match { display:grid; justify-items:start; gap:8px; padding:8px; color:var(--text-secondary); font:400 14px/20px var(--font-ui) }
+.settings-modal .settings-content:has(.general-settings-panel) { overflow-y:auto; min-height:0 }
+.settings-modal .settings-retained-section:has(.general-settings-panel) { height:auto; overflow:visible }
+.settings-modal .general-settings-panel .settings-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+.settings-modal .general-settings-panel .general-settings-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding-bottom:16px; justify-items:stretch }
+.settings-modal .general-settings-fields :is(.desktop-toggle,.general-settings-field) { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; min-height:36px; color:var(--text-primary); font-size:14px }
+.settings-modal .desktop-toggle input { width:18px; height:18px; accent-color:var(--brand-solid); cursor:pointer }
+.settings-modal .general-settings-fields h4 { margin:16px 0 4px; font-size:14px }
+.settings-modal .general-settings-fields > button { justify-self:start }
+.settings-modal .general-settings-fields .general-settings-select { width:min(200px,100%); min-width:0 }
+.settings-modal .general-settings-fields [role=alert] {color:var(--status-danger)}
+@media (max-width:860px) {
+ .settings-modal .settings-modal-body .settings-hub { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); min-height:0 }
+ .settings-modal .settings-hub[data-detail=false] .settings-content, .settings-modal .settings-hub[data-detail=true] .settings-nav { display:none }
+ .settings-modal .settings-hub .settings-categories { display:flex; width:max-content; min-height:32px; margin:0 0 8px }
+ .settings-modal .settings-hub[data-detail=true] .settings-content {display:flex; min-height:0; flex-direction:column; overflow:auto}
+ .settings-modal .settings-hub[data-detail=true] .settings-retained-section:not([hidden]) { min-height:0; flex:1 0 auto }
+}
+.settings-modal .settings-hub :is(.settings-nav button,.settings-panel label,.creative-settings,.creative-settings label,.creative-settings button,.settings-content summary) {
+  font:400 14px/20px var(--font-ui); letter-spacing:0;
+}
+.settings-modal .settings-hub .settings-nav button[aria-pressed=true] {font-weight:500}
+.settings-modal .settings-content :is(.settings-panel-heading h3,.creative-settings>h2) {
+  font:600 18px/26px var(--font-ui); margin:0; color:var(--text-primary)
+}
+.settings-modal .settings-content .creation-preferences-title {font:600 18px/26px var(--font-ui);margin:0 0 16px}
+.settings-modal .settings-content .creation-preferences-title ~ :is(.creative-settings,.settings-panel) :is(h2,.settings-panel-heading h3) {font:600 15px/22px var(--font-ui)}
+.settings-modal .settings-hub .creative-settings { display:flex; flex-direction:column; gap:12px; min-width:0; padding-bottom:16px }
+.settings-modal .settings-hub .creative-settings :is(h3,p,small,ul) {margin:0; overflow-wrap:anywhere}
+.settings-modal .settings-hub .creative-settings h3 {font:600 14px/20px var(--font-ui)}
+.settings-modal .settings-hub .creative-settings :is(small,p) {font:400 13px/20px var(--font-ui); color:var(--text-secondary)}
+.settings-modal .settings-hub .creative-settings label {display:grid; gap:8px; min-width:0}
+.settings-modal .settings-hub .creative-settings label:has(input[type=checkbox]) {display:flex; align-items:center}
+.settings-modal .settings-hub .creative-settings input[type=checkbox] {height:16px; width:16px; margin:0}
+.settings-modal .settings-hub .creative-settings :is(input:not([type=checkbox]),textarea) {width:100%; min-height:36px; min-width:0; padding:8px 12px; border-radius:8px; font:400 14px/20px var(--font-ui)}
+.settings-modal .settings-hub .creative-settings-actions,.extension-heading,.extension-filters {display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.settings-modal .settings-hub .creative-settings-actions button {min-height:32px; padding:6px 12px}
+.settings-modal .extension-heading {justify-content:space-between; margin-top:8px}
+.settings-modal .motion-tools {padding-bottom:16px; border-bottom:1px solid var(--border-subtle)}
+.settings-modal .motion-tools [role=status] {font:400 13px/20px var(--font-ui); color:var(--text-secondary)}
+.settings-modal .motion-tools [role=status][data-failed=true] {color:var(--status-danger)}
+.settings-modal .motion-tools button {display:inline-flex; gap:6px; align-items:center; min-height:var(--control-height); padding:6px 12px; min-width:min(100%, 9em); justify-content:center}
+.extension-filters label {flex:1 1 180px}
+.settings-modal .settings-hub .extension-list {list-style:none; padding:0; container-type:inline-size}
+.settings-modal .creative-settings :is(.extension-group,.extension-entry) {margin:0; padding:0; border:0; border-bottom:1px solid var(--border-subtle); background:none; border-radius:0}
+.settings-modal .creative-settings summary {cursor:pointer; padding:8px 0}
+.settings-modal .creative-settings :is(.extension-group,.extension-entry)>summary {
+  display:flex; align-items:center; gap:12px; list-style:none; min-height:40px; padding:8px; border-radius:6px; color:var(--text-primary)
+}
+.settings-modal .creative-settings :is(.extension-group,.extension-entry)>summary:hover {background:var(--surface-hover)}
+.settings-modal .creative-settings :is(.extension-group,.extension-entry)>summary::after { content:''; flex:none; margin-inline:4px; width:6px; height:6px; border-right:1.5px solid; border-bottom:1.5px solid; transform:rotate(-45deg) }
+.settings-modal .creative-settings .extension-group>summary {justify-content:space-between}
+.settings-modal .creative-settings :is(.extension-group,.extension-entry)[open]>summary::after {transform:rotate(45deg)}
+.settings-modal .creative-settings .extension-entry>summary {display:grid; grid-template-columns:minmax(0,1fr) 64px 112px 72px 16px; min-height:48px; overflow-wrap:anywhere}
+.extension-entry summary strong {font-weight:500}
+.extension-entry summary span {font:400 13px/18px var(--font-ui); color:var(--text-secondary)}
+.settings-modal .creative-settings :is(.extension-body,.creative-local-native-mcp,.extension-group[open],.extension-group details[open]) {display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding-bottom:12px}
+.settings-modal .creative-settings .extension-body {padding:8px 8px 16px}
+.settings-modal .extension-group .creative-local-native-mcp>h3 {display:none}
+@container (max-width:470px) {
+  .settings-modal .creative-settings .extension-entry>summary {grid-template-columns:minmax(0,1fr) auto auto 12px; gap:8px}
+  .extension-entry summary span:nth-of-type(2) {display:none}
+}
+
+.notification-preferences { margin-top:12px }
+.notification-preferences summary { cursor:pointer; font-size:14px; font-weight:600; line-height:32px }
+.notification-preferences .desktop-toggle { margin-top:8px }
+.shortcut-send { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.settings-modal .shortcut-send .general-settings-field { display:contents }
+.settings-modal .shortcut-send .general-settings-select { width:min(200px,100%) }
+.settings-modal .shortcut-send .general-settings-field > label { width:auto; flex:none }
+.shortcut-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:0 32px }
+.shortcut-groups > div { display:grid; align-content:start; gap:8px }
+.shortcut-row, .shortcut-row > div { display:flex; align-items:center; gap:8px }
+.shortcut-row { justify-content:space-between; flex-wrap:wrap; font-size:14px }
+.shortcut-row > div { margin-left:auto }
+.shortcut-row .shortcut-recorder { min-width:144px; font-variant-numeric:tabular-nums }
+.shortcut-row [role=alert] { flex-basis:100%; text-align:right }
+.shortcut-recorder[aria-pressed=true] { outline:2px solid var(--focus-ring); outline-offset:2px }
+.settings-modal .creative-settings [hidden] {display:none!important}
+.settings-modal .creative-settings .addon-bar,.settings-modal .addon-tabs {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.settings-modal .settings-hub .addon-bar input[type=search] {margin-left:auto;width:min(210px,100%);min-width:120px}
+.settings-modal .addon-tabs button {padding:6px 12px;border:0;border-radius:7px;background:transparent;color:var(--text-secondary)}
+.settings-modal .addon-tabs button[aria-pressed=true] {background:var(--surface-control);color:var(--text-primary);font-weight:600}
+.settings-modal .creative-settings .addon-row {position:relative;list-style:none;min-width:0}
+.settings-modal .creative-settings .addon-row .extension-entry>summary {
+  grid-template-columns:32px minmax(0,1fr) 12px;min-height:68px;padding:10px 8px;gap:12px;margin-right:54px
+}
+.settings-modal .addon-row summary>div {display:grid;gap:4px;min-width:0}
+.settings-modal .addon-row summary>svg {padding:6px;box-sizing:content-box;border-radius:8px;border:1px solid var(--border-subtle)}
+.settings-modal .addon-row summary small {color:var(--text-secondary);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.settings-modal .creative-settings button.addon-toggle[role=switch] {
+  position:absolute;right:8px;top:24px;display:flex;align-items:center;width:36px;min-width:36px;height:20px;min-height:20px;
+  border-radius:20px;border:0;padding:2px;background:var(--text-tertiary);color:var(--surface-1)
+}
+.settings-modal .creative-settings button.addon-toggle span {width:16px;height:16px;border-radius:50%;background:currentColor}
+.settings-modal .creative-settings button.addon-toggle[aria-checked=true] {background:var(--brand-solid);color:var(--brand-on-solid);box-shadow:inset 0 0 0 1px var(--brand-border)}
+.settings-modal .creative-settings button.addon-toggle[aria-checked=true] span {transform:translateX(16px)}
+.settings-modal .addon-toggle::before {content:'';position:absolute;inset:-6px -4px}
+.settings-modal .creative-settings .canvas-plugin-grid {display:block}
+.settings-modal .creative-settings .canvas-plugin-card {border:0;border-bottom:1px solid var(--border-subtle);border-radius:0;background:none;padding:12px 8px}
+.settings-modal .creative-settings .canvas-plugin-card p {margin:0 0 0 24px;color:var(--text-secondary)}
+@media(forced-colors:active){.settings-modal .creative-settings button.addon-toggle[role=switch]{border:1px solid ButtonText;color:ButtonText}}

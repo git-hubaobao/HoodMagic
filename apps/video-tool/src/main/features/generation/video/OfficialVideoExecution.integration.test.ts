@@ -2,6 +2,10 @@ import { createAcceptedGenerationRun, type GenerationArtifact, type GenerationRu
 import { getReviewedVideoModelCapabilities } from '@hoodmagic/video-core'
 import type { ProviderHttpClient, ProviderHttpRequest, VideoGenerationRequest, VideoResolution, VideoOperationParameters } from '@hoodmagic/video-core'
 import { describe, expect, it, vi } from 'vitest'
+
+// Exercise the complete historical transport matrix below the new-create gate.
+// VideoProductExecution.integration.test.ts uses the real gate, including rejection before media resolution.
+vi.mock('./VideoCreationAdmission', () => ({ videoCreationDenial: () => undefined, videoSubmissionDenial: () => undefined }))
 import { createOfficialVideoTaskService, configureOfficialKlingVideoElements, configureOfficialAnimateAnyoneTemplates, configureOfficialKlingEditSessions } from '../../../bootstrap/OfficialVideoTaskService'
 import type { MainOnlyResolvedProviderRuntimeBinding } from '../../../media/mediaConfigurationV5Service'
 import { officialVideoCapabilityValues } from '../../../media/registry/officialVideoManifests'

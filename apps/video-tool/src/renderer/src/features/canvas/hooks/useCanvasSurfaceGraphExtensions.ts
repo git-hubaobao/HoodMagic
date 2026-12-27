@@ -64,6 +64,7 @@ export const useCanvasSurfaceGraphExtensions = ({
     [providerRuntimeCatalog],
   )
   const portCreation = useCanvasPortCreationActions({
+    imagePreferences: foundation.settingsRef.current.desktopPreferences,
     videoGenerationViews: foundation.runtime.videoGenerationViews,
     audioAvailable: audioGenerationState.availability.available,
     audioDefaults,

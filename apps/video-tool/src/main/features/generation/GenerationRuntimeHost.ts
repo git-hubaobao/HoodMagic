@@ -272,7 +272,10 @@ export class GenerationRuntimeHost {
     })
     const baseDependencies = {
       unitOfWork: this.store,
-      runDirectory: this.store,
+      runDirectory: {
+        findWorkflowId: (runId: string) => this.store.findWorkflowId(runId),
+        listActiveRunReferences: () => this.executionReferences(),
+      },
       scheduler: this.scheduler,
       nodeRevisionGuard: {
         withValidatedNodeRevision: async <T>(
@@ -486,8 +489,20 @@ export class GenerationRuntimeHost {
     return stopped
   }
 
-  async stopRemovedModelRuns(): Promise<void> {
+  /** Keep the unfiltered directory available to history readers. A startup scan
+   * must never dispatch or rewrite a historical Chat submission. */
+  private async executionReferences() {
     const references = await this.store.listActiveRunReferences()
+    const eligible = []
+    for (const reference of references) {
+      const run = await this.queries.getRun(reference.runId)
+      if (run?.owner?.kind !== 'chat') eligible.push(reference)
+    }
+    return eligible
+  }
+
+  async stopRemovedModelRuns(): Promise<void> {
+    const references = await this.executionReferences()
     for (const reference of references) {
       const run = await this.queries.getRun(reference.runId)
       if (run && await this.isRunModelRemoved(run)) await this.stopRunForRemovedModel(run)

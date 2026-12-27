@@ -273,11 +273,6 @@ export const createMainWorkflowRuntime = (getCore: () => MainCoreRuntime) => {
     projectCleanupCoordinator ??= new ProjectCleanupCoordinator({
       dataStore: core.getVideoToolDataStore(),
       repository: getWorkflowRepository(),
-      beforeChatDeleted: async (workspaceItemId) => {
-        const data = await core.getVideoToolDataStore().readStrict()
-        for (const task of data.imageTasks) if (task.request.origin.kind === 'chat' && task.request.origin.workspaceItemId === workspaceItemId && ['queued', 'running'].includes(task.status)) await core.getImageTaskCoordinator().cancel(task.id)
-      },
-      afterChatDeleted: () => core.getChatAudioService().synchronizeDeletedOwners(),
       afterWorkspaceDeleted:async()=>{const store=core.getGenerationStorageRuntime().workbenchStore;if(store)await new CreativeProjectService(store,core.getVideoToolDataStore()).synchronizeDeletedTasks()},
       onWorkflowDeleted: (workflowId) => core.cleanupAudioWorkflowReceipts(workflowId),
     })

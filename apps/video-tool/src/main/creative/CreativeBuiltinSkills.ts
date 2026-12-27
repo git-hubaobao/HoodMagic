@@ -1,3 +1,4 @@
+import { vibeMotionSkill } from './VibeMotionSkill'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -49,18 +50,82 @@ const previousSelectedContractSnapshots: Record<(typeof legacy)[number][0], Read
   animation: { version: '2026-11-12.1', hash: '57fc03a0801246bce9b8f96ad6014f6649ac0b0867257bd36fc0da86ec194547' },
   'delivery-check': { version: '2026-11-12.1', hash: 'c0a128cad67f656778e93e15efc201091deeceaa85e172e6ef243f85ea811c57' },
 }
-export const CREATIVE_BUILTIN_SKILLS = legacy.map(([slug, title, oldBody]) => {
+export const oldCatalog = legacy.map(([slug, title, oldBody]) => {
   const version = '2026-11-12.1', text = textFor(slug, title, `${instructions[slug]}\n\n${stepSelectionInstructions}`, version)
   return { slug, title, version, text, hash: digest(text), legacyText: textFor(slug, title, oldBody), legacyHash: digest(textFor(slug, title, oldBody)) }
 })
 
+const catalog = [
+  {
+    "slug": "project-planning",
+    "title": "内容创作",
+    "description": "围绕创作目标完成选题、文案、脚本和创意策划，按需组织素材与制作任务。",
+    "body": "Read project_context and its paged references to understand the audience, purpose, format, existing material and constraints. Develop original concepts, outlines, scripts, copy or production briefs with a clear narrative structure and consistent voice. Answer discussion and writing requests directly. Use project_document when an editable project document is requested. For production, preserve exact references and follow the active mode’s permitted execution path. Delegate independent work with harness_delegate only when authorized. Verify original receipts before reporting delivery and distinguish unfinished work from completed results."
+  },
+  {
+    "slug": "canvas",
+    "title": "画布助手",
+    "description": "理解当前画布、节点与连接关系，协助整理布局、调整参数和修改工作流。",
+    "body": "Use only canvas_read and at most one reversible canvas_apply per request in the standalone Canvas panel. Read the current workflow, graph revision, selected nodes, connections and available properties before proposing changes. Respect the exact selection and preserve unrelated nodes, references and manual edits. Combine compatible changes into one reversible operation using the current revision and supported schema. Re-read the graph to verify the result. Explain conflicts or unsupported requests clearly. Never initiate generation, schedule production, delegate work or modify another document."
+  },
+  {
+    "slug": "photocraft",
+    "title": "图片编辑",
+    "description": "在图片编辑器中处理图层、构图、素材组合与视觉细节，保留可编辑结构。",
+    "body": "Discover the available photocraft tools and inspect their schemas before editing. Read the assigned document, current revision, layer structure, dimensions and asset references. Preserve editable layers, transparency, alignment and the original composition unless the user requests changes. Use photocraft_import with mode place to introduce authorized assets without replacing existing layers. Apply supported edits to the exact target and check the resulting document. Use photocraft_publish only for requested output and verify the original. Stay within the assigned document and its granted asset permissions."
+  },
+  {
+    "slug": "editing",
+    "title": "视频剪辑",
+    "description": "完成素材编排、时间轴剪辑、音画节奏调整、预览审阅与视频导出。",
+    "body": "Load the required editing host tools with modules:[] and inspect their schemas. Use editing_create only for a new standalone project. Assemble verified local contentId originals with editing_assemble, respecting source ranges, narrative pacing, audio continuity and existing timeline edits. Generate a real preview with editing_preview and present it for human review. Inspect editing_status and use editing_review only within the authorized review scope. Call editing_render with the approved previewId and expectedRevision when delivery is authorized. Verify the resulting original and preserve subsequent manual changes."
+  },
+  {
+    "slug": "director",
+    "title": "3D 导演运镜",
+    "description": "搭建可编辑的三维场景，设计模型、机位、镜头构图与相机运动。",
+    "body": "Use director_create for new standalone scenes and director_read before modifying existing work. Inspect the current scene revision, activeShotId, objects and camera settings. Use director_edit for targeted modeling, staging and camera changes. Build detailed geometry with named desk_add parts using supported extrude, revolve, sweep or program operations. For a selected slow push-in, apply only slow_push_in to the saved active shot. Verify the updated scene and preserve unrelated scenery. Use director_render and director_export_read only for requested outputs. Respect assigned scene boundaries."
+  },
+  {
+    "slug": "storyboard",
+    "title": "分镜本",
+    "description": "创作和修改分镜本，组织镜头内容、景别、运镜、时长及画面参考。",
+    "body": "Use storyboard_create for a new standalone book and storyboard_read to inspect the current book, revision, columns and stable cell identities. Develop coherent shots with purposeful framing, camera movement, action, duration and visual continuity. Apply targeted changes through storyboard_apply using the exact bookId, row and column identities, and supplied cell guards. Preserve manual revisions and existing references. Use storyboard_compile_shot when shot input is requested. Generation requires separate authorization. Re-read edited rows to verify their saved content and report unresolved conflicts without overwriting newer work."
+  },
+  {
+    "slug": "animation",
+    "title": "VibeMotion",
+    "description": "通过 Remotion 代码创作可编辑动画，设计动态排版、转场、节奏与音画配合。",
+    "body": vibeMotionSkill
+  }
+] as const
+
+export const CREATIVE_BUILTIN_SKILLS = catalog.map(({slug,title,description,body})=>{
+  const previous=oldCatalog.find(entry=>entry.slug===slug)
+  const version=slug==='animation'?'2026-12-23.1':'2026-11-12.1'
+  const extra=slug==='project-planning'?[instructions['asset-management'],instructions['delivery-check']]:
+    slug==='animation'||slug==='director'||slug==='storyboard'?[instructions[slug]]:[]
+  const text=textFor(slug,title,[body,...extra,...(slug==='canvas'?[]:[stepSelectionInstructions])].join('\n\n'),version)
+  return {slug,title,description,text,version,hash:digest(text),legacyText:previous?.legacyText??'',legacyHash:previous?.legacyHash??''}
+})
+
+// Old library and review snapshots remain readable for in-flight calls.
+// Retire only intact app-owned copies. Edited installations stay visible.
 export async function initializeCreativeBuiltinSkills(projects: CreativeProjectService, root: string): Promise<void> {
-  for (const skill of CREATIVE_BUILTIN_SKILLS) {
+  for (const skill of [...CREATIVE_BUILTIN_SKILLS,...oldCatalog.filter(entry=>entry.slug==='asset-management'||entry.slug==='delivery-check')]) {
+    const retired=!('description' in skill)
     const id = `builtin-${skill.slug}`, prior = await projects.get('extension', id)
+    if (retired && !prior) continue
     if (prior) {
       if (prior.value.source !== 'hoodmagic:builtin' || prior.value.kind !== 'skill' || prior.value.uninstalledAt) continue
-      if (prior.value.hash === skill.hash && prior.value.version === skill.version) continue
-      const recognized = [{ version: '1', hash: skill.legacyHash }, previousStepSelectionSnapshots[skill.slug], previousSelectedContractSnapshots[skill.slug], ...(skill.slug === 'asset-management' ? previousAssetSnapshots : [])]
+      if ((!retired || prior.value.retired) && prior.value.hash === skill.hash && prior.value.version === skill.version) continue
+      const previous=oldCatalog.find(entry=>entry.slug===skill.slug)
+      if(!previous)continue
+      const recognized = [{version:'1',hash:previous.legacyHash}, previous, previousStepSelectionSnapshots[previous.slug], previousSelectedContractSnapshots[previous.slug], ...(previous.slug==='asset-management'?previousAssetSnapshots:[]),
+        ...(previous.slug==='animation'?[
+          {version:'2026-11-12.1',hash:'c98043d08a61821dd7a53e95b3f32cea1f82be5e66f7ba2f638fe985426ab8df'},
+          {version:'2026-11-12.1',hash:'c9694def9502bd32e27ab5b129ba083385c7d85852beb05fe0bb26f0b9b9fc23'},
+        ]:[])]
         .find(snapshot => snapshot.version === prior.value.version && snapshot.hash === prior.value.hash)
       if (!recognized) continue
       if (typeof prior.value.directory === 'string') {
@@ -80,6 +145,7 @@ export async function initializeCreativeBuiltinSkills(projects: CreativeProjectS
     await projects.commit(`builtin-${skill.slug}-${prior?.revision ?? 0}-${skill.hash}`, { id, expectedRevision: prior?.revision ?? 0, migration }, [{ kind: 'extension', id, expectedRevision: prior?.revision ?? 0, value: {
       ...(prior?.value ?? {}), kind: 'skill', name: skill.title, enabled: prior?.value.enabled ?? true, projectIds: prior?.value.projectIds ?? ['*'], source: 'hoodmagic:builtin', version: skill.version, hash: skill.hash, directory,
       scriptsSupported: false, builtinMigration: migration,
+      ...('description' in skill ? {description:skill.description} : {retired:true}),
     } }], { id, version: skill.version, hash: skill.hash, migration })
   }
 }

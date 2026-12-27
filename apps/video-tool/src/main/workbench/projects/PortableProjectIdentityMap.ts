@@ -33,6 +33,7 @@ import { rewritePortableHistorySnapshot } from './PortableTransferredHistory'
 export type ProjectIdentityMap = Readonly<{
   workspaceItemId: string
   workflowId: string
+  pluginDocuments?: Readonly<Record<string,string>>
   storyboards?: StoryboardIdentityMap
   nodes: Readonly<Record<string, string>>
   edges: Readonly<Record<string, string>>
@@ -221,7 +222,7 @@ export function remapPortableProject(
     rewriteSnapshot(
       immutableJsonSnapshot(value),
     ) as unknown as import('@hoodmagic/video-core').WorkflowTransferRecipeState
-  const rewriteSnapshot = (value: import('@hoodmagic/generation-core').JsonObject) =>
+  const rewriteSnapshot = (value: import('@hoodmagic/generation-core').JsonObject, owner?: string) =>
     rewritePortableHistorySnapshot(
       value,
       bundle,
@@ -236,6 +237,15 @@ export function remapPortableProject(
           ? { annotationPrompt: overrides.annotationPrompt?.(previous.id, annotationPrompt) ?? annotationPrompt }
           : {}),
       }),
+      {
+        nodeId: owner,
+        map: ref => ({
+          ownerNodeId: lookup(ids.nodes, ref.ownerNodeId, 'storyboard owner'),
+          snapshotId: sbId('snapshots', ref.snapshotId),
+          rowId: sbId('rows', ref.rowId),
+          bookId: sbId('books', ref.bookId),
+        }),
+      },
     )
   const mentions = new Map<string, string>()
   for (const edge of [
@@ -468,6 +478,11 @@ export function remapPortableProject(
           })),
         } } }
       }
+      case 'photocraft_source':
+      case 'animation_source':
+      case 'director_stage':
+      case 'director_scene':
+        return { ...common, type:node.type, data:{...node.data,documentId:lookup(ids.pluginDocuments ?? {},node.data.documentId,'plugin document')} }
       case 'storyboard_source':
         return { ...common, type: 'storyboard_source', data: { ...node.data, bookId: sbId('books',node.data.bookId), rowScope: node.data.rowScope.kind === 'selected' ? { kind: 'selected', rowIds: node.data.rowScope.rowIds.map(id=>sbId('rows',id)) } : {kind:'all'} } }
       case 'compatibility':
@@ -734,8 +749,8 @@ export function remapPortableProject(
               ? {
                   archivedAttempts: history.archivedAttempts.map((attempt) => ({
                     ...attempt,
-                    inputSnapshot: rewriteSnapshot(attempt.inputSnapshot),
-                    configurationSnapshot: rewriteSnapshot(attempt.configurationSnapshot),
+                    inputSnapshot: rewriteSnapshot(attempt.inputSnapshot, history.nodeId),
+                    configurationSnapshot: rewriteSnapshot(attempt.configurationSnapshot, history.nodeId),
                   })),
                 }
               : {}),
@@ -746,8 +761,8 @@ export function remapPortableProject(
               ...version,
               snapshotId: lookup(ids.snapshots, version.snapshotId, 'transferred version'),
               ...(version.associatedOutputs ? { associatedOutputs: version.associatedOutputs.map(item => ({ ...reference(item), parentOutputId: lookup(ids.outputs, item.parentOutputId, 'associated parent output'), role: item.role })) } : {}),
-              inputSnapshot: rewriteSnapshot(version.inputSnapshot),
-              configurationSnapshot: rewriteSnapshot(version.configurationSnapshot),
+              inputSnapshot: rewriteSnapshot(version.inputSnapshot, history.nodeId),
+              configurationSnapshot: rewriteSnapshot(version.configurationSnapshot, history.nodeId),
               outputMetadata: Object.fromEntries(
                 Object.entries(version.outputMetadata).map(([id, metadata]) => [
                   lookup(ids.outputs, id, 'transferred output'),
@@ -815,5 +830,8 @@ export function validatePortableReferenceClosure(bundle: PortableProjectBundle):
   bundle.canvas.nodes.forEach(checkData)
   // Exercise the exact same typed reference walk used during import. Content IDs
   // deliberately remain stable; every mutable logical identity receives a new ID.
-  remapPortableProject(bundle, ids)
+  // This is a dry validation walk. Actual publication receives its document
+  // map only after Main verifies the enclosing project and the plugin archives.
+  const pluginDocuments = Object.fromEntries(bundle.canvas.nodes.flatMap(n => n.type==='director_stage' || n.type==='director_scene' || n.type==='animation_source' || n.type==='photocraft_source' ? [[n.data.documentId,n.data.documentId]] : []))
+  remapPortableProject(bundle, { ...ids, pluginDocuments })
 }

@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite'
+import { SqliteStoryboardDocuments } from './SqliteStoryboardDocuments'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -13,7 +15,6 @@ import sharp from 'sharp'
 import type { GenerationArtifact } from '@hoodmagic/generation-core'
 import { describe, expect, it, vi } from 'vitest'
 import { emptyStoryboardDraft } from '../../../shared/workbench/storyboardDefaults'
-import { storyboardColumnDefinition } from '../../../shared/workbench/storyboardColumnCategories'
 import type { StoryboardCellAddress, StoryboardReferenceRole } from '../../../shared/workbench/storyboardContracts'
 import { createDirectorSceneContent } from '../../../shared/workbench/directorDefaults'
 import { createKlingEditSessionMedia } from '../../../test-support/klingEditSessionMedia'
@@ -398,7 +399,7 @@ describe('Storyboard Canvas video through the final native transport', () => {
                 (column) =>
                   column.columnId === cell.columnId &&
                   column.binding.kind === 'prompt' &&
-                  column.binding.role === 'visual',
+                  column.binding.role === 'storyboard_video',
               ),
           ),
         )
@@ -431,15 +432,20 @@ describe('Storyboard Canvas video through the final native transport', () => {
             globalContext: 'Soft light.',
           },
         })
+        // Seed a portable historical candidate. Its first write must use the normal adoption command.
+        const history = new DatabaseSync(join(directory, 'generation.sqlite'))
+        try {
+          const now = () => new Date().toISOString()
+          new SqliteStoryboardDocuments(history, now).putVersion({ versionId: 'prior-prompt', cellId: promptCell.cellId,
+            origin: 'generation', foreignHistory: true, text: 'An adopted paper bird unfolds.', createdAt: now() })
+        } finally { history.close() }
         await runtime.documents.apply({
           commandId: 'adopt-prompt',
           clientId: 'fixture',
           bookId,
           guard: { cells: [{ cellId: promptCell.cellId, expectedValueRevision: 0 }] },
           operation: {
-            kind: 'setCellValue',
-            cellId: promptCell.cellId,
-            value: { kind: 'text', text: 'An adopted paper bird unfolds.' },
+            kind: 'adoptCellVersion', cellId: promptCell.cellId, versionId: 'prior-prompt',
           },
         })
         await runtime.documents.apply({
@@ -480,7 +486,7 @@ describe('Storyboard Canvas video through the final native transport', () => {
             commandId: 'import-' + role,
             target,
             expectedValueRevision: cell.valueRevision,
-            role,
+            role: 'reference_image',
           })
         }
         if (mixedSources) {
@@ -511,7 +517,7 @@ describe('Storyboard Canvas video through the final native transport', () => {
           const generatedEntry = required(await store.workbench({ type: 'findSource', input: { source: { kind: 'generation_artifact', artifactId: 'registered-generated-source' } } }))
           expect(generatedEntry.entry.source).toEqual({ kind: 'generation_artifact', artifactId: 'registered-generated-source' })
           const generatedPlacement = required(generatedEntry.placements.find(placement => placement.scope.kind === 'local'))
-          await append('generated', 'image', target, 100000, generatedBytes, revision => runtime.media.attachLibrary({ commandId: 'attach-generated', target,
+          await append('generated', 'image', target, 30000, generatedBytes, revision => runtime.media.attachLibrary({ commandId: 'attach-generated', target,
             expectedValueRevision: revision, role: 'reference_image', entryId: generatedEntry.entry.id, placementId: generatedPlacement.id,
             expectedEntryRevision: generatedEntry.entry.revision, expectedPlacementRevision: generatedPlacement.revision }))
 
@@ -541,7 +547,7 @@ describe('Storyboard Canvas video through the final native transport', () => {
           expect(posts).toHaveLength(0)
           expect(upload).not.toHaveBeenCalled()
           expiredCloudOriginals.delete(cloudUrl)
-          await append('cloud', 'image', target, 100000, cloudBytes, revision => runtime.media.attachLibrary({ commandId: 'attach-cloud', target,
+          await append('cloud', 'image', target, 30000, cloudBytes, revision => runtime.media.attachLibrary({ commandId: 'attach-cloud', target,
             expectedValueRevision: revision, role: 'reference_image', entryId: cloud.entry.id, placementId: cloudPlacement.id,
             expectedEntryRevision: cloud.entry.revision, expectedPlacementRevision: cloudPlacement.revision }))
           expect(cloudDownloads).toHaveBeenCalledTimes(2); expect(cloudDownloads.mock.calls[0]?.[0]).toBe(cloudUrl)
@@ -555,15 +561,12 @@ describe('Storyboard Canvas video through the final native transport', () => {
           const directorPath = join(directory, 'director-source.png'); await writeFile(directorPath, directorBytes)
           const directorOriginal = await library.managed.importFile(directorPath)
           await store.workbench({ type: 'publishDirectorOutput', input: { exportId: 'director-provenance-output', contentId: directorOriginal.content.id, snapshot: frozen } })
-          await append('director', 'image', target, 100000, directorBytes, revision => runtime.media.attachDirector({ commandId: 'attach-director', target,
+          await append('director', 'image', target, 30000, directorBytes, revision => runtime.media.attachDirector({ commandId: 'attach-director', target,
             expectedValueRevision: revision, role: 'reference_image', exportId: 'director-provenance-output' }))
           const directorVersion = required(await store.workbench({ type: 'getStoryboardVersion', input: { versionId: required(extraSources.find(source => source.key === 'director')).versionId } }))
           expect(directorVersion.mediaSource?.director).toMatchObject({ exportId: 'director-provenance-output', sceneId: scene.id, sceneRevision: scene.revision })
 
-          let currentBook = await store.workbench({ type: 'getStoryboardBook', input: { bookId } })
-          await runtime.documents.apply({ commandId: 'add-video-reference-column', clientId: 'fixture', bookId,
-            guard: { structureRevision: currentBook.book.structureRevision }, operation: { kind: 'insertColumn', column: storyboardColumnDefinition('video_reference') } })
-          currentBook = await store.workbench({ type: 'getStoryboardBook', input: { bookId } })
+          const currentBook = await store.workbench({ type: 'getStoryboardBook', input: { bookId } })
           const mediaAddress = (kind: 'audio' | 'video') => {
             const column = required(currentBook.columns.find(column => column.kind === kind && column.binding.kind === 'reference'))
             const cell = required(currentBook.cells.find(cell => cell.columnId === column.columnId && cell.rowId === rowId))
@@ -573,7 +576,7 @@ describe('Storyboard Canvas video through the final native transport', () => {
             const address = mediaAddress(kind), bytes = kind === 'video' ? fixtureMedia.sourceBytes : pcmOriginal()
             const file = kind === 'video' ? fixtureMedia.source : join(directory, 'mixed-audio.wav')
             if (kind === 'audio') await writeFile(file, bytes)
-            await append('mixed-' + kind, kind, address, kind === 'video' ? 250000 : 300000, bytes, revision => {
+            await append('mixed-' + kind, kind, address, kind === 'video' ? 140000 : 120000, bytes, revision => {
               pickedFiles.push(file)
               return runtime.media.import({ commandId: 'import-mixed-' + kind, target: address, expectedValueRevision: revision, role: ('reference_' + kind) as StoryboardReferenceRole })
             })
@@ -585,7 +588,7 @@ describe('Storyboard Canvas video through the final native transport', () => {
         // not attachment timing or array position, determines the native frame URLs.
         const orderedSlots = attached.value.slots.map((slot, index) => ({
           ...slot,
-          order: slot.role === 'first_frame' ? 2 : mixedSources ? 8 + index * 3 : 8,
+          order: roles[index] === 'first_frame' ? 2 : mixedSources ? 8 + index * 3 : 8,
         }))
         await runtime.documents.apply({
           commandId: 'order-roles',
@@ -607,7 +610,7 @@ describe('Storyboard Canvas video through the final native transport', () => {
         const identity = { workflowId, nodeId, expectedWorkflowRevision: added.graphRevision }
         const preview = await commands.previewCanvasStoryboardInput({ workflowId, nodeId })
         expect(preview.state, JSON.stringify(preview.diagnostics)).toBe('ready')
-        expect(preview.prompt).toBe('Soft light.\n\nAn adopted paper bird unfolds.')
+        expect(preview.prompt).toBe('An adopted paper bird unfolds.')
         expect((await application.preflight(identity)).ok).toBe(true)
         expect(requests).toHaveLength(0)
         expect(upload).not.toHaveBeenCalled()
@@ -643,9 +646,9 @@ describe('Storyboard Canvas video through the final native transport', () => {
         })
         const expectedSourceRoles = mode === 'first_last_frame' ? ['first_frame', 'last_frame'] : ['first_frame']
         const expectedSources: typeof extraSources = expectedSourceRoles.map((key) => {
-          const slot = required(orderedSlots.find((candidate) => candidate.role === key))
+          const slot = required(orderedSlots[roles.findIndex(role => role === key)])
           return { key, role: 'reference_image' as const, kind: 'image' as const, target,
-            slotId: slot.slotId, versionId: required(slot.selectedVersionId), semanticOrder: 100000 }
+            slotId: slot.slotId, versionId: required(slot.selectedVersionId), semanticOrder: 30000 }
         })
         expectedSources.push(...extraSources)
         const expectedReferences: (typeof extraSources[number] & { bytes: Buffer; hash: string; order: number; url: string })[] = []
@@ -744,8 +747,8 @@ describe('Storyboard Canvas video through the final native transport', () => {
           commandId: 'replace-live-first',
           target,
           expectedValueRevision: currentImage.valueRevision,
-          role: 'first_frame',
-          slotId: required(orderedSlots.find((slot) => slot.role === 'first_frame')).slotId,
+          role: 'reference_image',
+          slotId: required(orderedSlots[roles.findIndex(role => role === 'first_frame')]).slotId,
         })
         const livePreview = await commands.previewCanvasStoryboardInput({ workflowId, nodeId })
         expect(livePreview.prompt).toContain('LATER_LIVE_EDIT')

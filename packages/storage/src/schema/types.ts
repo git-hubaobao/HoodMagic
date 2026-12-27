@@ -38,6 +38,7 @@ export type NetworkConfiguration = {
 }
 
 export type VideoToolSettings = {
+  desktopPreferences?: import('../desktopPreferences').DesktopPreferences
   appearanceTheme: AppearanceTheme
   interfaceLanguage: InterfaceLanguage
   libraryViewPreferences?: import('../libraryViewPreferences').LibraryViewPreferences

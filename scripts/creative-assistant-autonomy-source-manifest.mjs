@@ -1,3 +1,4 @@
+import { verifyNativeBuild } from './lib/native-engines.cjs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
@@ -23,7 +24,7 @@ async function exportedLiteral(file, name) {
   if (!result) throw Error(`Export ${name} is unavailable in ${file}`)
   return { file, export: name, value: result[1] ?? Number(result[2]), sourceSha256: sha(source) }
 }
-export async function createAutonomySourceManifest({ label = 'current', output = evidenceRoot, database, runtimeExecutable, verifyRuntime = false, baseline = resolve(evidenceRoot, 'baseline.json') } = {}) {
+export async function createAutonomySourceManifest({ label = 'current', output = evidenceRoot, database, verifyRuntime = false, baseline = resolve(evidenceRoot, 'baseline.json') } = {}) {
   if (!/^[a-z0-9-]+$/u.test(label)) throw Error('Use a plain evidence label')
   output = resolve(output)
   if (output !== evidenceRoot && !within(evidenceRoot, output)) throw Error('Evidence output must remain in this execution directory')
@@ -49,17 +50,15 @@ export async function createAutonomySourceManifest({ label = 'current', output =
     } catch (error) { if (error.code === 'ENOENT') baselineComparison = { file: baseline, status: 'Unrun', reason: 'The requested original root snapshot is unavailable.' }; else throw error }
   }
   const versions = {}
-  for (const [name, file] of Object.entries({ app: 'apps/video-tool/package.json', electron: 'apps/video-tool/node_modules/electron/package.json', mcpSdk: 'apps/video-tool/node_modules/@modelcontextprotocol/sdk/package.json', openCodeSdk: 'apps/video-tool/node_modules/@opencode-ai/sdk/package.json', openCodePlugin: 'apps/video-tool/node_modules/@opencode-ai/plugin/package.json' })) {
+  for (const [name, file] of Object.entries({ app: 'apps/video-tool/package.json', electron: 'apps/video-tool/node_modules/electron/package.json', mcpSdk: 'apps/video-tool/node_modules/@modelcontextprotocol/sdk/package.json' })) {
     const bytes = await readFile(resolve(root, file)); versions[name] = { version: JSON.parse(bytes).version, file, packageJsonSha256: sha(bytes) }
   }
   const exports = await Promise.all([
     exportedLiteral('apps/video-tool/src/shared/nativeTools/contracts.ts', 'NATIVE_TOOL_CONTRACT_VERSION'),
     exportedLiteral('apps/video-tool/src/main/features/generation/sqlite/SqliteGenerationSchema.ts', 'GENERATION_DATABASE_SCHEMA_VERSION'),
-    exportedLiteral('apps/video-tool/src/main/creative/runtime/contracts.ts', 'OPENCODE_VERSION'),
-    exportedLiteral('apps/video-tool/src/main/creative/runtime/contracts.ts', 'OPENCODE_WINDOWS_EXE_SHA256'),
-    exportedLiteral('apps/video-tool/src/main/creative/runtime/contracts.ts', 'OPENCODE_WINDOWS_ZIP_SHA256'),
+    exportedLiteral('apps/video-tool/src/main/creative/runtime/contracts.ts', 'NATIVE_AGENT_VERSION'),
   ])
-  const binaries = await Promise.all(['apps/video-tool/release/win-unpacked/HoodMagic.exe', 'apps/video-tool/release/win-unpacked/resources/app.asar', 'apps/video-tool/release/win-unpacked/resources/creative-runtime/opencode-windows-x64.zip'].map(describe))
+  const binaries = await Promise.all(['apps/video-tool/release/win-unpacked/HoodMagic.exe', 'apps/video-tool/release/win-unpacked/resources/app.asar'].map(describe))
   let actualDatabase
   if (database) {
     database = resolve(database)
@@ -69,15 +68,7 @@ export async function createAutonomySourceManifest({ label = 'current', output =
     try { actualDatabase = { file: database, pragmaUserVersion: db.prepare('PRAGMA user_version').get(), migrations: db.prepare('SELECT version, name, checksum_sha256, app_version FROM schema_migrations ORDER BY version').all() } }
     finally { db.close() }
   }
-  let runtime
-  if (runtimeExecutable) {
-    runtimeExecutable = resolve(runtimeExecutable)
-    if (!within(resolve(root, 'tmp'), runtimeExecutable)) throw Error('Use the named reusable isolated runtime under tmp')
-    runtime = await describe(runtimeExecutable)
-    const expected = exports.find(item => item.export === 'OPENCODE_WINDOWS_EXE_SHA256').value
-    runtime.hashMatchesPinnedExecutable = runtime.sha256 === expected
-    if (verifyRuntime && runtime.hashMatchesPinnedExecutable) runtime.reportedVersion = execFileSync(runtimeExecutable, ['--version'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 20000 }).trim()
-  }
+  const runtime = verifyRuntime ? verifyNativeBuild(root, { resources:resolve(root,'apps/video-tool/release/win-unpacked/resources') }) : undefined
   const diff = git('diff', '--binary', '--no-ext-diff')
   const manifest = { recordedAt: new Date().toISOString(), label, branch: git('branch', '--show-current').toString().trim(), HEAD: git('rev-parse', 'HEAD').toString().trim(), status: git('status', '--short').toString(), diffStat: git('diff', '--stat').toString(), trackedDiffSha256: sha(diff), dirtyFiles, runtimeFiles, runtimeFingerprint: sha(JSON.stringify(runtimeFiles)), binaries, versions, exports, ...(baselineComparison ? { baselineComparison } : {}), ...(runtime ? { runtime } : {}), ...(actualDatabase ? { actualDatabase } : {}), boundary: 'Source values are read from actual exported constants. SQLite migrations, when supplied, are read from that isolated live database. EXE alone does not identify business code; app.asar is hashed separately. No Git mutation, credentials, user daily profile, model or supplier calls.' }
   await mkdir(output, { recursive: true })
@@ -89,5 +80,5 @@ export async function createAutonomySourceManifest({ label = 'current', output =
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), label = args[0] ?? 'current'
   const named = name => { const at = args.indexOf(name); return at < 0 ? undefined : args[at + 1] }
-  console.log(JSON.stringify(await createAutonomySourceManifest({ label, output: named('--output'), database: named('--database'), runtimeExecutable: named('--runtime'), verifyRuntime: args.includes('--verify-runtime'), ...(named('--baseline') ? { baseline: named('--baseline') } : {}) }), null, 2))
+  console.log(JSON.stringify(await createAutonomySourceManifest({ label, output: named('--output'), database: named('--database'), verifyRuntime: args.includes('--verify-runtime'), ...(named('--baseline') ? { baseline: named('--baseline') } : {}) }), null, 2))
 }

@@ -1,28 +1,65 @@
-import type { StoryboardColumnDefinition } from './storyboardContracts'
+import type { StoryboardColumnDefinition, StoryboardPromptRole, StoryboardReferenceRole } from './storyboardContracts'
 
-/** Stable business semantics. Titles and display order never identify generation input. */
-export const STORYBOARD_COLUMN_CATEGORIES = ['aspect_ratio', 'resolution', 'duration', 'camera', 'visual', 'storyboard_image', 'subject_image', 'dialogue', 'sound_description', 'audio_reference', 'video_reference'] as const
+/** Each category has one business binding. Renaming or moving a column never changes it. */
+export const STORYBOARD_COLUMN_CATEGORIES = [
+  'duration', 'storyboard_visual_prompt', 'storyboard_visual_reference', 'shot_size',
+  'lighting_mood', 'camera_motion', 'subject_prompt', 'subject_reference', 'scene_prompt',
+  'scene_reference', 'sound_description', 'audio_reference', 'dialogue', 'video_reference',
+  'aspect_ratio', 'resolution', 'storyboard_video_prompt',
+] as const
 export type StoryboardColumnCategory = typeof STORYBOARD_COLUMN_CATEGORIES[number]
 export const STORYBOARD_COLUMN_CATEGORY_LABELS: Readonly<Record<StoryboardColumnCategory, string>> = {
-  aspect_ratio: '比例', resolution: '分辨率', duration: '时长', camera: '运镜', visual: '画面描述', storyboard_image: '分镜画面', subject_image: '画面主体', dialogue: '台词', sound_description: '音效描述', audio_reference: '音频参考', video_reference: '视频参考',
+  duration: '时长', storyboard_visual_prompt: '分镜画面提示词', storyboard_visual_reference: '分镜画面参考',
+  shot_size: '景别', lighting_mood: '光影氛围', camera_motion: '运镜', subject_prompt: '主体提示词',
+  subject_reference: '画面主体参考', scene_prompt: '场景提示词', scene_reference: '场景参考',
+  sound_description: '音效描述', audio_reference: '音频参考', dialogue: '台词', video_reference: '视频参考',
+  aspect_ratio: '比例', resolution: '分辨率', storyboard_video_prompt: '分镜视频提示词',
 }
-export function storyboardColumnCategory(column: Pick<StoryboardColumnDefinition, 'kind' | 'binding'>): StoryboardColumnCategory | undefined {
+export const STORYBOARD_SHOT_SIZES = ['大远景', '远景', '中远景', '全景', '中景', '近景', '特写'] as const
+type BoundColumn = Pick<StoryboardColumnDefinition, 'kind' | 'binding'>
+const promptRoles = {
+  storyboard_visual_prompt: 'storyboard_visual', storyboard_video_prompt: 'storyboard_video',
+  camera_motion: 'camera', sound_description: 'sound', dialogue: 'dialogue', shot_size: 'shot_size',
+  lighting_mood: 'lighting_mood', subject_prompt: 'subject_prompt', scene_prompt: 'scene_prompt',
+} as const satisfies Partial<Record<StoryboardColumnCategory, StoryboardPromptRole>>
+const referenceRoles = {
+  storyboard_visual_reference: 'reference_image', subject_reference: 'subject', scene_reference: 'scene',
+  audio_reference: 'reference_audio', video_reference: 'reference_video',
+} as const satisfies Partial<Record<StoryboardColumnCategory, StoryboardReferenceRole>>
+const legacyCategories = { camera: 'camera_motion', visual: 'storyboard_visual_prompt', storyboard_image: 'storyboard_visual_reference', subject_image: 'subject_reference' } as const
+
+export function storyboardColumnDefinition(input: StoryboardColumnCategory | keyof typeof legacyCategories, title?: string, semanticOrder?: number): StoryboardColumnDefinition {
+  const category = input in legacyCategories ? legacyCategories[input as keyof typeof legacyCategories] : input as StoryboardColumnCategory
+  const base = { title: title ?? STORYBOARD_COLUMN_CATEGORY_LABELS[category], options: [] }
+  if (category === 'aspect_ratio' || category === 'resolution' || category === 'duration') {
+    const parameterKey = category === 'aspect_ratio' ? 'aspectRatio' : category === 'resolution' ? 'resolution' : 'durationSeconds'
+    return { ...base, kind: 'parameter', binding: { kind: 'parameter', parameterKey } }
+  }
+  const order = semanticOrder ?? (STORYBOARD_COLUMN_CATEGORIES.indexOf(category) + 1) * 10
+  if (category in promptRoles) {
+    const role = promptRoles[category as keyof typeof promptRoles]
+    const binding = { kind: 'prompt', role, semanticOrder: order } as const
+    if (category === 'shot_size') return { ...base, kind: 'select', binding, options: STORYBOARD_SHOT_SIZES }
+    return { ...base, kind: category === 'camera_motion' ? 'motion' : 'text', binding }
+  }
+  return { ...base, kind: category === 'video_reference' ? 'video' : category === 'audio_reference' ? 'audio' : 'image',
+    binding: { kind: 'reference', role: referenceRoles[category as keyof typeof referenceRoles], semanticOrder: order } }
+}
+
+const categoriesByRole = new Map(STORYBOARD_COLUMN_CATEGORIES.map(category => {
+  const { kind, binding } = storyboardColumnDefinition(category)
+  const role = binding.kind === 'parameter' ? binding.parameterKey : 'role' in binding ? binding.role : ''
+  return [kind + ':' + binding.kind + ':' + role, category] as const
+}))
+export function storyboardColumnCategory(column: BoundColumn): StoryboardColumnCategory | undefined {
   const b = column.binding
   if (b.kind === 'parameter') return b.parameterKey === 'aspectRatio' ? 'aspect_ratio' : b.parameterKey === 'resolution' ? 'resolution' : b.parameterKey === 'durationSeconds' ? 'duration' : undefined
-  if (b.kind === 'prompt' && (column.kind === 'text' || column.kind === 'motion')) return b.role === 'camera' ? 'camera' : b.role === 'visual' ? 'visual' : b.role === 'sound' ? 'sound_description' : b.role === 'dialogue' && column.kind === 'text' ? 'dialogue' : undefined
-  if (b.kind === 'reference' && column.kind === 'image') return b.role === 'reference_image' ? 'storyboard_image' : b.role === 'subject' ? 'subject_image' : undefined
-  if (column.kind === 'audio' && (b.kind === 'postproduction' || b.kind === 'reference' && b.role === 'reference_audio')) return 'audio_reference'
-  if (column.kind === 'video' && b.kind === 'reference' && b.role === 'reference_video') return 'video_reference'
-  return undefined
+  if (column.kind === 'audio' && b.kind === 'postproduction') return 'audio_reference'
+  if (column.kind === 'text' && b.kind === 'prompt' && b.role === 'visual') return 'storyboard_visual_prompt'
+  if (column.kind === 'text' && b.kind === 'prompt' && b.role === 'camera') return 'camera_motion'
+  return 'role' in b ? categoriesByRole.get(column.kind + ':' + b.kind + ':' + b.role) : undefined
 }
-export function storyboardColumnDefinition(category: StoryboardColumnCategory, title = STORYBOARD_COLUMN_CATEGORY_LABELS[category], semanticOrder?: number): StoryboardColumnDefinition {
-  const parameterKey = category === 'aspect_ratio' ? 'aspectRatio' : category === 'resolution' ? 'resolution' : category === 'duration' ? 'durationSeconds' : undefined
-  if (parameterKey) return { title, kind: 'parameter', binding: { kind: 'parameter', parameterKey }, options: [] }
-  const role = category === 'camera' ? 'camera' : category === 'visual' ? 'visual' : category === 'sound_description' ? 'sound' : category === 'dialogue' ? 'dialogue' : undefined
-  if (role) return { title, kind: role === 'camera' ? 'motion' : 'text', binding: { kind: 'prompt', role, semanticOrder: semanticOrder ?? (role === 'visual' ? 100 : role === 'camera' ? 400 : role === 'dialogue' ? 500 : 600) }, options: [] }
-  if (category === 'video_reference') return { title, kind: 'video', binding: { kind: 'reference', role: 'reference_video', semanticOrder: semanticOrder ?? 250 }, options: [] }
-  return { title, kind: category === 'audio_reference' ? 'audio' : 'image', binding: { kind: 'reference', role: category === 'subject_image' ? 'subject' : category === 'audio_reference' ? 'reference_audio' : 'reference_image', semanticOrder: semanticOrder ?? (category === 'subject_image' ? 200 : category === 'audio_reference' ? 300 : 100) }, options: [] }
-}
+export const isStoryboardGeneratedColumn = (column: BoundColumn): boolean => storyboardColumnCategory(column) === 'storyboard_video_prompt'
 export const isStoryboardRetiredVideoColumn = (column: Pick<StoryboardColumnDefinition, 'kind' | 'binding'>): boolean => column.kind === 'model' || column.kind === 'mode' || column.binding.kind === 'parameter' && ['modelConfigId', 'mode'].includes(column.binding.parameterKey)
 export const isStoryboardCompatibilityColumn = (column: Pick<StoryboardColumnDefinition, 'kind' | 'binding'>): boolean => !isStoryboardRetiredVideoColumn(column) && storyboardColumnCategory(column) === undefined
 export const isStoryboardLegacyPostproduction = (column: Pick<StoryboardColumnDefinition, 'kind' | 'binding'>): boolean => column.kind === 'audio' && column.binding.kind === 'postproduction'

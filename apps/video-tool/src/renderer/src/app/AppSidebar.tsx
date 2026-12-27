@@ -1,4 +1,4 @@
-import { Clapperboard, PanelLeftOpen, Scissors, Settings, Sparkles } from 'lucide-react'
+import { ListChecks, BriefcaseBusiness, Clapperboard, ImagePlus, PanelLeftOpen, Scissors, Settings, Sparkles } from 'lucide-react'
 import { DirectorCameraIcon } from '../components/DirectorCameraIcon'
 import type { WorkbenchTaskPanelController } from '../components/workspace/useWorkbenchTaskPanel'
 import type { AppActions } from './AppActions'
@@ -17,14 +17,16 @@ import {
 
 const navIcons: Record<ViewKey, ComponentType<{ size?: number }>> = {
   assistant: Sparkles,
+  toolbox: BriefcaseBusiness,
   animation: Clapperboard,
+  photocraft: ImagePlus,
   workspace: PanelsTopLeft,
   assets: Library,
   templates: BookOpenText,
   director: DirectorCameraIcon,
   storyboard: ListVideo,
   videoEditing: Scissors,
-  tasks: ListVideo,
+  tasks: ListChecks,
   usage: ChartNoAxesCombined,
 }
 
@@ -35,6 +37,7 @@ export function AppSidebar({
 }: Readonly<{ runtime: AppRuntimeState; actions: AppActions; taskPanel: WorkbenchTaskPanelController }>): JSX.Element {
   const { appCopy, t, settingsDialogTriggerRef, view, providerConfigured } = runtime
   const { selectNavigationView, openSettings } = actions
+  const editor = (key: ViewKey) => ['storyboard', 'director', 'videoEditing', 'animation', 'photocraft'].includes(key)
   return (
     <aside className="sidebar app-navigation-rail" aria-label={t.navigation}>
       <div className="brand">
@@ -44,14 +47,16 @@ export function AppSidebar({
         {APP_NAVIGATION.map((item) => {
           const Icon = navIcons[item.key]
           const workbench = item.key === 'workspace'
+          const current = view === item.key || (item.key === 'toolbox' && editor(view))
+          const label = appCopy.navigation[item.labelKey]
           const reopenPanel = workbench && view === 'workspace' && !taskPanel.visible
           return (
             <button
-              aria-label={appCopy.navigation[item.labelKey]}
+              aria-label={label}
               aria-description={reopenPanel ? t.expandTaskPanel : undefined}
-              title={reopenPanel ? `${appCopy.navigation[item.labelKey]} · ${t.expandTaskPanel}` : appCopy.navigation[item.labelKey]}
-              aria-pressed={view === item.key}
-              {...(view === item.key ? { 'aria-current': 'page' as const } : {})}
+              title={reopenPanel ? `${label} · ${t.expandTaskPanel}` : label}
+              aria-pressed={current}
+              {...(current ? { 'aria-current': 'page' as const } : {})}
               {...(workbench ? { 'aria-controls': taskPanel.id, 'aria-expanded': taskPanel.visible } : {})}
               className="nav-button"
               data-task-panel-reopen={reopenPanel || undefined}
@@ -64,7 +69,7 @@ export function AppSidebar({
               type="button"
             >
               {reopenPanel ? <PanelLeftOpen aria-hidden="true" size={20} /> : <Icon aria-hidden="true" size={20} />}
-              <span className="sr-only">{appCopy.navigation[item.labelKey]}</span>
+              <span className="sr-only">{label}</span>
             </button>
           )
         })}

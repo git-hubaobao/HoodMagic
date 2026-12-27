@@ -42,7 +42,7 @@ export function useVideoEditingCatalog(api: EditProjectIpcApi, active: boolean) 
     owner.read = read
     setReadState(previous => ({ ...previous, loading: true, failed: false }))
     const isCurrent = () => catalog.current === owner && owner.read === read
-    void Promise.resolve().then(() => api.listEditProjects()).then(snapshot => {
+    void Promise.resolve().then(() => api.listEditProjects(true)).then(snapshot => {
       if (!isCurrent()) return
       owner.read = undefined
       setProjects(previous => mergeDirectorySnapshot(previous, snapshot, read.published))

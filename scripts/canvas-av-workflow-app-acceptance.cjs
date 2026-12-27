@@ -8,7 +8,7 @@ const { createHash, randomUUID } = require('node:crypto')
 const { createRequire } = require('node:module')
 const { setTimeout: delay } = require('node:timers/promises')
 const { promisify } = require('node:util')
-const { prepareRuntime, sha } = require('./canvas-timeline-p0-fixtures.cjs')
+const { verifyNativeBuild, sha } = require('./canvas-timeline-p0-fixtures.cjs')
 const { operationFiles } = require('./canvas-timeline-p1a-render.cjs')
 
 const root = path.resolve(__dirname, '..')
@@ -309,7 +309,7 @@ async function run(electron, options) {
   await fs.writeFile(transport, JSON.stringify({ routes: [], captureNativeRequests: true, logPath: path.join(output, 'provider-transport.ndjson') }))
   const mode = options.packaged ? 'Windows unpacked package' : 'Windows Electron developer production build'
   const report = { status: 'Running', mode, command: [process.execPath, ...process.argv.slice(1)], started: new Date().toISOString(),
-    profile, output, checks: {}, launches: [], network: [], screenshots: [], model: options.modelLabel ?? 'Pinned OpenCode, native Main tools, scripted loopback text only' }
+    profile, output, checks: {}, launches: [], network: [], screenshots: [], model: options.modelLabel ?? 'Native agent, native Main tools, scripted loopback text only' }
   const save = () => fs.writeFile(path.join(output, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
   let app, page, fixture, model, media, runtime, manual, agent, inventory, manualBranch, initial
   const node = id => page.locator(`.react-flow__node[data-id=${JSON.stringify(id)}]`)
@@ -352,7 +352,7 @@ async function run(electron, options) {
     await fs.mkdir(profile, { recursive: true })
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:ELECTRON_|HOODMAGIC_|OPENCODE_|NODE_OPTIONS$|(?:HTTP|HTTPS|ALL)_PROXY$)/iu.test(key)))
     env.HOODMAGIC_PROVIDER_CHAIN_FIXTURE = transport
-    if (runtime && fixture) Object.assign(env, { HOODMAGIC_OPENCODE_EXE: runtime.executable, HOODMAGIC_CREATIVE_FIXTURE_URL: fixture.origin })
+    if (runtime && fixture) Object.assign(env, { HOODMAGIC_CREATIVE_FIXTURE_URL: fixture.origin })
     const args = [...(options.packaged ? [] : [developerApp]), `--user-data-dir=${profile}`, '--provider-chain-test', '--use-angle=d3d11-warp', '--no-proxy-server']
     app = await electron.launch({ executablePath: exe, cwd: root, env, timeout: 45_000, args })
     const info = await app.evaluate(({ app: electronApp, session, screen }, fixtureOrigin) => {
@@ -743,7 +743,7 @@ async function run(electron, options) {
   }
   try {
     media = await check('01-local-fixtures', () => createFixtures(temporary, options.fixtureOptions))
-    if (!options.noModel) runtime = await check('02-pinned-opencode', () => prepareRuntime(root, temporary, appRequire, options.archive))
+    if (!options.noModel) runtime = await check('02-native-engines', () => verifyNativeBuild(root, options.packaged ? { resources:path.join(packagedApp,'resources') } : { application:developerApp }))
     const launched = await check('03-launch-real-windows-app', async () => {
       const base = options.packaged ? path.join(packagedApp, 'resources') : path.join(developerApp, 'out')
       const files = options.packaged ? ['app.asar'] : ['main/index.js', 'preload/index.cjs', 'renderer/index.html',
@@ -799,12 +799,12 @@ if (require.main === module) {
   const flag = name => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
   const on = name => args.includes(`--${name}`)
   if (on('help')) {
-    console.log('node scripts/canvas-av-workflow-app-acceptance.cjs [--app-dir=<built developer app> | --packaged] [--playwright-module=<path>] [--opencode-archive=<pinned local zip>] [--seed-agent-timeline]')
+    console.log('node scripts/canvas-av-workflow-app-acceptance.cjs [--app-dir=<built developer app> | --packaged] [--playwright-module=<path>] [--seed-agent-timeline]')
   } else {
     const packaged = on('packaged'), appDir = flag('app-dir'), playwright = flag('playwright-module')
     assert(!(packaged && appDir), 'Choose developer or packaged Electron')
     const { _electron } = require(playwright ? path.resolve(playwright) : 'playwright')
-    run(_electron, { packaged, appDir: appDir && path.resolve(appDir), archive: flag('opencode-archive'), seedAgentTimeline: on('seed-agent-timeline') }).then(report => {
+    run(_electron, { packaged, appDir: appDir && path.resolve(appDir), seedAgentTimeline: on('seed-agent-timeline') }).then(report => {
       console.log(JSON.stringify({ status: report.status, output: report.output, checks: Object.fromEntries(Object.entries(report.checks)
         .map(([name, check]) => [name, { status: check.status, error: check.error, reason: check.reason }])), closeError: report.closeError }, null, 2))
       process.exitCode = report.status === 'Passed' ? 0 : 1

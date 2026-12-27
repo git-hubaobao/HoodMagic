@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite'
+import { SqliteStoryboardDocuments } from './SqliteStoryboardDocuments'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -105,6 +107,7 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
         modelConfigId: 'model',
         providerProfileId: 'profile',
         providerConnectionId: 'connection',
+        providerDefinitionId: 'bailian',
         adapterId: 'bailian.wan',
         contractVersion: 1,
         mediaKind: 'video',
@@ -328,7 +331,7 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
                 (column) =>
                   column.columnId === cell.columnId &&
                   column.binding.kind === 'prompt' &&
-                  column.binding.role === 'visual',
+                  column.binding.role === 'storyboard_video',
               ),
           ),
         )
@@ -361,15 +364,20 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
             globalContext: 'Soft light.',
           },
         })
+        // Seed a portable historical candidate. Its first write must use the normal adoption command.
+        const history = new DatabaseSync(join(directory, 'generation.sqlite'))
+        try {
+          const now = () => new Date().toISOString()
+          new SqliteStoryboardDocuments(history, now).putVersion({ versionId: 'prior-prompt', cellId: promptCell.cellId,
+            origin: 'generation', foreignHistory: true, text: 'An adopted paper bird unfolds.', createdAt: now() })
+        } finally { history.close() }
         await runtime.documents.apply({
           commandId: 'adopt-prompt',
           clientId: 'fixture',
           bookId,
           guard: { cells: [{ cellId: promptCell.cellId, expectedValueRevision: 0 }] },
           operation: {
-            kind: 'setCellValue',
-            cellId: promptCell.cellId,
-            value: { kind: 'text', text: 'An adopted paper bird unfolds.' },
+            kind: 'adoptCellVersion', cellId: promptCell.cellId, versionId: 'prior-prompt',
           },
         })
         await runtime.documents.apply({
@@ -406,16 +414,16 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
             commandId: 'import-' + role,
             target,
             expectedValueRevision: cell.valueRevision,
-            role,
+            role: 'reference_image',
           })
         }
         const attached = await store.workbench({ type: 'getStoryboardCell', input: { target } })
         if (attached.value.kind !== 'media') throw Error('Expected adopted image slots')
         // The serialized array is deliberately last-before-first. Semantic order,
         // not attachment timing or array position, determines the native frame URLs.
-        const orderedSlots = attached.value.slots.map((slot) => ({
+        const orderedSlots = attached.value.slots.map((slot, index) => ({
           ...slot,
-          order: slot.role === 'first_frame' ? 2 : 8,
+          order: roles[index] === 'first_frame' ? 2 : 8,
         }))
         await runtime.documents.apply({
           commandId: 'order-roles',
@@ -437,7 +445,7 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
         const identity = { workflowId, nodeId, expectedWorkflowRevision: added.graphRevision }
         const preview = await commands.previewCanvasStoryboardInput({ workflowId, nodeId })
         expect(preview.state, JSON.stringify(preview.diagnostics)).toBe('ready')
-        expect(preview.prompt).toBe('Soft light.\n\nAn adopted paper bird unfolds.')
+        expect(preview.prompt).toBe('An adopted paper bird unfolds.')
         expect((await application.preflight(identity)).ok).toBe(true)
         expect(requests).toHaveLength(0)
         expect(upload).not.toHaveBeenCalled()
@@ -498,7 +506,7 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
             snapshot: { canvasOwner: { workflowId, nodeId, modelConfigId: 'model' } },
           })
           expect(persisted?.contentIds).toContain(ref.source.kind === 'workbench_content' ? ref.source.contentId : '')
-          const adoptedSlot = required(orderedSlots.find((slot) => slot.role === sourceRole))
+          const adoptedSlot = required(orderedSlots[roles.findIndex(role => role === sourceRole)])
           expect(persisted).toMatchObject({
             snapshot: {
               compiled: {
@@ -509,7 +517,7 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
                     slotId: adoptedSlot.slotId,
                     versionId: adoptedSlot.selectedVersionId,
                     role,
-                    order: 100000 + adoptedSlot.order,
+                    order: 30000 + adoptedSlot.order,
                     original: expect.objectContaining({ sha256: hash, mediaKind: 'image', width: 1280, height: 720 }),
                     source: expect.objectContaining({ mediaKind: 'image', availability: 'available' }),
                   },
@@ -557,8 +565,8 @@ describe('Storyboard SB36 accepted versus next live video transport', () => {
           commandId: 'replace-live-first',
           target,
           expectedValueRevision: currentImage.valueRevision,
-          role: 'first_frame',
-          slotId: required(orderedSlots.find((slot) => slot.role === 'first_frame')).slotId,
+          role: 'reference_image',
+          slotId: required(orderedSlots[roles.findIndex(role => role === 'first_frame')]).slotId,
         })
         const livePreview = await commands.previewCanvasStoryboardInput({ workflowId, nodeId })
         expect(livePreview.prompt).toContain('LATER_LIVE_EDIT')

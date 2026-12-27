@@ -1,6 +1,17 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// Reproduce the old SD1.5 enrollment environment only for these migration/codec tests.
+// The public admission matrix separately rejects this exact preset with real product policy.
+vi.mock('./registry/VideoProductPolicy', async importOriginal => {
+  const policy = await importOriginal<typeof import('./registry/VideoProductPolicy')>()
+  return { ...policy, reviewedVideoProduct: (identity: import('./registry/VideoProductPolicy').VideoProductIdentity) =>
+    identity.providerDefinitionId === 'volcengine' && identity.adapterId === 'volcengine.seedance' &&
+    identity.upstreamModel === 'doubao-seedance-1-5-Pro-251215' && identity.contractVersion === 1
+      ? { ...identity, promptOnly: true, sourceEdit: false, annotationEdit: false }
+      : policy.reviewedVideoProduct(identity) }
+})
 import { discoveryConnectionEvidenceScope } from './discovery/DiscoveryEvidenceScope'
 import { createBuiltInModelSupportDescriptors } from './discovery/ModelSupportRegistry'
 import { toProviderInstallationPublicId } from './installations/ProviderInstallationProjection'
@@ -127,10 +138,10 @@ describe('observed official builtin revision-two Seedance without template metad
       const fixture = await createPublicAdmissionFixture(directory, [])
       try {
         const listed = (await fixture.facade.listManagedModels()).find(model => model.id === seeded.modelId)
-        expect(listed).toMatchObject({ enabled: true, runtimeReadiness: 'ready', availability: 'available', isDefault: false })
+        expect(listed).toMatchObject({ enabled: true, runtimeReadiness: 'ready', availability: 'available', isDefault: true })
         const runtime = await fixture.configuration.listRuntimeCatalog()
         expect(runtime.mediaModelConfigs.find(model => model.id === seeded.modelId)).toMatchObject({
-          runtimeReadiness: { state: 'ready' }, surfaceAvailability: { chat: { state: 'ready' }, canvas: { state: 'ready' } },
+          runtimeReadiness: { state: 'ready' }, surfaceAvailability: { chat: { state: 'not_applicable' }, canvas: { state: 'ready' } },
         })
         const binding = await fixture.configuration.resolveRuntimeBinding(seeded.modelId, 'video')
         expect(binding).toMatchObject({ modelConfigId: seeded.modelId, providerProfileId: seeded.profileId,

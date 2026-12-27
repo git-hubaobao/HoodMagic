@@ -22,7 +22,7 @@ import { SqliteGenerationRepository } from '../../features/generation/sqlite/Sql
 import { DirectorSceneService } from '../../workbench/director/DirectorSceneService'
 import { DirectorExportCoordinator } from '../../workbench/director/DirectorExportCoordinator'
 import { StoryboardRuntime } from '../../workbench/storyboard/StoryboardRuntime'
-import { officialVideoCapabilityValues } from '../../media/registry/officialVideoManifests'
+import { builtInModelPresets } from '../../media/registry/builtInProviderPresets'
 import type { ProviderConfigurationV5RuntimeCatalogPublicDto } from '../../media/mediaConfigurationV5Service'
 import { stageProjectContainer } from '../../workbench/projects/ProjectContainerReader'
 import { validateStagedPortableProject } from '../../workbench/projects/PortableProjectValidation'
@@ -34,7 +34,6 @@ import type { CreativeToolReceipt, CreativeToolScope } from '../../../shared/cre
 import { createProductionBusinessPorts } from './createProductionBusinessPorts'
 import { CreativeBusinessTools } from './CreativeBusinessTools'
 import { CreativeCanvasHistoryService } from './CreativeCanvasHistoryService'
-import { CreativeChatMediaDraftService } from './CreativeChatMediaDraftService'
 
 const cleanup: (() => Promise<void>)[] = []
 const observed = new Map<string, { invocations: number; phases: string[]; rejected: number }>()
@@ -61,11 +60,13 @@ afterAll(async () => {
 async function fixture(useHarness = false, withAudio = false) {
   const f = await templateServiceTestFixture(); cleanup.push(f.close)
   const projects = new CreativeProjectService(f.store, f.data), scenes = new DirectorSceneService(f.store, () => {})
+  // B1 retains the old VACE descriptor for decoding, not for new reference shots.
+  const shot = builtInModelPresets().find(item => item.providerDefinitionId === 'bailian' && item.upstreamModel === 'wan2.7-r2v')!
   const shotCatalog: ProviderConfigurationV5RuntimeCatalogPublicDto = {
     version: 5,
     providerProfiles: [{ id: 'shot-profile', providerDefinitionId: 'bailian', name: 'Local native compiler fixture', enabled: true }],
     providerConnections: [{ id: 'shot-connection', providerProfileId: 'shot-profile', slotId: 'generation', enabled: true, endpoint: { status: 'configured' }, credential: { fields: [], complete: true, usable: true }, configurationStatus: { state: 'complete' } }],
-    mediaModelConfigs: [{ id: 'shot-model', providerConnectionId: 'shot-connection', mediaKind: 'video', label: 'Local native compiler fixture', upstreamModel: 'wan2.1-vace-plus', adapterId: 'bailian.wan', contractVersion: 1, capabilitySchemaId: 'capability.bailian.wan.v1', capabilityValues: officialVideoCapabilityValues('wan2.1-vace-plus')!, enabled: true, buildStatus: { state: 'supported' }, configurationStatus: { state: 'complete' }, connectionTestSupport: { mode: 'unsupported', reasonCode: 'not_required' }, runtimeReadiness: { state: 'ready' }, surfaceAvailability: { chat: { state: 'ready' }, canvas: { state: 'ready' } } }],
+    mediaModelConfigs: [{ id: 'shot-model', providerConnectionId: 'shot-connection', mediaKind: 'video', label: 'Local native compiler fixture', upstreamModel: shot.upstreamModel, adapterId: shot.adapterId, contractVersion: shot.contractVersion, capabilitySchemaId: shot.capabilitySchemaId, capabilityValues: shot.capabilityValues, enabled: true, buildStatus: { state: 'supported' }, configurationStatus: { state: 'complete' }, connectionTestSupport: { mode: 'unsupported', reasonCode: 'not_required' }, runtimeReadiness: { state: 'ready' }, surfaceAvailability: { chat: { state: 'ready' }, canvas: { state: 'ready' } } }],
     retiredModelBindings: [], defaults: {},
   }
   type StoryboardDependencies = ConstructorParameters<typeof StoryboardRuntime>[0]
@@ -92,7 +93,7 @@ async function fixture(useHarness = false, withAudio = false) {
   }
   // These getters expose real production services. Unused app facilities are intentionally absent.
   const core = {
-    readVideoToolData: () => f.data.read(), getVideoToolDataStore: () => f.data, getWorkbenchLibraryService: () => f.library, getWorkbenchTemplateService: () => f.service, getWorkbenchProjectRuntime: () => f.projects,
+    readVideoToolData: () => f.data.read(), getVideoToolDataDir: () => f.dataDirectory, getVideoToolDataStore: () => f.data, getWorkbenchLibraryService: () => f.library, getWorkbenchTemplateService: () => f.service, getWorkbenchProjectRuntime: () => f.projects,
     getDirectorRuntime: () => ({ scenes, api: { createDirectorScene: scenes.create.bind(scenes), getDirectorScene: scenes.get.bind(scenes), saveDirectorScene: scenes.save.bind(scenes) } }),
     getStoryboardRuntime: () => storyboardRuntime,
     ...(chatAudio ? { getChatAudioService: () => chatAudio } : {}),
@@ -179,7 +180,7 @@ describe('production Main business port bindings with real stores', () => {
   })
   it.each(['canvas', 'legacy_canvas', 'chat', 'storyboard'] as const)('protects the real %s generation owner from indirect cancellation under a human lease and a restricted work grant', async caseKind => {
     const a = await fixture(true), kind = caseKind === 'legacy_canvas' ? 'canvas' : caseKind
-    const task = caseKind === 'legacy_canvas' ? await attachLegacyCanvas(a) : kind === 'storyboard' ? undefined : (await a.tools.execute('project_create_task', { kind, title: 'Protected generation owner' }, a.scope('cancel-owner-task'))).result as { workspaceItemId: string; workflowId?: string }
+    const task = caseKind === 'legacy_canvas' ? await attachLegacyCanvas(a) : kind === 'storyboard' ? undefined : kind === 'chat' ? await a.projects.createTask({operationId:'cancel-owner-task', projectId:a.scope().projectId, sessionId:a.scope().sessionId, kind, title:'Archived owner'}) as { workspaceItemId:string; workflowId?:string } : (await a.tools.execute('project_create_task', { kind, title: 'Protected generation owner' }, a.scope('cancel-owner-task'))).result as { workspaceItemId: string; workflowId?: string }
     if(task&&caseKind!=='legacy_canvas')expect((await a.projects.list('task',a.scope().projectId)).find(record=>record.value.workspaceItemId===task.workspaceItemId)!.value.sessionId).toBe(a.scope().sessionId)
     const book = kind === 'storyboard' ? (await a.tools.execute('storyboard_create', { title: 'Protected generation book' }, a.scope('cancel-owner-book'))).result as { book: { bookId: string } } : undefined
     const targetId = task?.workspaceItemId ?? book!.book.bookId, workflowId = task?.workflowId ?? `native-${kind}-execution-scope`, nodeId = 'native-generation-slot'
@@ -468,67 +469,21 @@ describe('production Main business port bindings with real stores', () => {
     expect(saved.targets).toContainEqual({ kind: 'template', id: initial.id, revision: initial.revision })
     expect(saved.result).toMatchObject({ id: initial.id, version: 2 })
   })
-  it('lists only parent-owned native tasks and pages and restores exact native Chat text through the Harness journal without duplicate versions', async () => {
+  it('rejects retired Chat writes before any operation or work item is admitted', async () => {
     const a = await fixture(true)
-    const chat = (await a.tools.execute('project_create_task', { kind: 'chat', title: 'Harness native text' }, a.scope('read-tools-chat'))).result as { workspaceItemId: string }
-    const canvas = (await a.tools.execute('project_create_task', { kind: 'canvas', title: 'Separate native Canvas' }, a.scope('read-tools-canvas'))).result as { workspaceItemId: string; workflowId: string }
-    const foreign = await a.projects.createProject({ operationId: 'read-tools-foreign', title: 'Another parent', creationMode: 'chat' }) as { projectId: string }
-    await a.projects.createTask({ operationId: 'foreign-native-chat', projectId: foreign.projectId, kind: 'chat', title: 'Foreign child' })
-    const listed = await a.tools.execute('project_list_tasks', {}, a.scope('list-native-tasks')), tasks = listed.result as CreativeTask[]
-    expect(tasks).toHaveLength(2)
-    expect(tasks.map(task => task.value.workspaceItemId).sort()).toEqual([chat.workspaceItemId, canvas.workspaceItemId].sort())
-    for (const task of tasks) {
-      expect(task.projectId).toBe(listed.projectId); expect(task.id).not.toBe(task.value.workspaceItemId)
-      expect((await a.f.data.read()).workspaceItems.find(item => item.id === task.value.workspaceItemId)?.kind).toBe(task.value.taskKind)
+    const before = await a.f.data.readStrict()
+    for (const tool of ['project_create_task','chat_text_write','chat_text_restore','chat_text_generate','chat_image_generate','chat_video_generate','chat_audio_generate','chat_result_to_canvas','chat_text_to_canvas','chat_media_save_draft']) {
+      const scope = a.scope('retired-'+tool)
+      await expect(a.tools.execute(tool, {kind:'chat', title:'retired'}, scope)).rejects.toThrow()
+      expect(await a.projects.get('operation',scope.operationId)).toBeUndefined()
     }
-    expect(await a.tools.execute('project_list_tasks', {}, a.scope('list-native-tasks'))).toEqual(listed)
-    const original = (await a.tools.execute('chat_text_write', { workspaceItemId: chat.workspaceItemId, expectedRevision: 0, text: 'Immutable original text' }, a.scope('native-original'))).result as ChatTextMessage
-    const sibling = (await a.tools.execute('chat_text_write', { workspaceItemId: chat.workspaceItemId, expectedRevision: 0, text: 'Second independent message' }, a.scope('native-sibling'))).result as ChatTextMessage
-    const human = await a.chatText.write({ operationId: 'native-human-edit', workspaceItemId: chat.workspaceItemId, messageId: original.id, expectedRevision: original.revision, role: 'assistant', text: 'Human revision remains in history' })
-    const firstPage = await a.tools.execute('chat_text_list', { workspaceItemId: chat.workspaceItemId, limit: 1 }, a.scope('native-text-first-page')), first = firstPage.result as ChatTextPage
-    expect(first).toMatchObject({ workspaceItemId: chat.workspaceItemId, total: 2, items: [expect.objectContaining({ workspaceItemId: chat.workspaceItemId })], nextCursor: expect.any(String) })
-    const secondPage = await a.tools.execute('chat_text_list', { workspaceItemId: chat.workspaceItemId, limit: 1, cursor: first.nextCursor }, a.scope('native-text-second-page')), second = secondPage.result as ChatTextPage
-    expect(second.items).toHaveLength(1); expect(second.nextCursor).toBeUndefined()
-    expect([...first.items, ...second.items].map(message => message.id).sort()).toEqual([original.id, sibling.id].sort())
-    expect(first.nextCursor!.length).toBeGreaterThan(200)
-    // Exercise the native 4096-character limit with the same exact decoded token;
-    // JSON whitespace changes neither its owner nor its keyset boundary.
-    const decodedCursor = Buffer.from(first.nextCursor!, 'base64url').toString('utf8')
-    const boundaryCursor = Buffer.from(decodedCursor.padEnd(3072, ' ')).toString('base64url')
-    expect(boundaryCursor).toHaveLength(4096)
-    const boundaryPage = await a.tools.execute('chat_text_list', { workspaceItemId: chat.workspaceItemId, limit: 1, cursor: boundaryCursor }, a.scope('native-text-boundary-page'))
-    expect(boundaryPage.result).toEqual(second)
-    expect(firstPage.targets).toEqual([{ kind: 'task', id: chat.workspaceItemId }]); expect(firstPage.artifacts).toEqual([])
-    const versionInput = { workspaceItemId: chat.workspaceItemId, messageId: original.id }
-    const versionsReceipt = await a.tools.execute('chat_text_versions', versionInput, a.scope('native-text-versions')), before = versionsReceipt.result as ChatTextVersion[]
-    expect(before.map(version => ({ messageId: version.messageId, revision: version.revision, text: version.text }))).toEqual([
-      { messageId: original.id, revision: human.revision, text: human.text }, { messageId: original.id, revision: original.revision, text: original.text },
-    ])
-    const restoreInput = { ...versionInput, expectedRevision: human.revision, sourceRevision: original.revision }
-    const restored = await a.tools.execute('chat_text_restore', restoreInput, a.scope('native-text-restore'))
-    expect(restored.result).toMatchObject({ id: original.id, workspaceItemId: chat.workspaceItemId, revision: human.revision + 1, text: original.text })
-    expect(restored.artifacts).toContainEqual({ kind: 'chat_message', id: original.id, revision: human.revision + 1, parentId: chat.workspaceItemId })
-    expect(await a.tools.execute('chat_text_restore', restoreInput, a.scope('native-text-restore'))).toEqual(restored)
-    const after = await a.chatText.versions(versionInput)
-    expect(after).toHaveLength(3); expect(after.slice(1)).toEqual(before)
-    expect(await a.tools.execute('chat_text_versions', versionInput, a.scope('native-text-versions'))).toEqual(versionsReceipt)
-    expect((await a.chatText.get(versionInput))?.revision).toBe(human.revision + 1)
-    expect((await a.f.data.read()).workspaceItems.filter(item => item.kind === 'canvas').map(item => item.id)).toEqual([canvas.workspaceItemId])
-    expect(await a.f.repository.getWorkflow(canvas.workflowId)).toMatchObject({ nodes: [], revision: 0 })
-    for (const receipt of [listed, firstPage, secondPage, boundaryPage, versionsReceipt, restored]) await expectDurableHarnessReceipt(a.projects, receipt)
-    const wrongOwnerCursor = Buffer.from(JSON.stringify({ ...JSON.parse(decodedCursor), workspace: canvas.workspaceItemId })).toString('base64url')
-    await expect(a.tools.execute('chat_text_list', { workspaceItemId: chat.workspaceItemId, limit: 1, cursor: wrongOwnerCursor }, a.scope('native-text-wrong-cursor-owner'))).rejects.toMatchObject({ code: 'chat_text_invalid_cursor' })
-    expect(await a.chatText.versions(versionInput)).toEqual(after)
+    expect((await a.f.data.readStrict()).workspaceItems).toEqual(before.workspaceItems)
     expect(a.f.notCalled).not.toHaveBeenCalled()
   })
 
   it('rejects over-limit opaque cursors before journaling while retaining the object identity limit', async () => {
     const a = await fixture(true)
-    const chat = (await a.tools.execute('project_create_task', { kind: 'chat', title: 'Bounded cursor target' }, a.scope('cursor-boundary-chat'))).result as { workspaceItemId: string }
     const requests: { tool: string; maximum: number; input: Record<string, unknown> }[] = [
-      { tool: 'chat_text_list', maximum: 4096, input: { workspaceItemId: chat.workspaceItemId, limit: 1 } },
-      { tool: 'chat_audio_list', maximum: 2048, input: { workspaceItemId: chat.workspaceItemId, limit: 1 } },
-      { tool: 'chat_audio_read', maximum: 2048, input: { workspaceItemId: chat.workspaceItemId, messageId: 'not-dispatched' } },
       { tool: 'library_search', maximum: 2048, input: { scope: { kind: 'local' }, limit: 1 } },
       { tool: 'template_search', maximum: 2048, input: { kind: 'canvas', limit: 1 } },
     ]
@@ -537,62 +492,8 @@ describe('production Main business port bindings with real stores', () => {
       await expect(a.tools.execute(tool, { ...input, cursor: 'x'.repeat(maximum + 1) }, a.scope(operationId))).rejects.toMatchObject({ code: 'creative_tool_input_invalid' })
       expect(await a.projects.get('operation', operationId)).toBeUndefined()
     }
-    await expect(a.tools.execute('chat_text_list', { workspaceItemId: 'x'.repeat(201) }, a.scope('oversized-owner-id'))).rejects.toMatchObject({ code: 'creative_tool_input_invalid' })
+    await expect(a.tools.execute('canvas_read', { workflowId: 'x'.repeat(201) }, a.scope('oversized-owner-id'))).rejects.toMatchObject({ code: 'creative_tool_input_invalid' })
     expect(await a.projects.get('operation', 'oversized-owner-id')).toBeUndefined()
-    expect((await a.chatText.messages({ workspaceItemId: chat.workspaceItemId })).items).toEqual([])
-    expect(a.f.notCalled).not.toHaveBeenCalled()
-  })
-
-  it('round-trips native audio message and attempt cursors through production Harness tools without executing any provider', async () => {
-    const a = await fixture(true, true), audio = a.chatAudio!
-    const chat = (await a.tools.execute('project_create_task', { kind: 'chat', title: 'Audio history pages' }, a.scope('audio-cursor-chat'))).result as { workspaceItemId: string }
-    const draft = await audio.draft(chat.workspaceItemId)
-    const saved = await audio.saveDraft({ operationId: 'audio-history-draft', workspaceItemId: chat.workspaceItemId, expectedRevision: draft.revision,
-      draft: { ...draft.draft, speech: { ...draft.draft.speech, modelConfigId: 'local-history-model', prompt: 'Persisted history fixture' } } })
-    const state = await audio.owners.state(chat.workspaceItemId), messageId = `audio-history-message-${'m'.repeat(140)}`
-    const base: StartGenerationCommand = { type: 'start_generation', commandId: 'audio-history-original', workflowId: state.scope.id, nodeId: messageId,
-      mediaKind: 'audio', owner: { kind: 'chat', workspaceItemId: chat.workspaceItemId, messageId }, submittedBy: 'user', expectedNodeRevision: saved.revision,
-      inputSnapshot: { version: 4, prompt: saved.draft.speech.prompt, creation: { intent: 'speech' }, references: [] }, configurationSnapshot: { modelConfigId: 'local-history-model' } }
-    const runs: GenerationRun[] = []
-    // Seed terminal local history through the real atomic catalog. No execution
-    // adapter is registered and no supplier/model request is made by this test.
-    for (let index = 0; index < 22; index++) {
-      const sibling = index === 21, nodeId = sibling ? `audio-sibling-${'s'.repeat(140)}` : messageId
-      const command: StartGenerationCommand = { ...base, commandId: `audio-history-command-${index}`, nodeId,
-        owner: { kind: 'chat', workspaceItemId: chat.workspaceItemId, messageId: nodeId },
-        ...(index > 0 && !sibling ? { submittedBy: 'retry', retryMode: 'same_snapshot', retrySourceRunId: runs[0]!.id } : {}) }
-      const at = `2026-11-07T00:00:${String(index).padStart(2, '0')}.000Z`
-      const run: GenerationRun = { ...createAcceptedGenerationRun(command, index + 1, { clock: { now: () => at }, ids: { nextId: () => `audio-history-run-${index}-${'r'.repeat(110)}` } }),
-        status: 'failed', completedAt: at, error: { code: 'local_history_fixture', message: 'Synthetic recorded failure; no provider submitted.', retryable: false } }
-      await a.database.transact(run.workflowId, async unit => {
-        const claim = await unit.claimCommand({ commandId: run.commandId, fingerprint: run.commandFingerprint, runId: run.id, claimedAt: at })
-        expect(claim.kind).toBe('claim'); await unit.insertRun(run)
-      })
-      runs.push(run)
-    }
-    const firstReceipt = await a.tools.execute('chat_audio_list', { workspaceItemId: chat.workspaceItemId, limit: 1 }, a.scope('audio-list-first')), first = firstReceipt.result as ChatAudioMessagePage
-    expect(first.total).toBe(2); expect(first.nextCursor!.length).toBeGreaterThan(256)
-    const secondReceipt = await a.tools.execute('chat_audio_list', { workspaceItemId: chat.workspaceItemId, limit: 1, cursor: first.nextCursor }, a.scope('audio-list-second')), second = secondReceipt.result as ChatAudioMessagePage
-    expect(second.nextCursor).toBeUndefined()
-    expect([...first.items, ...second.items].map(item => item.message.id).sort()).toEqual([messageId, runs[21]!.nodeId].sort())
-    const target = { workspaceItemId: chat.workspaceItemId, messageId }
-    const recentReceipt = await a.tools.execute('chat_audio_read', target, a.scope('audio-attempt-first')), recent = recentReceipt.result as ChatAudioMessageView
-    expect(recent.generation.runs).toHaveLength(20); expect(recent.nextAttemptCursor!.length).toBeGreaterThan(256)
-    const olderReceipt = await a.tools.execute('chat_audio_read', { ...target, cursor: recent.nextAttemptCursor }, a.scope('audio-attempt-second')), older = olderReceipt.result as ChatAudioMessageView
-    expect(older.generation.runs.map(run => run.id)).toEqual([runs[0]!.id]); expect(older.nextAttemptCursor).toBeUndefined()
-    expect([...recent.generation.runs, ...older.generation.runs].map(run => run.id).sort()).toEqual(runs.slice(0, 21).map(run => run.id).sort())
-    const fullCursor = (value: string) => Buffer.from(Buffer.from(value, 'base64url').toString('utf8').padEnd(1536, ' ')).toString('base64url')
-    const fullMessageCursor = fullCursor(first.nextCursor!), fullAttemptCursor = fullCursor(recent.nextAttemptCursor!)
-    expect(fullMessageCursor).toHaveLength(2048); expect(fullAttemptCursor).toHaveLength(2048)
-    const boundaryList = await a.tools.execute('chat_audio_list', { workspaceItemId: chat.workspaceItemId, limit: 1, cursor: fullMessageCursor }, a.scope('audio-list-boundary'))
-    const boundaryRead = await a.tools.execute('chat_audio_read', { ...target, cursor: fullAttemptCursor }, a.scope('audio-attempt-boundary'))
-    expect(boundaryList.result).toEqual(second); expect(boundaryRead.result).toEqual(older)
-    const wrongOwner = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(first.nextCursor!, 'base64url').toString('utf8')), workspace: 'another-chat' })).toString('base64url')
-    await expect(a.tools.execute('chat_audio_list', { workspaceItemId: chat.workspaceItemId, cursor: wrongOwner }, a.scope('audio-list-foreign-cursor'))).rejects.toMatchObject({ code: 'invalid_chat_audio_cursor' })
-    await expect(a.tools.execute('chat_audio_read', { ...target, messageId: runs[21]!.nodeId, cursor: recent.nextAttemptCursor }, a.scope('audio-attempt-foreign-cursor'))).rejects.toMatchObject({ code: 'invalid_chat_audio_cursor' })
-    for (const receipt of [firstReceipt, secondReceipt, recentReceipt, olderReceipt, boundaryList, boundaryRead]) await expectDurableHarnessReceipt(a.projects, receipt)
-    expect((await a.f.database.readAtomicProjection(state.scope.id)).runs).toHaveLength(22)
-    expect((await a.f.data.read()).workspaceItems.filter(item => item.kind === 'canvas')).toEqual([])
     expect(a.f.notCalled).not.toHaveBeenCalled()
   })
 
@@ -603,6 +504,11 @@ describe('production Main business port bindings with real stores', () => {
     expect(read.result).toEqual(await a.scenes.get(scene.id)); expect(read.targets).toEqual([{ kind: 'director_scene', id: scene.id }]); expect(read.artifacts).toEqual([])
     const content = { ...scene.content, objects: scene.content.objects.map((object, index) => index === 0 ? { ...object, name: 'Saved editable original object' } : object) }
     const request = { sceneId: scene.id, expectedRevision: scene.revision, content }
+    const forged = { ...content, objects: content.objects.map(o => o.kind === 'person'
+      ? { ...o, actor: { ...o.actor, joints: { actorId: 'forged' } } } : o) }
+    expect(forged.objects.some(o=>o.kind==='person')).toBe(true)
+    await expect(a.tools.execute('director_save', { ...request, content: forged }, a.scope('director-save-forged')))
+      .rejects.toMatchObject({ outcome: 'not_executed', code: 'creative_tool_input_invalid' })
     const saved = await a.tools.execute('director_save', request, a.scope('director-save-current'))
     expect(saved.result).toEqual(await a.scenes.get(scene.id))
     expect(saved.result).toMatchObject({ id: scene.id, revision: scene.revision + 1, content })
@@ -692,33 +598,22 @@ describe('production Main business port bindings with real stores', () => {
     const bookId = (created.result as { book: { bookId: string } }).book.bookId
     const document = await a.storyboard.get(bookId), row = document.rows[0]!, imageColumn = document.columns.find(column => column.kind === 'image')!
     const imageCell = document.cells.find(cell => cell.rowId === row.rowId && cell.columnId === imageColumn.columnId)!
-    const visual = document.columns.find(column => column.binding.kind === 'prompt' && column.binding.role === 'visual')!
+    const visual = document.columns.find(column => column.binding.kind === 'prompt' && column.binding.role === 'storyboard_visual')!
     const textCell = document.cells.find(cell => cell.rowId === row.rowId && cell.columnId === visual.columnId)!
     await a.tools.execute('storyboard_apply', { bookId, guard: { cells: [{ cellId: textCell.cellId, expectedValueRevision: textCell.valueRevision }] }, operation: { kind: 'batchSetValues', values: [{ cellId: textCell.cellId, value: { kind: 'text', text: '真实产品画面，保留材质与轮廓。' } }] } }, a.scope())
     a.f.picker(resolve(a.f.sourceDirectory, 'image-A.png'))
     await a.storyboardRuntime.api.importStoryboardCellMedia({ commandId: 'native-shot-reference', target: { bookId, rowId: row.rowId, columnId: imageColumn.columnId, cellId: imageCell.cellId }, expectedValueRevision: imageCell.valueRevision, role: 'reference_image' })
-    const request = { bookId, rowId: row.rowId }
+    const prompt = { mode: 'replace', text: '保持产品轮廓，镜头缓慢推进。' }
+    const request = { bookId, rowId: row.rowId, overrides: { prompt } }
     const unconfigured = await a.tools.execute('storyboard_compile_shot', request, a.scope())
     expect(unconfigured.result).toMatchObject({ state: 'unconfigured', diagnostics: [expect.objectContaining({ code: 'storyboard_model_unavailable' })] })
-    const configured = await a.tools.execute('storyboard_compile_shot', { ...request, overrides: { configuration: { modelConfigId: 'shot-model', durationSeconds: 5, aspectRatio: '16:9', resolution: '720p' } } }, a.scope())
+    const configured = await a.tools.execute('storyboard_compile_shot', { ...request, overrides: { prompt, configuration: { modelConfigId: 'shot-model', durationSeconds: 5, aspectRatio: '16:9', resolution: '720p' } } }, a.scope())
     expect(configured.result).toMatchObject({ state: 'ready', configuration: { modelConfigId: 'shot-model', mode: 'reference' }, references: [expect.objectContaining({ role: 'reference_image' })] })
     expect(configured.artifacts).toEqual([])
     const beforeRefusal = await a.storyboard.get(bookId)
     await expect(a.tools.execute('storyboard_compile_shot', { ...request, overrides: { configuration: { modelConfigId: 'shot-model', providerUrl: 'https://forbidden.invalid' } } }, a.scope())).rejects.toMatchObject({ outcome: 'not_executed', diagnostics: expect.arrayContaining([expect.objectContaining({ category: 'parameter', effect: 'none', path: expect.stringContaining('overrides.configuration.providerUrl') })]) })
     expect(await a.storyboard.get(bookId)).toEqual(beforeRefusal)
     expect(a.f.notCalled).not.toHaveBeenCalled()
-  })
-  it('creates a real parent-owned Chat child and persists two distinct native text deliveries and protected versions', async () => {
-    const a = await fixture(), created = await a.tools.execute('project_create_task', { kind: 'chat', title: '中文文案任务' }, a.scope('new-chat'))
-    const workspaceItemId = (created.result as { workspaceItemId: string }).workspaceItemId
-    expect((await a.f.data.read()).workspaceItems.find(item => item.id === workspaceItemId)?.kind).toBe('chat')
-    const write = { workspaceItemId, expectedRevision: 0, text: '真实原生文本消息' }, one = await a.tools.execute('chat_text_write', write, a.scope('write-one')), two = await a.tools.execute('chat_text_write', write, a.scope('write-two'))
-    expect((one.result as { id: string }).id).not.toBe((two.result as { id: string }).id)
-    expect(await a.tools.execute('chat_text_write', write, a.scope('write-one'))).toEqual(one)
-    const message = one.result as { id: string; revision: number }
-    await a.chatText.write({ operationId: 'human-change', workspaceItemId, messageId: message.id, expectedRevision: message.revision, role: 'assistant', text: '人工编辑后的版本' })
-    await expect(a.tools.execute('chat_text_write', { ...write, messageId: message.id, expectedRevision: message.revision }, a.scope())).rejects.toThrow('changed')
-    expect((await a.chatText.versions({ workspaceItemId, messageId: message.id })).map(version => version.text)).toEqual(['人工编辑后的版本', '真实原生文本消息'])
   })
   it('creates an immediately editable real Canvas child and applies Main-remapped nodes with stale-write rejection', async () => {
     const a = await fixture(), created = await a.tools.execute('project_create_task', { kind: 'canvas', title: '真实画板任务' }, a.scope())
@@ -729,19 +624,15 @@ describe('production Main business port bindings with real stores', () => {
     const saved = await a.f.repository.getWorkflow(workflow.id); expect(saved.nodes).toHaveLength(1)
     await expect(a.tools.execute('canvas_apply', { workflowId: workflow.id, expectedGraphRevision: workflow.revision, operations: [{ type: 'move_nodes', positions: [{ nodeId: saved.nodes[0]!.id, position: { x: 20, y: 20 } }] }] }, a.scope())).rejects.toThrow()
   })
-  it('keeps a legacy Canvas task identity distinct from its workflow owner through editing, history, Chat adoption, templates and alias leases', async () => {
+  it('keeps a legacy Canvas task identity distinct from its workflow owner through editing, history, templates and alias leases', async () => {
     const a = await fixture(true), { workspaceItemId, workflowOwnerId, workflow } = await attachLegacyCanvas(a)
     const applied = await a.tools.execute('canvas_apply', { workflowId: workflow.id, expectedGraphRevision: workflow.revision, operations: [{ type: 'add_nodes', nodes: [{ id: 'legacy-prompt', type: 'prompt', position: { x: 30, y: 40 }, data: { label: 'Legacy object', text: 'Preserve both native identities' } }] }] }, a.scope('legacy-canvas-apply'))
     const result = applied.result as CanvasCommandResult, permanentNodeId = result.workflow.nodes[0]!.id
     const undone = await a.tools.execute('canvas_undo', { workflowId: workflow.id, expectedGraphRevision: result.graphRevision, sourceOperationId: 'legacy-canvas-apply' }, a.scope('legacy-canvas-undo'))
     const redone = await a.tools.execute('canvas_redo', { workflowId: workflow.id, expectedGraphRevision: (undone.result as CanvasCommandResult).graphRevision, sourceOperationId: 'legacy-canvas-undo' }, a.scope('legacy-canvas-redo'))
     expect((redone.result as CanvasCommandResult).workflow.nodes.map(node => node.id)).toEqual([permanentNodeId])
-    const chat = (await a.tools.execute('project_create_task', { kind: 'chat', title: 'Text for legacy Canvas' }, a.scope('legacy-adoption-chat'))).result as { workspaceItemId: string }
-    const message = (await a.tools.execute('chat_text_write', { workspaceItemId: chat.workspaceItemId, expectedRevision: 0, text: 'Adopt into the actual legacy Canvas' }, a.scope('legacy-chat-text'))).result as { id: string; revision: number }
-    const adopted = await a.tools.execute('chat_text_to_canvas', { workspaceItemId: chat.workspaceItemId, messageId: message.id, expectedMessageRevision: message.revision, targetWorkspaceItemId: workspaceItemId, expectedGraphRevision: (redone.result as CanvasCommandResult).graphRevision }, a.scope('legacy-chat-adopt'))
     const current = await a.f.repository.getWorkflow(workflow.id)
-    expect(current.projectId).toBe(workflowOwnerId); expect(current.nodes).toHaveLength(2)
-    expect(adopted.result).toMatchObject({ targetWorkspaceItemId: workspaceItemId, workflow: { id: workflow.id, projectId: workflowOwnerId } })
+    expect(current.projectId).toBe(workflowOwnerId); expect(current.nodes).toHaveLength(1)
     for (const [index, targetId] of [workspaceItemId, workflow.id].entries()) {
       const leaseId = `legacy-alias-lease-${index}`
       await a.projects.commit(`${leaseId}:takeover`, { targetId }, [{ kind: 'lease', id: leaseId, projectId: a.scope().projectId, expectedRevision: 0, value: { targetId, active: true, actor: 'human' } }], null)
@@ -816,96 +707,6 @@ describe('production Main business port bindings with real stores', () => {
     await restarted.reverse({ workflowId: before.id, expectedGraphRevision: recovered.graphRevision, sourceOperationId: 'lost-ack', commandId: 'undo-recovered', scope: a.scope('undo-recovered') }, 'undo')
     expect((await a.f.repository.getWorkflow(before.id)).nodes).toHaveLength(0)
   })
-  it('adopts a selected historical native Chat message into editable Canvas documentText without publishing the draft or changing the assistant session', async () => {
-    const a = await fixture(true)
-    const chat = await a.tools.execute('project_create_task', { kind: 'chat', title: '文案' }, a.scope())
-    const canvas = await a.tools.execute('project_create_task', { kind: 'canvas', title: '采用画板' }, a.scope())
-    const workspaceItemId = (chat.result as { workspaceItemId: string }).workspaceItemId
-    const target = canvas.result as { workspaceItemId: string; workflowId: string }
-    const assistantBefore = await a.projects.get('session', a.scope().sessionId)
-    expect(assistantBefore).toBeDefined()
-    expect(workspaceItemId).not.toBe(assistantBefore!.id)
-    const draftText = '只留在输入框里的未发送草稿'
-    const draft = await a.tools.execute('chat_text_save_draft', { workspaceItemId, expectedRevision: 0, modelConfigId: null, text: draftText }, a.scope())
-    expect(draft.result).toMatchObject({ workspaceItemId, revision: 1, text: draftText })
-    expect((await a.tools.execute('chat_text_list', { workspaceItemId }, a.scope())).result).toMatchObject({ total: 0, items: [] })
-    const firstText = '第一版正式正文'
-    const first = (await a.tools.execute('chat_text_write', { workspaceItemId, expectedRevision: 0, text: firstText }, a.scope())).result as ChatTextMessage
-    const second = await a.chatText.write({ operationId: 'human-source-edit-before-adoption', workspaceItemId, messageId: first.id, expectedRevision: first.revision, role: first.role, text: '人工保存的第二版正文' })
-    const messageAddress = { workspaceItemId, messageId: first.id }
-    const versions = (await a.tools.execute('chat_text_versions', messageAddress, a.scope())).result as ChatTextVersion[]
-    expect(versions).toEqual(expect.arrayContaining([expect.objectContaining({ revision: first.revision, text: firstText }), expect.objectContaining({ revision: second.revision, text: second.text })]))
-    // An existing lookalike cannot satisfy a receipt for adopting another node.
-    const before = await a.f.repository.getWorkflow(target.workflowId)
-    const old = await a.f.repository.applyCanvasCommand({ commandId: 'human-text-lookalike', workflowId: target.workflowId, expectedGraphRevision: before.revision,
-      operations: [{ type: 'add_nodes', nodes: [{ id: 'lookalike', type: 'text_generation', position: { x: 10, y: 20 }, data: { label: '正文', documentText: firstText, prompt: '', providerId: '', model: '', temperature: 0.7, maxTokens: 512 } }] }] })
-    const oldId = old.nodeIdentityAssignments[0]!.permanentNodeId
-    const input = { ...messageAddress, expectedMessageRevision: second.revision, sourceRevision: first.revision, targetWorkspaceItemId: target.workspaceItemId, expectedGraphRevision: old.graphRevision }
-    await expect(a.tools.execute('chat_text_to_canvas', { ...input, expectedMessageRevision: first.revision }, a.scope('adopt-text-stale-source')))
-      .rejects.toMatchObject({ code: 'chat_text_source_changed', outcome: 'not_executed' })
-    expect(await a.f.repository.getWorkflow(target.workflowId)).toEqual(old.workflow)
-    const adopted = await a.tools.execute('chat_text_to_canvas', input, a.scope('adopt-text-historical-canvas'))
-    const { targetNodeId } = adopted.result as CanvasCommandResult & { targetNodeId: string }
-    expect(targetNodeId).toBeTruthy(); expect(targetNodeId).not.toBe(oldId)
-    expect(adopted.result).toMatchObject({ sourceMessageId: first.id, sourceMessageRevision: first.revision, targetNodeState: 'present', graphRevision: old.graphRevision + 1, changedNodeIds: [targetNodeId] })
-    const graph = await a.f.repository.getWorkflow(target.workflowId)
-    expect(graph.nodes.find(node => node.id === targetNodeId)).toMatchObject({ type: 'text_generation', data: { documentText: firstText } })
-    expect(graph.nodes.filter(node => node.id !== targetNodeId)).toEqual(old.workflow.nodes)
-    const third = await a.chatText.write({ operationId: 'human-source-edit-after-adoption', ...messageAddress, expectedRevision: second.revision, role: second.role, text: '采用后人工作者又改了一词' })
-    expect((await a.tools.execute('chat_text_read', messageAddress, a.scope())).result).toEqual(third)
-    expect(await a.f.repository.getWorkflow(target.workflowId)).toEqual(graph)
-    const canvasText = `${firstText}，由用户在画板独立修改。`
-    const takenOver = await a.f.repository.applyCanvasCommand({ commandId: 'human-adopted-text-takeover', workflowId: graph.id, expectedGraphRevision: graph.revision,
-      operations: [{ type: 'edit_text_document', nodeId: targetNodeId, documentText: canvasText }] })
-    expect(await a.tools.execute('chat_text_to_canvas', input, a.scope('adopt-text-historical-canvas'))).toEqual(adopted)
-    const readBack = (await a.tools.execute('canvas_read', { workflowId: graph.id }, a.scope())).result as typeof graph
-    expect(readBack).toEqual({ ...takenOver.workflow, appliedCanvasCommands: undefined })
-    expect(readBack.nodes.find(node => node.id === targetNodeId)).toMatchObject({ type: 'text_generation', data: { documentText: canvasText } })
-    expect((await a.tools.execute('chat_text_draft', { workspaceItemId }, a.scope())).result).toEqual(draft.result)
-    expect((await a.tools.execute('chat_text_list', { workspaceItemId }, a.scope())).result).toMatchObject({ total: 1, items: [third] })
-    expect(await a.projects.get('session', assistantBefore!.id)).toEqual(assistantBefore)
-    const coldDb = new SqliteGenerationRepository(a.f.databasePath)
-    try {
-      const coldChat = new ChatTextService({ store: coldDb, chatExists: async id => id === workspaceItemId })
-      expect(await coldChat.get(messageAddress)).toEqual(third)
-      expect(await coldChat.draft(workspaceItemId)).toEqual(draft.result)
-      expect(await coldChat.getVersion({ ...messageAddress, expectedMessageRevision: third.revision, sourceRevision: first.revision })).toMatchObject({ revision: first.revision, text: firstText })
-    } finally { await coldDb.close() }
-    expect(await new WorkflowRepository({ dataDirectory: a.f.dataDirectory }).getWorkflow(graph.id)).toEqual(takenOver.workflow)
-    expect(a.f.notCalled).not.toHaveBeenCalled()
-  })
-  it('adopts the latest native Chat text into the managed library and rejects a stale source revision', async () => {
-    const a = await fixture()
-    const chat = await a.tools.execute('project_create_task', { kind: 'chat', title: '文案素材' }, a.scope())
-    const workspaceItemId = (chat.result as { workspaceItemId: string }).workspaceItemId
-    const message = (await a.tools.execute('chat_text_write', { workspaceItemId, expectedRevision: 0, text: '原生文本正式采用' }, a.scope())).result as ChatTextMessage
-    const input = { workspaceItemId, messageId: message.id, expectedMessageRevision: message.revision, title: '原生文本素材', folderId: null }
-    const saved = await a.tools.execute('chat_text_to_library', input, a.scope('adopt-text-library'))
-    const entry = await a.f.library.sources.requireEntry((saved.result as { entryId: string }).entryId)
-    expect((await a.f.library.preview(entry.entry.id, entry.placements[0]!.id)).text).toBe(message.text)
-    await a.chatText.write({ operationId: 'human-library-source-edit', workspaceItemId, messageId: message.id, expectedRevision: message.revision, role: message.role, text: '人工修改的文本' })
-    await expect(a.tools.execute('chat_text_to_library', input, a.scope())).rejects.toThrow('changed')
-    expect((await a.f.library.preview(entry.entry.id, entry.placements[0]!.id)).text).toBe(message.text)
-    expect(a.f.notCalled).not.toHaveBeenCalled()
-  })
-  it('persists the native Chat image/video composer with exact CAS and survives a lost JSON write acknowledgement without restoring later human intent', async () => {
-    const a = await fixture(), created = await a.tools.execute('project_create_task', { kind: 'chat', title: '共享媒体草稿' }, a.scope()), workspaceItemId = (created.result as { workspaceItemId: string }).workspaceItemId
-    expect((await a.tools.execute('chat_media_draft', { workspaceItemId }, a.scope())).result).toMatchObject({ workspaceItemId, revision: 0, draft: null })
-    const draft = { videoGenerationMode: 'text_only', modelConfigId: 'video-fixture', resolution: '720p', ratio: '16:9', duration: 5, generateAudio: false, useWebSearch: false, returnLastFrame: false, watermark: false, seed: '-1', composer: { videoPrompt: '视频草稿', imagePrompt: '图片草稿', videoReferences: [], image: { modelConfigId: 'image-fixture', providerProfileId: 'image-provider', size: '1024x1024', aspectRatio: '1:1', resolutionTier: '1k', explicitPixels: false, quality: 'auto', outputFormat: 'png', count: 1, references: [] } } }
-    const saved = await a.tools.execute('chat_media_save_draft', { workspaceItemId, expectedRevision: 0, draft }, a.scope('media-draft-one'))
-    expect(saved.result).toMatchObject({ revision: 1, draft: { composer: { imagePrompt: '图片草稿', videoPrompt: '视频草稿' } } })
-    await expect(a.tools.execute('chat_media_save_draft', { workspaceItemId, expectedRevision: 0, draft: { ...draft, seed: '12' } }, a.scope())).rejects.toThrow('changed')
-    const service = new CreativeChatMediaDraftService({ core: a.core, projects: a.projects }), nativeTransact = a.f.data.transact.bind(a.f.data)
-    const request = { workspaceItemId, expectedRevision: 1, draft: { ...draft, seed: '36' }, operationId: 'lost-media-ack', scope: a.scope('lost-media-ack') }
-    a.f.data.transact = async update => { const result = await nativeTransact(update); a.f.data.transact = nativeTransact; throw new Error(`Lost JSON draft acknowledgement ${result.workspaceItems.length}`) }
-    await expect(service.save(request)).rejects.toThrow('Lost JSON')
-    const recovered = await new CreativeChatMediaDraftService({ core: a.core, projects: a.projects }).save(request)
-    expect(recovered).toMatchObject({ revision: 2, draft: { seed: '36' } })
-    await service.save({ workspaceItemId, expectedRevision: 2, draft: { ...draft, seed: '99' }, operationId: 'human-media-next', scope: a.scope('human-media-next') })
-    expect(await service.save(request)).toEqual(recovered)
-    expect((await service.read({ workspaceItemId, scope: a.scope() })).draft?.seed).toBe('99')
-    expect(a.f.notCalled).not.toHaveBeenCalled()
-  })
   it('creates real Storyboard, Director and managed library objects through the shared Main use cases', async () => {
     const a = await fixture()
     const storyboard = await a.tools.execute('storyboard_create', { title: '正式分镜' }, a.scope())
@@ -917,9 +718,10 @@ describe('production Main business port bindings with real stores', () => {
     await a.tools.execute('storyboard_redo', { bookId, targetCommandId: 'storyboard-edit' }, a.scope('storyboard-redo'))
     expect((await a.storyboard.get(bookId)).rows).toHaveLength(before.rows.length + 1)
     const director = await a.tools.execute('director_create', { title: '导演场景' }, a.scope()), scene = director.result as Awaited<ReturnType<DirectorSceneService['create']>>
-    const edited = await a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: scene.revision, edits: [{ type: 'change_object', objectId: scene.content.objects[0]!.id, patch: { name: '人工可继续编辑的地面' } }] }, a.scope())
+    const editable = scene.content.objects.find(o => !o.locked)!
+    const edited = await a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: scene.revision, edits: [{ type: 'change_object', objectId: editable.id, patch: { name: '人工可继续编辑的道具' } }] }, a.scope())
     expect((edited.result as typeof scene).revision).toBe(scene.revision + 1)
-    await expect(a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: scene.revision + 1, edits: [{ type: 'change_object', objectId: scene.content.objects[0]!.id, patch: { id: 'forged-identity' } }] }, a.scope())).rejects.toMatchObject({ outcome: 'not_executed', diagnostics: expect.arrayContaining([expect.objectContaining({ category: 'parameter', effect: 'none', path: expect.stringContaining('edits[0].patch.id') })]) })
+    await expect(a.tools.execute('director_edit', { sceneId: scene.id, expectedRevision: scene.revision + 1, edits: [{ type: 'change_object', objectId: editable.id, patch: { id: 'forged-identity' } }] }, a.scope())).rejects.toMatchObject({ outcome: 'not_executed', diagnostics: expect.arrayContaining([expect.objectContaining({ category: 'parameter', effect: 'none', path: expect.stringContaining('edits[0].patch.id') })]) })
     expect(await a.scenes.get(scene.id)).toEqual(edited.result)
     const library = await a.tools.execute('library_text', { title: '正式文案素材', content: '真实托管原件', format: 'plain', folderId: null }, a.scope())
     const entryId = (library.result as { id: string }).id, stored = await a.f.library.sources.requireEntry(entryId)

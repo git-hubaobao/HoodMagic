@@ -1,34 +1,39 @@
+import { CanonicalUsagePanel } from '../features/usage/CanonicalUsagePanel'
+import { Sparkles } from 'lucide-react'
 import { creativeObjectLocateRequest } from '../features/creative/creativeObjectNavigation'
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CreativeAssistantWorkspace, type CreativeAssistantLocation, type CreativeAssistantScope, type CreativeAssistantCanvasAttachment } from '../features/creative/CreativeAssistantWorkspace'
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CanvasAgentPanel, CanvasAgentPreview } from '../features/canvasAgent/CanvasAgentPanel'
+import { canvasAgentOwner } from '../features/canvasAgent/canvasAgentScope'
+import { prepareCanvasAssistantHandoff } from '../features/canvasAgent/canvasAssistantHandoff'
+import { useBoardConversation } from '../features/canvasAgent/useBoardConversation'
+import { PluginNavigation } from '../features/toolbox/PluginSourceNode'
+import { ToolboxWorkspace } from '../features/toolbox/ToolboxWorkspace'
+import { CreativeAssistantWorkspace, type CreativeAssistantLocation } from '../features/creative/CreativeAssistantWorkspace'
+import { storyboardCanvasTargets } from '../components/workspace/workbenchProjectClassification'
+import { ToolAgentHost } from '../features/creative/ToolAgent'
 import { CreativeAssistantDock } from '../features/creative/CreativeAssistantDock'
-import type { CreativeInputReference } from '../../../shared/creative/contracts'
+import { photoAssistantLocation } from '../features/creative/photoAssistantLocation'
+import { creativeErrorMessage } from '../features/creative/creativeErrorMessage'
+import type { CreativeCanvasSelectionReference, CreativeInputReference } from '../../../shared/creative/contracts'
 import { requestCreativeNativeTargetReveal, type CreativeNativeTargetRoute } from '../features/creative/CreativeNativeTargetReveal'
+import { PhotoDirectory, type PhotoDirectoryPosition } from '../features/photo-editor/PhotoDirectory'
+import { PhotoEditorWorkspace } from '../features/photo-editor/PhotoEditorWorkspace'
 import { AnimationWorkspace } from '../features/animation/AnimationWorkspace'
 import { AnimationAdoptionDialog } from '../features/animation/AnimationAdoptionDialog'
-import type { AnimationAdoptionReceipt } from '../../../shared/animation/adoption'
-import type { DirectorReferenceReceipt } from '../../../shared/workbench/director'
-import { chatVideoDraftCache } from '../views/generation/ChatVideoDraftCache'
 import type { AnimationBlockerTarget, AnimationRender } from '../../../shared/animation/contracts'
-import { ChatTextWorkspace } from '../features/chatText/ChatTextWorkspace'
-import { ImportedChatHistory } from '../features/creative/ImportedChatHistory'
-import type { ImportedChatHistoryEntry } from '../../../shared/creative/archive'
 import type { WorkbenchTaskPanelController } from '../components/workspace/useWorkbenchTaskPanel'
 import { WorkbenchTaskPanel } from '../components/workspace/WorkbenchTaskPanel'
 import { useWorkbenchProjectSnapshot } from '../components/workspace/useWorkbenchProjectSnapshot'
-import { workbenchProjectMembership } from '../components/workspace/workbenchProjectClassification'
 import { DirectorNavigationProvider } from '../features/director/DirectorSourceActions'
 import { DirectorWorkspace } from '../features/director/DirectorWorkspace'
+import { OpenShotDirector, ShotBriefView, type ShotBrief } from '../features/storyboard/StoryboardDirectorBrief'
 import { StoryboardWorkspace } from '../features/storyboard/StoryboardWorkspace'
 import { WorkbenchTemplatesView } from '../features/templates/WorkbenchTemplatesView'
 import type { AppActions } from './AppActions'
 import { CanvasCommandDeliveryProvider } from './AppRuntimeDomain'
 import type { AppRuntimeState } from './AppRuntimeState'
 import { type JSX, Plus } from './AppViewPrimitives'
-import { AssetLibraryView, CanvasWorkbench, GenerateView } from './AppViewSurfaces'
-import { ChatVideoAnnotationSaveNotice } from './ChatVideoAnnotationSaveNotice'
-import { useChatDraftPersistence } from './useChatDraftPersistence'
-import { useChatGenerationMode } from './useChatGenerationMode'
+import { AssetLibraryView, CanvasWorkbench } from './AppViewSurfaces'
 import { navigateWorkspace } from './workspaceNavigation'
 import {
   type CanvasEditProjectIntent, type VideoEditingIntent, editProjectBridge, restoreCanvasEditProjectSource, VideoEditingNavigation,
@@ -57,19 +62,13 @@ export function AppWorkspace({
     groups,
     imageArtifacts,
     imageTasks,
-    visibleImageTasks,
-    activePendingImageReferences,
-    imageReferenceHandoff,
-    visibleTasks,
     groupCache,
     showToast,
     showError,
     workspaceNotifications,
     setPromptTemplateRequest,
     setNewTaskDialogOpen,
-    chatResultCanvasTransfer,
     loadAssets,
-    refreshChatTasks,
     refreshAssets,
   } = runtime
   const {
@@ -80,8 +79,6 @@ export function AppWorkspace({
     cancelImageTask,
     deleteImageTask,
     downloadImageArtifact,
-    useImageArtifactAsReference,
-    useLocalAssetAsReference,
     copyValue,
   } = actions
   const { preferences: taskPanel, id: taskPanelId, narrow, visible: taskPanelVisible, collapse: collapseTaskPanel } = panel
@@ -93,12 +90,13 @@ export function AppWorkspace({
     return selected
   }
   const reportWorkspaceError = (error: unknown) => showError(error instanceof Error ? error.message : String(error))
-  const persistChatDraft = useChatDraftPersistence(api, showError, language)
   const loadCanvasAssets = useCallback(() => loadAssets(true), [loadAssets])
-  const chatMode = useChatGenerationMode(api, showError, language)
-  const [textRecordsId, setTextRecordsId] = useState<string>()
-  const textRecordsOpener = useRef<HTMLElement | null>(null)
-  const { snapshot: creativeSnapshot, state: projectReadState, refresh: refreshCreativeSnapshot } = useWorkbenchProjectSnapshot(api, `${renderedView}:${activeItem?.id ?? ''}`)
+  const needsMembership = view === 'workspace' || renderedView === 'storyboard' || renderedView === 'animation'
+  const { snapshot: creativeSnapshot, state: projectReadState, refresh: refreshCreativeSnapshot } = useWorkbenchProjectSnapshot(needsMembership ? api : undefined, `${renderedView}:${activeItem?.id ?? ''}`)
+  // Return to the exact invoking surface even if multiple projects share the window.
+  const [origin, setOrigin] = useState<{from:'toolbox'|'directory'|'assistant'|'tasks'|'workspace'; boardId?: string; nodeId?:string}>({from:'toolbox'})
+  const [pluginFocus,setPluginFocus] = useState<{boardId:string;nodeId:string}>()
+  const [photoId, setPhotoId] = useState<string>()
   const [animationId,setAnimationId]=useState<string>()
   const [editProjectIntent, setEditProjectIntent] = useState<VideoEditingIntent>()
   const [canvasReturn, setCanvasReturn] = useState<CanvasEditProjectIntent>()
@@ -166,76 +164,66 @@ export function AppWorkspace({
       return workflow.id === link.workflowId && workflow.projectId === link.workflowOwnerId ? workflow : undefined
     },
   } : undefined, [api, canvasItems])
-  const [historySnapshot, setHistorySnapshot] = useState<{ itemId: string; entries: readonly ImportedChatHistoryEntry[] }>()
-  const [historyRefreshes, setHistoryRefreshes] = useState<Record<string, string>>({})
-  const [directorDraftRefreshes, setDirectorDraftRefreshes] = useState<Record<string, string>>({})
-  const refreshedDirectorOperations = useRef(new Set<string>())
   const [adoptingAnimation,setAdoptingAnimation]=useState<AnimationRender>()
   const [creativeLocation,setCreativeLocation]=useState<CreativeAssistantLocation>()
   const [assistantCanvasId,setAssistantCanvasId]=useState<string>()
-  const [assistantScope,setAssistantScope]=useState<CreativeAssistantScope>()
-  const adoptCanvasAttachment=useRef<((attachment:CreativeAssistantCanvasAttachment)=>boolean)|undefined>(undefined)
+  const [workerRefs,setWorkerRefs] = useState<readonly CreativeCanvasSelectionReference[]>([])
+  const { assistantScope, setAssistantScope } = runtime
+  const handoff = useRef<object | undefined>(undefined)
+  const boardDrafts = useMemo(() => new Map<string, string>(), [api, activeItem?.id, assistantCanvasId])
   const assistantStarted=useRef(false)
   const assistantToggle=useRef<HTMLButtonElement>(null)
   const attachedSelectionBarrier=useRef<((refs: readonly CreativeInputReference[])=>Promise<void>)|undefined>(undefined)
   const clearAssistantLocation=useCallback(()=>setCreativeLocation(undefined),[])
-  const registerCanvasAttachment=useCallback((adopt:typeof adoptCanvasAttachment.current)=>{adoptCanvasAttachment.current=adopt},[])
-  const setSelectionBarrier=useCallback((validator: typeof attachedSelectionBarrier.current)=>{attachedSelectionBarrier.current=validator},[])
-  const chatId = activeItem?.kind === 'chat' ? activeItem.id : undefined
-  const historyRefresh = chatId ? historyRefreshes[chatId] : undefined
-  const importedHistory = historySnapshot && historySnapshot.itemId === chatId ? historySnapshot.entries : []
+  // Leaving before the page finishes loading cancels this click, including a late snapshot.
   useEffect(() => {
-    if (!api || !chatId) return
-    let live = true
-    void api.creative({ type: 'listImportedChatHistory', workspaceItemId: chatId }).then((response) => {
-      if (live) setHistorySnapshot({ itemId: chatId, entries: response.result as ImportedChatHistoryEntry[] })
-    }).catch((failure: unknown) => { if (live) showError(failure instanceof Error ? failure.message : String(failure)) })
-    return () => { live = false }
-  }, [api, chatId, historyRefresh, showError])
-  const onAnimationAdopted = async (receipt: AnimationAdoptionReceipt) => {
-    if (receipt.targetKind === 'chat' && receipt.workspaceItemId && receipt.historyId) {
-      const { workspaceItemId, historyId } = receipt
-      setHistoryRefreshes((current) => ({ ...current, [workspaceItemId]: historyId }))
-      return
-    }
-    await Promise.all([runtime.loadSession(), loadAssets()])
-  }
-  const onDirectorReferencePublished = async (receipt: DirectorReferenceReceipt) => {
-    if (!api) throw new Error('The desktop bridge is unavailable.')
-    if (receipt.draftRevision === undefined) {
-      await Promise.all([runtime.loadSession(), loadAssets()])
-      return
-    }
-    if (refreshedDirectorOperations.current.has(receipt.operationId)) return
-    const { workspaceItemId, draftRevision } = receipt
-    const [next] = await Promise.all([api.getSessionState(), loadAssets(true)])
-    const item = next.workspaceItems.find((candidate) => candidate.id === workspaceItemId)
-    if (item?.kind !== 'chat' || (item.videoDraftRevision ?? 0) < draftRevision) {
-      throw new Error(language === 'zh' ? '暂未读到采用后的对话草稿，请刷新工作区。' : 'The adopted Chat draft is not available yet. Refresh the workspace to try again.')
-    }
-    if (refreshedDirectorOperations.current.has(receipt.operationId)) return
-    refreshedDirectorOperations.current.add(receipt.operationId)
-    chatVideoDraftCache.delete(workspaceItemId)
-    runtime.setSession((current) => ({
-      ...current,
-      workspaceItems: current.workspaceItems.map((candidate) =>
-        candidate.id === workspaceItemId && candidate.kind === 'chat' &&
-        (candidate.videoDraftRevision ?? 0) <= (item.videoDraftRevision ?? 0) ? item : candidate),
-    }))
-    setDirectorDraftRefreshes((current) => ({ ...current, [workspaceItemId]: receipt.operationId }))
-  }
-  const membership = workbenchProjectMembership(creativeSnapshot, activeItem?.id)
-  const parentProject=creativeSnapshot?.projects.find(p=>p.id===membership?.projectId)
+    if (view !== 'assistant' && creativeLocation?.canvasAttachment) clearAssistantLocation()
+  }, [view, creativeLocation, clearAssistantLocation])
+  const setSelectionBarrier=useCallback((validator: typeof attachedSelectionBarrier.current)=>{attachedSelectionBarrier.current=validator},[])
+  const refreshAdoptedMedia = async () => { await Promise.all([runtime.loadSession(), loadAssets()]) }
+  const owner = projectReadState === 'ready' ? canvasAgentOwner(creativeSnapshot, activeItem?.id) : undefined
   const assistantDockOpen=view==='workspace'&&activeItem?.kind==='canvas'&&activeItem.id===assistantCanvasId&&!(narrow&&taskPanelVisible)
+  const conversation = useBoardConversation(api, assistantDockOpen && projectReadState === 'ready' ? activeItem.id : undefined)
+  const membership = conversation.task
+  const workerSessionId = membership?.value.sessionId
   const assistantMode=renderedView==='assistant'?'page':assistantDockOpen?'dock':'hidden'
-  if(assistantMode!=='hidden')assistantStarted.current=true
-  const assistantCanvasScope=assistantDockOpen&&assistantScope&&parentProject?.id===assistantScope.projectId&&activeItem
-    ? {...assistantScope,workItemId:activeItem.id}
-    : undefined
+  if(assistantMode==='page')assistantStarted.current=true
+  const assistantCanvasScope = assistantDockOpen && membership?.projectId && workerSessionId
+    ? { projectId:membership.projectId, sessionId:workerSessionId, workItemId:activeItem.id } : undefined
+  const scopeMatches = (r:CreativeInputReference): r is CreativeCanvasSelectionReference => !!assistantCanvasScope && r.kind === 'canvas_selection' &&
+    r.workItemId === assistantCanvasScope.workItemId && r.projectId === assistantCanvasScope.projectId && r.sessionId === assistantCanvasScope.sessionId
+  const workerSelection = workerRefs.filter(scopeMatches)
+  const attachToWorker = (refs:readonly CreativeInputReference[]) => {
+    if (!refs.length || !refs.every(scopeMatches)) return false
+    setWorkerRefs(refs);return true
+  }
+  useEffect(()=>{setWorkerRefs([])},[activeItem?.id,workerSessionId,assistantDockOpen])
+  useLayoutEffect(() => () => { handoff.current = undefined },
+    [api, assistantDockOpen, activeItem?.id, membership, owner?.task.id, owner?.session.id, owner?.projectId, workerRefs])
+  const attachToAssistant = () => {
+    if (handoff.current) return
+    const failed = () => showError(language === 'zh'
+      ? '未能附加选区。请核对画板保存状态和所属会话后重试。'
+      : 'Could not attach the selection. Check the saved board and its conversation, then retry.')
+    if (!api || !owner || !membership || !assistantCanvasScope || owner.projectId !== assistantCanvasScope.projectId ||
+        owner.task.id !== membership.id || !workerSelection.length || workerSelection.length !== workerRefs.length) return failed()
+    const ticket = {}
+    handoff.current = ticket
+    const isCurrent = () => handoff.current === ticket
+    void navigateWorkspace(async () => {
+      if (!isCurrent() || !attachedSelectionBarrier.current) throw new Error('Selection unavailable')
+      await attachedSelectionBarrier.current(workerSelection)
+      const location = await prepareCanvasAssistantHandoff(
+        { api, task: membership, ...assistantCanvasScope, references: workerSelection }, owner.session.id, isCurrent)
+      if (!isCurrent()) return
+      setCreativeLocation(location)
+      setPromptTemplateRequest(undefined)
+      runtime.setView('assistant')
+    }).catch(() => { if (isCurrent()) failed() }).finally(() => { if (isCurrent()) handoff.current = undefined })
+  }
   const toggleCanvasAssistant=()=>{
     if(activeItem?.kind!=='canvas')return
     if(assistantDockOpen){closeCanvasAssistant();return}
-    if(parentProject?.id&&parentProject.id!==assistantScope?.projectId)setCreativeLocation({projectId:parentProject.id})
     setAssistantCanvasId(activeItem.id)
   }
   const closeCanvasAssistant=()=>{
@@ -244,24 +232,37 @@ export function AppWorkspace({
       assistantToggle.current?.focus({preventScroll:true})
     }).catch(reportWorkspaceError)
   }
-  const moveTaskToProject = async (workspaceItemId: string, expectedRevision: number, projectId?: string): Promise<void> => {
-    if (!api || projectReadState !== 'ready') throw new Error(language === 'zh' ? '请先读取任务的项目归属。' : 'Read the task membership first.')
-    await api.creative({ type: 'moveTask', operationId: crypto.randomUUID(), workspaceItemId, expectedRevision, ...(projectId ? { projectId } : {}) })
-    await refreshCreativeSnapshot()
-  }
+  const [shotBrief,setShotBrief]=useState<ShotBrief>()
+  useEffect(()=>{if(renderedView!=='director') setShotBrief(undefined)},[renderedView])
   const [directorSceneId, setDirectorSceneId] = useState<string>()
   const [storyboardLocation, setStoryboardLocation] = useState<Readonly<{ bookId: string; rowId?: string; sequence: number }>>()
   const [activeStoryboardId, setActiveStoryboardId] = useState<string>()
   const [currentCreativeObject, setCurrentCreativeObject] = useState<Readonly<{ kind: string; id: string }>>()
   useEffect(() => {
     if (renderedView === 'assistant') return
-    if ((renderedView === 'canvas' || renderedView === 'generate') && activeItem) setCurrentCreativeObject({ kind: 'task', id: activeItem.id })
+    if (renderedView === 'canvas' && activeItem) setCurrentCreativeObject({ kind: 'task', id: activeItem.id })
     else if (renderedView === 'storyboard' && activeStoryboardId) setCurrentCreativeObject({ kind: 'storyboard', id: activeStoryboardId })
     else if (renderedView === 'director' && directorSceneId) setCurrentCreativeObject({ kind: 'director_scene', id: directorSceneId })
+    else if (renderedView === 'photocraft' && photoId) setCurrentCreativeObject({ kind: 'photocraft', id: photoId })
     else if (renderedView === 'animation' && animationId) setCurrentCreativeObject({ kind: 'animation', id: animationId })
     else setCurrentCreativeObject(undefined)
-  }, [renderedView, activeItem?.id, activeStoryboardId, directorSceneId, animationId])
+  }, [renderedView, activeItem?.id, activeStoryboardId, directorSceneId, animationId, photoId])
   const openStoryboard = (bookId: string, rowId?: string): void => { void navigateWorkspace(() => { setStoryboardLocation({ bookId, ...(rowId ? { rowId } : {}), sequence: Date.now() }); runtime.setView('storyboard') }).catch(reportWorkspaceError) }
+  const openPhoto = (id: string) => navigateWorkspace(() => { setPhotoId(id); runtime.setView('photocraft') })
+  const openPhotoAssistant = (id: string) => {
+    if (!api?.projectFileWindow) return
+    void navigateWorkspace(async () => {
+      const location = await photoAssistantLocation(api, id, assistantScope)
+      if (!location) {
+        showError(language === 'zh' ? '无法确认图片所属工程或修订，请重新打开作品后重试。' : 'Cannot verify the image project or revision. Reopen the image and try again.')
+        return
+      }
+      setCurrentCreativeObject({ kind: 'photocraft', id })
+      setCreativeLocation(location)
+      runtime.setView('assistant')
+      if (!location.photoAttachment) showError(language === 'zh' ? '图片尚未附加。请选择或新建会话，再点「＋ → 附加当前作品」。' : 'Image not attached. Choose or create a conversation, then select Add → Attach current work.')
+    }).catch(error => showError(creativeErrorMessage(error, language)))
+  }
   const openDirector = (sceneId: string | undefined): Promise<void> =>
     navigateWorkspace(() => {
       setDirectorSceneId(sceneId)
@@ -290,33 +291,52 @@ export function AppWorkspace({
       runtime.setSession(next)
       runtime.setView('workspace')
     })
+  const photoPosition = useRef<PhotoDirectoryPosition>({ query: '', top: 0 })
+  const directory = (id: 'animation'|'director'|'editing'|'storyboard'|'photocraft', boardId?: string) => {
+    void navigateWorkspace(() => {
+      setOrigin({from:'directory', ...(boardId !== undefined ? {boardId} : {})})
+      photoPosition.current = {query:'', top:0}
+      setPhotoId(undefined)
+      setAnimationId(undefined); setDirectorSceneId(undefined); setStoryboardLocation(undefined); setActiveStoryboardId(undefined); setEditProjectIntent(undefined)
+      setView(id === 'editing' ? 'videoEditing' : id)
+    }).catch(reportWorkspaceError)
+  }
+  const goBack = () => {
+    void navigateWorkspace(async () => {
+      if (origin.from === 'directory' && renderedView === 'photocraft' && photoId) { setPhotoId(undefined); return }
+      if (origin.from === 'workspace' && origin.boardId && api) {
+        const session = await api.getSessionState()
+        if (session.activeWorkspaceItem?.id === origin.boardId && session.workspaceItems.some(item => item.id === origin.boardId && item.kind === 'canvas')) {
+          if (origin.nodeId) setPluginFocus({boardId:origin.boardId,nodeId:origin.nodeId})
+          setView('workspace')
+          return
+        }
+        showError(language === 'zh' ? '原画板不可用，已返回作品目录。' : 'The original board is unavailable. Returned to the catalog.')
+        if (renderedView === 'photocraft') { setPhotoId(undefined); photoPosition.current = {query:'', top:0} }
+        setOrigin({from:'directory'})
+        setAnimationId(undefined); setDirectorSceneId(undefined); setStoryboardLocation(undefined); setActiveStoryboardId(undefined)
+        setEditorEpoch(v=>v+1)
+        return
+      }
+      setView(origin.from === 'assistant' || origin.from === 'tasks' ? origin.from : 'toolbox')
+    }).catch(reportWorkspaceError)
+  }
+  const [editorEpoch,setEditorEpoch] = useState(0)
+  const returnProps = (inEditor: boolean) => inEditor && origin.from === 'directory' ? {} : {onReturn:goBack}
   if (!api) return null
   return (
+    <PluginNavigation.Provider value={{api,language,boardVisible:view==='workspace',...(pluginFocus ? {focus:pluginFocus} : {}), clearFocus:()=>setPluginFocus(undefined),open:doc=>{
+      const nodeId = document.activeElement?.closest('[data-id]')?.getAttribute('data-id')
+      if (activeItem) setOrigin({from:'workspace', boardId:activeItem.id,...(nodeId?{nodeId}:{})})
+      if(doc.pluginId==='director') void openDirector(doc.id).catch(reportWorkspaceError)
+      else if(doc.pluginId==='photocraft') void openPhoto(doc.id).catch(reportWorkspaceError)
+      else if(doc.pluginId==='animation') void navigateWorkspace(()=>{setAnimationId(doc.id);runtime.setView('animation')}).catch(reportWorkspaceError)
+    },...(!api.projectFileWindow && owner ? { localSessionId:owner.session.id } : {})}}>
+    <ToolAgentHost api={api} language={language} onError={showError} onPublished={runtime.loadSession}
+      onRefresh={()=>setEditorEpoch(v=>v+1)} onSettings={()=>actions.openSettings('assistant')}>
     <VideoEditingNavigation.Provider value={videoEditingNavigation}>
     <DirectorNavigationProvider openScene={(sceneId) => openDirector(sceneId)}>
       <section className="workspace app-workspace" data-view={view}>
-        <ChatVideoAnnotationSaveNotice
-          api={api}
-          language={language}
-          visibleConversationId={
-            renderedView === 'generate' &&
-            activeItem?.kind === 'chat' &&
-            !runtime.settingsOpen &&
-            !runtime.newTaskDialogOpen
-              ? activeItem.id
-              : undefined
-          }
-          navigationKey={JSON.stringify([
-            view,
-            activeItem?.id,
-            renderedView,
-            runtime.settingsOpen,
-            runtime.newTaskDialogOpen,
-          ])}
-          onSession={runtime.setSession}
-          onWorkspace={() => runtime.setView('workspace')}
-        />
-
         <div
           className="workspace-content"
           data-task-panel={taskPanelVisible ? 'open' : 'closed'}
@@ -335,7 +355,7 @@ export function AppWorkspace({
             onRetrySave={taskPanel.save}
             session={runtime.session}
             projectContext={{
-              snapshot: creativeSnapshot, state: projectReadState, onRefresh: refreshCreativeSnapshot, onMove: moveTaskToProject,
+              snapshot: creativeSnapshot, state: projectReadState, onRefresh: refreshCreativeSnapshot, fileProject: api?.projectFileWindow,
               onOpenProject: projectId => { setCreativeLocation({ projectId }); void actions.selectNavigationView('assistant') },
             }}
             language={language}
@@ -346,8 +366,14 @@ export function AppWorkspace({
             onMoveItem={actions.moveWorkspaceItem}
             onRenameFolder={actions.renameFolder}
             onRenameItem={actions.renameWorkspaceItem}
-            onOpenChatTextRecords={(id, opener) => { textRecordsOpener.current = opener; setTextRecordsId(id) }}
-            onSelectItem={async id=>{await selectTask(id)}}
+            onSelectItem={async id=>{
+              const target = !api.projectFileWindow && projectReadState === 'ready' ? canvasAgentOwner(creativeSnapshot,id) : undefined
+              if (await selectTask(id) && target && target.projectId !== assistantScope?.projectId) {
+                const scope = {projectId:target.projectId,sessionId:target.session.id}
+                setAssistantScope(scope)
+                setCreativeLocation(scope)
+              }
+            }}
             onSessionChange={actions.commitMovedSession}
           />
           {taskPanelVisible ? (
@@ -376,10 +402,17 @@ export function AppWorkspace({
                         groups={groups}
                         itemId={activeItem.id}
                         {...(canvasReturn?.workspaceItemId === activeItem.id ? { editProjectReturn: canvasReturn, onEditProjectReturn: handleCanvasReturn } : {})}
-                        {...(assistantCanvasScope?{assistantSelectionScope:assistantCanvasScope,onAttachAssistantSelection:(reference:CreativeInputReference)=>adoptCanvasAttachment.current?.({scope:assistantCanvasScope,reference})??false,onAttachAssistantSelections:(references:readonly CreativeInputReference[])=>adoptCanvasAttachment.current?.({scope:assistantCanvasScope,references})??false}:{})}
+                        {...(assistantCanvasScope ? {
+                          assistantSelectionScope: assistantCanvasScope,
+                          onAttachAssistantSelection: (reference: CreativeInputReference) => attachToWorker([reference]),
+                          onAttachAssistantSelections: attachToWorker,
+                        } : assistantMode === 'page' && assistantScope ? {
+                          // The hidden board still checks its saved revision on a later manual send.
+                          assistantSelectionScope: { ...assistantScope, workItemId: activeItem.id },
+                        } : {})}
                         onAssistantSelectionBarrierChange={setSelectionBarrier}
-                        assistantAction={<button type="button" className="creative-canvas-dock-toggle" ref={assistantToggle} aria-expanded={assistantDockOpen} aria-controls={assistantStarted.current?'creative-assistant-surface':undefined} onClick={toggleCanvasAssistant}>
-                          {language==='zh'?'创作助手':'Creative assistant'}
+                        assistantAction={<button type="button" className="creative-canvas-dock-toggle" ref={assistantToggle} aria-expanded={assistantDockOpen} aria-controls={assistantDockOpen?'creative-assistant-surface':undefined} onClick={toggleCanvasAssistant}>
+                          <Sparkles size={15} aria-hidden />{language==='zh'?'画布 Agent':'Canvas agent'}
                         </button>}
                         providerRuntimeCatalog={providerRuntimeCatalog}
                         onDownloadTask={downloadTask}
@@ -393,54 +426,15 @@ export function AppWorkspace({
                           await Promise.all([runtime.loadSession(), loadAssets()])
                         }}
                         onOpenCanvas={actions.openImportedCanvas}
-                        onOpenStoryboard={openStoryboard}
+                        onOpenStoryboard={(id,rowId)=>{
+                          const nodeId = document.activeElement?.closest('[data-id]')?.getAttribute('data-id')
+                          setOrigin({from:'workspace',boardId:activeItem.id,...(nodeId?{nodeId}:{})})
+                          openStoryboard(id,rowId)
+                        }}
                         onToast={workspaceNotifications.showToast}
                         settings={settings}
                       />
                     </CanvasCommandDeliveryProvider>
-                  ) : null}
-                  {activeItem?.kind==='chat'&&importedHistory.length?<ImportedChatHistory entries={importedHistory} language={language}/>:null}
-                  {activeItem?.kind === 'chat' ? (
-                    <GenerateView
-                      api={api}
-                      assets={assets}
-                      errorMessage=""
-                      onDismissError={runtime.dismissError}
-                      groups={groups}
-                      imageArtifacts={imageArtifacts}
-                      providerRuntimeCatalog={providerRuntimeCatalog}
-                      pendingImageReferences={activePendingImageReferences}
-                      imageTasks={visibleImageTasks}
-                      key={`${activeItem.id}:${directorDraftRefreshes[activeItem.id] ?? ''}`}
-                      language={language}
-                      onCancelImageTask={cancelImageTask}
-                      onCancelTask={cancelTask}
-                      onCopy={copyValue}
-                      onDeleteImageTask={deleteImageTask}
-                      onDeleteTask={deleteTask}
-                      onDownloadImageArtifact={downloadImageArtifact}
-                      onAddChatResultToCanvas={chatResultCanvasTransfer.open}
-                      onDownloadTask={downloadTask}
-                      onError={workspaceNotifications.showError}
-                      onConsumePendingImageReferences={({ referenceIds }) =>
-                        imageReferenceHandoff.consume(activeItem.id, referenceIds)
-                      }
-                      onImageTaskCreated={upsertCreatedImageTask}
-                      onOpenPromptTemplates={setPromptTemplateRequest}
-                      onRejectPendingImageReferences={({ referenceIds }) =>
-                        imageReferenceHandoff.reject(activeItem.id, referenceIds)
-                      }
-                      onRefreshAssets={loadAssets}
-                      onRefreshTasks={refreshChatTasks}
-                      onToast={workspaceNotifications.showToast}
-                      tasks={visibleTasks}
-                      toastMessage=""
-                      workspaceItemId={activeItem.id}
-                      initialVideoDraft={activeItem.videoDraft}
-                      onVideoDraftChange={(draft) => persistChatDraft(activeItem.id, draft)}
-                      initialGenerationMode={chatMode.forChat(activeItem)}
-                      onGenerationModeChange={(mode) => chatMode.select(activeItem.id, mode)}
-                    />
                   ) : null}
                   {!activeItem ? (
                     <output className="workspace-empty-state">
@@ -453,11 +447,12 @@ export function AppWorkspace({
                     </output>
                   ) : null}
                 </div>
-                {textRecordsId ? <ChatTextWorkspace key={textRecordsId} api={api} workspaceItemId={textRecordsId} language={language} onError={reportWorkspaceError} dialog={{ openerRef: textRecordsOpener, onClosed: () => setTextRecordsId(undefined) }} /> : null}
-                {assistantStarted.current?<CreativeAssistantDock id="creative-assistant-surface" mode={assistantMode} language={language} onClose={closeCanvasAssistant} onOpenPage={()=>{void actions.selectNavigationView('assistant')}}>
-                  <CreativeAssistantWorkspace api={api} language={language} presentation={assistantMode==='dock'?'dock':'page'} visible={assistantMode!=='hidden'} onScopeChange={setAssistantScope} onCanvasAttachmentHandlerChange={registerCanvasAttachment} beforeSubmit={async refs=>{await attachedSelectionBarrier.current?.(refs)}} {...(currentCreativeObject?{currentObject:currentCreativeObject}:{})} {...(creativeLocation?{initialLocation:creativeLocation}: {})} onLocationConsumed={clearAssistantLocation} onError={showError} onPublished={runtime.loadSession} onOpenSettings={()=>actions.openSettings('assistant')} onOpenObject={(kind,id,projectId,target)=>{void api.creative(creativeObjectLocateRequest(kind,id,projectId,target)).then(async response=>{
+                {assistantStarted.current?<CreativeAssistantDock id="creative-assistant-page" mode={assistantMode==='page'?'page':'hidden'} language={language} onClose={closeCanvasAssistant} onOpenPage={()=>{void actions.selectNavigationView('assistant')}}>
+                  <CreativeAssistantWorkspace onLocal={()=>actions.selectNavigationView('toolbox')} api={api} language={language} presentation="page" visible={assistantMode==='page'} onScopeChange={setAssistantScope} beforeSubmit={async refs=>{await attachedSelectionBarrier.current?.(refs)}} {...(currentCreativeObject?{currentObject:currentCreativeObject}:{})} {...(creativeLocation?{initialLocation:creativeLocation}: {})} onLocationConsumed={clearAssistantLocation} onError={showError} onPublished={runtime.loadSession} onOpenSettings={()=>actions.openSettings('assistant')} onOpenObject={(kind,id,projectId,target)=>{void api.creative(creativeObjectLocateRequest(kind,id,projectId,target)).then(async response=>{
+                  setOrigin({from:'assistant'})
                   const route=response.result as CreativeNativeTargetRoute & {kind:string;rowId?:string}
                   if(route.kind==='animation')await navigateWorkspace(()=>{setAnimationId(route.id);runtime.setView('animation')})
+                  else if(route.kind==='photocraft')await openPhoto(route.id)
                   else if(route.kind==='edit_project')await openVideoEditingProject({source:'directory',editProjectId:route.id})
                   else if(route.kind==='storyboard_book'||route.kind==='storyboard')openStoryboard(route.id,route.rowId)
                   else if(route.kind==='director_scene'||route.kind==='director')await openDirector(route.id)
@@ -465,22 +460,47 @@ export function AppWorkspace({
                     if (!await selectTask(route.id)) return
                     const task = (await api.getSessionState()).workspaceItems.find(item => item.id === route.id)
                     if (!task) throw new Error('The result task is unavailable.')
-                    const target = requestCreativeNativeTargetReveal(route, task.kind)
-                    if (target === 'text') {
-                      textRecordsOpener.current = null
-                      setTextRecordsId(task.id)
-                    } else if (task.kind === 'chat' && route.media && route.media !== 'text') {
-                      chatMode.select(task.id, route.media)
-                    }
+                    requestCreativeNativeTargetReveal(route, task.kind)
                     runtime.setView('workspace')
                   }
                   else await navigateWorkspace(()=>runtime.setView(route.kind==='template'?'templates':'assets'))
                 }).catch(reportWorkspaceError)}}/>
                 </CreativeAssistantDock>:null}
-                {renderedView==='animation'?<div className="animation-host"><AnimationWorkspace api={api.animation} language={language} projects={creativeSnapshot?.projects.map(project=>({id:project.id,title:project.value.title,lifecycle:project.value.lifecycle}))??[]} {...(animationId?{initialAnimationId:animationId}:{})} onActiveChange={setAnimationId} onAdopt={async render=>setAdoptingAnimation(render)} onResolveBlocker={resolveAnimationBlocker}/></div>:null}
+                {assistantDockOpen && <CreativeAssistantDock id="creative-assistant-surface" mode="dock" language={language} onClose={closeCanvasAssistant}>
+                  {membership && assistantCanvasScope ? <CanvasAgentPanel key={JSON.stringify([assistantCanvasScope,membership.revision])}
+                    api={api} language={language} task={membership} boardTitle={activeItem.title} projectId={assistantCanvasScope.projectId} sessionId={assistantCanvasScope.sessionId}
+                    sessionTitle={language==='zh'?'独立会话':'Private conversation'} onOpenSettings={()=>actions.openSettings('assistant')}
+                    references={workerSelection} draftCache={boardDrafts} clearReferences={()=>setWorkerRefs([])} beforeSubmit={async()=>{
+                      if (workerSelection.length && !attachedSelectionBarrier.current) throw new Error('Selection unavailable')
+                      await attachedSelectionBarrier.current?.(workerSelection)
+                    }} onParent={attachToAssistant}/> : <CanvasAgentPreview language={language} title={activeItem.title}
+                      state={projectReadState !== 'ready' ? projectReadState : conversation.state}
+                      onRefresh={projectReadState === 'ready' ? conversation.retry : refreshCreativeSnapshot} />}
+                </CreativeAssistantDock>}
+                {renderedView === 'tasks' && <section className="workspace-history" aria-label={runtime.appCopy.navigation.tasks}>
+                  <CanonicalUsagePanel api={api} language={language} mode="tasks" initialTarget={runtime.taskHistoryTarget}
+                    workspaceItems={runtime.session?.workspaceItems ?? []} onLocateSource={async id=>{setOrigin({from:'tasks'});setStoryboardLocation(undefined);await actions.locateGenerationSource(id)}} />
+                </section>}
+                {renderedView === 'toolbox' ? <ToolboxWorkspace onDirectory={directory} api={api} language={language}
+                  {...(!api.projectFileWindow && assistantScope ? {localSessionId: assistantScope.sessionId} : {})}
+                  onManagePlugins={() => actions.openSettings('extensions')}
+                  onOpenBoard={boardId => { void actions.openImportedCanvas(boardId).catch(reportWorkspaceError) }}
+                  onBoardCreated={() => { void runtime.loadSession().catch(reportWorkspaceError) }}
+                  onBoard={(boardId,nodeId) => { void actions.openImportedCanvas(boardId).then(()=>setPluginFocus({boardId,nodeId})).catch(reportWorkspaceError) }}
+                  onOpen={({pluginId,id}) => {
+                    setOrigin({from:'toolbox'})
+                    if (pluginId === 'storyboard') openStoryboard(id)
+                    else if (pluginId === 'director') void openDirector(id).catch(reportWorkspaceError)
+                    else if (pluginId === 'editing') void openVideoEditingProject({ source: 'directory', editProjectId: id }).catch(reportWorkspaceError)
+                    else if (pluginId === 'photocraft') void openPhoto(id).catch(reportWorkspaceError)
+                    else if (pluginId === 'animation') void navigateWorkspace(() => { setAnimationId(id); runtime.setView('animation') }).catch(reportWorkspaceError)
+                  }} /> : null}
+                {renderedView === 'photocraft' && !photoId && <PhotoDirectory api={api} language={language} boardId={origin.boardId}
+                  position={photoPosition.current} onBack={goBack} onOpen={id => void openPhoto(id).catch(reportWorkspaceError)} />}
+                {renderedView === 'photocraft' && photoId && <PhotoEditorWorkspace key={photoId+':'+editorEpoch} api={api} language={language} photoId={photoId} onBack={goBack} {...(api.projectFileWindow ? { onAssistant: () => openPhotoAssistant(photoId) } : {})} />}
+                {renderedView==='animation'?<div className="animation-host"><AnimationWorkspace key={editorEpoch} {...returnProps(!!animationId)} api={api.animation} library={api} language={language} projects={creativeSnapshot?.projects.map(project=>({id:project.id,title:project.value.title,lifecycle:project.value.lifecycle}))??[]} {...(animationId?{initialAnimationId:animationId}:{})} onActiveChange={setAnimationId} onAdopt={async render=>setAdoptingAnimation(render)} onResolveBlocker={resolveAnimationBlocker}/></div>:null}
                 {renderedView === 'assets' ? (
                   <AssetLibraryView
-                    activeChatWorkspaceItemId={activeItem?.kind === 'chat' ? activeItem.id : undefined}
                     api={api}
                     assets={assets}
                     groupCache={groupCache}
@@ -494,26 +514,33 @@ export function AppWorkspace({
                     onRefresh={refreshAssets}
                     onConfigureStorage={() => actions.openSettings('storage')}
                     onToast={showToast}
-                    onUseImageArtifactAsReference={useImageArtifactAsReference}
-                    onUseLocalAssetAsReference={useLocalAssetAsReference}
                   />
                 ) : null}
                 {renderedView === 'videoEditing' ? (editProjects ?
-                  <VideoEditingWorkspace api={editProjects} language={language} assets={assets} canvasReader={editProjectCanvasReader}
+                  <VideoEditingWorkspace key={editorEpoch} {...returnProps(!!editProjectIntent)} api={editProjects} language={language} assets={assets} canvasReader={editProjectCanvasReader}
                     projectId={editProjectIntent?.editProjectId} backToCanvas={editProjectIntent?.source === 'canvas'}
                     onOpen={id => { void openVideoEditingProject({ source: 'directory', editProjectId: id }).catch(reportWorkspaceError) }}
-                    onBack={() => { void leaveEditProject('source') }} onOpenDirectory={() => leaveEditProject('directory')} /> :
+                    onBack={() => { if(editProjectIntent?.source==='canvas'||origin.from==='directory') void leaveEditProject('source'); else goBack() }} onOpenDirectory={() => leaveEditProject('directory')} /> :
                   <div className="loading-pane" role="status">{language === 'zh' ? '视频剪辑服务不可用。' : 'The video editing service is unavailable.'}</div>) : null}
-                {renderedView === 'storyboard' ? <StoryboardWorkspace api={api} language={language} catalog={providerRuntimeCatalog} location={storyboardLocation} onActiveChange={setActiveStoryboardId} targets={runtime.session?.workspaceItems.filter(item => item.kind === 'canvas') ?? []} onOpenCanvas={actions.openImportedCanvas} /> : null}
+                {renderedView === 'storyboard' ? <OpenShotDirector.Provider value={brief=>navigateWorkspace(()=>{
+                  setShotBrief(brief)
+                  setDirectorSceneId(undefined)
+                  runtime.setView('director')
+                })}><StoryboardWorkspace key={editorEpoch} {...returnProps(!!activeStoryboardId)} api={api} language={language} catalog={providerRuntimeCatalog} location={storyboardLocation} onActiveChange={setActiveStoryboardId}
+                  targets={api.projectFileWindow ? runtime.session?.workspaceItems.filter(item => item.kind === 'canvas') ?? [] :
+                    storyboardCanvasTargets(runtime.session?.workspaceItems ?? [], projectReadState === 'ready' ? creativeSnapshot : undefined, activeStoryboardId)}
+                  onOpenCanvas={actions.openImportedCanvas} /></OpenShotDirector.Provider> : null}
                 {renderedView === 'director' ? (
-                  <DirectorWorkspace
+                  <div className={shotBrief?'director-with-brief':'director-without-brief'}>
+                  {shotBrief && <ShotBriefView brief={shotBrief}/>}
+                  <DirectorWorkspace key={editorEpoch} {...(shotBrief?{onReturn:()=>openStoryboard(shotBrief.bookId,shotBrief.rowId)}:returnProps(!!directorSceneId))}
                     api={api}
                     language={language}
                     {...(directorSceneId ? { sceneId: directorSceneId } : {})}
                     onSelectScene={openDirector}
-                    onPublished={onDirectorReferencePublished}
+                    onPublished={refreshAdoptedMedia}
                     onOpenTarget={openDirectorReferenceTarget}
-                  />
+                  /></div>
                 ) : null}
                 {renderedView === 'templates' ? (
                   <WorkbenchTemplatesView
@@ -530,10 +557,12 @@ export function AppWorkspace({
               <div className="loading-pane">{t.unavailable}</div>
             )}
           </main>
-          {adoptingAnimation?<AnimationAdoptionDialog api={api} render={adoptingAnimation} language={language} workspaceItems={runtime.session?.workspaceItems??[]} onClose={()=>setAdoptingAnimation(undefined)} onAdopted={onAnimationAdopted}/>:null}
+          {adoptingAnimation?<AnimationAdoptionDialog api={api} render={adoptingAnimation} language={language} workspaceItems={runtime.session?.workspaceItems??[]} onClose={()=>setAdoptingAnimation(undefined)} onAdopted={refreshAdoptedMedia}/>:null}
         </div>
       </section>
     </DirectorNavigationProvider>
     </VideoEditingNavigation.Provider>
+    </ToolAgentHost>
+    </PluginNavigation.Provider>
   )
 }

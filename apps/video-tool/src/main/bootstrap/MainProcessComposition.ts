@@ -1,3 +1,7 @@
+import { focusProjectWindow, hasPresentedProject, registerProjectWindowRestore } from '../projects/ProjectWindowHandoff'
+import { ProjectFileStore } from '../projects/files/ProjectFileStore'
+import { CreativeProjectService } from '../creative/CreativeProjectService'
+import { acknowledgeProjectLaunch, currentProjectDomain } from '../projects/ProjectDomain'
 import { createStartupRecoveryWindow } from './StartupRecoveryWindow'
 import { StartupBackupRestore } from './StartupBackupRestore'
 import { prepareAllWindowsForClose } from '../security/ElectronWindowCloseBarrier'
@@ -25,11 +29,15 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
     return
   }
 
+  const fileWindow = app.commandLine.hasSwitch('hoodmagic-project')
+  const projectLifetime = fileWindow ? new AbortController() : undefined
+  if (projectLifetime) app.once('will-quit', () => projectLifetime.abort())
   let core: MainCoreRuntime
   let workflows: MainWorkflowRuntime
   workflows = createMainWorkflowRuntime(() => core)
   core = createMainCoreRuntime({
     mainModuleDirectory,
+    ...(projectLifetime ? { projectLifetime: projectLifetime.signal } : {}),
     getGenerationRuntimeHost: workflows.getGenerationRuntimeHost,
     getWorkflowRepository: workflows.getWorkflowRepository,
     getCanvasLocalMedia: workflows.getCanvasLocalMedia,
@@ -56,17 +64,28 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
   })
   const shutdownMarker = new CleanShutdownMarker({ dataDirectory: core.getVideoToolDataDir() })
 
-  const createWindow = async (): Promise<void> =>
-    createElectronMainWindow({
+  const createWindow = async (): Promise<void> => {
+    const {settings} = await core.readVideoToolData()
+    return createElectronMainWindow({
       mainModuleDirectory,
-      appearanceTheme: (await core.readVideoToolData()).settings.appearanceTheme ?? 'dark',
+      desktopPreferences: settings.desktopPreferences,
+      appearanceTheme: settings.appearanceTheme ?? 'dark',
       canFullscreenVideoPreview: ipc.canFullscreenVideoPreview,
       ...(process.env.ELECTRON_RENDERER_URL ? { developmentRendererUrl: process.env.ELECTRON_RENDERER_URL } : {}),
     })
+  }
+  registerProjectWindowRestore(async () => {
+    try { await createWindow() }
+    catch {
+      await dialog.showMessageBox({ type: 'error', title: 'HoodMagic', message: '无法恢复上一个窗口。请重新打开 HoodMagic。' }).catch(() => {})
+      app.quit()
+    }
+  })
   const startMainApplication = createMainApplicationLifecycle({
     ensureDataDir: async () => {
       await core.ensureDataDir()
-      await new StartupBackupRestore(core.getVideoToolDataDir()).recoverInterrupted()
+      if (fileWindow) await currentProjectDomain(app)
+      else await new StartupBackupRestore(core.getVideoToolDataDir()).recoverInterrupted()
     },
     beginShutdownTracking: () => shutdownMarker.beginStartup(),
     initializeObservability: () => core.getObservabilityComposition().initialize(),
@@ -75,6 +94,19 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
     markIntegrityChecked: core.markIntegrityChecked,
     recoverPendingCleanups: async () => {
       const storage = core.getGenerationStorageRuntime()
+      // Never resume a job, contact a provider or expose IPC against a replaced file.
+      if (fileWindow) {
+        const { domain } = await currentProjectDomain(app)
+        if (!domain || !storage.writable || !storage.workbenchStore) throw new Error('Project storage unavailable.')
+        const { projectId, file } = domain.instance
+        if (!projectId && !domain.instance.createTitle) core.getWorkbenchLibraryService().sources.beginProjectRestore()
+        if (projectId) {
+          const projects = new CreativeProjectService(storage.workbenchStore, core.getVideoToolDataStore(), undefined, true)
+          await new ProjectFileStore(projects, core.getVideoToolDataDir()).verifyLocal(projectId, file)
+          const roots = await projects.list('project')
+          if (roots.length !== 1 || roots[0]?.id !== projectId) throw new Error('Project identity mismatch.')
+        }
+      }
       if (storage.writable && storage.workbenchStore) {
         await core.getWorkbenchLibraryService().initialize()
         await core.getWorkbenchProjectRuntime().transfers.initialize()
@@ -100,7 +132,7 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
     initializeAudioRuntime: core.getAudioGenerationRuntime,
     registerImageGenerationRuntime: core.registerImageGenerationRuntimeOnce,
     registerVideoGenerationRuntime: core.registerVideoGenerationRuntimeOnce,
-    synchronizeExistingProviderModels: core.synchronizeExistingProviderModels,
+    ...(!fileWindow ? { synchronizeExistingProviderModels: core.synchronizeExistingProviderModels } : {}),
     initializeAssetPromotion: core.assetPromotionLifecycle.initialize,
     recoverDurableGeneration: async (recoveryMode) => {
       if (core.getGenerationStorageRuntime().writable) {
@@ -128,7 +160,7 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
     startPolling: core.startPolling,
     recoverLocalVideoResults: () => core.getVideoTaskCoordinator().recoverLocalResults(),
     onActivate: (listener) => app.on('activate', listener),
-    getWindowCount: () => BrowserWindow.getAllWindows().filter((window) => !isDirectorRenderWebContents(window.webContents.id)).length,
+    getWindowCount: () => hasPresentedProject() ? 1 : BrowserWindow.getAllWindows().filter((window) => !isDirectorRenderWebContents(window.webContents.id)).length,
     markRecoveryFailed: core.markRecoveryFailed,
     logRecoveryFailed: core.logRecoveryFailed,
     logLocalVideoRecoveryFailure: async (error) => {
@@ -138,9 +170,9 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
     clearWorkflowRuntimeRegistration: ipc.clearWorkflowRuntimeRegistration,
     disposeImageRuntime: () => core.getImageRuntimeLifecycle().dispose(),
     disposeGenerationRuntime: async () => {
-      await ipc.disposeChatResultCanvasTransfer()
+      await ipc.disposeCreativeRuntime()
       await core.disposeDirector()
-      await core.disposeChatAudio()
+      await core.disposeAssociatedAudioVideo()
       await core.quiesceWorkbenchLibrary()
       await workflows.disposeGenerationRuntime()
       await core.disposeGenerationStorage()
@@ -152,17 +184,14 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
   })
 
   let startupFailed = false
-  app.on('second-instance', () => {
-    const main = BrowserWindow.getAllWindows().find(window =>
-      !window.isDestroyed() && !isDirectorRenderWebContents(window.webContents.id),
-    )
-    if (!main) return
-    if (main.isMinimized()) main.restore()
-    main.show()
-    main.focus()
-  })
-  void app.whenReady().then(startMainApplication).catch(async (error: unknown) => {
+  app.on('second-instance', focusProjectWindow)
+  void app.whenReady().then(startMainApplication).then(()=>acknowledgeProjectLaunch(app)).catch(async (error: unknown) => {
     startupFailed = true
+    if(app.commandLine.hasSwitch('hoodmagic-project')){
+      // A bad file must not start a recovery flow for the host or expose a partially imported profile.
+      app.quit()
+      return
+    }
     try {
       await createStartupRecoveryWindow({ mainModuleDirectory, dataDirectory: core.getVideoToolDataDir(), error })
     } catch {
@@ -171,15 +200,15 @@ export const startHoodMagicMainProcess = (mainModuleDirectory: string): void => 
     }
   })
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
+    if (!hasPresentedProject() && process.platform !== 'darwin') app.quit()
   })
   const beforeQuit = createBeforeQuitHandler({
     clearPolling: core.clearPolling,
     disposeWorkflowRuntime: ipc.disposeWorkflowRuntime,
     disposeGenerationRuntime: async () => {
-      await ipc.disposeChatResultCanvasTransfer()
+      await ipc.disposeCreativeRuntime()
       await core.disposeDirector()
-      await core.disposeChatAudio()
+      await core.disposeAssociatedAudioVideo()
       await core.quiesceWorkbenchLibrary()
       const generationShutdown = await workflows.disposeGenerationRuntime()
       await core.disposeGenerationStorage()

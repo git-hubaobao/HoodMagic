@@ -1,16 +1,26 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createCreativeApi } from './creativeApi'
 import { CREATIVE_CHANNEL } from '../shared/creative/contracts'
+import { PHOTO_CHANNEL } from '../shared/photo-editor'
 import { readCreativeBridgeError } from '../shared/creative/errorBridge'
 
 describe('creative safe preload bridge',()=>{
-  it('exposes legacy Chat text records but cannot submit a text run', async () => {
-    const invoke = vi.fn().mockResolvedValue(null)
+  it('starts a local conversation on the existing creative channel without a project file', async () => {
+    const result = { projectId: 'project-local', sessionId: 'session-local' }
+    const invoke = vi.fn().mockResolvedValue({ result })
+    const request = { type: 'startLocalAssistant' as const, operationId: 'home-start' }
+    expect(await createCreativeApi({ invoke }).creative(request)).toEqual({ result })
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(CREATIVE_CHANNEL, request)
+  })
+  it('limits the bridge to project requests, animation, PhotoEditor and assistant events', async () => {
+    const invoke = vi.fn()
     const api = createCreativeApi({ invoke })
-    expect(api).not.toHaveProperty('submitChatText')
-    expect(api).not.toHaveProperty('getChatTextConfiguration')
-    await api.getChatTextMessage({ workspaceItemId: 'chat', messageId: 'draft-result' })
-    expect(invoke).toHaveBeenCalledExactlyOnceWith('hoodmagic:chat-text:get', { workspaceItemId: 'chat', messageId: 'draft-result' })
+    expect(Object.keys(api).sort()).toEqual(['animation', 'creative', 'onCreativeConversation', 'photoEditor'])
+    expect(invoke).not.toHaveBeenCalled()
+    await api.photoEditor.catalog({ trashed: false })
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(PHOTO_CHANNEL, 'catalog', { trashed: false })
+    await api.photoEditor.fonts({})
+    expect(invoke).toHaveBeenLastCalledWith(PHOTO_CHANNEL,'fonts',{})
   })
 
   it('forwards exact local reference previews and preserves unavailable-version reasons without expanding model support',async()=>{

@@ -9,7 +9,7 @@ const automaticOverflow = (message: RuntimeMessage): boolean => {
 }
 const clonedInput = (message: RuntimeMessage): boolean => message.agent === 'hoodmagic' && message.parts.length > 0 && message.parts.every(raw => { const part = object(raw); return part.type === 'text' && typeof part.text === 'string' })
 
-/** OpenCode 1.19.5 overflow compaction inserts an internal user/summary pair,
+/** Embedded agent overflow compaction inserts an internal user/summary pair,
  * then a fresh user ID for the admitted input. Its schema has no clone-origin
  * pointer. Reconstruct only that bounded, authenticated runtime identity chain:
  * Main input ID -> auto overflow ID <- completed summary parentID -> next clone

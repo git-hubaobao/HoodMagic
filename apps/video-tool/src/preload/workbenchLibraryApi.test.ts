@@ -13,7 +13,7 @@ const request = { operationId: 'files-A', target: { scope: { kind: 'local' as co
 describe('isolated workbench library preload', () => {
   it('exposes only explicit methods, including no arbitrary path, filesystem, IPC or process primitive', () => {
     const { api } = fixture()
-    expect(Object.keys(api).sort()).toEqual(['cancelWorkbenchImport', 'classifyWorkbenchAsset', 'copyWorkbenchLibrary', 'createWorkbenchText', 'exportWorkbenchLibrary', 'getWorkbenchFolderImpact', 'getWorkbenchLibraryStatus', 'importWorkbenchFiles', 'importWorkbenchLibrary', 'listWorkbenchImports', 'listWorkbenchLibrary', 'mutateWorkbenchLibrary', 'onWorkbenchLibraryChanged', 'prepareWorkbenchLibraryAsset', 'previewWorkbenchLibrary', 'retryWorkbenchImport', 'uploadWorkbenchLibrary'].sort())
+    expect(Object.keys(api).sort()).toEqual(['cancelWorkbenchImport', 'changeLibraryOriginal', 'classifyWorkbenchAsset', 'copyWorkbenchLibrary', 'createWorkbenchText', 'exportWorkbenchLibrary', 'getWorkbenchFolderImpact', 'getWorkbenchLibraryStatus', 'importWorkbenchFiles', 'importWorkbenchLibrary', 'inspectLibraryUsage', 'listWorkbenchImports', 'listWorkbenchLibrary', 'mutateWorkbenchLibrary', 'onWorkbenchLibraryChanged', 'prepareWorkbenchLibraryAsset', 'previewWorkbenchLibrary', 'retryWorkbenchImport', 'uploadWorkbenchLibrary'].sort())
     expect(Object.isFrozen(api)).toBe(true)
   })
   it('passes only captured registered selection identity to Main preparation', async () => {

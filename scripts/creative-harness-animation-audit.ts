@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { AnimationService } from '../apps/video-tool/src/main/animation/AnimationService'
 import { ANIMATION_SCHEMA_SQL } from '../apps/video-tool/src/main/animation/AnimationStore'
+import { ANIMATION_LIFECYCLE_SQL } from '../apps/video-tool/src/main/animation/AnimationLifecycleSchema'
 import { SqliteAnimationStore } from '../apps/video-tool/src/main/animation/SqliteAnimationStore'
 import { AnimationRenderWindow } from '../apps/video-tool/src/main/animation/AnimationRenderWindow'
 import { compileAnimation } from '../apps/video-tool/src/main/animation/AnimationCompiler'
@@ -40,6 +41,7 @@ async function main() {
   await mkdir(output, { recursive: true }); await mkdir(temporary, { recursive: true }); await app.whenReady()
   const db = new DatabaseSync(join(temporary, `animation-${Date.now()}.sqlite`))
   db.exec(`CREATE TABLE workbench_managed_content(id TEXT PRIMARY KEY,content_hash TEXT,mime_type TEXT); CREATE TABLE workbench_content_roots(owner_kind TEXT,owner_id TEXT,reference_id TEXT,content_id TEXT,PRIMARY KEY(owner_kind,owner_id,reference_id)); ${ANIMATION_SCHEMA_SQL}`)
+  db.exec(ANIMATION_LIFECYCLE_SQL)
   const store = new SqliteAnimationStore(db, () => new Date().toISOString())
   const sampleRate = 48000, samples = sampleRate, wave = Buffer.alloc(44 + samples * 2)
   wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4); wave.write('WAVEfmt ', 8); wave.writeUInt32LE(16, 16); wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22); wave.writeUInt32LE(sampleRate, 24); wave.writeUInt32LE(sampleRate * 2, 28); wave.writeUInt16LE(2, 32); wave.writeUInt16LE(16, 34); wave.write('data', 36); wave.writeUInt32LE(samples * 2, 40)
@@ -48,7 +50,7 @@ async function main() {
   const asset: AnimationAsset = { id: 'audit-sound', contentId: 'audit-sound.wav', sha256: sha(wave), mimeType: 'audio/wav', name: '440 Hz tone.wav' }
   db.prepare('INSERT INTO workbench_managed_content(id,content_hash,mime_type) VALUES(?,?,?)').run(asset.contentId, asset.sha256, asset.mimeType)
   let publishedPath = ''
-  const service = new AnimationService({ persistence: { execute: async (request) => { db.exec('BEGIN IMMEDIATE'); try { const result = store.execute(request); db.exec('COMMIT'); return result } catch (error) { db.exec('ROLLBACK'); throw error } } }, directory: join(temporary, `renders-${Date.now()}`), assets: { read: async () => ({ bytes: wave, mimeType: asset.mimeType, path: wavePath }), import: async () => asset, publish: async (path, render) => { publishedPath = path; const bytes = await readFile(path); await writeFile(join(output, `${render.id}.${render.format}`), bytes); return { contentId: sha(bytes) + '.' + render.format, entryId: 'audit-entry-' + render.id, previewUrl: 'hoodmagic-media://workbench/' + sha(bytes) + '.' + render.format } }, exportFile: async () => {} } })
+  const service = new AnimationService({ persistence: { execute: async (request) => { db.exec('BEGIN IMMEDIATE'); try { const result = store.execute(request); db.exec('COMMIT'); return result } catch (error) { db.exec('ROLLBACK'); throw error } } }, directory: join(temporary, `renders-${Date.now()}`), assets: { read: async () => ({ bytes: wave, mimeType: asset.mimeType, path: wavePath }), import: async () => asset, publish: async (path, render) => { publishedPath = join(output, `${render.id}.${render.format}`); const bytes = await readFile(path); await writeFile(publishedPath, bytes); return { contentId: sha(bytes) + '.' + render.format, entryId: 'audit-entry-' + render.id, previewUrl: 'hoodmagic-media://workbench/' + sha(bytes) + '.' + render.format } }, exportFile: async () => {} } })
   try {
     let doc = await service.create({ operationId: `audit-create-${Date.now()}`, title: 'Animation acceptance', template: 'title' })
     doc = await service.save({ animationId: doc.id, expectedRevision: doc.revision, operationId: `audit-edit-${Date.now()}`, content: { ...doc.content, width: 320, height: 180, frameCount: 30, layers: [{ ...doc.content.layers[2]!, startFrame: 0, endFrame: 30 }], assets: [asset], audio: [{ id: 'soundtrack', assetId: asset.id, startFrame: 0, trimStartSeconds: 0, durationFrames: 30, volume: 0.6 }], source: 'function render(context: AnimationContext) { const {ctx,width,height,frame}=context; if(typeof process!=="undefined" || typeof require!=="undefined" || window.videoTool) throw new Error("node_or_bridge_exposed"); ctx.fillStyle="#ff0000";ctx.fillRect(frame*5,20,30,30);ctx.fillStyle="#00ff00";ctx.fillRect(150,80,20,20); }' } })
@@ -71,12 +73,15 @@ async function main() {
     assert.equal(completed?.state, 'succeeded', completed?.error); assert.equal(completed?.sourceRevision, oldRevision); assert.equal((await service.get(doc.id)).content.title, 'Human edit while rendering')
     const video = await verifyDirectorVideo(publishedPath, { width: 320, height: 180, fps: 30, frameCount: 30 }); await verifyAnimationAudio(publishedPath)
     const restored = await service.restore({ animationId: doc.id, expectedRevision: doc.revision, operationId: `audit-restore-${Date.now()}`, sourceRevision: oldRevision }); assert.equal(restored.content.title, 'Animation acceptance')
+    const idleDeadline = Date.now() + 3000
+    while (BrowserWindow.getAllWindows().length && Date.now() < idleDeadline) await delay(25)
+    assert.equal(BrowserWindow.getAllWindows().length, 0)
     let networkRequests = 0, blockedNavigations = 0
     const server = createServer((_request, response) => { networkRequests++; response.end('This loopback fixture must never be read by animation code.') })
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
     const address = server.address(); assert(address && typeof address === 'object'); const target = `http://127.0.0.1:${address.port}/unapproved`, sentinel = join(temporary, 'ungranted-file.txt'); await writeFile(sentinel, 'Main-only sentinel')
     try {
-      const securityCompilation = await compileAnimation(`async function render(context: AnimationContext){if(typeof process!=="undefined"||typeof require!=="undefined"||globalThis.videoTool||globalThis.electron)throw Error("exposed");let blocked=false;try{await fetch(${JSON.stringify(target)})}catch{blocked=true}if(!blocked)throw Error("network_exposed");let fileBlocked=false;try{await fetch(${JSON.stringify(pathToFileURL(sentinel).href)})}catch{fileBlocked=true}if(!fileBlocked)throw Error("file_exposed");if(window.open(${JSON.stringify(target)})!==null)throw Error("popup_exposed");window.location.href=${JSON.stringify(target)};await new Promise(done=>setTimeout(done,100));if(location.protocol!=="data:")throw Error("navigation_exposed");context.ctx.fillStyle="#00ff00";context.ctx.fillRect(0,0,320,180)}`)
+      const securityCompilation = await compileAnimation(`async function render(context: AnimationContext){if(typeof process!=="undefined"||typeof require!=="undefined"||globalThis.videoTool||globalThis.electron)throw Error("exposed");let blocked=false;try{await fetch(${JSON.stringify(target)})}catch{blocked=true}if(!blocked)throw Error("network_exposed");let fileBlocked=false;try{await fetch(${JSON.stringify(pathToFileURL(sentinel).href)})}catch{fileBlocked=true}if(!fileBlocked)throw Error("file_exposed");if(window.open(${JSON.stringify(target)})!==null)throw Error("popup_exposed");window.location.href=${JSON.stringify(target)};await new Promise(done=>setTimeout(done,100));if(location.href!=="https://animation.invalid/")throw Error("navigation_exposed");context.ctx.fillStyle="#00ff00";context.ctx.fillRect(0,0,320,180)}`)
       assert.equal(securityCompilation.ok, true)
       const isolated = await AnimationRenderWindow.open({ ...doc.content, audio: [], assets: [] }, securityCompilation.javascript, [])
       BrowserWindow.getAllWindows()[0]!.webContents.on('will-navigate', event => { assert(event.defaultPrevented); blockedNavigations++ })
@@ -116,6 +121,7 @@ async function main() {
       report.environment = { before: environmentBefore, render: render.environmentSnapshot, after: environmentAfter, stableFingerprint: true, freshWindowRepresentativeFrameEqual: true }
       faultResults.preservation = { sourceRetained: true, priorCompletedOutputHashRetained: publishedHash, subsequentJobState: continuation.state, subsequentRenderId: continuation.id }
     } finally { clearInterval(interval); heartbeat.maximumGapMs = Math.max(0, ...gaps) }
+    await service.dispose()
     assert(heartbeat.maximumGapMs < 2000); assert.equal(BrowserWindow.getAllWindows().length, 0)
     report.faults = { ...faultResults, mainHeartbeat: heartbeat, fullAppOperability: 'Unrun in this module audit; parent owns packaged App acceptance' }
     report.status = 'Passed'; report.preview = { width: 320, height: 180, frame0Hash: sha(Buffer.from(preview.dataUrl)), frame20Hash: sha(Buffer.from(different.dataUrl)), cachedRepeatFrame: true, freshIndependentWindowFrameEqual: true }; report.video = { ...video, audioDecode: 'Passed', renderId: render.id, sourceRevision: oldRevision }; report.manualEdit = { currentRevision: doc.revision, exportSourceRevision: oldRevision, preserved: true }; report.security = { node: 'Blocked', genericAppBridge: 'Blocked', network: 'Blocked', file: 'Blocked', popup: 'Blocked', navigation: 'Blocked', loopbackRequestCount: networkRequests, preventedNavigationCount: blockedNavigations, isolatedWindowsDisposed: true }; report.versions = (await service.versions(doc.id)).length

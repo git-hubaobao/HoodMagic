@@ -185,7 +185,7 @@ async function prepare(t, { modelConfigId = t.dualModel?.configuration?.a?.model
   fs.closeSync(fs.openSync(files.journal, 'wx'))
   const state = { schemaVersion: '2026-11-17.postcorrection-crash.1', status: 'Unrun', profile: files.profile, projectId: identity.projectId, modelConfigId,
     marker: 'UX_R2_POSTCORRECTION_' + randomUUID().replaceAll('-', ''), wire: [], linked: [], emitted: [], nextStep: 0,
-    boundary: 'Actual packaged production Main/SQLite/preload, pinned official OpenCode and existing normal V5 HTTPS loopback provider. Model choices alone are deterministic. One new independent UI chat and one original input; no old input, unknown gate, native document or operation identity is replayed or released. Parent alone performs forced interruption and same-profile restart.' }
+    boundary: 'Actual packaged production Main/SQLite/preload, native agent and existing normal V5 HTTPS loopback provider. Model choices alone are deterministic. One new independent UI chat and one original input; no old input, unknown gate, native document or operation identity is replayed or released. Parent alone performs forced interruption and same-profile restart.' }
   append(t, state, 'intent-before-independent-chat-or-input')
   const prior = t.ux.selectCalls, originalPolicy = (await t.api({ type: 'settings' })).result.settings.reviewPolicy
   const { creativeScenarioReplies } = await import(pathToFileURL(path.join(__dirname, 'creative-harness-e2e-scenario.mjs')).href)

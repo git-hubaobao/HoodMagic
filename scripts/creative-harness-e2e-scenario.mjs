@@ -1,5 +1,5 @@
 /**
- * Deterministic MODEL fixture scenario. OpenCode owns the Agent loop; every mutation
+ * Deterministic MODEL fixture scenario. Main owns the agent loop; every mutation
  * below is a model tool call handled by the packaged production Main process.
  * No business store, IPC, filesystem original or provider is written by this module.
  */

@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 
 import type { CanvasPoint } from '../../../workflow/canvasCommandModel'
 
-type TextLibraryInsertionResult = Readonly<{ workflow: WorkflowDocument; nodeId: string }>
+type TextLibraryInsertionResult = Readonly<{ base: WorkflowDocument; workflow: WorkflowDocument; nodeId: string }>
 
 export const useCanvasTextLibraryInsertion = ({
   canInsert,

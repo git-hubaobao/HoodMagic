@@ -18,7 +18,7 @@ import type { RuntimeMessage } from './runtime/contracts'
 import type { CreativeToolScope } from '../../shared/creative/tools'
 
 const runtime=vi.hoisted(()=>({instances:[] as {modelId:string;stopped:string[];calls:{sessionId:string;text:string;inputId:string;finish(reply?:string|null,completed?:boolean):void}[];close():Promise<void>}[],next:0,failObservationModel:undefined as string|undefined}))
-vi.mock('./runtime/OpenCodeRuntimeAdapter',()=>({OpenCodeRuntimeAdapter:class {
+vi.mock('./runtime/NativeAgentRuntime',()=>({NativeAgentRuntime:class {
   modelId:string;stopped:string[]=[];calls:{sessionId:string;text:string;inputId:string;finish(reply?:string|null,completed?:boolean):void}[]=[]
   constructor(options:{binding:{modelId:string}}){this.modelId=options.binding.modelId;runtime.instances.push(this)}
   async start(){} async health(){return {healthy:true,version:'1.19.5'}}
@@ -42,12 +42,12 @@ async function setup(initialize=true,selectModel=true,goalReader?:GoalNativeRead
   const created=await projects.createProject({operationId:'create-project',title:'Session tests',creationMode:'mixed'}) as {projectId:string;sessionId:string}
   const other=await projects.createSession({operationId:'create-other',projectId:created.projectId,title:'Second conversation'}) as {sessionId:string}
   const extensions=new CreativeExtensions({projects,root:path.join(directory,'extensions'),credentials:{get:async()=>undefined,set:async()=>{},delete:async()=>{}}})
-  let runtimeState='ready',modelRequests=0,capable=true,referenceRequests=0,referenceFailure=false
+  let runtimeState='ready',modelRequests=0,capable=true,connectionChanged=false,referenceRequests=0,referenceFailure=false
   const service=new CreativeHarnessService({projects,extensions,directory,...(goalReader?{goalReader}:{}),ports:{createTask:async(input:{scope:CreativeToolScope;operationId:string;kind:'canvas'|'chat';title:string})=>projects.createTask({...input,projectId:input.scope.projectId})},animation:{} as AnimationApi,
     runtimeCheck:async()=>({version:'1.19.5',state:runtimeState,installed:runtimeState==='ready'}),runtimeExecutable:async()=>'fixture.exe',
     resolveModel:async settings=>{
       if(!['default','next'].includes(settings.modelId))throw new Error('Select the local fixture model configuration before admission.')
-      return {configurationFingerprint:`model-${settings.modelId}`,binding:{providerId:'fixture',modelId:settings.modelId,protocol:'chat_completions',toolCallingVerified:capable,maxOutputTokens:4096,contextTokens:32000},transport:async()=>{modelRequests++;return new Response('{}')}}
+      return {configurationFingerprint:`model-${settings.modelId}${connectionChanged ? '-changed' : ''}`,binding:{providerId:'fixture',modelId:settings.modelId,protocol:'chat_completions',toolCallingVerified:capable,maxOutputTokens:4096,contextTokens:32000},transport:async()=>{modelRequests++;return new Response('{}')}}
     },
     listModels:async()=>['default','next'].map(id=>({modelConfigId:id,label:id,providerLabel:'fixture',state:capable?'ready' as const:'untested' as const})),
     inputReferences:async()=>{referenceRequests++;if(referenceFailure)throw new Error('Library is unrelated to this ordinary text turn.');return [{kind:'object',objectKind:'animation',id:'animation-reference',revision:3,label:'Referenced animation'}]},
@@ -55,7 +55,7 @@ async function setup(initialize=true,selectModel=true,goalReader?:GoalNativeRead
   cleanup.push(()=>service.close())
   if(selectModel){const current=await service.settings();await service.request({type:'saveSettings',operationId:'select-local-session-fixture-model',expectedRevision:current.revision,settings:{...current.settings,modelId:'default'}})}
   if(initialize)await service.initialize()
-  return {directory,repo,projects,service,created,other,setRuntime:(state:string)=>{runtimeState=state},setCapable:(value:boolean)=>{capable=value},getModelRequests:()=>modelRequests,getReferenceRequests:()=>referenceRequests,setReferenceFailure:()=>{referenceFailure=true}}
+  return {directory,repo,projects,service,created,other,setRuntime:(state:string)=>{runtimeState=state},setConnectionChanged:(value:boolean)=>{connectionChanged=value},setCapable:(value:boolean)=>{capable=value},getModelRequests:()=>modelRequests,getReferenceRequests:()=>referenceRequests,setReferenceFailure:()=>{referenceFailure=true}}
 }
 const readiness=async(service:CreativeHarnessService,sessionId:string)=>(await service.request({type:'readiness',sessionId})).result as CreativeReadiness
 
@@ -75,6 +75,19 @@ async function admitQueued(f:Awaited<ReturnType<typeof setup>>,inputs:readonly {
 }
 
 describe('assistant Main readiness and session input authority',()=>{
+  it.each(['chat','mixed','canvas'])('retires the old %s preference without rewriting the project or other settings',async creationMode=>{
+    const {service,projects,created}=await setup(false,false)
+    const defaults=await service.settings()
+    expect(defaults.settings).not.toHaveProperty('creationMode')
+    const current={...defaults.settings,modelId:'default',generationBudget:42,inferenceConcurrency:4,reviewPolicy:'manual' as const}
+    const legacy={...current,creationMode}
+    await projects.commit('legacy-preference',{},[{kind:'settings',id:'creative-settings',expectedRevision:0,value:legacy}],null)
+    expect(await service.settings()).toEqual({revision:1,settings:current})
+    expect((await projects.get('settings','creative-settings'))?.value).toEqual(legacy)
+    await service.request({type:'saveSettings',operationId:'save-preferences',expectedRevision:1,settings:legacy})
+    expect((await projects.get('settings','creative-settings'))?.value).toEqual(current)
+    expect((await projects.get('project',created.projectId))?.value.creationMode).toBe('mixed')
+  })
   it('reanswers the exact original input once in an isolated text branch and preserves the draft',async()=>{
     const f=await setup(),sessionId=f.created.sessionId,calls=()=>runtime.instances.flatMap(instance=>instance.calls)
     await f.service.request({type:'send',operationId:'branch-source',sessionId,text:'The original input only'})
@@ -186,13 +199,13 @@ describe('assistant Main readiness and session input authority',()=>{
     const kickoff=vi.spyOn(service,'kickQueue').mockImplementation(()=>{})
     try{
       await f.service.request({type:'send',operationId:'history-preflight-failure',sessionId,text:'Revise the ending.'})
-      f.setCapable(false)
+      f.setConnectionChanged(true)
     }finally{kickoff.mockRestore()}
     service.kickQueue(sessionId)
     await wait(async()=>(await f.projects.session(sessionId)).value.messages.some(message=>message.id==='error-history-preflight-failure'))
     expect((await f.projects.session(sessionId)).value.runtimeHistoryInvalidationId).toBe('history-suffix')
     expect(calls()).toHaveLength(3)
-    f.setCapable(true)
+    f.setConnectionChanged(false)
     await f.service.request({type:'send',operationId:'history-next',sessionId,text:'Revise the ending I just received.'})
     await wait(()=>calls().length===4)
     const nextInput=(await f.projects.get('operation','history-next'))!.value.inputId
@@ -270,7 +283,7 @@ describe('assistant Main readiness and session input authority',()=>{
       await f.service.request({type:'answerDecision',operationId:'decision-draft-answer',projectId,decisionId:decision.decisionId,expectedRevision:decision.revision,answer:'continue'})
       const queue=await (f.service as unknown as {queue(id:string):Promise<{origin?:string;text:string}[]>}).queue(sessionId)
       expect(queue).toHaveLength(1);expect(queue[0]).toMatchObject({origin:'decision_followup',text:'根据已保存的决定继续 / Continue with the saved decision'})
-      f.setCapable(false)
+      f.setConnectionChanged(true)
     }finally{kickoff.mockRestore()}
     service.kickQueue(sessionId)
     await wait(async()=>(await f.projects.session(sessionId)).value.messages.some(message=>message.id==='error-decision-draft-answer:continue'))
@@ -301,7 +314,7 @@ describe('assistant Main readiness and session input authority',()=>{
       requirements:[{id:'complete-text',kind:'text_exact',targetSlot:'saved-text',text:'The complete required text.'}],
     })
     expect(proposal.state).toBe('policy_admitted')
-    f.setCapable(false)
+    f.setConnectionChanged(true)
     const root=(await f.projects.get('operation',rootId))!
     expect(await continueCreativeGoal({projects:f.projects,gates:f.service.gates,goals:f.service.goals,reader,continuations:f.service.continuations},root,await f.service.goals.evaluateRoot(projectId,rootId,true))).toBe('repair_queued')
     const repair=(await f.projects.list('operation',projectId)).find(input=>input.value.repairOf===rootId)!
@@ -326,7 +339,7 @@ describe('assistant Main readiness and session input authority',()=>{
     const kickoff=vi.spyOn(service,'kickQueue').mockImplementation(()=>{})
     try{
       await f.service.request({type:'continueAnswer',operationId:'answer-preflight-reject',sessionId,sourceAnswerId:original.id})
-      f.setCapable(false)
+      f.setConnectionChanged(true)
     }finally{kickoff.mockRestore()}
     service.kickQueue(sessionId)
     await wait(async()=>(await f.projects.session(sessionId)).value.messages.some(message=>message.id==='error-answer-preflight-reject'))
@@ -574,12 +587,33 @@ describe('assistant Main readiness and session input authority',()=>{
     expect((await f.projects.get('operation','normal-running-a'))!.value.frozenInput).toMatchObject({modelConfigId:'next',configurationFingerprint:'strict-next'})
     const saved=await f.service.settings()
     await f.service.request({type:'saveSettings',operationId:'clear-real-default',expectedRevision:saved.revision,settings:{...saved.settings,modelId:' \t '}})
+    expect(await readiness(f.service,a)).toMatchObject({canSubmit:true,effectiveModel:{modelConfigId:'default',source:'settings'}})
+    expect((await f.service.settings()).settings.modelId).toBe('')
+    f.service.d.listModels=async()=>[]
     const missing=await readiness(f.service,a)
     expect(missing).toMatchObject({canSubmit:false,model:{state:'missing'}});expect(missing.effectiveModel).toBeUndefined()
     expect(missing.blockers.some(blocker=>blocker.code==='model_missing')).toBe(true)
     await expect(f.service.request({type:'send',operationId:'no-selected-model',sessionId:a,text:'Do not invent a model configuration.'})).rejects.toMatchObject({detail:{code:'model_missing'}})
     expect(await f.projects.get('operation','no-selected-model')).toBeUndefined()
     expect(runtime.instances.flatMap(instance=>instance.calls)).toHaveLength(3)
+  })
+
+  it('uses a compatible automatic choice for new turns and retains a temporarily unavailable preference',async()=>{
+    const f = await setup(), sessionId = f.created.sessionId
+    const original = f.service.d.listModels!
+    f.service.d.listModels = async () => [
+      {modelConfigId:'default',label:'Offline',providerLabel:'local',state:'unavailable'},
+      {modelConfigId:'next',label:'Next',providerLabel:'local',state:'untested'},
+    ]
+    expect(await readiness(f.service,sessionId)).toMatchObject({effectiveModel:{modelConfigId:'next'}})
+    await f.service.request({type:'send',operationId:'automatic-model',sessionId,text:'Local test'})
+    await wait(()=>runtime.instances.some(instance=>instance.calls.length===1))
+    expect((await f.projects.get('operation','automatic-model'))!.value.frozenInput).toMatchObject({modelConfigId:'next'})
+    expect((await f.service.settings()).settings.modelId).toBe('default')
+    f.service.d.listModels=original
+    expect(await readiness(f.service,sessionId)).toMatchObject({effectiveModel:{modelConfigId:'default'}})
+    runtime.instances[0]!.calls[0]!.finish()
+    await wait(async()=>(await f.projects.get('operation','automatic-model'))?.value.phase==='completed')
   })
 
   it('admits ordinary text in a new project with an explicit default model and no brief without enumerating unrelated attachments',async()=>{
@@ -601,6 +635,19 @@ describe('assistant Main readiness and session input authority',()=>{
     }
     f.setRuntime('ready');f.setCapable(false);expect((await readiness(f.service,s.id)).model.state).toBe('untested')
     expect(f.getModelRequests()).toBe(0);expect(runtime.instances).toHaveLength(0)
+  })
+
+  it('admits a natural language generation request without a separate paid tool probe', async () => {
+    const f = await setup(), sessionId = f.created.sessionId
+    f.setCapable(false)
+    expect(await readiness(f.service, sessionId)).toMatchObject({ model: { state: 'untested' }, canSubmit: true, controls: { canStart: true } })
+    expect(f.getModelRequests()).toBe(0)
+    const text = '我需要一张猫猫头像图'
+    const response = await f.service.request({ type: 'send', operationId: 'cat-avatar', sessionId, text, productionMode: 'generation' })
+    expect(response.result).toMatchObject({ accepted: true })
+    await wait(() => runtime.instances.some(r => r.calls.some(call => call.text.includes(text) && call.text.includes('harness_delegate'))))
+    expect((await f.projects.get('operation', 'cat-avatar'))?.value.frozenInput).toMatchObject({ nativeModelBinding: { toolCallingVerified: false } })
+    await f.service.request({ type: 'control', operationId: 'stop-cat', projectId: f.created.projectId, scope: 'session', sessionId, action: 'stop' })
   })
 
   it('freezes each admitted model/reference, queues edits durably, and stops A without aborting B',async()=>{

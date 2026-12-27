@@ -11,6 +11,8 @@ import { validatePortableReferenceClosure } from './PortableProjectIdentityMap'
 import { portableResultsDocument, validatePortableTransferredHistories } from './PortableTransferredHistory'
 
 export type PortableProjectOriginal = Readonly<{ content: ManagedWorkbenchContent; filePath: string }>
+export type InlineProjectOriginal = Readonly<{ content: ManagedWorkbenchContent; bytes: Buffer }>
+type ProjectOriginal = PortableProjectOriginal | InlineProjectOriginal
 export type AssembledPortableProject = Readonly<{ bundle: PortableProjectBundle; entries: readonly ProjectWriteEntry[] }>
 const jsonEntry = (path: string, value: unknown): ProjectWriteEntry => {
   const bytes = Buffer.from(`${JSON.stringify(value)}\n`, 'utf8')
@@ -18,7 +20,7 @@ const jsonEntry = (path: string, value: unknown): ProjectWriteEntry => {
 }
 
 /** The exact same manifest and document bytes are written to both folder and ZIP containers. */
-export function assemblePortableProject(bundle: PortableProjectBundle, originals: readonly PortableProjectOriginal[]): AssembledPortableProject {
+export function assemblePortableProject(bundle: PortableProjectBundle, originals: readonly ProjectOriginal[]): AssembledPortableProject {
   bundle = withPortableArchiveDiagnostics({ ...bundle, canvas: parsePortableCanvas(bundle.canvas) })
   parsePortableMaterials({ version: 1, materials: bundle.materials })
   parsePortableInputs({ version: 1, inputs: bundle.inputs })
@@ -27,9 +29,12 @@ export function assemblePortableProject(bundle: PortableProjectBundle, originals
   validatePortableTransferredHistories(bundle)
   const referenced = new Set([...(bundle.storyboards?.contents ?? []), ...bundle.materials.map((item) => item.content), ...bundle.inputs.map((item) => item.content), ...bundle.results.flatMap((snapshot) => snapshot.outputs.map((output) => output.content))].flatMap((content) => content.kind === 'managed' ? [content.contentId] : []))
   for (const node of bundle.canvas.nodes) if (node.type === 'compatibility') for (const file of node.data.archive.files ?? []) if (!file.missing) referenced.add(file.contentId)
-  const blobs = new Map<string, PortableProjectOriginal>()
+  const blobs = new Map<string, ProjectOriginal>()
   for (const original of originals) {
     if (!referenced.has(original.content.id)) continue
+    if ('bytes' in original && (original.bytes.length !== original.content.sizeBytes ||
+        createHash('sha256').update(original.bytes).digest('hex') !== original.content.sha256))
+      throw new WorkbenchInputError('project_blob_identity_conflict', 'Inline project bytes must match the recorded original.')
     const previous = blobs.get(original.content.id)
     if (previous && (previous.content.sha256 !== original.content.sha256 || previous.content.sizeBytes !== original.content.sizeBytes || previous.content.mimeType !== original.content.mimeType)) throw new WorkbenchInputError('project_blob_identity_conflict', 'Two project originals share an identity but not the same immutable content facts.')
     blobs.set(original.content.id, original)
@@ -41,7 +46,11 @@ export function assemblePortableProject(bundle: PortableProjectBundle, originals
     jsonEntry(PORTABLE_PROJECT_DOCUMENTS.materials, { version: 1, materials: bundle.materials }),
     jsonEntry(PORTABLE_PROJECT_DOCUMENTS.inputs, { version: 1, inputs: bundle.inputs }),
     ...(bundle.storyboards ? [jsonEntry(PORTABLE_STORYBOARD_DOCUMENT, bundle.storyboards)] : []),
-    ...[...blobs.values()].map(({ content, filePath }) => ({ path: `blobs/${content.id}`, sha256: content.sha256, sizeBytes: content.sizeBytes, source: { kind: 'file' as const, filePath } })),
+    ...[...blobs.values()].map((original):ProjectWriteEntry => {
+      const {content}=original
+      return {path:`blobs/${content.id}`,sha256:content.sha256,sizeBytes:content.sizeBytes,
+        source:'bytes' in original ? {kind:'bytes',bytes:original.bytes} : {kind:'file',filePath:original.filePath}}
+    }),
   ]
   const files: PortableProjectFile[] = entries.map((entry) => {
     const blob = [...blobs.values()].find((original) => `blobs/${original.content.id}` === entry.path)

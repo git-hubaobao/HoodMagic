@@ -1,5 +1,6 @@
 import { Pencil, Power, RotateCcw, Star, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
+import { modelName } from '../modelMenuLabels'
 import { ModalSurface } from '../ModalSurface'
 import type { MediaCatalogCopy } from './mediaCatalogSettingsCopy'
 import type { ProviderInstallationSettingsApi, ProviderMediaKind } from './ProviderInstallationSettingsContracts'
@@ -118,7 +119,7 @@ export function MediaCatalogSettingsModelRow({
 
   return (
     <>
-      <article className={`media-model-row${selected ? ' is-selected' : ''}`}>
+      <article data-enabled={model.enabled} className={`media-model-row${selected ? ' is-selected' : ''}`}>
         {!hideSelection ? (
           <label className="media-model-checkbox">
             <input
@@ -131,42 +132,32 @@ export function MediaCatalogSettingsModelRow({
           </label>
         ) : null}
         <div className="media-model-select">
-          <div className="media-model-title-line">
-            <strong title={model.label}>{model.label}</strong>
-            <span className="media-model-status">{copy.modelAvailability[model.availability]}</span>
-            {model.textCompatibility ? <span className="media-model-status">{textCompatibility}</span> : null}
-          </div>
-          <div className="media-model-secondary-line">
-            <details className="media-model-id-details">
-              <summary aria-label={`${copy.viewModelDetails}: ${model.label}`} title={model.upstreamModel}>
-                {model.upstreamModel}
-              </summary>
-              <div className="media-model-detail-content">
-                <code>{model.upstreamModel}</code>
-                <span>
-                  {copy.modelLifecycles[model.lifecycle]} · {copy.modelSources[model.catalogSource]} ·{' '}
-                  {model.textCompatibility ? textCompatibility : copy.modelSupportStates[model.supportState]}
-                </span>
-                {model.textExecution ? (
-                  <>
-                    <span>{copy.textExecutionProtocol}: {model.textExecution.protocol === 'responses' ? 'Responses' : 'Chat Completions'} · {model.textExecution.tokenParameter}</span>
-                    <span>{copy.textExecutionRecent}: {copy.textExecutionStates[model.textExecution.verification]}{model.textExecution.lastExecution ? ` · ${model.textExecution.lastExecution.completedAt}` : ''}</span>
-                  </>
-                ) : null}
-                {model.surfaces?.length ? (
-                  <span>{model.surfaces.map((surface) => (surface === 'chat' ? 'Chat' : 'Canvas')).join(' / ')}</span>
-                ) : null}
-              </div>
-            </details>
-            {!hideSelection ? <span title={model.providerLabel}>{model.providerLabel}</span> : null}
-            <span>
-              {model.mediaKind === 'unclassified' ? copy.unclassifiedMediaKind : copy.mediaKinds[model.mediaKind]}
-            </span>
-          </div>
-          {model.reasonCode ? <small>{providerSettingsErrorMessage(new Error(model.reasonCode), copy)}</small> : null}
-          {model.lifecycle === 'candidate' ? (
-            <span className="media-model-unavailable">{copy.candidateActivationUnavailable}</span>
-          ) : null}
+          <details className="media-model-id-details">
+            <summary aria-label={`${copy.viewModelDetails}: ${model.label}`} title={`${model.label} · ${model.providerLabel}`}>
+              <strong>{modelName(model.label)}</strong>
+            </summary>
+            <div className="media-model-detail-content">
+              {modelName(model.label) !== model.upstreamModel && <code>{model.upstreamModel}</code>}
+              <span>
+                {model.providerLabel} · {model.mediaKind === 'unclassified' ? copy.unclassifiedMediaKind : copy.mediaKinds[model.mediaKind]} · {copy.modelAvailability[model.availability]}
+              </span>
+              <span>
+                {copy.modelLifecycles[model.lifecycle]} · {copy.modelSources[model.catalogSource]} ·{' '}
+                {model.textCompatibility ? textCompatibility : copy.modelSupportStates[model.supportState]}
+              </span>
+              {model.textExecution ? (
+                <>
+                  <span>{copy.textExecutionProtocol}: {model.textExecution.protocol === 'responses' ? 'Responses' : 'Chat Completions'} · {model.textExecution.tokenParameter}</span>
+                  <span>{copy.textExecutionRecent}: {copy.textExecutionStates[model.textExecution.verification]}{model.textExecution.lastExecution ? ` · ${model.textExecution.lastExecution.completedAt}` : ''}</span>
+                </>
+              ) : null}
+              {model.surfaces?.length ? (
+                <span>{model.surfaces.map((surface) => (surface === 'chat' ? 'Chat' : 'Canvas')).join(' / ')}</span>
+              ) : null}
+              {model.reasonCode && <small>{providerSettingsErrorMessage(new Error(model.reasonCode), copy)}</small>}
+              {model.lifecycle === 'candidate' && <span>{copy.candidateActivationUnavailable}</span>}
+            </div>
+          </details>
         </div>
         <div className="media-model-actions">
           {removed ? (

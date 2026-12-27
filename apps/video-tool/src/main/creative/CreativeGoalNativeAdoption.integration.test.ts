@@ -6,6 +6,7 @@ import type { GenerationRun } from '@hoodmagic/generation-core'
 import type { CanvasCommandResult, WorkflowTextGenerationNode } from '@hoodmagic/video-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inspectVideoInputFile } from '../assets/VideoInputMediaFacts'
+import { buildIntentDraft } from '../workflows/CanvasIntentDraft'
 import { CanvasTextDocumentSaveService } from '../workflows/CanvasTextDocumentSaveService'
 import { CreativeExtensions } from './CreativeExtensions'
 import { CreativeHarnessService } from './CreativeHarnessService'
@@ -20,7 +21,7 @@ const cleanup: (() => Promise<unknown>)[] = []
 afterEach(async () => { vi.restoreAllMocks(); for (const close of cleanup.splice(0).reverse()) await close() })
 const boundary = {
   deterministicNativeMain: 'Passed',
-  details: 'Actual production business ports, protected Main goal proposal and human confirmation, same-root source journals, production goal/delivery readers, configured native adapters, generation host/scheduler/SQLite, immutable local originals and native manual edits. Only provider HTTP and video download transports return deterministic local content. The admitted original input and its actual completed tool membership are installed through Main commits to isolate this integration from OpenCode runtime planning.',
+  details: 'Actual production business ports, protected Main goal proposal and human confirmation, same-root source journals, production goal/delivery readers, configured native adapters, generation host/scheduler/SQLite, immutable local originals and native manual edits. Only provider HTTP and video download transports return deterministic local content. The admitted original input and its actual completed tool membership are installed through Main commits to isolate this integration from embedded agent planning.',
   autonomousRealModel: 'Unrun', realMediaSupplier: 'Unrun', productionElectronMain: 'Unrun', packagedUi: 'Unrun',
 } as const
 async function evidence(name: string, value: unknown) { await mkdir(out, { recursive: true }); await writeFile(join(out, name), JSON.stringify(value, null, 2)) }
@@ -51,11 +52,28 @@ async function fixture(kind: 'text' | 'video') {
   const goal = (await harness.goals.read(f.created.projectId, rootTurnId))!, ref = { rootTurnId, hash: goal.hash, generation: goal.generation }, context = { ...f.created, rootTurnId, hash: goal.hash }
   const reader = (harness as unknown as { goalReader: GoalNativeReader }).goalReader
   const graph = await f.getWorkflow(f.canvas.workflowId), createId = `goal-${kind}-create-target`
-  const command = (await execute('canvas_create_nodes', { workflowId: graph.id, expectedGraphRevision: graph.revision, nodes: [{ key: `goal-${kind}`, kind, position: { x: 80, y: 160 }, prompt: kind === 'video' ? '红色纸船平稳驶向港口。' : '写一句关于黄昏纸船的中文故事。' }] }, createId)).result as CanvasCommandResult
-  const nodeId = command.nodeIdentityAssignments.find(item => item.draftNodeId === `goal-${kind}`)!.permanentNodeId
+  // Use the same reference-mode draft as the board intent service. Keep the
+  // actual graph write in the goal turn so bindCreated can verify its receipt.
+  const draft = kind === 'video' ? buildIntentDraft({
+    type: 'canvasIntent', action: 'prepare', ...f.created, boardId: f.canvas.workspaceItemId, operationId: createId,
+    expectedWorkflowRevision: graph.revision, kind, prompt: '红色纸船平稳驶向港口。', videoMode: 'reference', sourceNodeIds: [],
+  }, graph, await f.configuration.listRendererGenerationRuntimeCatalog(), [], createId).command : undefined
+  const command = (draft
+    ? await execute('canvas_apply', { workflowId: draft.workflowId, expectedGraphRevision: draft.expectedGraphRevision, operations: draft.operations }, createId)
+    : await execute('canvas_create_nodes', { workflowId: graph.id, expectedGraphRevision: graph.revision, nodes: [{ key: 'goal-text', kind, position: { x: 80, y: 160 }, prompt: '写一句关于黄昏纸船的中文故事。' }] }, createId)
+  ).result as CanvasCommandResult
+  expect(command.nodeIdentityAssignments).toHaveLength(1)
+  const { draftNodeId, permanentNodeId: nodeId } = command.nodeIdentityAssignments[0]!
+  expect(draftNodeId).toBe(draft ? `draft-${createId}` : 'goal-text')
   await harness.goals.bindCreated(scope(`bind-${kind}-target`), ref, 'target', createId, 0)
   const native = await f.getWorkflow(graph.id), generateId = `goal-${kind}-generate-original`, generateInput = { workflowId: graph.id, nodeId, expectedWorkflowRevision: native.revision }
-  expect((await execute('canvas_preflight', generateInput, `goal-${kind}-preflight`)).result).toMatchObject({ ok: true })
+  if (kind === 'video') {
+    const video = native.nodes.find(node => node.id === nodeId)
+    expect(video).toMatchObject({ type: 'video_generation', data: { generationMode: 'reference', modelConfigId: f.videoModel.id } })
+    expect(video!.data).not.toHaveProperty('frameInputs')
+  }
+  const preflight = (await execute('canvas_preflight', generateInput, `goal-${kind}-preflight`)).result
+  expect(preflight, JSON.stringify(preflight)).toMatchObject({ ok: true })
   const accepted = await execute('canvas_generate', generateInput, generateId), run = accepted.result as GenerationRun
   await f.host.waitForRun(run.id); if (kind === 'text') await f.text.waitForIdle()
   const completed = await f.host.queries.requireRun(run.id), artifact = (await f.host.queries.getArtifacts(run.id))[0]!

@@ -22,6 +22,8 @@ export function createWorkbenchLibraryApi(ipc: Ipc, files: FileUtilities): Workb
     prepareWorkbenchLibraryAsset: (request) => invoke(WORKBENCH_LIBRARY_IPC.prepareAsset, request),
     mutateWorkbenchLibrary: (mutation) => invoke(WORKBENCH_LIBRARY_IPC.mutate, mutation),
     getWorkbenchFolderImpact: (folderId) => invoke(WORKBENCH_LIBRARY_IPC.folderImpact, folderId),
+    inspectLibraryUsage:(entryId,placementId)=>invoke(WORKBENCH_LIBRARY_IPC.usage,{entryId,placementId}),
+    changeLibraryOriginal:input=>invoke(WORKBENCH_LIBRARY_IPC.changeOriginal,input),
     previewWorkbenchLibrary: (entryId, placementId) => invoke(WORKBENCH_LIBRARY_IPC.preview, { entryId, placementId }),
     copyWorkbenchLibrary: (entryId, placementId) => invoke(WORKBENCH_LIBRARY_IPC.copy, { entryId, placementId }),
     exportWorkbenchLibrary: (entryId, placementId) => invoke(WORKBENCH_LIBRARY_IPC.exportOriginal, { entryId, placementId }),

@@ -28,6 +28,7 @@ type FocusStyle = Readonly<{
   outlineStyle: string
   outlineWidth: string
   backgroundColor: string
+  expectedFocusRing: string
   expectedFocusBackground: string
   expectedPrimaryBackground: string
   expectedPrimaryForeground: string
@@ -136,6 +137,7 @@ const focusStyle = (element) => {
     outlineWidth: style.outlineWidth,
     backgroundColor: style.backgroundColor,
     matching: [...document.styleSheets].flatMap(sheet=>[...sheet.cssRules]).filter(rule=>rule.selectorText&&element.matches(rule.selectorText)&&rule.style.background).map(rule=>[rule.selectorText,rule.style.background]),
+    expectedFocusRing: (()=>{const sample=document.createElement("div");sample.style.color="var(--focus-ring)";document.body.append(sample);const value=getComputedStyle(sample).color;sample.remove();return value})(),
     expectedFocusBackground: (()=>{const sample=document.createElement("div");sample.style.background="var(--focus-bg)";document.body.append(sample);const value=getComputedStyle(sample).backgroundColor;sample.remove();return value})(),
     expectedPrimaryBackground: (()=>{const sample=document.createElement("div");sample.style.background="var(--brand-solid)";document.body.append(sample);const value=getComputedStyle(sample).backgroundColor;sample.remove();return value})(),
     expectedPrimaryForeground: (()=>{const sample=document.createElement("div");sample.style.color="var(--brand-on-solid)";document.body.append(sample);const value=getComputedStyle(sample).color;sample.remove();return value})(),
@@ -793,12 +795,12 @@ describe('CanvasNodeComposer prompt focus and space browser interaction', () => 
       if (control === 'run') {
         expect(style.outlineStyle, JSON.stringify(style)).toBe('solid')
         expect(style.outlineWidth, JSON.stringify(style)).toBe('2px')
-        expect(style.outlineOffset, JSON.stringify(style)).toBe('3px')
-        expect(style.outlineColor, JSON.stringify(style)).toBe(style.expectedPrimaryBackground)
+        expect(style.outlineOffset, JSON.stringify(style)).toBe('2px')
+        expect(style.outlineColor, JSON.stringify(style)).toBe(style.expectedFocusRing)
         expect(style.backgroundColor, JSON.stringify(style)).toBe(style.expectedPrimaryBackground)
         expect(style.color, JSON.stringify(style)).toBe(style.expectedPrimaryForeground)
       } else {
-        expect(style.outlineWidth, `${control}: ${JSON.stringify(style)}`).toBe('0px')
+        expect(style.outlineWidth, `${control}: ${JSON.stringify(style)}`).toBe('2px')
         expect(style.backgroundColor, `${control}: ${JSON.stringify(style)}`).toBe(style.expectedFocusBackground)
       }
     }

@@ -72,7 +72,26 @@ const findCard=title=>[...document.querySelectorAll('.template-card')].find(node
 const preview=()=>visible('.template-preview-dialog');
 const closePreview=async()=>{if(preview()){await click(button('关闭',preview()));await wait(()=>!preview(),'preview closed');}};
 const openCard=async title=>{await closePreview();const card=await wait(()=>findCard(title),'template card '+title);await click(card.querySelector('.template-card-content'));await wait(()=>preview()?.querySelector('h2')?.textContent===title,'template detail '+title);};
-const quietTrigger=async()=>{const el=visible('.template-text-trigger--canvas');await Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{})));await paint();const style=getComputedStyle(el),probe=document.createElement('span');probe.style.background=el.matches(':focus-visible')?'var(--focus-bg)':el.matches(':active')?'var(--surface-pressed)':el.matches(':hover')?'var(--surface-hover)':'transparent';el.append(probe);const expected=getComputedStyle(probe).backgroundColor;probe.remove();check(style.backgroundColor===expected&&style.boxShadow==='none'&&style.outlineStyle==='none','Canvas template trigger feedback differs from neutral controls: '+JSON.stringify({actual:style.backgroundColor,expected}));check(el.getBoundingClientRect().height>=32,'Canvas template trigger click area shrank');};
+const quietTrigger=async()=>{
+  const el=visible('.template-text-trigger--canvas');
+  await Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{})));
+  await paint();
+  const style=getComputedStyle(el),focused=el.matches(':focus-visible'),probe=document.createElement('span');
+  probe.style.background=focused?'var(--focus-bg)':el.matches(':active')?'var(--surface-pressed)':el.matches(':hover')?'var(--surface-hover)':'transparent';
+  if(focused){
+    probe.style.outline='2px solid var(--focus-ring)';
+    probe.style.outlineOffset='2px';
+  }
+  probe.style.position='absolute';
+  el.append(probe);
+  const expected=getComputedStyle(probe);
+  check(style.backgroundColor===expected.backgroundColor&&style.boxShadow==='none',
+    'Unexpected Canvas trigger surface: '+JSON.stringify({actual:style.backgroundColor,expected:expected.backgroundColor,shadow:style.boxShadow}));
+  check(focused?style.outline===expected.outline&&style.outlineOffset===expected.outlineOffset:style.outlineStyle==='none',
+    'Unexpected Canvas trigger focus indicator: '+JSON.stringify({focused,outline:style.outline,offset:style.outlineOffset,expected:expected.outline}));
+  probe.remove();
+  check(el.getBoundingClientRect().height>=32,'Canvas template trigger click area shrank');
+};
 const nativeKey=async keyCode=>{for(const type of ['keyDown','keyUp'])await auditBridge().input({type,keyCode});await paint();};
 const dialog=()=>visible('.template-editor-dialog');
 const createPrompt=async(title,text,drop=false)=>{await click(button('新建模板'));await wait(dialog,'prompt editor');await setValue(dialog().querySelector('input[required]'),title);await setValue(dialog().querySelector('textarea'),text);dropMutationReply=drop;await click(button('保存',dialog()));if(drop){await wait(()=>dialog()?.textContent.includes('上次保存的结果尚未确认'),'uncertain save');check(dialog().querySelector('textarea').readOnly,'Unacknowledged save allows payload to change');await click(button('查回并重试本次操作',dialog()));}await wait(()=>!dialog(),'saved editor close');await wait(()=>findCard(title),'saved prompt visible');};
@@ -83,6 +102,8 @@ function TargetHarness(){const [owner,setOwner]=useState('chat-A'),[values,setVa
 
 runRendererAudit(async()=>{
   await render(h(WorkbenchTemplatesView,{api,language:'zh',onPublished,onOpenCanvas}));await wait(()=>findCard('镜头灯光'),'initial catalog');
+  const initialCard=findCard('镜头灯光');initialCard.querySelector('button').dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true}));
+  const actions=await wait(()=>visible('.action-menu-popover'),'keyboard card actions');check(initialCard.querySelector('.library-menu-trigger button').getAttribute('aria-controls')===actions.id,'Wrong template menu');await escape();await wait(()=>!visible('.action-menu-popover'),'close template actions');
   await openCard('镜头灯光');check(visible('.template-prompt-preview').textContent===literal,'Template preview changed literal text');check(!window.templateExecuted,'Template markup executed as HTML');await closePreview();
   await click(button('新建文件夹'));await wait(()=>visible('.template-action-dialog'),'new folder');await setValue(visible('.template-action-dialog input'),'拍摄素材');await click(button('保存',visible('.template-action-dialog')));await wait(()=>!visible('.template-action-dialog'),'folder saved');check(folders.length===1,'Folder creation was duplicated');
   await createPrompt('常用灯光','保留 {{subject}} 变量与完整正文。',true);
@@ -112,7 +133,8 @@ runRendererAudit(async()=>{
       check(getComputedStyle(picker).backgroundColor===pickerBackground&&!picker.querySelector('.templates-navigation'),'Picker inherited page navigation presentation');
       check(getComputedStyle(picker.querySelector('.templates-sidebar')).backgroundColor===appBackground,'Page navigation surface leaked into the picker');
       for(const control of [panel.querySelector('.templates-search input'),panel.querySelector('.template-tag-filter input')]){
-      const quiet=()=>{for(const el of [control,control.parentElement]){const s=getComputedStyle(el);check(s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.backgroundImage==='none','Search gained a surface');check(s.boxShadow==='none'&&s.outlineStyle==='none'&&parseFloat(s.borderTopWidth)===0,'Search gained outline');}};
+      const ring=document.createElement('span');ring.style.outline='2px solid var(--focus-ring)';ring.style.position='absolute';panel.append(ring);const expectedRing=getComputedStyle(ring).outline;ring.remove();
+      const quiet=()=>{for(const el of [control,control.parentElement]){const s=getComputedStyle(el);check(s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.backgroundImage==='none','Search gained a surface');check(s.boxShadow==='none'&&parseFloat(s.borderTopWidth)===0,'Search gained a second boundary');if(el===control.parentElement&&control.matches(':focus-visible'))check(s.outline===expectedRing,'Search focus ring missing '+[el.className,s.outline,el.matches(':focus-within'),getComputedStyle(control).outline,control.closest('.workbench-templates')?.className].join('/'));}};
       control.blur();quiet();const r=control.getBoundingClientRect();for(const type of ['mouseMove','mouseDown','mouseUp']){await auditBridge().input({type,x:(r.x+r.width/2)*currentZoom,y:(r.y+r.height/2)*currentZoom,...(type==='mouseMove'?{}:{button:'left'})});await paint();quiet();}control.focus();check(control.matches(':focus'),'Native input did not enter CSS focus state');quiet();await setValue(control,'测试');quiet();control.setSelectionRange(0,2);check(control.selectionEnd===2,'Text selection lost');await setValue(control,'');
     }await auditBridge().capture('picker-quiet-'+size.width+'-'+theme);}
   }

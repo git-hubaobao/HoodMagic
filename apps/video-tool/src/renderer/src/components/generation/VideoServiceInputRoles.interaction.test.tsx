@@ -4,7 +4,7 @@ it.each(['zh', 'en'] as const)(
   'requires explicit %s VACE and Wan roles without hidden calls or lost intent',
   async (language) => {
     const { result } = await runElectronRendererAudit<{ vace: boolean; wan: boolean; retained: boolean }>({
-      label: 'provider-video-input-roles-' + language,
+      label: `provider-video-input-roles-${language}`,
       width: 1000,
       height: 1000,
       graphics: 'warp',
@@ -22,7 +22,7 @@ const refs=[{kind:'video',label:'Source clip'},{kind:'image',label:'Frame A'},{k
 function Harness(){const[v,setV]=useState(),[w,setW]=useState({}),[mode,setMode]=useState('extend');vace=v;wan=w;return h('main',{style:{padding:'24px',width:'440px',maxWidth:'100vw',boxSizing:'border-box'}},h(VaceVideoControls,{value:v,mode,references:refs.slice(0,2),chinese:zh,onChange:n=>{changes++;setV(n)}}),h('button',{onClick:()=>setMode('edit')},'Switch operation'),h('hr'),h(WanReferenceControls,{value:w,references:refs,chinese:zh,onChange:n=>{changes++;setW(n)}}))}
 const host=document.createElement('div');document.body.append(host);createRoot(host).render(h(Harness));
 async function click(e){check(e&&!e.disabled,'click target');e.scrollIntoView({block:'nearest'});await paint();const r=e.getBoundingClientRect();check(e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),'target covered');for(const type of ['mouseMove','mouseDown','mouseUp'])await auditBridge().input({type,x:r.x+r.width/2,y:r.y+r.height/2,...(type==='mouseMove'?{}:{button:'left'})});await paint()}
-async function choose(label,value){const trigger=document.querySelector('button[aria-label="'+label+'"]');await click(trigger);await wait(()=>!!document.querySelector('[role="option"][data-value="'+value+'"]'),'option');await click(document.querySelector('[role="option"][data-value="'+value+'"]'));await click(trigger);await wait(()=>!document.querySelector('[role="listbox"]'),'closed')}
+async function choose(label,value){const trigger=document.querySelector('button[aria-label="'+label+'"]');await click(trigger);await wait(()=>!!document.querySelector('[role="option"][data-value="'+value+'"]'),'option');await click(document.querySelector('[role="option"][data-value="'+value+'"]'));check(!document.querySelector('[role=listbox]')&&document.activeElement===trigger&&trigger.getAttribute('aria-expanded')==='false','Selection must close the list and return focus')}
 runRendererAudit(async()=>{await wait(()=>document.querySelector('button[aria-label="'+(zh?'视频处理功能':'Video processing function')+'"]'),'ready');check(changes===0&&!vace&&Object.keys(wan).length===0,'opening changed intent');
 await choose(zh?'视频处理功能':'Video processing function','video_extension');await choose(zh?'视频角色 1':'Video role 1','first_clip');await choose(zh?'图片帧角色 1':'Image frame role 1','first_frame');check(vace.extensionMedia[0].referenceIndex===0&&vace.extensionFrames[0].referenceIndex===0,'typed input roles absent');
 const saved=JSON.stringify(vace);await click([...document.querySelectorAll('button')].find(e=>e.textContent==='Switch operation'));check(JSON.stringify(vace)===saved,'mode switch discarded intent');

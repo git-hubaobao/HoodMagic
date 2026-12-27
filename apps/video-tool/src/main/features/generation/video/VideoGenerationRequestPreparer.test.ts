@@ -18,8 +18,13 @@ import {
 } from '@hoodmagic/video-core'
 import { compileFrames, frameFixture } from '@hoodmagic/video-core/src/test-support/frameInputsFixture'
 import { describe, expect, it, vi } from 'vitest'
+
+// Exercise the complete historical transport matrix below the new-create gate.
+// VideoProductExecution.integration.test.ts uses the real gate, including rejection before media resolution.
+vi.mock('./VideoCreationAdmission', () => ({ videoCreationDenial: () => undefined, videoSubmissionDenial: () => undefined }))
 import type { MainOnlyResolvedProviderRuntimeBinding } from '../../../media/mediaConfigurationV5Service'
 import { officialVideoCapabilityValues } from '../../../media/registry/officialVideoManifests'
+import * as admission from './CanvasVideoCreationAdmission'
 import { validateCanvasFrameInputChanges } from '../../../workflows/CanvasFrameInputValidation'
 import { CanvasGenerationApplicationService } from '../canvas/CanvasGenerationApplicationService'
 import { CanvasGenerationBindingResolver } from '../canvas/CanvasGenerationBindingResolver'
@@ -476,6 +481,13 @@ describe('VideoGenerationRequestPreparer', () => {
       }),
       resolveStaticAssetContentIdentity: vi.fn(),
     })
+    const rejected = await preflightService.preflight({
+      workflowId: graph.id,
+      nodeId: 'video',
+      expectedWorkflowRevision: graph.revision,
+    })
+    expect(rejected).toMatchObject({ok:false, diagnostics:[{path:'nodes.video.data.generationMode'}]})
+    const historical = vi.spyOn(admission, 'canvasVideoCreationDenial').mockReturnValue(undefined)
     const preflight = await preflightService.preflight({
       workflowId: graph.id,
       nodeId: 'video',
@@ -505,6 +517,7 @@ describe('VideoGenerationRequestPreparer', () => {
     }
     expect(await application.start(start)).toBe(owner)
     expect(await application.start(start)).toBe(owner)
+    historical.mockRestore()
     expect(startCanvas).toHaveBeenCalledTimes(1)
     expect(startCanvas.mock.calls[0]![0].nodeId).toBe('video')
     expect(startCanvas.mock.calls[0]![0].inputSnapshot.references).toEqual(canonical)

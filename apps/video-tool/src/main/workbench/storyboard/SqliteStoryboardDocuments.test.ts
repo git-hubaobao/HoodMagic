@@ -7,6 +7,8 @@ import { dispatchWorkbench } from '../SqliteWorkbenchDispatcher'
 import type { WorkbenchStoreCalls, WorkbenchStoreMethod } from '../WorkbenchStoreContracts'
 import type { StoryboardCommandEnvelope, StoryboardDocument } from '../../../shared/workbench/storyboardContracts'
 import { emptyStoryboardDraft } from '../../../shared/workbench/storyboardDefaults'
+import { STORYBOARD_COLUMN_CATEGORIES, storyboardColumnCategory } from '../../../shared/workbench/storyboardColumnCategories'
+import { SqliteStoryboardDocuments } from './SqliteStoryboardDocuments'
 import { storyboardMentionMarker } from '../../../shared/workbench/storyboardMentions'
 const close:DatabaseSync[]=[]
 afterEach(()=>{for(const db of close.splice(0)) db.close()})
@@ -26,6 +28,80 @@ function textCell(doc:StoryboardDocument) { const column=doc.columns.find(c=>c.k
 function command(doc:StoryboardDocument,id:string,operation:StoryboardCommandEnvelope['operation'],guard:StoryboardCommandEnvelope['guard']):StoryboardCommandEnvelope { return {commandId:id,clientId:'test',bookId:doc.book.bookId,operation,guard} }
 
 describe('Storyboard normalized transactional documents',()=>{
+ it.each([false,true])('repairs the historical default order and labels while keeping the same cells (already extended: %s)',alreadyExtended=>{
+  const f=fixture(),d=f.create(),bookId=d.book.bookId
+  const old=['storyboard_visual_reference','storyboard_visual_prompt','camera_motion','subject_reference','sound_description','audio_reference','aspect_ratio','resolution','duration']
+  const roles=[...old,...STORYBOARD_COLUMN_CATEGORIES.filter(category=>!old.includes(category))]
+  const byRole=new Map(d.columns.map(column=>[storyboardColumnCategory(column)!,column.columnId]))
+  const legacyTitles:Record<string,string>={storyboard_visual_reference:'分镜画面',storyboard_visual_prompt:'画面描述',subject_reference:'画面主体'}
+  for(const column of d.columns){
+   const role=storyboardColumnCategory(column)!
+   f.db.prepare('UPDATE storyboard_columns SET order_key=?,title=?,deleted_at=? WHERE id=?').run(roles.indexOf(role),legacyTitles[role]??column.title,!alreadyExtended&&!old.includes(role)?'old':null,column.columnId)
+  }
+  const original=alreadyExtended?roles:old
+  const columns=original.map(role=>({columnId:byRole.get(role as typeof STORYBOARD_COLUMN_CATEGORIES[number])!,width:254,hidden:role==='audio_reference'}))
+  const hostId='storyboard-main'
+  f.db.prepare('UPDATE storyboard_view_preferences SET preferences_json=? WHERE book_id=? AND host_id=?').run(JSON.stringify({columns,rowHeight:'media',sort:'manual',search:'needle'}),bookId,hostId)
+  const saved=f.call('getStoryboardBook',{bookId})
+  expect(saved.columns.map(storyboardColumnCategory)).toEqual(STORYBOARD_COLUMN_CATEGORIES)
+  expect(saved.columns.map(column=>column.title)).toEqual(d.columns.map(column=>column.title))
+  expect(saved.cells.map(cell=>cell.cellId)).toEqual(expect.arrayContaining(d.cells.filter(cell=>columns.some(item=>item.columnId===cell.columnId)).map(cell=>cell.cellId)))
+  const view=f.call('getStoryboardViewPreferences',{bookId,hostId})
+  expect(view.search).toBe('needle')
+  expect(view.columns.map(item=>item.columnId)).toEqual(saved.columns.map(column=>column.columnId))
+  expect(view.columns[11]).toEqual({columnId:byRole.get('audio_reference'),width:254,hidden:true})
+  expect(f.call('getStoryboardBook',{bookId})).toEqual(saved)
+ })
+ it('upgrades nine-column books atomically once and preserves user bindings, adopted versions, preferences and historical parameters',()=>{
+  const f=fixture(),d=f.create(),bookId=d.book.bookId
+  expect(d.rows.map(row=>row.shotNumber)).toEqual(['01'])
+  expect(d.columns.map(storyboardColumnCategory)).toEqual(STORYBOARD_COLUMN_CATEGORIES)
+  expect(d.cells.every(cell=>cell.value.kind==='empty')).toBe(true)
+  const original=d.columns.filter(c=>['duration','storyboard_visual_prompt','storyboard_visual_reference','camera_motion','subject_reference','sound_description','audio_reference','aspect_ratio','resolution'].includes(storyboardColumnCategory(c)!))
+  const visual=textCell(d),resolution=d.cells.find(cell=>d.columns.some(c=>c.columnId===cell.columnId&&storyboardColumnCategory(c)==='resolution'))!
+  f.call('applyStoryboardCommand',command(d,'visual',{kind:'setCellValue',cellId:visual.cellId,value:{kind:'text',text:'旧稿内容'}},{cells:[{cellId:visual.cellId,expectedValueRevision:0}]}))
+  const versions=f.call('listStoryboardCellVersions',address(visual))
+  f.db.prepare("UPDATE storyboard_columns SET binding_json=json_set(binding_json,'$.role','visual'),title='用户改名' WHERE id=?").run(visual.columnId)
+  f.db.prepare('UPDATE storyboard_cells SET value_json=? WHERE id=?').run(JSON.stringify({kind:'scalar',value:'1080P'}),resolution.cellId)
+  for(const column of d.columns.filter(c=>!original.includes(c)))f.db.prepare("UPDATE storyboard_columns SET deleted_at='old' WHERE id=?").run(column.columnId)
+  const columns=original.reverse().map(c=>({columnId:c.columnId,width:301,hidden:c.columnId===visual.columnId}))
+  f.db.prepare("UPDATE storyboard_view_preferences SET preferences_json=? WHERE book_id=? AND host_id='storyboard-main'").run(JSON.stringify({columns,rowHeight:'media',sort:'manual',search:''}),bookId)
+  f.db.exec("CREATE TRIGGER interrupt_upgrade BEFORE INSERT ON storyboard_columns WHEN NEW.title='场景提示词' BEGIN SELECT RAISE(ABORT,'interrupt'); END;")
+  const failed=f.call('getStoryboardBook',{bookId})
+  expect(failed.migrationDiagnostic?.code).toBe('storyboard_column_migration_failed')
+  expect(failed.columns).toHaveLength(9)
+  expect(failed.book.structureRevision).toBe(1)
+  expect(f.db.prepare('SELECT COUNT(*) AS n FROM storyboard_cells').get()?.n).toBe(17)
+  f.db.exec('DROP TRIGGER interrupt_upgrade')
+  const saved=f.call('getStoryboardBook',{bookId})
+  expect(saved.migrationDiagnostic).toBeUndefined()
+  expect(saved.book.structureRevision).toBe(2)
+  expect(saved.cells).toHaveLength(17)
+  expect(new Set(saved.columns.map(storyboardColumnCategory))).toEqual(new Set(STORYBOARD_COLUMN_CATEGORIES))
+  expect(saved.columns.find(c=>c.columnId===visual.columnId)?.title).toBe('用户改名')
+  expect(saved.cells.find(c=>c.cellId===visual.cellId)?.value).toEqual({kind:'text',text:'旧稿内容'})
+  expect(saved.cells.find(c=>c.cellId===resolution.cellId)?.value).toEqual({kind:'scalar',value:'1080P'})
+  expect(f.call('listStoryboardCellVersions',address(visual))).toEqual(versions)
+  expect(f.call('getStoryboardBook',{bookId})).toEqual(saved)
+  const view=f.call('getStoryboardViewPreferences',{bookId,hostId:'storyboard-main'})
+  expect(view.columns.slice(0,9)).toEqual(columns)
+  expect(view.columns).toHaveLength(17)
+  expect(f.db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+ })
+ it('requires a video prompt to be generated or adopted before manual edits and rejects a mixed first paste atomically',()=>{
+  const f=fixture(),d=f.create(),visual=textCell(d)
+  const cell=d.cells.find(cell=>d.columns.some(c=>c.columnId===cell.columnId&&storyboardColumnCategory(c)==='storyboard_video_prompt'))!
+  const cellId=cell.cellId,value={kind:'text' as const,text:'手改'}
+  const guard={cells:[{cellId,expectedValueRevision:0},{cellId:visual.cellId,expectedValueRevision:0}]}
+  expect(()=>f.call('applyStoryboardCommand',command(d,'manual',{kind:'setCellValue',cellId,value},guard))).toThrowError(expect.objectContaining({code:'storyboard_generation_required'}))
+  expect(()=>f.call('applyStoryboardCommand',command(d,'batch',{kind:'batchSetValues',values:[{cellId:visual.cellId,value},{cellId,value}]},guard))).toThrowError(expect.objectContaining({code:'storyboard_generation_required'}))
+  expect(f.call('getStoryboardCell',{target:address(visual)})).toEqual(visual)
+  new SqliteStoryboardDocuments(f.db,now).putVersion({versionId:'candidate',origin:'generation',cellId,text:'生成',createdAt:now()})
+  f.call('applyStoryboardCommand',command(d,'adopt',{kind:'adoptCellVersion',cellId,versionId:'candidate'},guard))
+  f.call('applyStoryboardCommand',command(d,'edit',{kind:'setCellValue',cellId,value},{cells:[{cellId,expectedValueRevision:1}]}))
+  expect(f.call('getStoryboardCell',{target:address(cell)})).toMatchObject({value,valueRevision:2})
+  expect(f.call('listStoryboardCellVersions',address(cell))).toEqual(expect.arrayContaining([expect.objectContaining({versionId:'candidate',text:'生成'})]))
+ })
  it('rejects a new invalid text budget without changing the persisted draft or revisions',()=>{
   const f=fixture(),d=f.create(),c=textCell(d)
   expect(()=>f.call('applyStoryboardCommand',command(d,'invalid-text-budget',{kind:'saveCellDraft',cellId:c.cellId,draft:{...emptyStoryboardDraft(),parameters:{maxTokens:128000}}},{cells:[{cellId:c.cellId,expectedDraftRevision:0}]}))).toThrowError(expect.objectContaining({code:'storyboard_parameter_invalid'}))
@@ -123,7 +199,7 @@ describe('Storyboard normalized transactional documents',()=>{
   const window=f.call('getStoryboardSheetWindow',{bookId:d.book.bookId,offset:1,limit:1});expect(window.rows).toEqual([]);expect(window.cells).toEqual([]);expect(window.columns).toHaveLength(d.columns.length)
  })
  it('SB19/40 undo and redo preserve unrelated values and reject conflicting touched fields',()=>{
-  const f=fixture(),d=f.create(),c=textCell(d),other=d.cells.find(item=>d.columns.find(column=>column.columnId===item.columnId)?.binding.kind==='parameter')!
+  const f=fixture(),d=f.create(),c=textCell(d),other=d.cells.find(item=>d.columns.some(column=>column.columnId===item.columnId&&column.binding.kind==='parameter'&&column.binding.parameterKey==='aspectRatio'))!
   f.call('applyStoryboardCommand',command(d,'edit',{kind:'setCellValue',cellId:c.cellId,value:{kind:'text',text:'one'}},{cells:[{cellId:c.cellId,expectedValueRevision:0}]}))
   f.call('applyStoryboardCommand',command(d,'other',{kind:'setCellValue',cellId:other.cellId,value:{kind:'inherited',value:{mode:'value',value:'16:9'}}},{cells:[{cellId:other.cellId,expectedValueRevision:0}]}))
   f.call('undoStoryboardCommand',{commandId:'undo',bookId:d.book.bookId,targetCommandId:'edit'})

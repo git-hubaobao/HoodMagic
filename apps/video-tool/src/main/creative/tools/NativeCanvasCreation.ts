@@ -1,4 +1,5 @@
 import type { CanvasCommandResult, WorkflowNode } from '@hoodmagic/video-core'
+import type { ImageCreationPreferences } from '../../../shared/imageCreationPreferences'
 import type { ProviderRuntimeCatalogPublicDto } from '../../../shared/providerConfigurationV5Contracts'
 import type { NativeCanvasCreateNode } from '../../../shared/nativeTools/canvasContract'
 import {
@@ -9,7 +10,7 @@ import {
 import { KnownToolRejectionError } from '../CreativeToolRejection'
 
 /** Pure preparation only. The existing Main history/repository remains the sole writer. */
-export function createNativeCanvasNodes(catalog: ProviderRuntimeCatalogPublicDto, requests: readonly NativeCanvasCreateNode[]): readonly WorkflowNode[] {
+export function createNativeCanvasNodes(catalog: ProviderRuntimeCatalogPublicDto, requests: readonly NativeCanvasCreateNode[], imagePreferences?: ImageCreationPreferences): readonly WorkflowNode[] {
   if (requests.length === 0 || requests.length > 100) throw new KnownToolRejectionError('canvas_creation_count_invalid', '请提供 1–100 个节点。 Provide between 1 and 100 native objects.')
   const keys = new Set<string>()
   return requests.map((request, index): WorkflowNode => {
@@ -30,16 +31,37 @@ export function createNativeCanvasNodes(catalog: ProviderRuntimeCatalogPublicDto
         const capability = request.imageIntent === 'reference_image' ? selected.capabilities.referenceImage : selected.capabilities.textToImage
         if (!capability) throw new KnownToolRejectionError('canvas_creation_image_capability_unavailable', `nodes.${index}.imageIntent 当前模型不支持该普通图片生成模式。 The selected model does not support this ordinary generation intent; mask editing requires its separate native source/mask operation.`)
       }
-      return { ...base, type: 'image_generation', data: canvasImageData(canvasImageDefaults(catalog, request.modelConfigId), request.prompt) }
+      const defaults = canvasImageDefaults(catalog, request.modelConfigId, 'canvas', imagePreferences)
+      const data = canvasImageData(defaults, request.prompt)
+      if (request.aspectRatio !== undefined || request.resolutionTier !== undefined) {
+        if (selected?.mediaKind !== 'image' || !defaults.modelConfigId)
+          throw new KnownToolRejectionError('canvas_creation_model_unavailable', '请先配置可用的图片模型。 Select an available image model.')
+        const { supportedSizes, sizeSelections } = selected.capabilities
+        const aspect = request.aspectRatio ?? defaults.aspectRatio
+        const available = sizeSelections?.filter(option => option.available && option.aspectRatio === aspect &&
+          option.size && supportedSizes.includes(option.size)) ?? []
+        const tier = request.resolutionTier ?? imagePreferences?.imageResolution ?? defaults.resolutionTier
+        const choice = available.find(option => option.resolutionTier === tier) ??
+          (request.resolutionTier === undefined ? available.find(option => !option.experimental) : undefined)
+        if (!choice?.size) {
+          const ratios = [...new Set(sizeSelections?.filter(option => option.available && option.size && supportedSizes.includes(option.size) &&
+            (!request.resolutionTier || option.resolutionTier === request.resolutionTier)).map(option => option.aspectRatio))]
+          throw new KnownToolRejectionError('canvas_creation_size_unavailable',
+            `nodes.${index} 当前模型不支持所选画幅或分辨率。 Unsupported image size for ${aspect} at ${tier}. Available ratios: ${ratios.join(', ')}`)
+        }
+        data.aspectRatio = choice.aspectRatio
+        data.resolutionTier = choice.resolutionTier
+        data.size = choice.size
+      }
+      return { ...base, type: 'image_generation', data }
     }
     if (request.kind === 'text') return { ...base, type: 'text_generation', data: { ...canvasTextData(canvasTextDefaults(catalog, request.modelConfigId), request.prompt), documentText: request.documentText ?? '' } }
     if (request.kind === 'video') {
       const defaults = canvasVideoDefaults(catalog, undefined, request.modelConfigId)
-      const generationMode = request.generationMode ?? defaults.generationMode
-      return { ...base, type: 'video_generation', data: {
-        ...canvasVideoData({ ...defaults, ...(generationMode ? { generationMode } : {}), duration: request.duration ?? defaults.duration }, request.prompt),
-        ...(generationMode === 'first_frame' || generationMode === 'first_last_frame' ? { frameInputs: { version: 1, slots: [] } } : {}),
-      } }
+      const generationMode = request.generationMode ?? 'reference'
+      if (generationMode !== 'reference' && generationMode !== 'edit') throw new KnownToolRejectionError('canvas_creation_mode_invalid', '请选择全能参考或视频编辑。 Choose reference or edit.')
+      return { ...base, type: 'video_generation', data: canvasVideoData({ ...defaults, generationMode,
+        ...(generationMode === 'edit' ? { functionMode: 'video_editor' as const } : {}), duration: request.duration ?? defaults.duration }, request.prompt) }
     }
     const defaults = canvasAudioDefaults(catalog, request.modelConfigId)
     if (request.modelConfigId && !defaults) throw new KnownToolRejectionError('canvas_creation_audio_intent_unavailable', `nodes.${index}.modelConfigId 必须是语音模型；音乐和音效需要各自完整草稿。 This action creates speech drafts; music and sound need their dedicated native configuration.`)
